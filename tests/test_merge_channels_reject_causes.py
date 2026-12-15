@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
-"""merge_channels 拒绝 cause 码 + 局末存活过滤单测（纯逻辑）。
+"""Unit tests for merge_channels reject cause codes + end-of-round survival filtering (pure logic).
 
-[fix 2026-10-09] 拒绝路径机读化：_reject_causes 的码映射穷举；
-kill_click_check 的 death_event=False（局末存活）过滤与旧 schema（无键）
-透传行为。
+[fix 2026-10-09] Machine-readable reject paths: exhaustive code mapping of _reject_causes;
+kill_click_check filtering of death_event=False (survived to end of round) and legacy schema (no key)
+pass-through behavior.
 """
 import json
 import os
@@ -95,8 +95,8 @@ class _TmpChdir:
 
 
 def _round_fixture(tmp_path, lives):
-    """最小轮目录：rounds_index + 轮文件（单目标、位置恒定）+ 相机/输入小件。
-    lives: 传给 rounds_index targets[0].lives 的原样条目。"""
+    """Minimal round directory: rounds_index + round file (single target, constant position) + small camera/input pieces.
+    lives: entries passed verbatim to rounds_index targets[0].lives."""
     (tmp_path / "rounds_index.json").write_text(json.dumps({
         "sources": [{"source": "synth.jsonl", "outdir": ".",
                      "t0_epoch": 1790000000.0,

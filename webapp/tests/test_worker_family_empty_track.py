@@ -1,16 +1,16 @@
-"""聚焦测试：空样本目标轨道不进家族分析器（P0：dynamic_clicking 整族 unavailable）。
+"""Focused test: empty-sample target tracks are not fed to family analyzers (P0: dynamic_clicking whole family unavailable).
 
-遥测旁车按整个 session 声明目标 tid（窗外生命期的轨道在局内 canonical 窗内
-保持 0 样本）。适配层若把空轨道装给分析器，dynamic 分析器对空 samples 抛
-DynamicClickingAnalysisError（target_tracks[0].samples must be non-empty），
-整场分析降级 outcome_only（dynamic_clicking_analysis_unavailable）。
+The telemetry sidecar declares target tids for the whole session (tracks whose lifetime lies outside the window stay at 0 samples within the in-round canonical window
+). If the adapter layer feeds empty tracks to the analyzer, the dynamic analyzer raises on empty samples
+DynamicClickingAnalysisError (target_tracks[0].samples must be non-empty),
+and the whole analysis degrades to outcome_only (dynamic_clicking_analysis_unavailable).
 
-本文件验证：
-- dynamic：空轨道被跳过（语义对齐 switching 家族先例），正常轨道照常分析
-  并产出 4 条 metric record；全空时 tracks=[]，分析器仍照常产出 outcome 类
-  结果不 crash；
-- tracking：空轨道先滤除；全空时走 "requires one unambiguous target track"
-  受控 ValueError → worker 分支落 outcome_only（清晰降级，不是 crash）。
+This file verifies:
+- dynamic: empty tracks are skipped (semantics aligned with the switching family precedent), normal tracks are analyzed as usual
+  and produce 4 metric records; when all are empty, tracks=[], and the analyzer still produces outcome-type
+  results as usual without crashing;
+- tracking: empty tracks are filtered out first; when all are empty, it takes the "requires one unambiguous target track"
+  controlled ValueError → the worker branch lands on outcome_only (clean degrade, not a crash).
 """
 
 from __future__ import annotations
@@ -101,7 +101,7 @@ def _trace_points_with_click() -> list[dict]:
 
 
 def _spy_real_analyzer(module, name, captured: list):
-    """捕获 payload 且仍调用真实分析器（断言装样 + 分析不 raise）。"""
+    """Capture the payload while still calling the real analyzer (assert sample loading + analysis does not raise)."""
     real = getattr(module, name)
 
     def wrapper(payload):
@@ -114,8 +114,8 @@ def _spy_real_analyzer(module, name, captured: list):
 
 
 def _dynamic_visual(local_targets: dict[str, list[dict]]) -> dict:
-    """合成 telemetry 形状 visual_result：每个声明 tid 一个 local_samples 键，
-    窗外生命期的 tid 保持空样本列表（0 样本轨道）。"""
+    """Synthesize a telemetry-shaped visual_result: one local_samples key per declared tid;
+    tids whose lifetime is outside the window keep an empty sample list (0-sample track)."""
     local_samples: dict[str, list] = {"crosshair.position": _crosshair()}
     for tid, samples in local_targets.items():
         local_samples[f"target.{tid}.position"] = samples
@@ -167,8 +167,8 @@ def _run_dynamic(visual: dict, *, captured: list | None = None):
 
 
 def test_dynamic_skips_empty_track_and_produces_metric_records():
-    """空样本轨道 + 正常轨道：空轨道不进 payload，分析不抛且产出 4 条 metric
-    record；窗内点击对正常轨道的归一化点击误差按语义可出。"""
+    """Empty-sample track + normal track: the empty track is excluded from the payload, analysis does not raise and produces 4 metric
+    records; normalized click error of in-window clicks against the normal track can be produced per semantics."""
     from contextlib import ExitStack
 
     from kovaak_tracker import dynamic_clicking_analysis
@@ -205,8 +205,8 @@ def test_dynamic_skips_empty_track_and_produces_metric_records():
 
 
 def test_dynamic_all_tracks_empty_still_produces_outcome_class_result():
-    """全空：tracks=[]，分析器照常产出 outcome 类结果（4 条 metric record 全
-    unavailable），不 crash。"""
+    """All empty: tracks=[], the analyzer still produces an outcome-class result as usual (all 4 metric records
+    unavailable), no crash."""
     visual = _dynamic_visual({"1": [], "2": []})
     result = _run_dynamic(visual)
 
@@ -248,9 +248,9 @@ def _tracking_visual(local_targets: dict[str, list[dict]]) -> dict:
 
 
 def test_tracking_all_tracks_empty_raises_unambiguous_track_error():
-    """tracking 全空轨道：枚举先滤空 → 既有 "requires one unambiguous target
-    track" 受控 ValueError（worker 分支据此落 outcome_only），而不是在分析器
-    内对空样本 crash。"""
+    """tracking with all tracks empty: enumeration filters out empty ones first → the existing "requires one unambiguous target
+    track" controlled ValueError (the worker branch uses it to fall to outcome_only), instead of the analyzer
+    crashing internally on empty samples."""
     job = {"id": ANALYSIS_ID, "input_snapshot": _snapshot("continuous_tracking")}
     visual = _tracking_visual({"1": []})
 
@@ -259,8 +259,8 @@ def test_tracking_all_tracks_empty_raises_unambiguous_track_error():
 
 
 def test_tracking_skips_empty_track_and_analyzes_surviving_track():
-    """空轨道 + 正常轨道（≥200 样本）：空轨道不进多目标候选，正常轨道独立
-    分析跑完。"""
+    """Empty track + normal track (≥200 samples): the empty track is not a multi-target candidate, and the normal track's independent
+    analysis runs to completion."""
     from kovaak_tracker import tracking_analysis
 
     job = {"id": ANALYSIS_ID, "input_snapshot": _snapshot("continuous_tracking")}
@@ -284,7 +284,7 @@ def test_tracking_skips_empty_track_and_analyzes_surviving_track():
 
 
 def _telemetry_visual_with_empty_track(job: dict) -> dict:
-    """producer 产物形状：声明的 tid 在局内 canonical 窗 0 样本。"""
+    """Producer artifact shape: a declared tid has 0 samples in the in-round canonical window."""
     window = job["input_snapshot"]["canonical_time_window"]
     analysis_ref = f"analysis:{job['id']}"
     return {
@@ -326,8 +326,8 @@ def _telemetry_visual_with_empty_track(job: dict) -> dict:
 
 @pytest.mark.asyncio
 async def test_tracking_empty_producer_tracks_degrade_to_outcome_only():
-    """端到端：producer 只产出空轨道 → 真实适配层滤空后走受控 ValueError →
-    worker 分支落 outcome_only（不 crash、不触发 CV 兜底）。"""
+    """End-to-end: producer emits only empty tracks → real adapter layer filters empties then raises controlled ValueError →
+    worker branch lands on outcome_only (no crash, no CV fallback triggered)."""
     ext_dir = _write_frozen_external_run(_data_root())
     job = _telemetry_job(ext_dir)
 

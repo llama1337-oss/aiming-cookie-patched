@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""offset_resolver 四级分辨率链单测（纯逻辑，不碰进程内存）。"""
+"""Unit tests for the offset_resolver four-tier resolution chain (pure logic, does not touch process memory)."""
 import json
 import struct
 import sys
@@ -23,7 +23,7 @@ GOOD_DIGEST = "ab" * 32
 
 @pytest.fixture()
 def isolated_env(tmp_path, monkeypatch):
-    """把四级链全部指向 tmp：包内表/缓存/云（关）。"""
+    """Point the whole four-tier chain at tmp: bundled table/cache/cloud (off)."""
     bundled = tmp_path / "offsets.json"
     bundled.write_text("{\n}", encoding="utf-8")
     cache = tmp_path / "offsets.local.json"
@@ -114,7 +114,7 @@ class TestResolutionChain:
         assert cached[isolated_env.digest]["rva_guobjectarray"] == "0x1234"
 
     def test_auto_needs_proc(self, isolated_env):
-        with pytest.raises(RuntimeError, match="自适应定位失败"):
+        with pytest.raises(RuntimeError, match="adaptive locate failed"):
             orr.resolve("/any/exe", digest=isolated_env.digest, proc=None)
 
     def test_calibration_rejection_rescans_without_using_tables(self, isolated_env, monkeypatch):
@@ -136,7 +136,7 @@ class TestResolutionChain:
 
 
 class TestGuoaProbeBounds:
-    """垃圾内存候选可令 nume - c*per_chunk < 0；探针必须钳到 0 而非负数读。"""
+    """A garbage-memory candidate can make nume - c*per_chunk < 0; the probe must clamp to 0 instead of doing a negative read."""
 
     def test_negative_take_does_not_reach_read(self):
         class FakeProc:
@@ -222,7 +222,7 @@ def test_probe_enumeration_and_index_lookup_share_layout(
     for i in range(30, 64):
         struct.pack_into("<Q", p.data, 0x1000 + i * stride, 0)
     assert not orr._guoa_probe_ok(p, 0x100, 0, names)
-    with pytest.raises(RuntimeError, match="布局未匹配"):
+    with pytest.raises(RuntimeError, match="layout mismatch"):
         tp1.parse_object_array(p)
 
 

@@ -1,49 +1,49 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
-"""cleaner.py — KovaaK's 外部遥测（ReadProcessMemory 采样）目标轨迹清洗器 + 轮次切分器。
+"""cleaner.py — KovaaK's external telemetry (ReadProcessMemory sampling) target trajectory cleaner + round splitter.
 
-输入: target_poll2.py 采出的 JSONL（{"ev":"frame","t":秒,"targets":[[addr,x,y,z],...]}）
-输出: <outdir>/<输入名>/round_NN.jsonl（每轮清洗后帧） + <outdir>/rounds_index.json（轮次元数据 + 丢弃报表）
+Input: JSONL captured by target_poll2.py ({"ev":"frame","t":seconds,"targets":[[addr,x,y,z],...]})
+Output: <outdir>/<input name>/round_NN.jsonl (cleaned frames per round) + <outdir>/rounds_index.json (round metadata + discard report)
 
-清洗规则（阈值全部来自 2026-08-30 三份验证数据的实测，详见 FORMAT.md）:
-  1. NaN/Inf 点剔除；|坐标| > 8192 判为野值点（场景域 ≤±4096）；
-  2. 轨道按对象地址重建；段内单帧位移 >2000 或单帧速度 >5000 u/s 处切段
-     （= 瞬移/击杀重生；速度阈值兜住 676~1923 u 的小距离重生跳，且对采样停顿鲁棒）；
-  2b. [fix 2026-08-30] 短距重生二级判据：速度 2100~5000 u/s 且位移 60~2000 u 的帧间跳变，
-     若方向学上是"换道跳"（与段内前 3 步平均滑行方向夹角 >78°，即 cos<0.2；静态目标则要求
-     位移 >100 u；与相邻步构成"跳起-回落"弧对者除外）亦判重生切段。修复对拍发现的
-     "死亡+短距重生落在一帧采样间隙内被并成一段 life"问题（beanClick Valorant 实测重生跳
-     v≈2330~3019 u/s、d≈72~97 u，低于主阈值；详见 analysis/external/cleaner_fix_0830.md）。
-     方向学条件用于豁免两类同量级合法移动：采样/引擎卡顿的同向前窜（cos≈+1）与
-     跳跃动画的起落弧（前后相邻步与跳变反向等幅）。
-  3. 全原点段（死亡残留）丢弃；整轨寿命 <2s 且总位移 ≈0 的轨道丢弃；
-  4. 幽灵轨道剔除（首帧即出现 + 出现帧占比 >95% + 近零移动，如 CDO/预览体）；
-     [fix 2026-10-04] 窗口模式（--epoch-min/max 按局切窗）下三联命中者追加真目标生命周期
-     复核（多段/切段、原点残留、bbox 跨度任一命中即保留，fail-open）：切窗使上一局仍在场/
-     池化复用的真目标同样命中三联判据，直接整轨删除会令 assign_rounds 拿到空目标 → 0 轮。
-  5. 轮次切分：按"一批新目标同时出生"聚类——出生事件间隔 >10s，或全灭持续 >0.05s
-     （约 2 帧）后再有出生 → 新一轮（同 10 秒窗口内出生算同轮，池化地址复用也算出生）。
-  6. [flags 2026-10-05] 三道门（对所有数据生效，阈值标定见常量块注释）：
-     连续坏点迟滞（单点野值/原点不切段）、段最短时长 0.15s、轨道 valid-ratio<40%
-     且段数≥3 整轨丢弃；有 ev=="death" 行（target_poll2 标志位）时 life 的 t_end
-     以 death 行为权威边界，无 death 行（旧文件）回退坐标推导现行为。
-  7. [flags 2026-10-05b] deaths_summary（减法口径，源级）：每槽死亡总数 = 源窗
-     起止 dc 差分（观测源=帧条目 dc 列 + ev=="flag" 补采行，对采样空洞免疫），
-     clean-prefix 信任规则（换绑/跨身份累计步截断，前缀仍可信）；death 行只
-     负责 life 边界与时刻，不参与总数。
-  8. [lives 2026-10-05d] 死亡账本主导生命窗重组（flag 数据根治虚切）：有 death
-     行时，split_track 的坐标切段按权威死亡时刻分组重织——相邻两个死亡之间的
-     所有坐标段 = 一条生命（坐标跳变/坏点降级为段内数据缺口），每条生命 t_end
-     = 死亡时刻，局末无死亡收尾 = 存活。death 行先过账本甄别：无 dc +1 步证的
-     伪迹行（重绑瞬态/复读边沿）与开局残留身份的 carryover 行（切窗模式下身份
-     段账目在出生波前关账，同 dc_slot_deaths carryover 基值哲学）不作边界、只入
-     审计。无 death 行（旧文件）回退坐标推导现行为，逐字节不变。
+Cleaning rules (all thresholds measured on three validation datasets from 2026-08-30, see FORMAT.md):
+  1. Drop NaN/Inf points; |coord| > 8192 is treated as an outlier point (scenario domain ≤±4096);
+  2. Tracks are rebuilt by object address; split segments where single-frame displacement >2000 or single-frame speed >5000 u/s
+     (= teleport/kill respawn; the speed threshold catches small-distance respawn jumps of 676~1923 u and is robust to sampling stalls);
+  2b. [fix 2026-08-30] Secondary short-distance respawn criterion: an inter-frame jump with speed 2100~5000 u/s and displacement 60~2000 u,
+     if directionally a "lane-change jump" (angle >78° vs. mean glide direction of the previous 3 steps in the segment, i.e. cos<0.2; static targets require
+     displacement >100 u; excluding steps forming a "jump-up/fall-back" arc pair with neighbors), also counts as a respawn split. Fixes the issue found in cross-checking:
+     "death + short-distance respawn within one frame's sampling gap merged into a single life" (beanClick Valorant measured respawn jumps
+     v≈2330~3019 u/s, d≈72~97 u, below the main threshold; see analysis/external/cleaner_fix_0830.md).
+     The directional condition exempts two kinds of legitimate movement of the same magnitude: same-direction lurches from sampling/engine stutter (cos≈+1) and
+     the up/down arc of jump animations (adjacent steps opposite to the jump with equal magnitude).
+  3. Drop all-origin segments (death residue); drop tracks with total lifetime <2s and total displacement ≈0;
+  4. Remove phantom tracks (present from the first frame + present in >95% of frames + near-zero movement, e.g. CDO/preview actors);
+     [fix 2026-10-04] In window mode (--epoch-min/max per-round window cut), tracks matching all three get an extra real-target lifecycle
+     recheck (multi-segment/splits, origin residue, bbox span — any hit keeps it, fail-open): the window cut makes real targets still present from the previous round/
+     pool-reused also match the triple criterion; deleting whole tracks outright would give assign_rounds empty targets → 0 rounds.
+  5. Round splitting: cluster by "a batch of new targets born simultaneously" — birth events spaced >10s apart, or all dead for >0.05s
+     (about 2 frames) followed by a birth → new round (births within the same 10s window count as the same round; pooled address reuse also counts as birth).
+  6. [flags 2026-10-05] Three gates (apply to all data; threshold calibration in the constants block comments):
+     consecutive-bad-point hysteresis (single outlier/origin points don't split), min segment duration 0.15s, track valid-ratio<40%
+     with ≥3 segments drops the whole track; when ev=="death" rows exist (target_poll2 flag bit), a life's t_end
+     uses the death row as the authoritative boundary; without death rows (old files) fall back to the current coordinate-derived behavior.
+  7. [flags 2026-10-05b] deaths_summary (subtractive basis, source-level): total deaths per slot = diff of dc between
+     source window start and end (observation sources = dc column of frame entries + ev=="flag" supplementary rows, immune to sampling holes),
+     clean-prefix trust rule (rebind/cross-identity accumulation steps truncate, prefix remains trustworthy); death rows are only
+     responsible for life boundaries and timestamps, not counted in totals.
+  8. [lives 2026-10-05d] Death-ledger-driven life window rebuild (root fix for false splits in flag data): when death
+     rows exist, split_track's coordinate segments are regrouped by authoritative death times — all coordinate segments between two adjacent deaths
+     = one life (coordinate jumps/bad points degrade to intra-segment data gaps), each life's t_end
+     = death time; ending at round end without death = survived. Death rows are first vetted by the ledger: artifact rows without a dc +1 step as evidence
+     (rebind transients/re-read edges) and carryover rows of identities left over from round start (in window-cut mode the identity
+     segment ledger closes before the birth wave, same carryover baseline philosophy as dc_slot_deaths) are not used as boundaries, only logged
+     for audit. Without death rows (old files) fall back to the current coordinate-derived behavior, byte-for-byte unchanged.
 
-用法:
+Usage:
     PYTHONIOENCODING=utf-8 ~/AppData/Local/Programs/Python/Python39/python cleaner.py <input.jsonl> [more.jsonl ...]
-    可选: --outdir cleaned  --jump-dist 2000  --jump-speed 5000  --bound 8192
+    Optional: --outdir cleaned  --jump-dist 2000  --jump-speed 5000  --bound 8192
                        --birth-gap 10  --dead-gap 0.2  --min-life 2
-纯本地只读工具：只读输入 JSONL，不触碰游戏进程。
+Purely local read-only tool: only reads input JSONL, never touches the game process.
 """
 import argparse
 import bisect
@@ -53,57 +53,57 @@ import os
 import sys
 
 JUMP_DIST = 2000.0
-JUMP_SPEED = 5000.0     # 单帧速度阈值 u/s（实测最小重生跳速 ≈8450 u/s；正常移动 ≤~2000 u/s）
-# ---- [fix 2026-08-30] 短距重生二级判据常量（取证见 analysis/external/cleaner_fix_0830.md） ----
-RESPAWN2_SPEED = 2100.0   # 二级判据速度下限 u/s（实测短距重生跳 2330~4156；滑行/走位 ≤~2000）
-RESPAWN2_DIST = 60.0      # 二级判据位移下限 u（实测重生跳 68~128；滑行步 ≤36、卡顿前窜 60~69）
-LANE_COS = 0.2            # 跳变方向 vs 段内滑行方向：cos < 该值(夹角>78°)判换道重生
-                          # （实测换道重生 cos −0.64~−0.99；同向卡顿前窜 cos≈+1；跳跃动画 +0.34）
-AMBIENT_STATIC_SPEED = 50.0   # 段内前 3 步均速 < 该值判"静态目标"（实测静态轨步进恒 0）
-RESPAWN2_STATIC_DIST = 100.0  # 静态目标的二级判据位移下限 u（墙靶重生实测 128；动画跳 ≤90）
-BOUND = 8192.0          # 坐标出界阈值（KovaaK's 场景域实测 ≤±4608，含裕量）
+JUMP_SPEED = 5000.0     # single-frame speed threshold u/s (measured min respawn jump speed ≈8450 u/s; normal movement ≤~2000 u/s)
+# ---- [fix 2026-08-30] Secondary short-distance respawn criterion constants (evidence in analysis/external/cleaner_fix_0830.md) ----
+RESPAWN2_SPEED = 2100.0   # secondary criterion min speed u/s (measured short respawn jumps 2330~4156; glide/strafe ≤~2000)
+RESPAWN2_DIST = 60.0      # secondary criterion min displacement u (measured respawn jumps 68~128; glide steps ≤36, stutter lurches 60~69)
+LANE_COS = 0.2            # jump direction vs. in-segment glide direction: cos < this (angle>78°) means lane-change respawn
+                          # (measured lane-change respawn cos −0.64~−0.99; same-direction stutter lurch cos≈+1; jump animation +0.34)
+AMBIENT_STATIC_SPEED = 50.0   # mean speed of previous 3 steps in segment < this means "static target" (measured static track steps always 0)
+RESPAWN2_STATIC_DIST = 100.0  # secondary criterion min displacement u for static targets (wall target respawn measured 128; animation jump ≤90)
+BOUND = 8192.0          # coordinate out-of-bounds threshold (KovaaK's scenario domain measured ≤±4608, with margin)
 ORIGIN_EPS = 1.0
 MIN_MOVE = 1.0
 MIN_LIFE = 2.0
 MIN_SAMPLES = 3
 BIRTH_GAP = 10.0
 DEAD_GAP = 0.05
-                        # 实测：局内重生空窗 ≤1 帧(0.031s)，换局空窗 ≥2 帧(0.063s)，取中间。
+                        # Measured: in-round respawn gap ≤1 frame (0.031s), round-change gap ≥2 frames (0.063s); take the middle.
 PHANTOM_RATIO = 0.95
-PHANTOM_SPEED = 10.0    # 幽灵轨道速度上限 u/s（实测幽灵 0~2.8 u/s；真目标 ≥90 u/s）
-# [fix 2026-10-04] 窗口模式幽灵豁免（D2 判据）：bbox 净跨度 ≥ 该值判真目标保留。
-# 慢速真目标也会单调漂移（5 u/s × 60s = 300u），CDO/预览体变换冻结、跨度 ≈0 —— 二者可判别。
+PHANTOM_SPEED = 10.0    # phantom track max speed u/s (measured phantoms 0~2.8 u/s; real targets ≥90 u/s)
+# [fix 2026-10-04] Window-mode phantom exemption (D2 criterion): net bbox span ≥ this value means real target, keep.
+# Slow real targets also drift monotonically (5 u/s × 60s = 300u), while CDO/preview actor transforms are frozen with span ≈0 — the two are distinguishable.
 PHANTOM_SPAN_KEEP = 50.0
-# 阈值依据 .zcode/anchor-research-1005/REPORT.md 三局标定（54075 31Hz 健康 /
-# 54077 200Hz 温和池化 / 54078 200Hz 池化事故）：
-BAD_STREAK_CUT = 2        # 门1 连续坏点迟滞：连续 ≥2 个野值/原点点才切段，单点不切。
-                          # 200Hz 把死亡瞬态拆成 valid→origin→garbage 逐态采样，
-                          # 单点即切把一个死亡周期切成多段（54078: 315 lives/215 垃圾，
-                          # 31Hz 同场景仅 41）；真实死亡的原点残留持续多帧，不受影响。
-MIN_SEG_DUR = 0.15        # 门2 段最短时长 s：替代 Hz 相关的 MIN_SAMPLES=3（200Hz 下
-                          # 3 帧=15ms 的闪烁微段全部成为合法 life，54078 垃圾微段
-                          # 中位 18 样本/0.09s）；真实 strafing life p25≥1.2s，裕量大。
-TRACK_VALID_RATIO = 0.40  # 门3 轨道级 valid-ratio：有效点(非野值/原点)占比 < 该值且
-                          # 段数 ≥ TRACK_MIN_SEGMENTS → 整轨丢弃入审计。标定：池化
-                          # 幽灵 tid15 valid 2331/13046=18%，真目标 >80%（REPORT E7）。
-TRACK_MIN_SEGMENTS = 3    # 门3 联合条件"段数多"：54078 幽灵轨 13~84 段，
-                          # 真目标偶发 1~2 段（局末清场/出窗）不波及。
-DEATH_PAIR_AFTER = 0.25   # 有 death 行时 life 权威边界的后垫配对窗 s：死亡帧坐标
-                          # 可能已坏使坐标段提前 1~2 帧结束；窗值与 merge 的
-                          # CLICK2DEATH_MAX(0.25) 同族，E2 实测配对残差 ±150ms 内。
-DC_MAX = 1000000         # [flags 2026-10-05c] dc 合理上限：身份换绑后 float 比特被
-                          # 当 i32 读的垃圾值 ≥0x3F800000(=1065353216，1.0f 比特)，
-                          # 1e6 上界全覆盖（真实死亡计数会话内远小于此）；超限观测
-                          # 视为无观测丢弃（mini#2 语料 0x23c3b19e020/0x53020100/
-                          # 0x5302c040 实证）。与 target_poll2.DC_MAX 同值勿单边改。
-RESYNC_MIN_RUN = 3       # [flags 2026-10-05c] 异常重同步前瞻：坏步（跳变≥2/回退）
-                          # 之后连续干净 +1 步数达该值 → 判定坏步=身份边界（读断层
-                          # 累积/换绑复位），从坏步后新基线续计；不足 → 截断。
-                          # 全语料（smoke1/2/3 共 14 局）标定：唯一需回溯的真实跳变
-                          # （mini#2 e020 断层 +10）跳后 +1 游程=33；全部幻影跳变
-                          # （158/572/126/59 冻结类）跳后游程=0——区分度充分。
-DEATH_ROW_TOL = 0.1      # [lives 2026-10-05d] death 行与账本 +1 步的时刻匹配容差 s：
-                          # 两者同源同 tick（实测逐条同刻），0.1 只兜采样慢步。
+# Thresholds based on three-round calibration in .zcode/anchor-research-1005/REPORT.md (54075 31Hz healthy /
+# 54077 200Hz mild pooling / 54078 200Hz pooling incident):
+BAD_STREAK_CUT = 2        # Gate 1 consecutive-bad-point hysteresis: split only on ≥2 consecutive outlier/origin points, not single points.
+                          # 200Hz samples the death transient state by state as valid→origin→garbage;
+                          # splitting on a single point cuts one death cycle into many segments (54078: 315 lives/215 garbage,
+                          # only 41 at 31Hz in the same scenario); real deaths' origin residue lasts multiple frames, unaffected.
+MIN_SEG_DUR = 0.15        # Gate 2 min segment duration s: replaces Hz-dependent MIN_SAMPLES=3 (at 200Hz
+                          # 3 frames=15ms flicker micro-segments all become valid lives; 54078 garbage micro-segments
+                          # median 18 samples/0.09s); real strafing life p25≥1.2s, ample margin.
+TRACK_VALID_RATIO = 0.40  # Gate 3 track-level valid-ratio: share of valid points (non-outlier/origin) < this value and
+                          # segment count ≥ TRACK_MIN_SEGMENTS → drop the whole track into audit. Calibration: pooled
+                          # ghost tid15 valid 2331/13046=18%, real targets >80% (REPORT E7).
+TRACK_MIN_SEGMENTS = 3    # Gate 3 joint condition "many segments": 54078 ghost tracks have 13~84 segments,
+                          # real targets occasionally 1~2 segments (end-of-round clear/out of window) are unaffected.
+DEATH_PAIR_AFTER = 0.25   # Trailing pad pairing window (s) for authoritative life boundaries when death rows exist: death-frame coordinates
+                          # may already be corrupt, ending the coordinate segment 1~2 frames early; window value is in the same family as merge's
+                          # CLICK2DEATH_MAX(0.25); E2 measured pairing residual within ±150ms.
+DC_MAX = 1000000         # [flags 2026-10-05c] sane upper bound for dc: after identity rebind, float bits
+                          # read as i32 give garbage values ≥0x3F800000(=1065353216, bits of 1.0f),
+                          # a 1e6 cap covers them all (real death counts within a session are far below this); over-limit observations
+                          # are dropped as no observation (evidenced by mini#2 corpus 0x23c3b19e020/0x53020100/
+                          # 0x5302c040). Same value as target_poll2.DC_MAX; do not change one side only.
+RESYNC_MIN_RUN = 3       # [flags 2026-10-05c] lookahead for anomaly resync: after a bad step (jump≥2/rollback)
+                          # if consecutive clean +1 steps reach this value → bad step is judged an identity boundary (accumulated read
+                          # gaps/rebind reset), continue counting from a new baseline after the bad step; otherwise → truncate.
+                          # Calibrated on full corpus (smoke1/2/3, 14 rounds total): the only real jump needing backtracking
+                          # (mini#2 e020 gap +10) has a post-jump +1 run=33; all phantom jumps
+                          # (158/572/126/59 frozen type) have post-jump run=0 -- ample separation.
+DEATH_ROW_TOL = 0.1      # [lives 2026-10-05d] time-match tolerance (s) between death rows and ledger +1 steps:
+                          # both share source and tick (measured identical time per entry); 0.1 only covers slow sampling steps.
 CARRYOVER_PRE_MARGIN_S = 10.0
 COORD_DP = 3
 
@@ -113,21 +113,21 @@ def fmt_addr(a):
 
 
 def load_frames(path, epoch_window=None):
-    """读 JSONL → 按时间排序的帧列表 [{t, targets:[(addr,x,y,z)]}]。
-    [v2.1] 跳过 ev 非 frame/None 的行（target_poll2 的 clock_map/scale 旁线），
-    并带出 clock_map 的 epoch 锚（→ rounds_index source 的 t0_epoch）。
-    注意：旧版 cleaner 吃新录制文件会把 clock_map 的 epoch 值当 t 排到末尾——
-    两个补丁必须配套升级。
-    [v2.2] epoch_window=(lo, hi)（绝对纪元秒）：按 epoch(t)=clock_map.t+t 只保留
-    窗内帧（按局增量切窗用）；文件缺 clock_map 锚时返回空（该源记零轮次）。
-    [flags 2026-10-05] 带出 ev=="death" 事件行（target_poll2 标志位死亡边沿）
-    → [{t, addr, dc}]，同样受 epoch_window 过滤；帧 targets 条目的第 5/6 列
-    （hp/dc）此处不消费——权威边界只吃 death 行，hp 列留给伤害/TTK 分析。
-    返回 (frames, bad, clock_map, deaths)；deaths 为空 = 旧文件，走坐标推导
-    现行为（逐字节不变）。
-    [flags 2026-10-05b] 帧条目第 6 列 dc 与 ev=="flag" 观测行（坐标缺席帧的
-    dc 补采，target_poll2 配套）→ dc_obs：{addr: [(t, dc)] 升序}，供
-    deaths_summary 减法口径（窗口起止 dc 差分，对采样空洞免疫）。"""
+    """Read JSONL → time-sorted frame list [{t, targets:[(addr,x,y,z)]}].
+    [v2.1] Skip rows whose ev is not frame/None (target_poll2's clock_map/scale side lines),
+    and carry out clock_map's epoch anchor (→ t0_epoch of rounds_index source).
+    Note: an old cleaner reading new recordings will sort clock_map's epoch value as t to the end --
+    both patches must be upgraded together.
+    [v2.2] epoch_window=(lo, hi) (absolute epoch seconds): keep only frames with epoch(t)=clock_map.t+t
+    inside the window (used for incremental per-round window cut); returns empty if file lacks clock_map anchor (source records zero rounds).
+    [flags 2026-10-05] Carry out ev=="death" event rows (target_poll2 flag-based death edges)
+    → [{t, addr, dc}], also filtered by epoch_window; columns 5/6 of frame targets entries
+    (hp/dc) are not consumed here -- authoritative boundaries use only death rows; hp column is left for damage/TTK analysis.
+    Returns (frames, bad, clock_map, deaths); empty deaths = old file, uses coordinate-derived
+    current behavior (byte-for-byte unchanged).
+    [flags 2026-10-05b] Column 6 dc of frame entries and ev=="flag" observation rows (dc backfill for
+    frames lacking coordinates, paired with target_poll2) → dc_obs: {addr: [(t, dc)] ascending}, for
+    deaths_summary subtraction method (dc diff between window start/end, immune to sampling gaps)."""
     frames = []
     deaths = []
     dc_obs = {}
@@ -203,7 +203,7 @@ def load_frames(path, epoch_window=None):
 
 
 def is_bad_coord(x, y, z, bound):
-    """野值判定：NaN/Inf 或出界。"""
+    """Outlier check: NaN/Inf or out of bounds."""
     for v in (x, y, z):
         if math.isnan(v) or math.isinf(v) or abs(v) > bound:
             return True
@@ -223,15 +223,15 @@ def build_tracks(frames):
 
 
 def _is_lane_shift(cur, jump_vec, jump_d, cfg):
-    """[fix 2026-08-30] 二级短距重生判据的方向学检查：跳变是否为"换道跳"。
+    """[fix 2026-08-30] Directional check for the secondary short-distance respawn criterion: is the jump a "lane-switch jump"?
 
-    cur 为当前段（末点 = 跳变前一点）；jump_vec/jump_d 为跳变位移向量/长度。
-    环境运动取段内最后 ≤3 步：
-      - 均速 < ambient_static_speed（静态目标，如墙靶）：位移 > respawn2_static_dist 判重生
-        （实测墙靶短距重生 128 u；跳跃动画起落 ≤90 u，不切）；
-      - 否则（滑行目标）：跳变方向与平均滑行方向的 cos < lane_cos（夹角 >78°）判重生
-        （实测换道重生 cos −0.64~−0.99；同向卡顿前窜 cos≈+1，不切）。
-    段内无历史步，或平均滑行向量退化（|mean| < 2 u，方向不可信，如减速到停）→ False。
+    cur is the current segment (last point = the point before the jump); jump_vec/jump_d are the jump displacement vector/length.
+    Ambient motion uses the last ≤3 steps within the segment:
+      - mean speed < ambient_static_speed (static target, e.g. wall target): displacement > respawn2_static_dist means respawn
+        (measured wall-target short-distance respawn 128 u; jump animation rise/fall ≤90 u, no split);
+      - otherwise (sliding target): cos between the jump direction and mean sliding direction < lane_cos (angle >78°) means respawn
+        (measured lane-switch respawn cos −0.64~−0.99; same-direction stutter lunge cos≈+1, no split).
+    No history steps in the segment, or degenerate mean sliding vector (|mean| < 2 u, direction unreliable, e.g. decelerating to a stop) → False.
     """
     n = min(3, len(cur) - 1)
     if n < 1:
@@ -257,9 +257,9 @@ def _is_lane_shift(cur, jump_vec, jump_d, cfg):
 
 
 def _is_hop_arc(pts, i, jump_d):
-    """[fix 2026-08-30] 跳跃动画保护：跳变的前/后相邻一步若与跳变反向平行且幅度相近，
-    判为"跳起-落下"弧的第二/第一腿（实测弧腿对：|73~80| u 两腿 31 ms 内成对、点积<0），
-    不是重生。换道重生的后继步沿新方向滑行（与跳变点积 >0），不受影响。
+    """[fix 2026-08-30] Jump-animation guard: if the step immediately before/after a jump is antiparallel to the jump with similar magnitude,
+    treat it as the second/first leg of a "jump up - land" arc (measured arc-leg pairs: |73~80| u, both legs paired within 31 ms, dot product <0),
+    not a respawn. After a lane-change respawn, the following step glides along the new direction (dot product with the jump >0), so it is unaffected.
     """
     def _vec(k):
         return (pts[k][1] - pts[k - 1][1], pts[k][2] - pts[k - 1][2], pts[k][3] - pts[k - 1][3])
@@ -278,16 +278,16 @@ def _is_hop_arc(pts, i, jump_d):
 
 
 def split_track(pts, cfg):
-    """单地址轨道 → (有效段列表, 统计)。
+    """Single-address track → (list of valid segments, stats).
 
-    切段时机：野值/原点点、单帧位移 > jump_dist、单帧速度 > jump_speed、
-    [fix 2026-08-30] 二级短距重生判据（速度/位移低于主阈值但方向学为换道跳，见 2b）。
-    返回的段只含有效点；全原点/野值段整体丢弃（计入 stats）。
-    [flags 2026-10-05] 三道门之一/之二（对所有数据生效）：
-      门1 连续坏点迟滞：连续 ≥ bad_streak_cut 个野值/原点点才切段，单点不切——
-          跳过坏点、段与 prev 保持，下一个有效点仍走跳变判据（重生跳经坏点不漏切，
-          传感器单帧闪坏不再把一个 life 切成两段）；
-      门2 段最短时长：kept 需 duration ≥ min_seg_dur（MIN_SAMPLES 保留兜底）。
+    Segment split triggers: outliers/origin points, per-frame displacement > jump_dist, per-frame speed > jump_speed,
+    [fix 2026-08-30] secondary short-distance respawn criterion (speed/displacement below the main threshold but directionally a lane-change jump, see 2b).
+    Returned segments contain only valid points; all-origin/all-outlier segments are discarded entirely (counted in stats).
+    [flags 2026-10-05] Gates 1 and 2 of three (apply to all data):
+      Gate 1, bad-point streak hysteresis: split only after ≥ bad_streak_cut consecutive outliers/origin points; a single point does not split --
+          bad points are skipped, segment and prev are kept, and the next valid point still goes through the jump criterion (respawn jumps across bad points are not missed,
+          and a single-frame sensor glitch no longer splits one life into two segments);
+      Gate 2, minimum segment duration: kept requires duration ≥ min_seg_dur (MIN_SAMPLES kept as fallback).
     """
     lives = []
     cur = []
@@ -357,23 +357,23 @@ def split_track(pts, cfg):
 
 
 def _dc_walk(series, resync_run=RESYNC_MIN_RUN):
-    """[lives 2026-10-05d] dc 账本共享走查：dc_slot_deaths 的步进/重同步状态机
-    原样抽出（同一走查两个消费方，防口径漂移），并附加死亡步与身份段结构供
-    death 行甄别（_reorganize_addr）消费。
+    """[lives 2026-10-05d] Shared walk over the dc ledger: the step/resync state machine of dc_slot_deaths
+    extracted verbatim (one walk, two consumers, to prevent definition drift), plus death steps and identity-segment structure
+    for consumption by death-row screening (_reorganize_addr).
 
-    返回 dict：
-      deaths/trusted/untrusted_from/start_dc/end_dc/first_t/last_t/n_obs —— 与
-      dc_slot_deaths 同义（untrusted_from 未取整，格式化在 dc_slot_deaths）；
-      steps: [(t_step, dc_after, ctx_clean_end, weight)] —— 每个计入的死亡步（干净 +1
-        与重同步跳变，跳变按坏步观测时刻记一次、deaths 记跳变差值），
-        ctx_clean_end = 该步所属身份段的干净账目关账时刻；weight = 该步承载的
-        死亡数（+1 步=1；[fix 2026-10-09] 跳变步>1：盲窗期个体死亡时刻采集端
-        未观测，权重仅入账不可回溯为边界）；
-      contexts: [{t0, clean_end, trusted_close, tainted, deaths}] —— 身份段：
-        相邻成功重同步坏步之间的观测区间；前瞻失败的坏步同样关账（trusted_close
-        =False，其后冻结区不换身份，直至下一个成功重同步）；末段 clean_end=
-        末次观测。t0 供出生波锚（W）取"最终身份段起点"。
-    series 为空返回 None。"""
+    Returns dict:
+      deaths/trusted/untrusted_from/start_dc/end_dc/first_t/last_t/n_obs -- same
+      meaning as in dc_slot_deaths (untrusted_from is not rounded; formatting happens in dc_slot_deaths);
+      steps: [(t_step, dc_after, ctx_clean_end, weight)] -- every counted death step (clean +1
+        and resync jumps; a jump is recorded once at the bad step's observation time, with deaths counting the jump delta),
+        ctx_clean_end = time at which the clean ledger of the step's identity segment is closed; weight = number of deaths
+        carried by the step (+1 step = 1; [fix 2026-10-09] jump step > 1: individual death times during the blind window were
+        not observed by capture, so the weight is only booked and cannot be traced back as a boundary);
+      contexts: [{t0, clean_end, trusted_close, tainted, deaths}] -- identity segments:
+        observation intervals between adjacent successfully resynced bad steps; bad steps that fail lookahead also close the ledger (trusted_close
+        =False; the frozen zone after them keeps the same identity until the next successful resync); last segment clean_end=
+        last observation. t0 lets the spawn-wave anchor (W) take the "start of the final identity segment".
+    Returns None if series is empty."""
     if not series:
         return None
     n = len(series)
@@ -456,23 +456,23 @@ def _dc_walk(series, resync_run=RESYNC_MIN_RUN):
 
 
 def dc_slot_deaths(series, resync_run=RESYNC_MIN_RUN):
-    """[flags 2026-10-05b/c] 单槽减法口径：分段差分求和（对采样空洞免疫）。
+    """[flags 2026-10-05b/c] Single-slot subtraction basis: segmented diff summation (immune to sampling holes).
 
-    series: [(t, dc)] 升序（同槽，源窗内）。账本按"可信段"累计：
-      步长 ∈ {0, +1} = 干净（观测空洞免疫——dc 单调计数器，段内首末即差分）；
-      坏步（跳变 ≥2 或回退 <0）= 身份更替/类型错位/换绑复位，处理按前瞻：
-        坏步后 +1 游程（0 步不打断）≥ resync_run → 坏步是身份边界，从坏步后
-          新基线续计（新段）——
-          跳变续计 = 同槽读断层累积（mini#2 e020：断层 +10，跳后 33 步全 +1）；
-          回退续计 = 换绑复位后同地址干净爬升（TF180/1wall：carryover 基值
-          掉 0 后整局 +N 全 +1，6 目标 22+18+17+17+18+14=106 严丝合缝）；
-        游程不足 → 截断（trusted=False，前缀段照计）——全部幻影跳变
-          （smoke1 dc=158 冻结、572、smoke2 0→126、mini#2 1→59）跳后游程=0，
-          在全语料上零复活。
-    deaths = Σ 各可信段（段末-段基）；trusted=False 表示存在未通过前瞻的坏步
-    （untrusted_from=截断时刻），前缀段已计入。返回 dict 或 None（series 空）。
-    [lives 2026-10-05d] 走查抽至 _dc_walk 共享，本函数只做结果格式化——
-    输出与 2026-10-05b/c 版逐字段等价。"""
+    series: [(t, dc)] ascending (same slot, within source window). The ledger accumulates over "trusted segments":
+      step ∈ {0, +1} = clean (immune to observation holes -- dc is a monotonic counter, so first/last within a segment gives the diff);
+      bad step (jump ≥2 or backward step <0) = identity change/type misalignment/rebind reset, handled by lookahead:
+        +1 run after the bad step (0 steps don't break it) ≥ resync_run → the bad step is an identity boundary; continue counting from
+          a new baseline after the bad step (new segment) --
+          continue after jump = accumulated same-slot read discontinuity (mini#2 e020: discontinuity +10, all 33 steps after the jump +1);
+          continue after backward step = clean climb at the same address after rebind reset (TF180/1wall: carryover base value
+          drops to 0, then the whole round +N all +1, 6 targets 22+18+17+17+18+14=106 matches exactly);
+        run too short → truncate (trusted=False, prefix segments still counted) -- all phantom jumps
+          (smoke1 dc=158 frozen, 572, smoke2 0→126, mini#2 1→59) have run=0 after the jump,
+          zero revivals across the entire corpus.
+    deaths = Σ over trusted segments (segment end - segment base); trusted=False means a bad step failed the lookahead
+    (untrusted_from=truncation time); prefix segments are already counted. Returns a dict, or None (series empty).
+    [lives 2026-10-05d] The walk was extracted into the shared _dc_walk; this function only formats the result --
+    output is field-for-field equivalent to the 2026-10-05b/c version."""
     walk = _dc_walk(series, resync_run)
     if walk is None:
         return None
@@ -487,17 +487,17 @@ def dc_slot_deaths(series, resync_run=RESYNC_MIN_RUN):
 
 
 def _regroup_lives(segs, boundaries, pair_after=DEATH_PAIR_AFTER):
-    """[lives 2026-10-05d] 按权威死亡边界把 split_track 的坐标段分组重织成生命窗。
+    """[lives 2026-10-05d] Regroup split_track's coordinate segments into life windows by authoritative death boundaries.
 
-    boundaries: 已甄别接受的死亡时刻。配对规则承自旧 bind_deaths：边界 d 由
-    某坐标段 s 支持当且仅当 s.t_start <= d <= s.t_end + pair_after（后垫吸收
-    死亡帧坐标已坏、坐标段提前 1~2 帧结束的情形）；无支持段的边界不充当边界
-    （计入 unpaired——落在采样洞/生命间隙里的死亡行）。分组：相邻两个死亡
-    之间的所有坐标点 = 一条生命（坐标切段并回，跳变/坏点降级为段内数据缺口，
-    views 采样在缺口处由插值层返回 None=目标不可见）；死亡晚于最后坐标时，
-    追加同位置的死亡端点，保留末次观测时刻；末尾无死亡收尾的坐标内容 = 局末存活
-    生命（t_end=自然坐标末尾，death_event=False）。相邻边界之间无坐标点
-    （死亡-重生同帧间隙）不产空生命，只推进边界。返回 (lives, n_unpaired)。
+    boundaries: vetted, accepted death times. Pairing rule inherited from the old bind_deaths: boundary d is
+    supported by coordinate segment s iff s.t_start <= d <= s.t_end + pair_after (the trailing pad absorbs
+    cases where death-frame coordinates are already bad and the segment ends 1~2 frames early); boundaries with no supporting segment don't act as boundaries
+    (counted in unpaired -- death rows falling in sampling holes/gaps between lives). Grouping: all coordinate points between two adjacent deaths
+    = one life (coordinate segment splits are merged back; jumps/bad points degrade to in-segment data gaps,
+    and views sampling at gaps returns None from the interpolation layer = target not visible); when the death is later than the last coordinate,
+    append a death endpoint at the same position, keeping the last observation time; trailing coordinate content with no death ending = life surviving at round end
+    (t_end=natural end of coordinates, death_event=False). No coordinate points between adjacent boundaries
+    (death-respawn same-frame gap) produces no empty life, only advances the boundary. Returns (lives, n_unpaired).
     """
     bounds = sorted(set(boundaries))
     intervals = sorted((min(p[0] for p in seg), max(p[0] for p in seg))
@@ -532,28 +532,28 @@ def _regroup_lives(segs, boundaries, pair_after=DEATH_PAIR_AFTER):
 
 
 def _reorganize_addr(lives, rows, series, cfg, anchor):
-    """[lives 2026-10-05d][carryover v2 2026-10-09] 单 addr 死亡账本主导生命窗
-    重组（flag 路径核心）。
+    """[lives 2026-10-05d][carryover v2 2026-10-09] Single-addr death-ledger-driven life window
+    reorganization (core of the flag path).
 
-    lives: split_track 输出段；rows: [(t, dc)] 该 addr 的 death 行；series:
-    dc 观测账本（None=无账本）；anchor: 切窗模式 carryover 锚（stats 锚，源
-    相对 t 域；None=全文件模式，不做 carryover 甄别）。返回
-    (new_lives, boundaries, audit)。
+    lives: segments output by split_track; rows: [(t, dc)] death rows for this addr; series:
+    dc observation ledger (None = no ledger); anchor: carryover anchor in window-cut mode (stats anchor, source-
+    relative t domain; None = full-file mode, no carryover screening). Returns
+    (new_lives, boundaries, audit).
 
-    甄别两级（被甄别掉的行只入审计、不充当边界）：
-      R1 步证：行 (t, dc) 须命中账本计入死亡步 (t_step, dc_after)：
-        dc_after==dc 且 |t-t_step|<=death_row_tol。无步证 = 采集伪迹
-        （重绑瞬态复读/边沿——如 TF180 语料 t=0.102 与 59.974 的 dc=0 行）。
-        无账本时豁免（退化为旧行配对语义：行直接作为候选边界）。
-      R2 carryover（切窗模式）：命中步所属身份段 clean_end < 锚 = 上一局残留
-        身份——账目在 stats 锚前关账（前垫区就是上一局尾巴），同 dc_slot_deaths
-        对 carryover 基值的截断哲学；其死亡不是本局生命边界。账目在锚后关账
-        的死亡无论身份段何时开启（开局延续/局中换绑重生）都放行。
-    无行无账本 → 回退坐标切分（audit["fallback"]=True，行为同旧文件路径）；
-    无行有账本 → 全部并回单条生命（账本背书"从未死亡"）。
-    audit["ok"]：局内账本死亡数 == 接受行数、无 unpaired、生命数 ∈
-    {边界数, 边界数+1}（局末存活 0/1 条）——供 ingest known_issues 语义与
-    per-addr 审计消费。"""
+    Two-level screening (screened-out rows go only to the audit and do not act as boundaries):
+      R1 step evidence: row (t, dc) must hit a counted death step (t_step, dc_after) in the ledger:
+        dc_after==dc and |t-t_step|<=death_row_tol. No step evidence = capture artifact
+        (rebind transient re-read/edge - e.g. the dc=0 rows at t=0.102 and 59.974 in the TF180 corpus).
+        Exempt when there is no ledger (degrades to old row-pairing semantics: rows directly become candidate boundaries).
+      R2 carryover (window-cut mode): identity segment of the hit step has clean_end < anchor = leftover
+        identity from the previous round - the account closed before the stats anchor (the front padding is the previous round's tail), same
+        truncation philosophy as dc_slot_deaths for the carryover base value; its death is not a life boundary of this round. Deaths whose account closes after the anchor
+        are allowed regardless of when the identity segment opened (carried over from round start / mid-round rebind respawn).
+    No rows, no ledger → fall back to coordinate splitting (audit["fallback"]=True, same behavior as the old file path);
+    no rows but ledger → merge all back into a single life (ledger vouches "never died").
+    audit["ok"]: in-round ledger death count == accepted row count, no unpaired, life count ∈
+    {boundary count, boundary count+1} (0/1 lives alive at round end) - consumed by ingest known_issues semantics and
+    per-addr audit."""
     audit = {"death_rows": len(rows), "bound": 0, "unbacked": 0, "carryover": 0,
              "unpaired": 0, "deaths_unresolved_jump": 0}
     resync_run = int(cfg.get("resync_min_run", RESYNC_MIN_RUN))
@@ -612,24 +612,24 @@ def seg_stats(seg):
 
 
 def find_phantoms(frames, cleaned, cfg, cut_stats=None):
-    """幽灵轨道：首帧(首个非空帧)即出现 + 出现帧占比>阈值 + 近零移动。
+    """Phantom tracks: present from the first frame (first non-empty frame) + appearance-frame ratio > threshold + near-zero movement.
 
-    机制：TargetHudComponent owner 扫描会把 CDO/预览体等非目标对象一并捞进来，
-    它们从采样开始就存在、贯穿全部帧、几乎不动。
-    [fix 2026-10-04] 窗口模式（epoch_window 非空）下，"真目标不可能贯穿局间空窗"的
-    前提不成立：切窗把多局内容裁进同一段轨，上一局仍在场/池化复用的真目标（target_poll2
-    校准注释即按此假设建模）会以同样的三联特征命中判据，整轨删除会让 assign_rounds
-    拿到空目标 → 0 轮。故窗口模式对命中三联判据的轨道追加"真目标生命周期复核"，
-    任一命中即保留（fail-open），返回 (phantoms, kept_ambiguous)；全程模式复核分支
-    不进入、行为不变。判别原理——CDO/预览体是类默认对象，变换冻结、永不死亡：
-      D1a 多段（len(lives)>1）或发生过跳变/二级重生切段：真目标被击杀必有切段，
-          CDO 恒单段零切段；
-      D1b 出现过原点残留点：真目标死亡时 RootComponent 读回 0 留原点残留
-          （FORMAT §1.3.4），CDO 永不读原点；
-      D2  bbox 净跨度 ≥ phantom_span_keep：慢速真目标也单调漂移（5 u/s × 60s = 300u），
-          CDO 冻结跨度 ≈0。
-    cut_stats：clean_file 的 per_addr_stats（addr → {jump_cuts, respawn2_cuts,
-    origin_points, ...}），供 D1 判据取段统计；None 时判据退化为仅用 lives 形状。
+    Mechanism: the TargetHudComponent owner scan also scoops up non-target objects such as CDOs/preview actors;
+    they exist from the start of sampling, span all frames, and barely move.
+    [fix 2026-10-04] In window mode (epoch_window non-empty), the premise that "a real target cannot span the inter-round gap"
+    does not hold: the window cut trims multiple rounds into the same track segment, and a real target still present from the previous round / pooled for reuse (the target_poll2
+    calibration notes model exactly this assumption) matches the triple criterion with the same features; deleting the whole track would give assign_rounds
+    empty targets → 0 rounds. So in window mode, tracks matching the triple criterion get an extra "real-target lifecycle recheck",
+    and any hit keeps the track (fail-open), returning (phantoms, kept_ambiguous); in full-session mode the recheck branch
+    is not entered and behavior is unchanged. Discrimination principle: CDOs/preview actors are class default objects with frozen transforms that never die:
+      D1a multiple segments (len(lives)>1) or a jump/secondary-respawn segment split occurred: a killed real target always has a segment split,
+          a CDO is always a single segment with zero splits;
+      D1b origin residual points appeared: when a real target dies, RootComponent reads back 0, leaving origin residuals
+          (FORMAT §1.3.4); a CDO never reads the origin;
+      D2  bbox net span ≥ phantom_span_keep: even slow real targets drift monotonically (5 u/s × 60s = 300u),
+          while a frozen CDO's span is ≈0.
+    cut_stats: clean_file's per_addr_stats (addr → {jump_cuts, respawn2_cuts,
+    origin_points, ...}), giving the D1 criteria segment statistics; when None, the criteria degrade to using only the shape of lives.
     """
     total = len(frames)
     if total == 0:
@@ -688,13 +688,13 @@ def find_phantoms(frames, cleaned, cfg, cut_stats=None):
 
 
 def assign_rounds(targets, cfg):
-    """按出生波次聚类。targets: {addr: [life_seg,...]}（已清洗、已剔幽灵）。
+    """Cluster by spawn wave. targets: {addr: [life_seg,...]} (already cleaned, phantoms removed).
 
-    新一轮条件（满足其一）:
-      a) 与上一个出生事件间隔 > birth_gap（任务规则：同 10s 窗口算同轮）；
-      b) 此前的段已全部结束 ≥ dead_gap（“全灭”→ 换局；兜住 10s 内连续两波出生，
-         如验证文件 1 中上一局残尾 20.68s / 新局 22.34s）。
-    返回 rounds: [ {t_start, t_end, {addr: lives}} ]（按 t_start 升序）。
+    A new round starts if either condition holds:
+      a) gap since the previous spawn event > birth_gap (task rule: spawns within the same 10s window count as the same round);
+      b) all prior segments have ended for ≥ dead_gap ("all eliminated" → new round; catches two consecutive spawn waves within 10s,
+         e.g. in validation file 1 the previous round's tail at 20.68s / new round at 22.34s).
+    Returns rounds: [ {t_start, t_end, {addr: lives}} ] (sorted by t_start ascending).
     """
     births = []
     for a, lives in targets.items():
@@ -848,7 +848,7 @@ def clean_file(path, outdir, cfg):
             life = segs[-1]["t_end"] - segs[0]["t_start"]
             move_speed = sum(s["path"] for s in segs if s["duration"] > 0) / \
                 max(sum(s["duration"] for s in segs), 1e-9)
-            moving = move_speed > 50.0   # 静态局段内位移≈0；移动局 ≥~600 u/s
+            moving = move_speed > 50.0   # displacement ≈0 within static-round segments; moving rounds ≥~600 u/s
             n_moving += moving
             xs = [s["domain"] for s in segs]
             tm = {
@@ -962,8 +962,8 @@ def clean_file(path, outdir, cfg):
                 "method": "dc_subtraction",
                 "window": [round(frames[0]["t"], 4) if frames else None,
                            round(frames[-1]["t"], 4) if frames else None],
-                "note": "每槽死亡总数=源窗起止 dc 差分（clean-prefix：换绑/跨身份"
-                        "累计步截断，前缀仍是可信账本）；death 行不参与总数",
+                "note": "Total deaths per slot = dc diff between source window start and end (clean-prefix: rebind/cross-identity "
+                        "cumulative steps are truncated; the prefix remains a trusted ledger); death rows are not counted in the total",
                 "total": total,
                 "n_slots": len(slots),
                 "n_slots_tainted": sum(1 for s in slots.values() if not s["trusted"]),
@@ -991,11 +991,11 @@ def clean_file(path, outdir, cfg):
             }
     if index_rounds:
         detail = ", ".join(
-            "R%d:%d目标[%.1f~%.1fs]" % (r["round"], r["n_targets"], r["t_start"], r["t_end"])
+            "R%d:%d targets[%.1f~%.1fs]" % (r["round"], r["n_targets"], r["t_start"], r["t_end"])
             for r in index_rounds)
     else:
         detail = (
-            "无轮次[frames=%d with_targets=%d malformed=%d garbage=%d "
+            "no rounds[frames=%d with_targets=%d malformed=%d garbage=%d "
             "phantom=%d origin_ghost=%d static_ghost=%d low_valid=%d "
             "clock_map=%s]"
             % (
@@ -1010,19 +1010,19 @@ def clean_file(path, outdir, cfg):
                 "yes" if t0_map is not None else "missing",
             )
         )
-    print("[ok] %s → %d 轮, %s" % (name, len(index_rounds), detail))
+    print("[ok] %s → %d rounds, %s" % (name, len(index_rounds), detail))
     check = src_meta.get("survivor_check")
     if check and check["status"] == "collapsed":
-        print("[warn] 幸存者塌缩: lives=%d vs ledger_deaths=%s [cause=%s]"
+        print("[warn] survivor collapse: lives=%d vs ledger_deaths=%s [cause=%s]"
               % (check["death_event_lives"], check["ledger_deaths"],
                  check["cause"]))
     return src_meta
 
 
 def main():
-    ap = argparse.ArgumentParser(description="KovaaK's 遥测清洗器")
-    ap.add_argument("inputs", nargs="+", help="输入 JSONL（target_poll2.py 产物）")
-    ap.add_argument("--outdir", default=None, help="输出目录（默认 <首个输入目录>/cleaned）")
+    ap = argparse.ArgumentParser(description="KovaaK's telemetry cleaner")
+    ap.add_argument("inputs", nargs="+", help="input JSONL (output of target_poll2.py)")
+    ap.add_argument("--outdir", default=None, help="output directory (default <first input dir>/cleaned)")
     ap.add_argument("--jump-dist", type=float, default=JUMP_DIST)
     ap.add_argument("--jump-speed", type=float, default=JUMP_SPEED)
     ap.add_argument("--bound", type=float, default=BOUND)
@@ -1030,14 +1030,14 @@ def main():
     ap.add_argument("--dead-gap", type=float, default=DEAD_GAP)
     ap.add_argument("--min-life", type=float, default=MIN_LIFE)
     ap.add_argument("--epoch-min", type=float, default=None,
-                    help="按局增量切窗：只保留 epoch(t)≥该值的帧（绝对纪元秒）")
+                    help="incremental per-round window cut: keep only frames with epoch(t)≥this value (absolute epoch seconds)")
     ap.add_argument("--epoch-max", type=float, default=None,
-                    help="按局增量切窗：只保留 epoch(t)≤该值的帧（绝对纪元秒）")
+                    help="incremental per-round window cut: keep only frames with epoch(t)≤this value (absolute epoch seconds)")
     ap.add_argument("--carryover-pre-margin", type=float, default=CARRYOVER_PRE_MARGIN_S,
-                    help="切窗 carryover 锚的前垫宽度 s（窗 lo = stats 锚 − 该垫）")
+                    help="window-cut carryover anchor pre-padding width in s (window lo = stats anchor − this padding)")
     args = ap.parse_args()
     if (args.epoch_min is None) != (args.epoch_max is None):
-        ap.error("--epoch-min 与 --epoch-max 必须成对使用")
+        ap.error("--epoch-min and --epoch-max must be used together")
     outdir = args.outdir or os.path.join(os.path.dirname(os.path.abspath(args.inputs[0])), "cleaned")
     os.makedirs(outdir, exist_ok=True)
     cfg = {"jump_dist": args.jump_dist, "jump_speed": args.jump_speed, "bound": args.bound,
@@ -1060,8 +1060,8 @@ def main():
     index = {
         "format_version": 1,
         "generator": "cleaner.py",
-        "note": "坐标为 UE4 世界坐标（cm）。addr=对象指针可被复用，轮内身份以 tid 为准。"
-                "清洗与切分规则见 FORMAT.md。",
+        "note": "Coordinates are UE4 world coordinates (cm). addr = object pointer may be reused; identity within a round is determined by tid. "
+                "See FORMAT.md for cleaning and splitting rules.",
         "params": {k: v for k, v in cfg.items()},
         "sources": [clean_file(p, outdir, cfg) for p in args.inputs],
     }

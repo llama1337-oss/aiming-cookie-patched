@@ -1,9 +1,9 @@
-"""加载慢专项（工作流 A/B/C）的记账、缓存与解耦合同测试。
+"""Contract tests for bookkeeping, caching and decoupling in the slow-loading initiative (workstreams A/B/C).
 
-- A：run 存储台账（storage_ledger）持久化、legacy 自愈、外部删除兜底重算；
-  incomplete 列表改用 stat 身份并跳过 meta.json。
-- B：meta.json / sessions 轻缓存的指纹校验与单文件重读。
-- C：capture-status 1s 轮询与全量 session 解析解耦。
+- A: run storage ledger (storage_ledger) persistence, legacy self-healing, fallback recompute on external deletion;
+  the incomplete list now uses stat identity and skips meta.json.
+- B: fingerprint validation and single-file re-read for the meta.json / sessions lightweight cache.
+- C: decoupling capture-status 1s polling from full session parsing.
 """
 from __future__ import annotations
 
@@ -379,10 +379,10 @@ async def test_storage_incomplete_endpoint_shape_is_unchanged(monkeypatch) -> No
 
 @pytest.mark.asyncio
 async def test_workspace_size_excludes_run_hardlinks() -> None:
-    """session 的视频别名是 run 视频的硬链接，不能在工作区里再算一遍。
+    """The session's video alias is a hardlink to the run video; it must not be counted again in the workspace.
 
-    否则 /api/storage 把同一份字节算进 analysis_artifacts 和 run_video
-    两个分类（实测虚报 35%），自动清理也会按虚高用量提前触发。
+    Otherwise /api/storage counts the same bytes under both analysis_artifacts and run_video
+    categories (measured over-reporting: 35%), and auto-cleanup would also trigger early on the inflated usage.
     """
     from webapp.backend.workspace import session_dir, workspace_size_bytes
 
@@ -404,9 +404,9 @@ async def test_workspace_size_excludes_run_hardlinks() -> None:
 
 @pytest.mark.asyncio
 async def test_storage_usage_counts_orphan_quarantine() -> None:
-    """runs/orphans/ 的隔离产物不属于任何 run，但确实占盘，必须可见。
+    """Quarantined artifacts in runs/orphans/ belong to no run, but they do take disk space and must be visible.
 
-    实测线上有 72 个 mp4 共 3.0GB 躺在这里，storage 完全看不到。
+    In production we measured 72 mp4 files totaling 3.0GB sitting here, completely invisible to storage.
     """
     orphans = config.DATA_ROOT / "runs" / "orphans"
     orphans.mkdir(parents=True, exist_ok=True)

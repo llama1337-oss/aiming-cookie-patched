@@ -1,11 +1,11 @@
-"""旁车 bb.json 自动生成（bb_fill + sce_reading 半径层）测试。
+"""Tests for automatic sidecar bb.json generation (bb_fill + sce_reading radius layer).
 
-覆盖：
-- .sce 两级匹配（文件名主干 / Name= 字段）与逐出生实例半径；
-- 三层解析顺序：内置表命中 → 表未命中落本机 .sce → 双 miss 诚实降级；
-- round_bb.v1 写盘与消费端（telemetry_signals._build_radius_lookup）round-trip；
-- 已有 bb.json（含研究产物）绝不覆盖；窗口缺失/写盘失败不崩不写。
-- 仓库内置半径表（随应用分发的打包资源）可加载、形状合法。
+Coverage:
+- Two-level .sce matching (filename stem / Name= field) and per-spawn-instance radius;
+- Three-layer resolution order: built-in table hit → table miss falls back to local .sce → double miss degrades honestly;
+- round_bb.v1 write to disk and consumer side (telemetry_signals._build_radius_lookup) round-trip;
+- Existing bb.json (including research artifacts) is never overwritten; missing window / write failure neither crashes nor writes.
+- The repo's built-in radius table (packaged resource shipped with the app) loads and has a valid shape.
 """
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ from kovaak_tracker import telemetry_signals
 
 
 # ---------------------------------------------------------------------------
-# 合成 .sce（最小形状：header + Bot/Character Profile，键序仿真实文件）
+# Synthetic .sce (minimal shape: header + Bot/Character Profile, key order mimics real files)
 # ---------------------------------------------------------------------------
 
 def _sce_bytes(
@@ -54,7 +54,7 @@ def _sce_bytes(
 
 @pytest.fixture()
 def install_dir(tmp_path: Path) -> Path:
-    # 布局仿 Steam：<root>/steamapps/common/<KovaaK 根>（workshop 在 parents[1]）。
+    # Layout mimics Steam: <root>/steamapps/common/<KovaaK root> (workshop is at parents[1]).
     root = tmp_path / "steamapps" / "common" / "FPSAimTrainer"
     scenarios = root / "FPSAimTrainer" / "Saved" / "SaveGames" / "Scenarios"
     scenarios.mkdir(parents=True)
@@ -87,7 +87,7 @@ def _table_entry(radii: list[float]) -> dict:
 
 
 # ---------------------------------------------------------------------------
-# sce_reading：两级匹配 + 逐实例半径
+# sce_reading: two-level matching + per-instance radius
 # ---------------------------------------------------------------------------
 
 def test_bounding_radius_matches_by_file_stem(install_dir: Path):
@@ -103,7 +103,7 @@ def test_bounding_radius_matches_by_file_stem(install_dir: Path):
 
 
 def test_bounding_radius_matches_by_header_name(install_dir: Path):
-    # stats 场景名（.sce Name= 字段）与文件名主干不同：两级匹配的第二级。
+    # stats scenario name (.sce Name= field) differs from the file name stem: second level of the two-level matching.
     _write_sce(install_dir, "Odd Stem Name.sce", _sce_bytes(name="Synth A"))
     result = sce_reading.resolve_scenario_bounding_radius(
         "Synth A", install_dir=install_dir,
@@ -144,7 +144,7 @@ def test_bounding_radius_fail_open(install_dir: Path):
     )
     assert invalid["availability"] == "unavailable"
     assert invalid["reason"] == "invalid_scenario_name"
-    # 解析失败（垃圾字节）不抛异常。
+    # Parse failure (garbage bytes) does not raise an exception.
     _write_sce(install_dir, "Synth A.sce", b"not a scenario file at all")
     broken = sce_reading.resolve_scenario_bounding_radius(
         "Synth A", install_dir=install_dir,
@@ -153,7 +153,7 @@ def test_bounding_radius_fail_open(install_dir: Path):
 
 
 def test_bounding_radius_matched_file_without_radius_keeps_searching(install_dir: Path):
-    # 同名文件无半径（悬空引用）→ 记住 no_active_radius，但不阻塞后续池匹配。
+    # Same-name file has no radius (dangling reference) → remember no_active_radius, but don't block subsequent pool matching.
     _write_sce(install_dir, "Synth A.sce", _sce_bytes(char_profile_name="missing"))
     result = sce_reading.resolve_scenario_bounding_radius(
         "Synth A", install_dir=install_dir,
@@ -163,7 +163,7 @@ def test_bounding_radius_matched_file_without_radius_keeps_searching(install_dir
 
 
 def test_bounding_radius_falls_back_to_workshop_pool(install_dir: Path):
-    # local Scenarios 目录存在但为空 → 落到 workshop 池（parents[1] 语义）。
+    # local Scenarios directory exists but is empty → falls to the workshop pool (parents[1] semantics).
     workshop_root = (
         install_dir.parents[1] / "workshop" / "content" / "824270" / "123456"
     )
@@ -179,7 +179,7 @@ def test_bounding_radius_falls_back_to_workshop_pool(install_dir: Path):
 
 
 # ---------------------------------------------------------------------------
-# bb_fill：三层解析顺序
+# bb_fill: three-layer resolution order
 # ---------------------------------------------------------------------------
 
 def test_resolve_prefers_builtin_table_over_local_sce(install_dir: Path):
@@ -221,7 +221,7 @@ def test_resolve_without_install_reports_install_unavailable():
 
 
 # ---------------------------------------------------------------------------
-# ensure_round_bb：写盘、不覆盖、round-trip
+# ensure_round_bb: write to disk, no overwrite, round-trip
 # ---------------------------------------------------------------------------
 
 def test_ensure_round_bb_roundtrip_with_radius_lookup(install_dir: Path, tmp_path: Path):
@@ -237,14 +237,14 @@ def test_ensure_round_bb_roundtrip_with_radius_lookup(install_dir: Path, tmp_pat
     )
     assert outcome["status"] == "written"
     assert outcome["source"] == "local-sce"
-    # 消费端 round-trip：_build_radius_lookup 读出正确半径窗（中位 60）。
+    # Consumer-side round-trip: _build_radius_lookup reads back the correct radius window (median 60).
     windows, fallback, limitations = telemetry_signals._build_radius_lookup(round_dir)
     assert windows == [(10.0, 70.5, 60.0)]
     assert fallback == 60.0
     assert limitations == []
     radius, measured = telemetry_signals._radius_at(windows, fallback, 35.0)
     assert (radius, measured) == (60.0, True)
-    # 写盘产物形状：round_bb.v1 + 挑战窗 + 逐实例 bots。
+    # Shape of the on-disk artifact: round_bb.v1 + challenge window + per-instance bots.
     document = json.loads((round_dir / "bb.json").read_text(encoding="utf-8"))
     assert document["schema_version"] == "round_bb.v1"
     challenge = document["challenges"][0]
@@ -254,7 +254,7 @@ def test_ensure_round_bb_roundtrip_with_radius_lookup(install_dir: Path, tmp_pat
 
 
 def test_ensure_round_bb_mixed_radii_median_with_limitation(install_dir: Path, tmp_path: Path):
-    # 两个不同半径的出生 bot：消费端取中位并记 bb_radius_mixed limitation。
+    # Two spawned bots with different radii: the consumer takes the median and records a bb_radius_mixed limitation.
     parts = _sce_bytes(added_bots="synth.bot;synthbig.bot").decode("utf-8")
     parts += (
         "[Bot Profile]\n"
@@ -295,7 +295,7 @@ def test_ensure_round_bb_table_hit_writes_cached_bb(tmp_path: Path):
     )
     assert outcome["status"] == "written"
     assert outcome["source"] == "builtin-table"
-    # 本机 .sce 不存在也出数：表命中即可写缓存。
+    # Still produces data even if the local .sce doesn't exist: a table hit is enough to write the cache.
     windows, _, _ = telemetry_signals._build_radius_lookup(round_dir)
     assert windows == [(5.0, 65.0, 42.0)]
 
@@ -342,19 +342,19 @@ def test_ensure_round_bb_double_miss_degrades_without_write(install_dir: Path, t
 
 
 def test_write_round_bb_failure_is_swallowed(tmp_path: Path):
-    # round_dir 是文件 → 写盘必败：返回 False、不抛、不留 tmp。
+    # round_dir is a file → disk write must fail: returns False, doesn't raise, leaves no tmp.
     blocker = tmp_path / "not-a-dir"
     blocker.write_text("x", encoding="utf-8")
     assert bb_fill.write_round_bb(blocker, {"schema_version": "round_bb.v1"}) is False
 
 
 # ---------------------------------------------------------------------------
-# 随应用分发的内置半径表（本仓库打包资源）
+# Built-in radius table distributed with the app (bundled resource of this repo)
 # ---------------------------------------------------------------------------
 
 def test_bundled_radius_table_loads_and_is_wellformed():
     table = bb_fill.load_radius_table()
-    assert table is not None, "knowledge/scenarios/bb-radius.v1.json 必须随仓库分发且可加载"
+    assert table is not None, "knowledge/scenarios/bb-radius.v1.json must be distributed with the repo and loadable"
     assert table["schema_version"] == bb_fill.BB_RADIUS_TABLE_SCHEMA_VERSION
     entries = table["entries"]
     assert isinstance(entries, dict) and entries
@@ -368,6 +368,6 @@ def test_bundled_radius_table_loads_and_is_wellformed():
 def test_bundled_radius_table_known_scenarios():
     table = bb_fill.load_radius_table()
     entries = table["entries"]
-    # 与研究期验证产物对账过的真值锚（bb.json 样例：Tile Frenzy 124 / 1w2ts 60）。
+    # Ground-truth anchors reconciled against research-phase validation artifacts (bb.json samples: Tile Frenzy 124 / 1w2ts 60).
     assert [b["radius_cm"] for b in entries["tile frenzy 180 strafing tracking"]["bots"]] == [124.0] * 5
     assert [b["radius_cm"] for b in entries["1w2ts reload"]["bots"]] == [60.0] * 2

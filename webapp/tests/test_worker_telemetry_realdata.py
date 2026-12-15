@@ -1,13 +1,13 @@
-"""真实数据全链路验收（worker 遥测接线切片）。
+"""Real-data end-to-end acceptance check (worker telemetry wiring slice).
 
-上游数据在另一个仓库（FPSAimTrainer analysis/external/cleaned，SIDECARS 合同），
-只读消费、不入 git；目录不存在时整测 SKIP。链路：
+Upstream data lives in another repo (FPSAimTrainer analysis/external/cleaned, SIDECARS contract),
+consumed read-only, not checked into git; the whole test SKIPs if the directory is missing. Pipeline:
 
-1. 临时 DATA_ROOT 里先建配对 KovaaK run（epoch 窗口只与 final_0831 round 3 相交），
-   再 ExternalTelemetryWatcher.scan_once 导入 cleaned 轮次（含旁车冻结）；
-2. build_analysis_input_snapshot 产出可用 external_telemetry 源 + telemetry_multimodal 档；
-3. process_one（queue 隔离、CV 不触发）产出 continuous_tracking 指标与 producer 标记；
-4. producer 几何自检（击杀点击角误差）与 merge_manifest.check 同量级（<1°）。
+1. In a temporary DATA_ROOT, first create a paired KovaaK run (epoch window intersects only final_0831 round 3),
+   then ExternalTelemetryWatcher.scan_once imports the cleaned rounds (including sidecar freeze);
+2. build_analysis_input_snapshot yields a usable external_telemetry source + telemetry_multimodal tier;
+3. process_one (queue isolated, CV not triggered) yields continuous_tracking metrics and the producer marker;
+4. producer geometry self-check (kill-click angular error) is on the same order as merge_manifest.check (<1°).
 """
 
 from __future__ import annotations
@@ -89,8 +89,8 @@ def _all_rounds() -> list[dict]:
 
 
 def _pair_window_ms(round_number: int) -> tuple[int, int]:
-    """配对窗口取该轮 epoch 窗口内收 1.5s，并让开所有重叠轮的边界（±1s
-    配对容差之上），保证只有目标轮的 meta 配对到本测试的 KovaaK run。"""
+    """The pairing window is the round's epoch window shrunk by 1.5s, clearing the boundaries of all overlapping rounds (beyond the ±1s
+    pairing tolerance), so only the target round's meta pairs with this test's KovaaK run."""
     anchor = epoch_anchor_for_source(SOURCE_FILE)
     assert anchor.get("epoch_start_est") is not None
     rounds = _all_rounds()
@@ -114,7 +114,7 @@ def _pair_window_ms(round_number: int) -> tuple[int, int]:
 
 
 async def _import_real_session(round_number: int = PIPELINE_ROUND):
-    """配对 KovaaK run + watcher.scan_once 导入（含旁车冻结）到临时 DATA_ROOT。"""
+    """Pair a KovaaK run + import via watcher.scan_once (including sidecar freeze) into a temporary DATA_ROOT."""
     start_ms, end_ms = _pair_window_ms(round_number)
     stats = _data_root() / "e2e-stats.csv"
     performance = _data_root() / "e2e-performance.perf"
@@ -172,11 +172,11 @@ async def _import_real_session(round_number: int = PIPELINE_ROUND):
 
 @pytest.mark.asyncio
 async def test_full_worker_pipeline_on_real_final0831_round7():
-    """真实 final_0831 数据：导入 → 配对 → 快照可用 → process_one 产出指标。
+    """Real final_0831 data: import → pairing → snapshot available → process_one produces metrics.
 
-    用单目标轮（round 7）走 continuous_tracking family：multi-target 点击轮
-    （round 1-3）在 event_bundle.v1 的 512 事件预算下会按 CV 同款合同
-    fail-closed（visual_event_budget_exceeded -> 全 family 停用 -> outcome_only）。
+    Uses a single-target round (round 7) through the continuous_tracking family: multi-target click rounds
+    (round 1-3) under event_bundle.v1's 512-event budget would, per the same contract as CV,
+    fail-closed (visual_event_budget_exceeded -> all families disabled -> outcome_only).
     """
     run, summary = await _import_real_session(PIPELINE_ROUND)
 
@@ -273,9 +273,9 @@ async def test_full_worker_pipeline_on_real_final0831_round7():
 
 @pytest.mark.asyncio
 async def test_unreviewed_tracking_scenario_runs_full_pipeline_on_real_telemetry():
-    """1002 拍板（支持名单退役）：不在 registry 的跟枪场景（name candidate、
-    unlisted）+ 真实遥测旁车 -> 完整 continuous_tracking.v1 指标，不再被降到
-    baseline。身份候选 limitation 照带（诚实来源），能力不扣减。"""
+    """1002 sign-off (support list retired): a tracking scenario not in the registry (name candidate,
+    unlisted) + real telemetry sidecar -> full continuous_tracking.v1 metrics, no longer degraded to
+    baseline. The identity-candidate limitation is still carried (honest provenance); capabilities are not reduced."""
     run, _summary = await _import_real_session(PIPELINE_ROUND)
     snapshot = await kovaak_run_store.build_analysis_input_snapshot(
         run["id"], config.DESKTOP_LOCAL_PROFILE,
@@ -355,9 +355,9 @@ async def test_unreviewed_tracking_scenario_runs_full_pipeline_on_real_telemetry
 
 @pytest.mark.asyncio
 async def test_mega_round_fails_closed_to_observable_outcome_only():
-    """多目标点击大轮（round 3，事件数 >512）按 CV 同款合同 fail-closed：
-    producer 产物质量门停用全部 family -> 落 outcome_only 且可观测。
-    这就是 71 轮 target_poll 回填数据在当前合同下的真实产物形态。"""
+    """A multi-target clicking mega round (round 3, event count >512) fails closed under the same contract as CV:
+    the producer artifact quality gate disables all families -> lands as outcome_only and stays observable.
+    This is the real artifact shape of the 71 rounds of target_poll backfilled data under the current contract."""
     run, _summary = await _import_real_session(GEOMETRY_ROUND)
     snapshot = await kovaak_run_store.build_analysis_input_snapshot(
         run["id"], config.DESKTOP_LOCAL_PROFILE,
@@ -422,7 +422,7 @@ async def test_mega_round_fails_closed_to_observable_outcome_only():
 
 @pytest.mark.asyncio
 async def test_producer_geometry_matches_manifest_check_magnitude():
-    """producer 几何自检 vs merge_manifest.check（round 3）：同量级且 <1°。"""
+    """producer geometry self-check vs merge_manifest.check (round 3): same order of magnitude and <1°."""
     await _import_real_session(GEOMETRY_ROUND)
     external_run_id = _find_round_meta_external_id(GEOMETRY_ROUND)
     start_ms, end_ms = _pair_window_ms(GEOMETRY_ROUND)
@@ -486,7 +486,7 @@ def _find_round_meta_external_id(round_number: int) -> str:
 
 
 def _kill_click_angle_errors(visual: dict) -> list[float]:
-    """击杀点击瞬间 准心->目标 角误差（与 kovaak_tracker 测试同口径复算）。"""
+    """Crosshair->target angular error at the moment of the kill click (recomputed using the same method as the kovaak_tracker tests)."""
     round_number = GEOMETRY_ROUND
     entry = _round_entry(round_number)
     mapping = visual["video_time_mapping"]

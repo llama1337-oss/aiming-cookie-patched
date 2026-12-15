@@ -1,39 +1,39 @@
 # -*- coding: utf-8 -*-
-"""reoffset.py — 游戏更新后偏移锚定链一键重验（纯 RPM 只读，零写入零注入）。
+"""reoffset.py — One-click re-verification of the offset anchor chain after a game update (pure RPM read-only, zero writes, zero injection).
 
-目的：游戏更新后"十分钟恢复"，取代"一晚上考古"。对运行中的游戏逐项验证
-external 采集管线（target_poll2 / camera_probe / shot_probe）依赖的整条锚定链，
-逐项 PASS/FAIL + 实测值（供人肉比对基线；某项 FAIL 时把新实测值回填各脚本基线）：
+Purpose: "ten-minute recovery" after a game update, replacing "a whole night of archaeology". Verifies item by item, against the running game,
+the entire anchor chain the external capture pipeline (target_poll2 / camera_probe / shot_probe) depends on,
+per-item PASS/FAIL + measured values (for manual comparison with baselines; when an item FAILs, backfill the new measured value into each script's baseline):
 
-  1. 进程+模块基址          进程名通配 FPSAimTrainer*（或 --pid 指定）
-  2. FNamePool 内容锚定     'None'+属性名链 4/4 ⇒ Blocks 槽 RVA（期望 0x5387350）
-  3. GUObjectArray 解析     offsets.json 按进程 exe 哈希选表的 RVA 布局解析 + FName 探针可读率
-  4. 类名解析               TheMetaTrainerTarget / TargetHudComponent / PlayerCameraManager
-                            / SceneComponent 按名字可解析
-  5. RootComponent=0x130    全量对象宽池：+0x130 → USceneComponent 族根组件
-                            （AActor 引擎层偏移，任何摆放过的 actor 均可验证；
-                            实例发现含 BP 子类，Default__ CDO / /Script 包对象排除）
-  6. ComponentToWorld=0x1c0 单位四元数 + 平移域哨兵(|v|≤8192 非全零) + 互异位置 ≥2
-                            （同位置 actor（pawn/controller/组件）属正常，判据按去重位置数）
-  7. 相机 POV=0xea0         PCM 族实例 +0xea0 数值哨兵(fov∈(1,179)/有限/在域)
-  8. POV 镜像同构           PCM 实例后段动态扫 LastFrame 缓存副本（本构建基线
-                            0x1af0/0x20f0，camera_probe 0830 --scan 实测）——fov 一致
-                            且平移相近 ⇒ POV 结构咬合非孤证
+  1. Process + module base      process name wildcard FPSAimTrainer* (or specify via --pid)
+  2. FNamePool content anchor   'None' + property-name chain 4/4 ⇒ Blocks slot RVA (expected 0x5387350)
+  3. GUObjectArray parse        parse with the RVA layout from offsets.json table selected by process exe hash + FName probe readable rate
+  4. Class name resolution      TheMetaTrainerTarget / TargetHudComponent / PlayerCameraManager
+                            / SceneComponent resolvable by name
+  5. RootComponent=0x130    full wide object pool: +0x130 → USceneComponent-family root component
+                            (AActor engine-level offset, verifiable on any placed actor;
+                            instance discovery includes BP subclasses, Default__ CDO / /Script package objects excluded)
+  6. ComponentToWorld=0x1c0 unit quaternion + translation domain sentinel (|v|≤8192, not all zero) + distinct positions ≥2
+                            (actors at the same position (pawn/controller/component) are normal; criterion uses deduplicated position count)
+  7. Camera POV=0xea0         PCM-family instance +0xea0 numeric sentinel (fov∈(1,179)/finite/in domain)
+  8. POV mirror isomorphism   dynamically scan the latter part of the PCM instance for the LastFrame cached copy (this build's baseline
+                            0x1af0/0x20f0, measured by camera_probe 0830 --scan) — fov matches
+                            and translation is close ⇒ POV structure fits, not a single isolated evidence
 
-  注：FField/UField 属性名反射交叉验证（camera_probe.walk_fields 路线）在本构建
-  不可用——其属性链节点名在 Children(+0x48) 上可解析（如 WasRecentlyRendered）
-  但属性不全（Actor 链 131 节点无 RootComponent），camera_probe 自身也因此回退
-  实测常量 0xe9c。故第 8 项改用 POV 镜像副本同构做交叉验证。
+  Note: FField/UField property-name reflection cross-validation (camera_probe.walk_fields route) is
+  unavailable in this build — its property chain node names are resolvable on Children(+0x48) (e.g. WasRecentlyRendered)
+  but properties are incomplete (Actor chain has 131 nodes with no RootComponent), so camera_probe itself also falls back to
+  the measured constant 0xe9c. Hence item 8 uses POV mirror-copy isomorphism for cross-validation instead.
 
-域值哨兵：样例坐标全出域/全零 ⇒ 该项 FAIL（fail-fast：宁可报错，不接受静默错坐标）。
+Domain sentinel: sample coordinates all out of domain/all zero ⇒ that item FAILs (fail-fast: better to error than accept silently wrong coordinates).
 
-用法（在 analysis/external/ 下，用 py -3.9）:
-    py -3.9 reoffset.py                # 自动找进程 FPSAimTrainer*
-    py -3.9 reoffset.py --pid 18068    # 指定 PID
-退出码: 0=全 PASS, 1=有 FAIL/SKIP, 2=进程未找到或打不开。
+Usage (under analysis/external/, with py -3.9):
+    py -3.9 reoffset.py                # auto-find process FPSAimTrainer*
+    py -3.9 reoffset.py --pid 18068    # specify PID
+Exit codes: 0=all PASS, 1=some FAIL/SKIP, 2=process not found or cannot be opened.
 
-只读声明：全部读取走 ReadProcessMemory；OpenProcess 只申请
-PROCESS_QUERY_INFORMATION|PROCESS_VM_READ。不写内存、不注入、不动进程状态。
+Read-only statement: all reads go through ReadProcessMemory; OpenProcess only requests
+PROCESS_QUERY_INFORMATION|PROCESS_VM_READ. No memory writes, no injection, no process state changes.
 """
 import argparse
 import ctypes
@@ -48,20 +48,20 @@ import tp1 as t
 import names as nm
 from camera_probe import find_meta, find_named_class, fname_of, is_ptr
 
-PROC_PAT = "fpsaimtrainer*"     # 家族坑经验：进程查找必须支持通配
+PROC_PAT = "fpsaimtrainer*"     # family pitfall lesson: process lookup must support wildcards
 PROC_EXACT = "fpsaimtrainer-win64-shipping.exe"
-# [v3] Blocks 槽期望 RVA 移入 offsets.json（按 exe 哈希键控，经 t.apply_offsets 装载）
-POV_EXPECT = 0xea0              # PCM + CameraCachePrivate(0xe9c) + 4（TimeStamp）
-MIRROR_BASELINE = (0x1af0, 0x20f0)   # POV LastFrame 镜像副本基线（camera_probe 0830 实测）
-MIRROR_SCAN = (0xf00, 0x2800)   # 镜像动态扫描窗（避开 POV 本体，覆盖两份历史副本）
+# [v3] Expected Blocks slot RVA moved into offsets.json (keyed by exe hash, loaded via t.apply_offsets)
+POV_EXPECT = 0xea0              # PCM + CameraCachePrivate(0xe9c) + 4 (TimeStamp)
+MIRROR_BASELINE = (0x1af0, 0x20f0)   # POV LastFrame mirror-copy baseline (measured by camera_probe 0830)
+MIRROR_SCAN = (0xf00, 0x2800)   # mirror dynamic scan window (avoids the POV itself, covers both historical copies)
 ROOT_OFF, XFORM_OFF = 0x130, 0x1c0
-DOMAIN = 8192.0                 # 场景域界（同 target_poll2 偏移哨兵 / cleaner 野值界）
-ACCESS_RO = 0x0400 | 0x0010     # PROCESS_QUERY_INFORMATION | PROCESS_VM_READ（只读句柄）
+DOMAIN = 8192.0                 # scenario domain bound (same as target_poll2 offset sentinel / cleaner outlier bound)
+ACCESS_RO = 0x0400 | 0x0010     # PROCESS_QUERY_INFORMATION | PROCESS_VM_READ (read-only handle)
 
 
 class Proc:
-    """只读版 tp1.Proc：OpenProcess 仅申请 QUERY|VM_READ；读接口与 tp1.Proc 完全一致，
-    tp1.parse_object_array / names.* 可直接使用。"""
+    """Read-only tp1.Proc: OpenProcess requests only QUERY|VM_READ; read interface identical to tp1.Proc,
+    so tp1.parse_object_array / names.* can be used directly."""
 
     def __init__(self, pid):
         self.pid = pid
@@ -69,9 +69,9 @@ class Proc:
         if not self.h:
             raise OSError("OpenProcess(%d) failed err=%d" % (pid, ctypes.get_last_error()))
         self.base = self._module_base()
-        # [v3] 按 exe 哈希选偏移表（与 tp1.Proc 同源）；[v4] 传 proc=self 启用第 4 级
-        # 运行时自定位——“游戏更新后十分钟恢复”正是自定位最能救场的场景，reoffset
-        # 的只读 Proc 已满足 locate_guoa 的读取接口。
+        # [v3] Select offset table by exe hash (same source as tp1.Proc); [v4] pass proc=self to enable tier-4
+        # runtime self-locate — "ten-minute recovery after a game update" is exactly where self-locate helps most; reoffset's
+        # read-only Proc already satisfies locate_guoa's read interface.
         t.apply_offsets(self.module_path, proc=self)
 
     def _module_base(self):
@@ -114,8 +114,8 @@ class Proc:
 
 
 def find_pid():
-    """通配进程查找（tp1.find_pid 是精确匹配，这里支持 FPSAimTrainer*；
-    多个匹配时优先精确 Shipping 名）。返回 (pid, exe) 或 (None, None)。"""
+    """Wildcard process lookup (tp1.find_pid is exact-match; this supports FPSAimTrainer*;
+    with multiple matches, prefer the exact Shipping name). Returns (pid, exe) or (None, None)."""
     snap = t.k32.CreateToolhelp32Snapshot(0x2, 0)
 
     class PE(ctypes.Structure):
@@ -140,8 +140,8 @@ def find_pid():
 
 
 def super_family(p, root, cls_set, max_hops=8):
-    """root 类 + SuperStruct(+0x40) 链可达的全部子类（target_poll2.nm_subclasses
-    同逻辑：精确类相等匹配会漏 BP/原生子类）。"""
+    """The root class + all subclasses reachable via the SuperStruct(+0x40) chain (same logic as
+    target_poll2.nm_subclasses: exact class-equality matching misses BP/native subclasses)."""
     out = {root}
     for cp in cls_set:
         if not cp or cp in out:
@@ -157,8 +157,8 @@ def super_family(p, root, cls_set, max_hops=8):
 
 
 def read_pov(p, pov):
-    """读 FMinimalViewInfo：pos@0 / rot@0xC(Pitch,Yaw,Roll) / fov@0x18（4.26 布局，
-    camera_probe 同）。读失败或出现 NaN/超界返回 None。"""
+    """Read FMinimalViewInfo: pos@0 / rot@0xC(Pitch,Yaw,Roll) / fov@0x18 (4.26 layout,
+    same as camera_probe). Returns None on read failure, NaN, or out-of-range values."""
     pos = [p.f32(pov + i * 4) for i in range(3)]
     rot = [p.f32(pov + 0xC + i * 4) for i in range(3)]
     fov = p.f32(pov + 0x18)
@@ -171,7 +171,7 @@ def read_pov(p, pov):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--pid", type=int, default=0,
-                    help="指定进程 PID（默认自动查找 FPSAimTrainer*）")
+                    help="Specify process PID (default: auto-find FPSAimTrainer*)")
     args = ap.parse_args()
 
     rows = []
@@ -182,37 +182,37 @@ def main():
 
     t0 = time.time()
 
-    # ---- 1. 进程 + 模块基址 ----
+    # ---- 1. Process + module base address ----
     if args.pid:
-        pid, exe = args.pid, "(--pid 指定)"
+        pid, exe = args.pid, "(specified via --pid)"
     else:
         pid, exe = find_pid()
     if not pid:
-        rec("进程+模块基址", "FAIL", "未找到 %s 进程" % PROC_PAT)
+        rec("Process+module base", "FAIL", "%s process not found" % PROC_PAT)
         _summary(rows, t0); sys.exit(2)
     try:
         p = Proc(pid)
     except (OSError, RuntimeError) as e:
-        # RuntimeError：未知 exe 版本且四级链（含自定位）全败。干净的 FAIL 行
-        # 而非裸 traceback 崩溃。
-        rec("进程+模块基址", "FAIL", str(e))
+        # RuntimeError: unknown exe version and the four-level chain (incl. self-locate) all failed. A clean FAIL row
+        # instead of a bare traceback crash.
+        rec("Process+module base", "FAIL", str(e))
         _summary(rows, t0); sys.exit(2)
-    rec("进程+模块基址", "PASS", "pid=%d base=0x%x (%s)" % (pid, p.base, exe))
+    rec("Process+module base", "PASS", "pid=%d base=0x%x (%s)" % (pid, p.base, exe))
 
-    # ---- 2. FNamePool 内容锚定（'None' + 属性名链 4/4）----
+    # ---- 2. FNamePool content anchor ('None' + property-name chain 4/4) ----
     blocks_rt = None
     cands = nm.find_blocks(p)
     if not cands:
-        rec("FNamePool内容锚定", "FAIL", "无 'None'+属性名链 4/4 候选（名字表布局已变？）")
+        rec("FNamePool content anchor", "FAIL", "No 'None'+property-name chain 4/4 candidate (name table layout changed?)")
     else:
         rva = cands[0][0]
         blocks_rt = p.base + rva
-        expect = t.RVA_BLOCKS_EXPECT   # [v3] 从 offsets.json 来（None=该版无对照值）
-        rec("FNamePool内容锚定", "PASS" if expect in (None, rva) else "FAIL",
-            "Blocks槽RVA=0x%x%s 链4/4"
-            % (rva, "" if expect is None else " (期望 0x%x)" % expect))
+        expect = t.RVA_BLOCKS_EXPECT   # [v3] from offsets.json (None = no reference value for this version)
+        rec("FNamePool content anchor", "PASS" if expect in (None, rva) else "FAIL",
+            "Blocks slot RVA=0x%x%s chain 4/4"
+            % (rva, "" if expect is None else " (expected 0x%x)" % expect))
 
-    # ---- 3. GUObjectArray 解析 + 一次全量遍历（类计数 + (obj,cls) 复用）----
+    # ---- 3. GUObjectArray parse + one full traversal (class counts + (obj,cls) reuse) ----
     items = None
     nume = 0
     probes, obc, pairs = [], {}, []
@@ -231,28 +231,28 @@ def main():
                 if fi and fi < (1 << 22):
                     probes.append(fi)
     except Exception as e:
-        rec("GUObjectArray解析", "FAIL", "RVA=0x%x 布局未匹配: %s"
+        rec("GUObjectArray parse", "FAIL", "RVA=0x%x layout mismatch: %s"
             % (t.RVA_GUOBJECTARRAY, e))
     if items is not None:
         ratio = 0.0
         if blocks_rt and probes:
             ratio = sum(1 for i in probes if nm.read_class_name(p, blocks_rt, i)) \
                 / float(len(probes))
-        rec("GUObjectArray解析", "PASS" if ratio >= 0.6 else "FAIL",
-            "RVA=0x%x nume=%d FName探针可读率 %.0f%%"
+        rec("GUObjectArray parse", "PASS" if ratio >= 0.6 else "FAIL",
+            "RVA=0x%x nume=%d FName probe readable rate %.0f%%"
             % (t.RVA_GUOBJECTARRAY, nume, ratio * 100))
 
-    # ---- 4. 类名解析 ----
+    # ---- 4. Class name resolution ----
     named = {}
     scene_fam = set()
     pcm_inst = None
     ok4 = False
     if blocks_rt is None or items is None:
-        rec("类名解析", "SKIP", "前级 FAIL，跳过")
+        rec("Class name resolution", "SKIP", "prior step FAIL, skipped")
     else:
         meta = find_meta(p, obc)
         if meta is None:
-            rec("类名解析", "FAIL", "元类（UClass::StaticClass 自引用）未找到")
+            rec("Class name resolution", "FAIL", "Metaclass (UClass::StaticClass self-reference) not found")
         else:
             want = ("TheMetaTrainerTarget", "TargetHudComponent",
                     "PlayerCameraManager", "SceneComponent")
@@ -265,24 +265,24 @@ def main():
                 cls_set = set(obc)
                 scene_fam = super_family(p, named["SceneComponent"], cls_set)
                 pcm_fam = super_family(p, named["PlayerCameraManager"], cls_set)
-                for obj, cls in pairs:      # PCM 实例（含 BP/原生子类，排 CDO）
+                for obj, cls in pairs:      # PCM instance (incl. BP/native subclasses, excluding CDO)
                     if cls in pcm_fam:
                         nm_ = fname_of(p, blocks_rt, obj)
                         if nm_ and not nm_.startswith("Default__"):
                             pcm_inst = obj
                             break
-            rec("类名解析", "PASS" if ok4 else "FAIL",
+            rec("Class name resolution", "PASS" if ok4 else "FAIL",
                 " ".join("%s=0x%x" % (w, named[w]) if named[w] else "%s=×" % w
                          for w in want)
-                + ("  缺:" + ",".join(missing) if missing else ""))
+                + ("  missing:" + ",".join(missing) if missing else ""))
 
-    # ---- 5. RootComponent=0x130（宽池：全量对象 +0x130 → SceneComponent 族）----
-    # 注意 owner/对象名过滤要两类都看：类名=Package（target_poll2 的野 owner 排除）
-    # 与自身名 Default__//Script（CDO 与包对象）。0x130/0x1c0 是 AActor/USceneComponent
-    # 引擎层偏移，任何摆放过的 actor 都能验证，不依赖特定目标类在场。
+    # ---- 5. RootComponent=0x130 (wide pool: all objects +0x130 → SceneComponent family) ----
+    # Note: owner/object-name filtering must check both: class name=Package (target_poll2's stray-owner exclusion)
+    # and own name Default__//Script (CDOs and package objects). 0x130/0x1c0 are AActor/USceneComponent
+    # engine-level offsets; any placed actor can verify them, no dependency on a specific target class being present.
     roots = []          # [(obj, comp)]
     if not ok4:
-        rec("RootComponent=0x130", "SKIP", "前级 FAIL，跳过")
+        rec("RootComponent=0x130", "SKIP", "prior step FAIL, skipped")
     else:
         for obj, cls in pairs:
             comp = p.u64(obj + ROOT_OFF)
@@ -295,14 +295,14 @@ def main():
                 continue
             roots.append((obj, comp))
         rec("RootComponent=0x130", "PASS" if len(roots) >= 3 else "FAIL",
-            "扫描 %d 对象 → +0x130 命中 SceneComponent 族 %d 个"
+            "Scanned %d objects → +0x130 hit SceneComponent family %d"
             % (len(pairs), len(roots)))
 
-    # ---- 6. ComponentToWorld=0x1c0（单位四元数 + 域哨兵 + 互异位置 ≥2）----
+    # ---- 6. ComponentToWorld=0x1c0 (unit quaternion + domain sentinel + distinct positions ≥2) ----
     if not ok4:
-        rec("ComponentToWorld=0x1c0", "SKIP", "前级 FAIL，跳过")
+        rec("ComponentToWorld=0x1c0", "SKIP", "prior step FAIL, skipped")
     elif not roots:
-        rec("ComponentToWorld=0x1c0", "FAIL", "无可采样组件（见上一项）")
+        rec("ComponentToWorld=0x1c0", "FAIL", "No samplable components (see previous item)")
     else:
         unit, positioned, uniques = 0, [], []
         for obj, comp in roots:
@@ -313,38 +313,38 @@ def main():
             tr = [p.f32(comp + XFORM_OFF + 0x10 + i * 4) for i in range(3)]
             if not all(v is not None and v == v and abs(v) <= DOMAIN for v in tr) \
                     or not any(abs(v) > 1.0 for v in tr):
-                continue    # 出域/全零：未定位对象（池化/默认位），只剔除不判 FAIL
+                continue    # out of domain/all zero: unpositioned object (pooled/default position), just excluded, not FAIL
             positioned.append(tr)
             if all(max(abs(tr[k] - u[k]) for k in range(3)) > 1.0 for u in uniques):
                 uniques.append(tr)
         ok6 = (unit == len(roots) and len(uniques) >= 2)
         rec("ComponentToWorld=0x1c0", "PASS" if ok6 else "FAIL",
-            "quat单位 %d/%d 定位样本 %d 互异位置 %d（同位 actor 属正常）"
+            "quat unit %d/%d positioned samples %d distinct positions %d (co-located actors are normal)"
             % (unit, len(roots), len(positioned), len(uniques)))
 
-    # ---- 7. 相机 POV=0xea0（数值哨兵）----
+    # ---- 7. Camera POV=0xea0 (numeric sentinel) ----
     pov_data = None
     if not ok4:
-        rec("相机POV=0xea0", "SKIP", "前级 FAIL，跳过")
+        rec("Camera POV=0xea0", "SKIP", "prior step FAIL, skipped")
     elif pcm_inst is None:
-        rec("相机POV=0xea0", "FAIL", "无 PlayerCameraManager 族实例")
+        rec("Camera POV=0xea0", "FAIL", "No PlayerCameraManager family instance")
     else:
         pov_data = read_pov(p, pcm_inst + POV_EXPECT)
         if pov_data is None:
-            rec("相机POV=0xea0", "FAIL",
-                "POV@+0x%x 读失败/超界（实例 0x%x）" % (POV_EXPECT, pcm_inst))
+            rec("Camera POV=0xea0", "FAIL",
+                "POV@+0x%x read failed/out of range (instance 0x%x)" % (POV_EXPECT, pcm_inst))
         else:
             pos, rot, fov = pov_data
             ok7 = (1.0 < fov < 179.0 and abs(rot[1]) <= 190.0
                    and all(abs(v) <= DOMAIN for v in pos)
                    and any(abs(v) > 1.0 for v in pos))
-            rec("相机POV=0xea0", "PASS" if ok7 else "FAIL",
+            rec("Camera POV=0xea0", "PASS" if ok7 else "FAIL",
                 "pos=%s rot=%s fov=%.1f"
                 % ([round(v, 1) for v in pos], [round(v, 1) for v in rot], fov))
 
-    # ---- 8. POV 镜像同构（LastFrame 缓存副本，动态扫描）----
+    # ---- 8. POV mirror isomorphism (LastFrame cached copy, dynamic scan) ----
     if pov_data is None:
-        rec("POV镜像同构", "SKIP", "前级无有效 POV，跳过")
+        rec("POV mirror isomorphism", "SKIP", "no valid POV from prior step, skipped")
     else:
         pos_ref, _, fov_ref = pov_data
         hits = []
@@ -356,10 +356,10 @@ def main():
                     and max(abs(a - b) for a, b in zip(d[0], pos_ref)) <= 1000.0:
                 hits.append(off)
         ok8 = len(hits) >= 2
-        rec("POV镜像同构", "PASS" if ok8 else "FAIL",
-            "镜像命中 %s（基线 0x%x/0x%x）⇒ POV 结构咬合%s"
+        rec("POV mirror isomorphism", "PASS" if ok8 else "FAIL",
+            "Mirror hits %s (baseline 0x%x/0x%x) ⇒ POV struct aligned%s"
             % ([hex(o) for o in hits], MIRROR_BASELINE[0], MIRROR_BASELINE[1],
-               "" if all(h in MIRROR_BASELINE for h in hits) else "，镜像基线已漂移"))
+               "" if all(h in MIRROR_BASELINE for h in hits) else ", mirror baseline has drifted"))
 
     _summary(rows, t0)
     sys.exit(0 if all(s == "PASS" for _, s, _ in rows) else 1)
@@ -371,9 +371,9 @@ def _summary(rows, t0):
         print("  %-4s %-24s %s" % (status, name, detail))
     npass = sum(1 for _, s, _ in rows if s == "PASS")
     fails = [n for n, s, _ in rows if s != "PASS"]
-    print("总结论: %d/%d PASS，用时 %.1fs%s"
+    print("Overall: %d/%d PASS, took %.1fs%s"
           % (npass, len(rows), time.time() - t0,
-             "" if not fails else "  未过项: " + ", ".join(fails)))
+             "" if not fails else "  failed items: " + ", ".join(fails)))
 
 
 if __name__ == "__main__":

@@ -350,10 +350,10 @@ def test_switching_extension_round_trips_without_outcome_associations():
     assert {metric["metric_key"] for metric in extended["metric_records"]} == set(result["metrics"])
 
 
-# --- [perf 2026-10-11] _point_at 二分与旧线性扫描逐步等价 ---
+# --- [perf 2026-10-11] _point_at binary search is step-by-step equivalent to the old linear scan ---
 
 def test_point_at_matches_naive_reference():
-    """严格递增样本下，bisect 版 _point_at 必须与旧双段线性扫描逐值一致。"""
+    """With strictly increasing samples, the bisect version of _point_at must match the old two-segment linear scan value by value."""
     import random
 
     rng = random.Random(20261011)

@@ -67,7 +67,7 @@ async def _seed_run(
     )
 
 
-# --------------------------------------------------------------- store 校验
+# --------------------------------------------------------------- store validation
 
 
 @pytest.mark.asyncio
@@ -101,7 +101,7 @@ async def test_text_field_bounds_and_types_are_enforced(field: str, limit: int):
 
     saved = await store.update_profile("u1", {field: "x" * limit})
     assert saved[field] == "x" * limit
-    # 空串归一化为 None（可跳过的自由文本项）。
+    # Blank strings normalize to None (skippable free-text fields).
     cleared = await store.update_profile("u1", {field: "   "})
     assert cleared[field] is None
 
@@ -122,14 +122,14 @@ def test_normalize_steam_profile_accepts_ids_and_links_and_nulls_the_rest():
     assert store.normalize_steam_profile(
         f"https://steamcommunity.com/profiles/{steam_id}/",
     ) == f"https://steamcommunity.com/profiles/{steam_id}"
-    # Vanity 链接保留规范形态（离线无法把 vanity 解析成 17 位 SteamID）。
+    # Vanity links keep their canonical form (vanity can't be resolved to a 17-digit SteamID offline).
     assert store.normalize_steam_profile(
         "https://steamcommunity.com/id/vapor/",
     ) == "https://steamcommunity.com/id/vapor"
     assert store.normalize_steam_profile(
         "steamcommunity.com/id/vapor",
     ) == "https://steamcommunity.com/id/vapor"
-    # 非法输入一律 null，不报错。
+    # Invalid input always yields null, no error raised.
     assert store.normalize_steam_profile(f"https://example.com/profiles/{steam_id}") is None
     assert store.normalize_steam_profile("not a link") is None
     assert store.normalize_steam_profile("https://steamcommunity.com/profiles/12345") is None
@@ -143,16 +143,16 @@ async def test_invalid_steam_link_is_stored_as_null_without_error():
     assert saved["steam_profile_url"] is None
 
 
-# --------------------------------------------------------------- 存储行为
+# --------------------------------------------------------------- Storage behavior
 
 
 @pytest.mark.asyncio
 async def test_update_writes_atomically_and_leaves_no_temp_file():
-    await store.update_profile("u1", {"experience": "断断续续小半年"})
+    await store.update_profile("u1", {"experience": "on and off for about half a year"})
 
     path = Path(config.DATA_ROOT) / PROFILE_PATH
     payload = json.loads(path.read_text(encoding="utf-8"))
-    assert payload["experience"] == "断断续续小半年"
+    assert payload["experience"] == "on and off for about half a year"
     assert isinstance(payload["updated_at"], str)
     assert payload["updated_at"].endswith("Z")
     assert not (path.parent / f".{path.name}.tmp").exists()
@@ -160,14 +160,14 @@ async def test_update_writes_atomically_and_leaves_no_temp_file():
 
 @pytest.mark.asyncio
 async def test_partial_update_preserves_previous_fields():
-    await store.update_profile("u1", {"games": ["CS2"], "goal": "甩枪上 Fox"})
-    saved = await store.update_profile("u1", {"experience": "半年"})
+    await store.update_profile("u1", {"games": ["CS2"], "goal": "get flicks up to Fox"})
+    saved = await store.update_profile("u1", {"experience": "half a year"})
     assert saved["games"] == ["CS2"]
-    assert saved["goal"] == "甩枪上 Fox"
-    assert saved["experience"] == "半年"
+    assert saved["goal"] == "get flicks up to Fox"
+    assert saved["experience"] == "half a year"
 
 
-# --------------------------------------------------------------- 路由
+# --------------------------------------------------------------- Routes
 
 
 @pytest.mark.asyncio
@@ -187,7 +187,7 @@ async def test_put_user_profile_is_partial_and_idempotent():
     async with _client() as client:
         first = await client.put("/api/user-profile", json=body)
         second = await client.put("/api/user-profile", json=body)
-        partial = await client.put("/api/user-profile", json={"goal": "甩枪上 Fox"})
+        partial = await client.put("/api/user-profile", json={"goal": "get flicks up to Fox"})
 
     assert first.status_code == 200, first.text
     assert second.status_code == 200, second.text
@@ -195,7 +195,7 @@ async def test_put_user_profile_is_partial_and_idempotent():
     assert second.json()["steam_profile_url"] == "https://steamcommunity.com/id/vapor"
     assert first.json()["games"] == ["CS2", "Valorant"]
     assert partial.json()["games"] == ["CS2", "Valorant"]
-    assert partial.json()["goal"] == "甩枪上 Fox"
+    assert partial.json()["goal"] == "get flicks up to Fox"
 
 
 @pytest.mark.asyncio
@@ -244,7 +244,7 @@ async def test_intro_context_summarizes_local_runs():
         score=900,
         duration_ms=600_000,
     )
-    # 他人数据不能进入 u1 的摘要。
+    # Other users' data must not get into u1's summary.
     await _seed_run(
         "other",
         source_key="Gamma - challenge - 2026.09.03-10.00.00",

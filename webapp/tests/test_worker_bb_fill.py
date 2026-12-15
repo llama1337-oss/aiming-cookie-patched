@@ -1,7 +1,7 @@
-"""worker bb 懒生成接线（_ensure_round_bb_for_external_run）测试。
+"""Tests for the worker bb lazy-generation wiring (_ensure_round_bb_for_external_run).
 
-覆盖：缺 bb 时经内置表/本机 .sce 现场生成缓存；双 miss 降级不崩不写；
-已有 bb.json（含研究产物）绝不覆盖。
+Covers: when bb is missing, generate the cache on the spot via the built-in table / local .sce; on a double miss, degrade without crashing or writing;
+an existing bb.json (including research artifacts) is never overwritten.
 """
 from __future__ import annotations
 
@@ -106,7 +106,7 @@ def test_lazy_fill_generates_from_builtin_table(
     )
     round_dir = tmp_path / "ext-b"
     round_dir.mkdir()
-    # 安装目录不存在（conftest 默认 missing-kovaak）：表命中仍出数。
+    # Install dir does not exist (conftest default missing-kovaak): a table hit still yields data.
     _run(monkeypatch, tmp_path / "missing-kovaak", round_dir)
     windows, _, _ = _build_radius_lookup(round_dir)
     assert windows == [(0.0, 60.0, 42.0)]

@@ -335,27 +335,27 @@ def _export_replay_via_server(replay_overrides: dict) -> dict:
 
 
 def test_native_export_accepts_optional_geometry_events_in_replay() -> None:
-    """(b)(c) geometryEvents 是 replay 内可选加性字段：带与不带都通过。"""
-    # (b) 空数组：字段存在但无漂移事件，照常通过。
+    """(b)(c) geometryEvents is an optional additive field inside replay: passes both with and without it."""
+    # (b) Empty array: field present but no drift events, passes as usual.
     empty = _export_replay_via_server({"geometryEvents": []})
     assert empty["replay"]["geometryEvents"] == []
-    # (c) 合同形态事件列表：camelCase 字段原样通过，不触发
-    # capture_control_response_schema_invalid。
+    # (c) Contract-shaped event list: camelCase fields pass through as-is, without triggering
+    # capture_control_response_schema_invalid.
     with_events = _export_replay_via_server(
         {"geometryEvents": [_GEOMETRY_EVENT_FIXTURE]},
     )
     assert with_events["replay"]["geometryEvents"] == [_GEOMETRY_EVENT_FIXTURE]
-    # (d) 白名单只到顶层键：条目缺合同字段不做深度校验（消费端 fail-safe）。
+    # (d) Whitelist only covers top-level keys: entries missing contract fields get no deep validation (consumer side is fail-safe).
     malformed = _export_replay_via_server(
         {"geometryEvents": [{"canonicalMs": None}, "not-a-dict"]},
     )
     assert malformed["replay"]["geometryEvents"] == [
         {"canonicalMs": None}, "not-a-dict",
     ]
-    # 非列表形态同样只做顶层键检查。
+    # Non-list shapes likewise only get the top-level key check.
     non_list = _export_replay_via_server({"geometryEvents": "not-a-list"})
     assert non_list["replay"]["geometryEvents"] == "not-a-list"
-    # (a) 不含该字段：旧形状契约不变（_export_response fixture 本身不带）。
+    # (a) Field absent: old shape contract unchanged (the _export_response fixture itself doesn't include it).
 
 
 def test_native_client_flushes_raw_snapshot_with_strict_coverage_receipt() -> None:
@@ -434,8 +434,8 @@ def test_native_client_flushes_raw_snapshot_with_strict_coverage_receipt() -> No
 
 
 def test_native_client_barrier_accepts_stamping_transition_clock_sources() -> None:
-    """盖章切换双收：qpc_guard 新串与旧 qpc 串都过 barrier 校验；
-    其余 clockSource（如非 Windows monotonic 串）仍拒。"""
+    """Stamping transition accepts both: the new qpc_guard string and the old qpc string both pass barrier validation;
+    other clockSource values (e.g. non-Windows monotonic strings) are still rejected."""
     def response(clock_source: str) -> dict:
         return {
             "type": "flushRawSnapshotResult",
@@ -514,7 +514,7 @@ def test_native_client_classifies_terminal_codes_and_transport_failures() -> Non
     assert exc_info.value.code == "capture_control_response_invalid"
 
 
-# ---- 持久控制连接（0930 提案 C）----
+# ---- Persistent control connection (0930 proposal C) ----
 
 
 def _serve_persistent(serve) -> tuple[str, dict, socket.socket]:
@@ -582,11 +582,11 @@ def test_control_connection_is_reused_across_requests() -> None:
     try:
         for _ in range(3):
             assert client.status()["phase"] == "capturing"
-        # 三次请求只建立一条连接：持久控制连接复用，回环建连次数降到 1。
+        # Three requests establish only one connection: the persistent control connection is reused, cutting loopback connects to 1.
         assert state["connections"] == 1
         assert len(request_log) == 3
         assert request_log[0] == {"type": "status", "secret": "a" * 64}
-        # 客户端 socket 设置了 TCP_NODELAY。
+        # The client socket has TCP_NODELAY set.
         assert client._control_connection is not None
         assert (
             client._control_connection.getsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY)
@@ -606,14 +606,14 @@ def test_persistent_connection_reconnects_after_transport_failure() -> None:
             return
         state["requests"].append((index, request))
         connection.sendall(status_line)
-        # 第 1 条连接回完首个响应即被杀（模拟安全软件 RST/进程收尾；
-        # 与 Rust 服务端一样显式关断，对端表现为 EOF/RST）。
+        # Connection 1 is killed right after sending the first response (simulating security-software RST/process finalize;
+        # explicitly shut down like the Rust server, so the peer sees EOF/RST).
         connection.close()
 
     address, state, listener = _serve_persistent(serve)
     client = NativeCaptureClient(address, "a" * 64)
     assert client.status()["phase"] == "capturing"
-    # 连接被杀后的下一次请求自动重连并成功（response_lost 走内部重试）。
+    # After the connection is killed, the next request auto-reconnects and succeeds (response_lost goes through internal retry).
     assert client.status()["phase"] == "capturing"
     assert state["connections"] == 2
     assert len(state["requests"]) == 2
@@ -635,7 +635,7 @@ def test_export_replay_uses_an_independent_one_shot_connection() -> None:
                 if request["type"] == "status":
                     connection.sendall(status_line)
                 else:
-                    # 一次性连接：export 回完即关（老客户端兼容行为）。
+                    # One-shot connection: close right after replying to export (legacy client compatibility behavior).
                     connection.sendall(export_line)
                     break
 
@@ -651,13 +651,13 @@ def test_export_replay_uses_an_independent_one_shot_connection() -> None:
             end_epoch_ms=2_000,
         )
         assert result["requestDigest"] == "b" * 64
-        # export 必须开独立连接：持久控制连接不被占用。
+        # export must open an independent connection: the persistent control connection is not occupied.
         assert state["connections"] == 2
         assert [request["type"] for request in state["requests"]] == [
             "status",
             "exportReplay",
         ]
-        # export 之后持久控制连接仍可直接复用（不被导出饿死/污染）。
+        # After export, the persistent control connection can still be reused directly (not starved/polluted by the export).
         assert client.status()["phase"] == "capturing"
         assert state["connections"] == 2
     finally:
@@ -703,8 +703,8 @@ def test_persistent_connection_serializes_concurrent_requests() -> None:
     try:
         assert errors == []
         assert results == ["capturing", "capturing"]
-        # 行协议严格一问一答：锁必须把并发请求串行化到同一条连接上，
-        # 服务端任一时刻至多处理一个请求。
+        # The line protocol is strictly one request, one response: the lock must serialize concurrent requests onto the same connection,
+        # so the server handles at most one request at any moment.
         assert state["connections"] == 1
         assert inflight["max"] == 1
     finally:
@@ -713,8 +713,8 @@ def test_persistent_connection_serializes_concurrent_requests() -> None:
 
 
 def test_transport_corruption_codes_are_retryable() -> None:
-    # 0930 提案 D：传输层被腐蚀的症状按可重试分类，收尾管线稍后自动重试，
-    # 不把整局视频判成终态失败。
+    # 0930 proposal D: symptoms of a corrupted transport layer are classified as retryable; the finalize pipeline retries automatically later,
+    # instead of marking the whole round's video as a terminal failure.
     for code in ("control_read_failed", "control_message_invalid"):
         address, _captured, thread = _serve_once(
             _json_line({"type": "exportReplayResult", "ok": False, "code": code})

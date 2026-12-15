@@ -31,7 +31,7 @@ def write_progressive_disclosure(
     locale: str = "zh-CN",
     replay_window: tuple[int, int] | None = None,
 ) -> None:
-    """输出渐进式披露 JSON 文档到 analyses/{session_id}/ 目录。
+    """Write progressive-disclosure JSON documents to the analyses/{session_id}/ directory.
 
     Writes overview.json, metrics.json, events.json, evidence.json, and
     stats.txt.  Best-effort: file output failures log a warning but never
@@ -75,14 +75,14 @@ def _write_json(path: Path, data: object) -> None:
 
 
 def _build_data_quality(result: dict) -> dict:
-    """[lives 2026-10-05d] 数据质量事实编码，供工程日志与诊断包排查用；
-    产品规则：Coach 不向用户转述这些内容（见 coach-system.md 内部工程标注
-    不外讲）。
+    """[lives 2026-10-05d] Data-quality fact codes, for engineering logs and diagnosis-bundle troubleshooting;
+    product rule: Coach does not relay this content to users (see coach-system.md: internal engineering annotations
+    are not to be shared externally).
 
-    外部遥测源的导入 known_issues（如 cleaner_short_respawn_merge）+
-    结果层 deterministic.limitations 与指标层 metric.limitations 的并集。
-    只透传事实信号字段（原样编码，不改写成人读文案、不掺人设）；读取失败
-    退化为空列表，绝不影响 overview 产出。
+    Union of the external telemetry source's import known_issues (e.g. cleaner_short_respawn_merge) +
+    result-level deterministic.limitations and metric-level metric.limitations.
+    Only passes through fact-signal fields (codes as-is, not rewritten into human-readable copy, no persona mixed in); on read failure
+    degrades to an empty list and never affects overview output.
     """
     known_issues: list[str] = []
     snapshot = result.get("input_snapshot") or {}
@@ -96,7 +96,7 @@ def _build_data_quality(result: dict) -> dict:
             from . import external_telemetry_store as telemetry_store
 
             meta = telemetry_store.load_meta(source["external_run_id"])
-        except Exception:  # noqa: BLE001 - 旁路读取，失败即缺省
+        except Exception:  # noqa: BLE001 - side-path read, default on failure
             meta = None
         if isinstance(meta, dict):
             quality = meta.get("quality") if isinstance(meta.get("quality"), dict) else {}
@@ -123,7 +123,7 @@ def _build_data_quality(result: dict) -> dict:
 
 
 def _scenario_reading_descriptor(result: dict) -> dict | None:
-    """读取分析输入快照里的诊断读图语境描述符（fail-open：缺/坏即 None）。"""
+    """Read the diagnosis scenario-reading context descriptor from the analysis input snapshot (fail-open: None if missing/malformed)."""
     snapshot = result.get("input_snapshot")
     if not isinstance(snapshot, dict):
         return None
@@ -209,9 +209,9 @@ def _build_overview(
             },
             "coverage": evidence.get("coverage"),
         },
-        # [lives 2026-10-05d] 数据质量事实编码，供工程日志与诊断包排查用；
-        # 产品规则：Coach 不向用户转述这些内容（见 coach-system.md 内部工程
-        # 标注不外讲）。
+        # [lives 2026-10-05d] Encoded data-quality facts, for engineering logs and diagnostic-bundle troubleshooting;
+        # product rule: Coach does not relay this content to the user (see coach-system.md: internal engineering
+        # annotations are not shared externally).
         "data_quality": _build_data_quality(result),
         "scenario_info": {
             "support_status": (
@@ -221,10 +221,10 @@ def _build_overview(
             "limitations": list(deterministic.get("limitations") or []),
         },
     }
-    # 施工单④：诊断读图语境摘要（"这张图练什么"）接进 Coach 主读取面。
-    # 只透精炼摘要（3-5 行 + 结构化语义键）；全量描述符在 scenario_reading.json
-    # 按需展开。语境只读、绝不参与判型（sce_reading 既有红线）。fail-open：
-    # 描述符缺失/损坏时整个键缺席，不影响 overview 产出。
+    # Work order ④: wire the diagnosis scenario-reading context summary ("what this scenario trains") into Coach's main read surface.
+    # Only pass through the condensed summary (3-5 lines + structured semantic keys); the full descriptor lives in scenario_reading.json
+    # and is expanded on demand. Context is read-only and never participates in type classification (existing sce_reading red line). Fail-open:
+    # if the descriptor is missing/corrupt, the whole key is absent, without affecting overview output.
     descriptor = _scenario_reading_descriptor(result)
     if descriptor is not None:
         try:
@@ -243,10 +243,10 @@ def _build_overview(
 
 
 def _write_scenario_reading(analyses_dir: Path, result: dict) -> None:
-    """施工单④：全量读图描述符落为独立详单（按需展开面）。
+    """Work order ④: write the full scenario-reading descriptor to disk as a standalone detail sheet (on-demand expansion surface).
 
-    仅 availability=available 时写文件；unavailable 事实已在 overview 的
-    scenario_reading 摘要里（含 reason）。失败只告警，不阻塞披露输出。
+    Writes the file only when availability=available; the unavailable fact is already in the overview's
+    scenario_reading summary (including reason). Failures only warn and do not block disclosure output.
     """
     descriptor = _scenario_reading_descriptor(result)
     if not isinstance(descriptor, dict) or descriptor.get("availability") != "available":
@@ -260,13 +260,13 @@ def _write_scenario_reading(analyses_dir: Path, result: dict) -> None:
 def _time_anchors_for_issue(
     issue: dict, timeline: list, *, replay_window: tuple[int, int] | None = None,
 ) -> list[dict]:
-    """从 issue 的 event_refs 解析出对应事件的视频时间锚点列表。
+    """Resolve the issue's event_refs into a list of video time anchors for the corresponding events.
 
-    每个锚点带 ``ms``（peak_ms 优先，退化 relative_ms）以及该 issue 关注的
-    metric（metric_refs）在对应事件上的值，Coach 据此比较哪个时间点最典型。
-    event_ref 形如 ``analysis:{session_id}:event:{event_kind}:{number}``；
-    timeline 事件的 ``id`` 形如 ``flick:1``（类型和序号共同标识事件）。
-    ``ms`` 相对于录像可见起点。原生 MP4 的 edit list 已裁掉解码预滚。
+    Each anchor carries ``ms`` (peak_ms preferred, degrading to relative_ms) plus the values of the
+    metrics the issue cares about (metric_refs) on that event, so Coach can compare which time point is most typical.
+    event_ref has the form ``analysis:{session_id}:event:{event_kind}:{number}``;
+    a timeline event's ``id`` has the form ``flick:1`` (type and sequence number jointly identify the event).
+    ``ms`` is relative to the recording's visible start. The native MP4 edit list has already trimmed the decode pre-roll.
     """
     event_refs = issue.get("event_refs") or []
     metric_refs = issue.get("metric_refs") or []
@@ -329,7 +329,7 @@ def _extract_metric_summary(metric: dict) -> dict:
         "classification": metric.get("classification"),
         "availability": metric.get("availability"),
     }
-    # generic 视觉指标带的知识桥：指向知识条目的 metric_refs。
+    # Knowledge bridge carried by generic visual metrics: metric_refs pointing to knowledge entries.
     knowledge_refs = metric.get("knowledge_refs")
     if isinstance(knowledge_refs, list) and knowledge_refs:
         summary["knowledge_refs"] = [

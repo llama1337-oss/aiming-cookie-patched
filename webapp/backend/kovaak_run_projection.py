@@ -27,7 +27,7 @@ _KOVAAK_STEM_LOCAL_TIME = re.compile(
 
 
 def _training_at_from_source_key(source_key: object) -> str | None:
-    """解析文件名词干里的对局本地时间为 UTC wire 格式；解析失败返回 None。"""
+    """Parse the match local time in the filename stem into UTC wire format; return None on parse failure."""
     if not isinstance(source_key, str):
         return None
     match = _KOVAAK_STEM_LOCAL_TIME.search(source_key)
@@ -45,10 +45,10 @@ training_at_from_source_key = _training_at_from_source_key
 
 
 def _run_score(run: dict) -> float | None:
-    """单局 Challenge 分数（KovaaK Challenge Completion Stats summary 块的
-    Score 键）。存量行在 ingest 时已把 summary 原样存进 stats_summary（键值
-    均为字符串），这里在投影期读私有行、只输出一个标量；缺失/不可解析返回
-    None（前端不渲染、不报错），绝不硬造数据。"""
+    """Per-round Challenge score (the Score key of the KovaaK Challenge Completion Stats summary block).
+    Existing rows already stored the summary verbatim into stats_summary at ingest time (keys and values
+    are all strings); here we read the private row at projection time and output only one scalar; missing/unparseable returns
+    None (frontend doesn't render it, no error); never fabricate data."""
     summary = run.get("stats_summary")
     kv = summary.get("summary") if isinstance(summary, dict) else None
     raw = kv.get("Score") if isinstance(kv, dict) else None
@@ -413,14 +413,14 @@ def _trace_quality(run: dict, *, shallow: bool = False) -> dict[str, object]:
 
 
 def _external_telemetry_availability(run: dict) -> str:
-    """外部遥测可用性，与创建分析时的 source gate 同口径。
+    """External telemetry availability, consistent with the source gate used when creating an analysis.
 
-    判定复用分析快照的选源函数（配对索引有缓存、冻结侧指纹按
-    size+mtime 缓存），因此列表投影逐局调用不会退化成全量哈希。
-    挑战窗必须一起传：多轮 ext 匹配同一 run 时按贴合度选优，不传会退回
-    “最新导入优先”，选中与分析时不同的一轮，造成列表与分析口径漂移。
-    任何读取异常都收敛为 unavailable——遥测侧问题不得拖垮整个 Run 列表，
-    但必须留日志，否则遥测故障与“这局没有遥测”在界面上不可区分。
+    The check reuses the analysis snapshot's source-selection function (the pairing index is cached, frozen-side fingerprints are
+    cached by size+mtime), so per-round calls from the list projection do not degrade into full hashing.
+    The challenge window must be passed along: when multiple ext rounds match the same run, the best fit is chosen; omitting it falls back to
+    "latest import first", selecting a different round than the analysis did and causing the list to drift from the analysis.
+    Any read exception collapses to unavailable - telemetry-side problems must not take down the whole Run list,
+    but they must be logged, otherwise a telemetry failure is indistinguishable in the UI from "this round has no telemetry".
     """
     run_id = run.get("id")
     user_id = run.get("user_id")
@@ -431,7 +431,7 @@ def _external_telemetry_availability(run: dict) -> str:
         return "invalid"
     try:
         source = kovaak_run_store._external_telemetry_for_run(run)
-    except Exception:  # noqa: BLE001 - 投影层 fail-open 到“无遥测”
+    except Exception:  # noqa: BLE001 - projection layer fails open to "no telemetry"
         log.warning(
             "external telemetry availability probe failed run=%s", run_id,
             exc_info=True,
@@ -528,10 +528,10 @@ def _run_evidence_view(run: dict, *, shallow: bool = False) -> dict[str, object]
 def _public_artifact_file_facts(
     path: object, availability: object,
 ) -> tuple[int | None, str | None]:
-    """Attached 产物的当前 size 与文件名（无路径）；不可得时双 None。
+    """Current size and file name (no path) of an Attached artifact; both None when unavailable.
 
-    设置页「数据与存储」清理行内联展示大小与文件名用：只暴露 stat 事实，
-    绝不透出本地路径（path-free 合同）。
+    Used by the inline size and file name display in the cleanup row of the settings page "Data & Storage": exposes only stat facts,
+    never leaks the local path (path-free contract).
     """
     if availability != "available" or not isinstance(path, str) or not path:
         return (None, None)

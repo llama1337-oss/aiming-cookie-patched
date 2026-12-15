@@ -1,36 +1,36 @@
 # -*- coding: utf-8 -*-
-"""target_poll2.py — v3：以 TargetHudComponent 的 Owner 锁定目标（不依赖目标类名）。
+"""target_poll2.py — v3: lock onto targets via the Owner of TargetHudComponent (independent of target class name).
 
-原理：每个训练目标 actor 都挂一个 TargetHudComponent（实测本构建 5 目标 → +5 实例）。
-UObject::OwnerPrivate(+0x20) 即目标 actor。逐帧读 actor → RootComponent → ComponentToWorld。
-用法:
+Principle: every training target actor carries a TargetHudComponent (measured on this build: 5 targets → +5 instances).
+UObject::OwnerPrivate(+0x20) is the target actor. Per frame read actor → RootComponent → ComponentToWorld.
+Usage:
     python target_poll2.py --run [--hz 200] [--wait]
 
-[fix 2026-08-30b] 全量重扫从采样循环内联执行改为后台线程：原实现每次重扫阻塞采样
-~3.1s（85k 对象全扫），晚间 0830 会话 96 次/325s（17% 占空）→ 死亡时间戳成块前移 +
-重生跳速度稀释 → cleaner 切段崩坏（A2 81.83% FAIL）。重扫语义逐条保持（全槽位解析 +
-cls_seen 动态重建族集 + Package/Default__ CDO 排除 + 槽位零化摘除），采样帧间隔不再
-受重扫影响。跨线程依据：kernel32 句柄进程级（非线程亲和），ctypes CDLL 调用释放 GIL，
-tp1.Proc.read 无共享可变状态（每次新建缓冲）。
+[fix 2026-08-30b] Full rescan moved from inline execution in the sampling loop to a background thread: the old implementation blocked sampling
+~3.1s per rescan (full scan of 85k objects); evening 0830 session had 96 rescans/325s (17% duty) → death timestamps shifted earlier in blocks +
+respawn jump velocity diluted → cleaner segment split broke down (A2 81.83% FAIL). Rescan semantics preserved item by item (full slot resolution +
+cls_seen dynamic family-set rebuild + Package/Default__ CDO exclusion + slot zeroing removal); sampling frame interval no longer
+affected by rescans. Cross-thread rationale: kernel32 handles are process-level (no thread affinity), ctypes CDLL calls release the GIL,
+tp1.Proc.read has no shared mutable state (new buffer each call).
 
-[spd 2026-10-04] 采样提速 实测≈31Hz → 200Hz+（schema/内存链/发现摘除语义零改动）：
-1. 31ms 帧间 dt 的根因是 Windows time.sleep 的 15.625ms 定时器量化（50Hz 名义
-   sleep(20ms) 实际落在 2 个 tick=31.25ms，与 FORMAT §1.3-1 实测 dt 中位 31.0/p95
-   32.0ms 吻合），不是 RPM 本身（5 目标 30 次小读仅 ~0.3ms）。改为 winmm
-   timeBeginPeriod(1)（进程级，run() finally 归还）+ perf_counter 绝对节拍 + 混合
-   等待（粗睡到剩 ~1.5ms 后自旋补齐）。帧时间戳仍取 time.time()-t0（epoch 差，语义不变）。
-2. 0.5s 差分发现从采样循环内联（n%25）移入后台线程：200Hz 帧预算 5ms，全数组 chunk
-   差分偶发 2~5ms 会周期性打穿预算。状态 snap/items 随迁差分线程私有；加目标仍收口
-   st_lock（与 rescan 线程同协议，且差分只增不删——摘除仍由逐帧 serial 检查 + 后台
-   重扫负责，并发面更小）。良性副作用：启动首帧不再被种子扫描阻塞（§1.3-1 的 1.05s
-   首帧停顿消失），种子扫描期间的空窗帧由 calibrate 目标覆盖。
-3. 平移 x,y,z 由 3 次 f32(4B) RPM 合并为一次 12B 批量读（FTransform 平移 12B 连续，
-   同地址同字节，struct "<3f" ≡ 逐个 "<f"；读失败/短读整点跳过 ≡ 原任一分量 None
-   跳过；NaN 通路不变）。每帧每目标 RPM 6→3 次。
-4. 差分/活性探测/flush/scale 旁线由"按帧数取模"改为"按时间门控"——原取模周期绑定
-   50Hz（n%25=0.5s 等），200Hz 下会被放大 4 倍；改为墙钟门控后 0.5s/2s/1s 语义保持。
-5. main() 默认 hz 50→200（--hz 可覆盖）。
-离线自测：test_poll_perf.py（无游戏，mock 内存层跑真实采样循环）。
+[spd 2026-10-04] Sampling speedup, measured ≈31Hz → 200Hz+ (zero changes to schema/memory chain/discovery-removal semantics):
+1. Root cause of the 31ms inter-frame dt is the 15.625ms timer quantization of Windows time.sleep (nominal 50Hz
+   sleep(20ms) actually lands on 2 ticks=31.25ms, matching FORMAT §1.3-1 measured dt median 31.0/p95
+   32.0ms), not RPM itself (30 small reads for 5 targets take only ~0.3ms). Switched to winmm
+   timeBeginPeriod(1) (process-level, restored in run() finally) + perf_counter absolute pacing + hybrid
+   wait (coarse sleep until ~1.5ms remain, then spin to finish). Frame timestamps still use time.time()-t0 (epoch diff, semantics unchanged).
+2. 0.5s diff discovery moved from inline in the sampling loop (n%25) to a background thread: 200Hz frame budget is 5ms, full-array chunk
+   diff occasionally takes 2~5ms and would periodically blow the budget. State snap/items moved along, private to the diff thread; adding targets still funnels through
+   st_lock (same protocol as the rescan thread, and diff only adds, never removes — removal is still handled by per-frame serial check + background
+   rescan, smaller concurrency surface). Benign side effect: first frame at startup no longer blocked by seed scan (the 1.05s
+   first-frame stall in §1.3-1 is gone); empty frames during seed scan are covered by calibrate targets.
+3. Translation x,y,z merged from 3 f32(4B) RPMs into one 12B batch read (FTransform translation is 12B contiguous,
+   same address same bytes, struct "<3f" ≡ per-element "<f"; read failure/short read skips the whole point ≡ old skip on any component None;
+   NaN path unchanged). RPMs per frame per target 6→3.
+4. Diff/liveness probe/flush/scale side paths changed from "frame-count modulo" to "time gating" — old modulo periods were bound to
+   50Hz (n%25=0.5s etc.), and would be stretched 4x at 200Hz; with wall-clock gating the 0.5s/2s/1s semantics are preserved.
+5. main() default hz 50→200 (overridable via --hz).
+Offline self-test: test_poll_perf.py (no game, mock memory layer runs the real sampling loop).
 """
 import ctypes
 import json
@@ -45,36 +45,36 @@ import traceback
 import tp1 as t
 import names as nm
 from offset_resolver import ObjectArrayLayoutError
-import camera_probe as cp   # [flags 2026-10-05] is_ptr/fname_of/CHAIN_LAYOUT/anchor_offset_pos 复用
+import camera_probe as cp   # [flags 2026-10-05] reuse is_ptr/fname_of/CHAIN_LAYOUT/anchor_offset_pos
 
 OUT_PATH = t.OUT_PATH
 
-# [flags 2026-10-05] hp 读值有效性域（exp8 同款）：非有限（NaN/Inf）或出域判无效，
-# 该帧无标志（不触发死亡事件）。实测存活 hp 1.0/54.0，1e6 上界裕量充足。
+# [flags 2026-10-05] hp value validity domain (same as exp8): non-finite (NaN/Inf) or out of domain is invalid,
+# that frame has no flag (does not trigger a death event). Measured alive hp 1.0/54.0; 1e6 upper bound has ample margin.
 HP_MAX = 1e6
 
-# [fix 2026-08-30] 全量重扫周期（秒）：兜底 chunk 差分的机制盲区（见 discovery 注释）
-# [fix 2026-08-30b] 周期语义不变；执行移至后台线程，不再阻塞采样循环
+# [fix 2026-08-30] Full rescan period (seconds): fallback for chunk diff's mechanism blind spots (see discovery comments)
+# [fix 2026-08-30b] Period semantics unchanged; execution moved to a background thread, no longer blocks the sampling loop
 RESCAN_SECS = 20.0
 
-# [fix 2026-10-09] 盲窗防线（54109 案：serial 读失败误摘 + diff 对池化复用失明
-# → 20.8s 盲窗丢 3 死）：
-SERIAL_NONE_STREAK = 3         # serial 读失败容忍帧数（200Hz 下 15ms）：None 与真
-                               # 变化同等提案会把瞬态 RPM 读失败的目标误摘出发现层；
-                               # 连续超限才允许进入移除提案（提案仍走既有复核）
-SERIAL_NONE_HARD_DROP_S = 15.0  # serial 连续读失败强制摘除阈（对齐 dead_streak 15s
-                               # 熔断语义）：防提案被复核屡次挡回后僵尸槽位
-                               # 每帧 3 次无效 RPM 永久空转
-BLIND_STALE_S = 2.0            # 盲窗看门狗判失明阈：flag 目标 hp/dc 双 None 连续
-                               # 该时长（serial 在册）→ 触发带外重扫。判别性：真死
-                               # 尸体 hp=0 可读、垂死停更坐标冻结但旗标可读，均不触发
-BLIND_RESCAN_COOLDOWN_S = 2.0  # 看门狗触发重扫限频（恢复上界 ≈ 2.0s 检测+~2.1s 扫描）
+# [fix 2026-10-09] Blind-window defenses (case 54109: serial read failure caused wrong removal + diff blind to pooled reuse
+# → 20.8s blind window lost 3 deaths):
+SERIAL_NONE_STREAK = 3         # serial read-failure tolerance in frames (15ms at 200Hz): proposing on None the same as a real
+                               # change would wrongly remove targets with transient RPM read failures from the discovery layer;
+                               # only consecutive over-limit failures may enter a removal proposal (proposals still go through existing review)
+SERIAL_NONE_HARD_DROP_S = 15.0  # forced-removal threshold for consecutive serial read failures (aligned with dead_streak 15s
+                               # circuit-breaker semantics): prevents zombie slots, whose proposals keep getting rejected by review,
+                               # from busy-spinning forever with 3 invalid RPMs per frame
+BLIND_STALE_S = 2.0            # blind-window watchdog blindness threshold: flag target hp/dc both None continuously
+                               # for this duration (serial still registered) → trigger out-of-band rescan. Discriminative: a truly dead
+                               # corpse has readable hp=0, a dying one stops updating with frozen coords but readable flags; neither triggers
+BLIND_RESCAN_COOLDOWN_S = 2.0  # rate limit for watchdog-triggered rescans (recovery upper bound ≈ 2.0s detection + ~2.1s scan)
 
-# [spd 2026-10-04] Windows 默认定时器分辨率 15.625ms：time.sleep(5ms) 会睡成 ~15.6ms、
-# sleep(20ms) 落在 2 个 tick=31.25ms —— 这是旧版"名义 50Hz 实测 31Hz"的根因。采样期间
-# 把本进程定时器分辨率提到 1ms（winmm，进程级；run() finally 归还），配合绝对节拍 +
-# 混合等待，帧间隔抖动 ≪1ms。调用失败（非 Windows 等）静默降级：混合等待仍可用，
-# 只是 sleep 段精度退回系统默认。
+# [spd 2026-10-04] Windows default timer resolution 15.625ms: time.sleep(5ms) sleeps ~15.6ms,
+# sleep(20ms) lands on 2 ticks=31.25ms — this is the root cause of the old "nominal 50Hz, measured 31Hz". During sampling
+# raise this process's timer resolution to 1ms (winmm, process-level; restored in run() finally), combined with absolute pacing +
+# hybrid wait, frame-interval jitter ≪1ms. On call failure (non-Windows etc.) silently degrade: hybrid wait still works,
+# only the sleep segment precision falls back to the system default.
 _winmm = None
 
 
@@ -96,10 +96,10 @@ def _timer_res_end():
 
 
 def _wait_scroll(deadline):
-    """混合等待到 perf_counter 绝对期限：剩 >1.5ms 先 time.sleep（让出 CPU），
-    末段 ≤1.5ms 自旋补齐，deadline 前后误差 ≪1ms。自旋是 Python 字节码循环，
-    Ctrl+C 可正常打断；单帧自旋上限 ~1.5ms（200Hz 预算 5ms 的 30%，
-    专用采集进程可接受）。"""
+    """Hybrid wait until a perf_counter absolute deadline: with >1.5ms remaining, time.sleep first (yield CPU),
+    spin to finish the final ≤1.5ms; error around deadline ≪1ms. The spin is a Python bytecode loop,
+    so Ctrl+C interrupts normally; per-frame spin capped at ~1.5ms (30% of the 200Hz 5ms budget,
+    acceptable for a dedicated capture process)."""
     while True:
         rem = deadline - time.perf_counter()
         if rem <= 0:
@@ -109,9 +109,9 @@ def _wait_scroll(deadline):
 
 
 def nm_subclasses(p, root, cls_set, max_hops=8):
-    """[fix 2026-08-30] root 类 + SuperStruct(+0x40) 链可达的全部子类。
-    精确类相等匹配会漏 BP/原生子类——与 camera_probe 相机全 null 同源的坑
-    （活实例是 MetaGameplayCameraManager 这类原生子类时逐帧校验恒 False）。"""
+    """[fix 2026-08-30] root class + all subclasses reachable via the SuperStruct(+0x40) chain.
+    Exact class-equality matching misses BP/native subclasses — same pitfall as camera_probe's all-null camera
+    (when the live instance is a native subclass like MetaGameplayCameraManager, per-frame validation is always False)."""
     out = {root}
     for cls in cls_set:
         if not cls or cls in out:
@@ -139,27 +139,27 @@ def find_named_class(p, blocks_rt, obc, meta, name):
     return None
 
 
-# ---------------- [flags 2026-10-05] 目标死亡标志位（Health/DeathCount） ----------------
-# 设计与活体实证见 .zcode/anchor-research-1005/REPORT.md FLAGS-FEASIBILITY：
-#   FPSCharacter_C→MetaCharacter 类链带 Health(float,>0 活) 与 DeathCount(int,单调
-#   死亡计数)。偏移按属性名经 UE4 运行时反射定位（camera_probe.walk_fields 同款
-#   ChildProperties FField 链），per UClass 指针缓存——不写死偏移、不进 offsets.json，
-#   游戏更新后属性名不变即自动重定位。类链无 MetaCharacter（计时靶/一枪死家族）
-#   → 无标志，该目标回退坐标推导，不 fail-fast。
+# ---------------- [flags 2026-10-05] Target death flags (Health/DeathCount) ----------------
+# Design and live evidence: see .zcode/anchor-research-1005/REPORT.md FLAGS-FEASIBILITY:
+#   The FPSCharacter_C→MetaCharacter class chain carries Health(float, >0 alive) and DeathCount(int, monotonic
+#   death counter). Offsets are located by property name via UE4 runtime reflection (same
+#   ChildProperties FField chain as camera_probe.walk_fields), pointers cached per UClass -- no hardcoded offsets, not in offsets.json;
+#   after a game update, as long as property names are unchanged, they auto-relocate. Class chain without MetaCharacter (timed target/one-shot-kill family)
+#   → no flags; that target falls back to coordinate inference, no fail-fast.
 
 FLAG_FIELDS = ("Health", "DeathCount")
 
-# [flags 2026-10-05c] dc 合理上限：身份换绑后字段类型错位（float 比特被当 i32 读）
-# 时，读数 ≥ 0x3F800000(=1065353216，即 1.0f 的比特)——1e6 上界全覆盖此类垃圾
-# （真实死亡计数会话内远小于此）。超限帧按不可信冻结处理（update_flag_state 对
-# None 输入维持冻结语义）。cleaner 侧 DC_MAX 同值（模块独立，勿单边改动）。
+# [flags 2026-10-05c] Sane dc upper bound: when field types are misaligned after an identity rebind (float bits read as i32),
+# the reading is ≥ 0x3F800000 (=1065353216, i.e. the bits of 1.0f) -- a 1e6 upper bound fully covers this kind of garbage
+# (real death counts within a session are far below this). Out-of-range frames are treated as untrusted and frozen (update_flag_state keeps
+# freeze semantics for None input). The cleaner-side DC_MAX has the same value (independent modules; do not change one side only).
 DC_MAX = 1000000
 
 
 def sanitize_flags(hp_raw, dc_raw):
-    """[flags 2026-10-05] 错读防护①：hp 有限性/非负域门 + dc 非负/上限门。
-    NaN/Inf/负/出域（hp>HP_MAX、dc>DC_MAX，自由内存/类型错位复读特征）→
-    None（该帧无标志，不触发死亡事件）。dc 负值同理（死亡计数不可能为负）。"""
+    """[flags 2026-10-05] Misread guard ①: hp finiteness/non-negative domain gate + dc non-negative/upper-bound gate.
+    NaN/Inf/negative/out-of-domain (hp>HP_MAX, dc>DC_MAX, signatures of free-memory/type-misaligned re-reads) →
+    None (no flags for this frame, no death event triggered). Same for negative dc (death count can never be negative)."""
     hp = hp_raw if (hp_raw is not None and math.isfinite(hp_raw)
                     and 0.0 <= hp_raw <= HP_MAX) else None
     dc = dc_raw if (dc_raw is not None and 0 <= dc_raw <= DC_MAX) else None
@@ -167,11 +167,11 @@ def sanitize_flags(hp_raw, dc_raw):
 
 
 def resolve_flags(p, blocks_rt, offset_pos, owner, cache):
-    """owner 类链上按属性名反射 Health/DeathCount 偏移（per UClass 缓存）。
-    返回 (hp_off, dc_off, class_name)，找不到的分量 None。offset_pos 为
-    FField.Offset_Internal 在 FField 内的位置（camera_probe.anchor_offset_pos
-    以 RootComponent==0x130 锚定）；None → 直接不可用。实现同研究脚本
-    exp8_flag_watch.resolve_flags（真机已跑通）。"""
+    """Reflect Health/DeathCount offsets by property name along the owner class chain (cached per UClass).
+    Returns (hp_off, dc_off, class_name), with None for components not found. offset_pos is
+    the position of FField.Offset_Internal within FField (camera_probe.anchor_offset_pos
+    anchors it with RootComponent==0x130); None → unavailable outright. Implementation matches the research script
+    exp8_flag_watch.resolve_flags (already working on a real machine)."""
     ocls = p.u64(owner + 0x10) if owner else None
     if not ocls or offset_pos is None:
         return (None, None, None)
@@ -180,10 +180,10 @@ def resolve_flags(p, blocks_rt, offset_pos, owner, cache):
     cn0 = cp.fname_of(p, blocks_rt, ocls)
     offs = {}
     lvl = ocls
-    for _ in range(8):          # 类链最深 8 级（实测 FPSCharacter_C→Actor 6 级）
+    for _ in range(8):          # class chain at most 8 levels deep (measured FPSCharacter_C→Actor: 6 levels)
         if not cp.is_ptr(p, lvl, 0x60):
             break
-        name_off, next_off = cp.CHAIN_LAYOUT[0x50]   # ChildProperties FField 链
+        name_off, next_off = cp.CHAIN_LAYOUT[0x50]   # ChildProperties FField chain
         cur = p.u64(lvl + 0x50)
         n = 0
         while cp.is_ptr(p, cur, 0x50) and n < 600:
@@ -191,7 +191,7 @@ def resolve_flags(p, blocks_rt, offset_pos, owner, cache):
             fi = p.i32(cur + name_off)
             fname = nm.read_class_name(p, blocks_rt, fi) if fi else None
             off = p.i32(cur + offset_pos)
-            esize = p.i32(cur + 0x3C)    # ElementSize：float/int32 均为 4
+            esize = p.i32(cur + 0x3C)    # ElementSize: float/int32 are both 4
             if fname and off is not None and fname in FLAG_FIELDS \
                     and fname not in offs and (esize or 4) == 4:
                 offs[fname] = off
@@ -211,21 +211,21 @@ def resolve_flags(p, blocks_rt, offset_pos, owner, cache):
 
 
 def update_flag_state(fstate, idx, hp, dc):
-    """单目标死亡标志状态机（纯逻辑，test_death_flags 直测）。
+    """Per-target death flag state machine (pure logic, tested directly by test_death_flags).
 
-    输入本帧已过有效性门（有限性/非负）的 hp/dc，None=无标志/读失败/无效。
-    返回 (hp_out, dc_out, death)：
-      hp_out/dc_out —— 身份存疑帧（见下）弃本帧标志返回 (None, None)；
-      death         —— True 表示本帧产生一条 death 事件：主判据 = dc 恰 +1
-                       （同一槽位一个 5ms 帧内物理上不可能死两次，跳变更大火者
-                       是池化槽位身份更替/瞬态错读——重新播种基线不当死亡，
-                       防 1005 冒烟局 dc=158 半路幻影边沿）；次判据 = hp 连续
-                       2 帧==0（无 dc 的标志家族回退用，防错读确认）。
-    dc 回退（dc<pdc）：hp 有效视为计数器复位（换图/重开）——重新播种基线；
-    hp 不可信（None）判自由内存复读——弃本帧标志且状态不更新（原读法，防
-    永久失灵只放行 hp 可信帧）。
-    状态 fstate[idx] = [prev_dc, zero_streak, fired]；首次观察只播种不触发
-    （防新附着时把附着前旧值当边沿）。"""
+    Input: this frame's hp/dc that already passed the validity gate (finite/non-negative); None = no flag/read failure/invalid.
+    Returns (hp_out, dc_out, death):
+      hp_out/dc_out —— frames with doubtful identity (see below) discard this frame's flags and return (None, None);
+      death         —— True means this frame produces one death event: primary criterion = dc exactly +1
+                       (a single slot physically cannot die twice within one 5ms frame; larger jumps
+                       are pooled-slot identity turnover/transient misreads -- reseed the baseline, not a death,
+                       preventing the phantom mid-round edge at dc=158 in the 1005 smoke round); secondary criterion = hp == 0 for
+                       2 consecutive frames (fallback for flag families without dc, guards against misreads by confirmation).
+    dc going backwards (dc<pdc): if hp is valid, treat as a counter reset (map change/restart) -- reseed the baseline;
+    if hp is untrusted (None), judge it a free-memory re-read -- discard this frame's flags without updating state (original reading; to avoid
+    permanent breakage, only frames with trusted hp pass).
+    State fstate[idx] = [prev_dc, zero_streak, fired]; first observation only seeds, never triggers
+    (prevents treating pre-attach stale values as an edge on a new attach)."""
     st = fstate.get(idx)
     if hp is None and dc is None:
         return None, None, False
@@ -236,36 +236,36 @@ def update_flag_state(fstate, idx, hp, dc):
     if dc is not None and pdc is not None and dc < pdc:
         if hp is not None:
             fstate[idx] = [dc, 1 if hp == 0.0 else 0, False]
-            return hp, dc, False    # 计数器复位且 hp 可信：重播种，不当死亡
-        return None, None, False    # 自由内存复读：本帧标志不可信，状态不更新
+            return hp, dc, False    # counter reset with trusted hp: reseed, not a death
+        return None, None, False    # free-memory re-read: this frame's flags untrusted, state not updated
     if dc is not None and pdc is not None and dc - pdc > 1:
         fstate[idx] = [dc, 1 if hp == 0.0 else 0, False]
-        return hp, dc, False        # 跳变>1：身份更替/瞬态错读，重播种不当死亡
+        return hp, dc, False        # jump >1: identity turnover/transient misread, reseed, not a death
     death = False
     if dc is not None and pdc is not None and dc > pdc:
-        death = True                # 主判据：DeathCount 恰 +1
+        death = True                # primary criterion: DeathCount exactly +1
         fired = True
         zst = 0
     if hp == 0.0:
         zst += 1
         if zst >= 2 and not fired:
-            death = True                # 次判据：hp 连续 2 帧为 0
+            death = True                # secondary criterion: hp is 0 for 2 consecutive frames
             fired = True
     elif hp is not None:
-        zst = 0                         # hp 回到正数：重新武装次判据
+        zst = 0                         # hp back to positive: re-arm secondary criterion
         fired = False
     fstate[idx] = [dc, zst, fired]
     return hp, dc, death
 
 
 def calibrate(p, items, nume):
-    # [fix 2026-10-04] 表驱动优先 + 空 cands 守卫：原裸调 find_blocks 后直接
-    # cands[0][0]，返回 [] 时抛 IndexError——而 main 重试循环只捕
-    # (RuntimeError, OSError)，IndexError 穿透杀进程，第一次校准失败即零重试
-    # 当场崩（1004 案 target 通道死因）。改 raise RuntimeError 走既有重试链。
+    # [fix 2026-10-04] Table-driven first + empty-cands guard: previously called find_blocks bare and then directly
+    # cands[0][0], raising IndexError when it returned [] -- but the main retry loop only catches
+    # (RuntimeError, OSError), so IndexError propagated and killed the process; the first calibration failure crashed
+    # immediately with zero retries (cause of death of the target channel in case 1004). Now raise RuntimeError to use the existing retry chain.
     cands = nm.find_blocks_table_first(p)
     if not cands:
-        raise RuntimeError("FNamePool Blocks 未找到（表直读与扫描均失败）")
+        raise RuntimeError("FNamePool Blocks not found (both direct table read and scan failed)")
     blocks_rt = p.base + cands[0][0]
     obc = {}
     for obj in items():
@@ -282,7 +282,7 @@ def calibrate(p, items, nume):
 
     hud = find_named_class(p, blocks_rt, obc, meta, "TargetHudComponent")
     if hud is None:
-        raise RuntimeError("没找到 TargetHudComponent 类")
+        raise RuntimeError("TargetHudComponent class not found")
     print("[calib] TargetHudComponent = 0x%x" % hud)
     tmt = find_named_class(p, blocks_rt, obc, meta, "TheMetaTrainerTarget")
     print("[calib] TheMetaTrainerTarget = %s" % ("0x%x" % tmt if tmt else None))
@@ -294,13 +294,13 @@ def calibrate(p, items, nume):
             if v and p.u64(v + 0x10) == tmt:
                 tmt_cdo_off, tmt_cdo = off, v
                 break
-        print("[calib] 其 CDO @ UClass+0x%x = %s" % (tmt_cdo_off or 0, hex(tmt_cdo) if tmt_cdo else None))
+        print("[calib] its CDO @ UClass+0x%x = %s" % (tmt_cdo_off or 0, hex(tmt_cdo) if tmt_cdo else None))
 
-    # [fix 2026-08-30] 类族匹配 + 挑战候选族。数据佐证（target_poll_out_0830_043716）：
-    # 第一局 t=109.3 差分正常发现 6 目标、t=220.9 正常摘除；第二局 t≥304s（Enter 重开的
-    # 挑战）全程 0 新增。差分与玩家朝向无关（全数组字节差分），故“门类太窄 / 目标 actor
-    # 池化复用不产生任何数组事件”是仅有的自洽解释。extra=内存中已加载的目标族原生类
-    # [inferred：挑战/机器人目标候选]。
+    # [fix 2026-08-30] Class-family matching + challenge candidate families. Evidence (target_poll_out_0830_043716):
+    # round 1: diff found 6 targets normally at t=109.3 and removed them normally at t=220.9; round 2 at t≥304s (challenge restarted via Enter)
+    # had 0 additions throughout. The diff is independent of player facing (full-array byte diff), so 'class gate too narrow / target actor
+    # pooled reuse produces no array events' is the only self-consistent explanation. extra = native classes of target families already loaded in memory
+    # [inferred: challenge/bot target candidates].
     cls_set0 = set(obc.keys())
     hud_set = nm_subclasses(p, hud, cls_set0)
     family_roots = []
@@ -311,29 +311,29 @@ def calibrate(p, items, nume):
         cls = find_named_class(p, blocks_rt, obc, meta, extra)
         if cls:
             family_roots.append(cls)
-    # 注：TheMetaTrainerTargetStart 不入族——地图常驻出生点标记，入族会引入永久幽灵
+    # Note: TheMetaTrainerTargetStart is excluded from the family -- it is a map-resident spawn-point marker; including it would introduce a permanent ghost
     family_set = set()
     for root in family_roots:
         family_set |= nm_subclasses(p, root, cls_set0)
-    print("[calib] hud_set=%d family_roots=%d family_set=%d（含 SuperStruct 子类）"
+    print("[calib] hud_set=%d family_roots=%d family_set=%d (incl. SuperStruct subclasses)"
           % (len(hud_set), len(family_roots), len(family_set)))
 
-    # 全量扫：HUD 组件实例 → owner（目标 actor）
+    # Full scan: HUD component instance → owner (target actor)
     targets = {}       # item_index -> owner_ptr
-    owner_classes = {}  # owner -> 类名
+    owner_classes = {}  # owner -> class name
     idx = 0
     for obj in items():
-        if obj and p.u64(obj + 0x10) in hud_set:   # [fix 2026-08-30] 精确类 → 族匹配
+        if obj and p.u64(obj + 0x10) in hud_set:   # [fix 2026-08-30] exact class → family matching
             owner = p.u64(obj + 0x20)
             if owner:
                 cls = p.u64(owner + 0x10)
                 fi = p.i32(cls + 0x18) if cls else 0
                 cn = nm.read_class_name(p, blocks_rt, fi) if (cls and fi) else None
-                if cn and cn not in ("Package",):  # 排除 CDO 的野 owner
+                if cn and cn not in ("Package",):  # exclude stray owners of CDOs
                     targets[idx] = owner
                     owner_classes[owner] = cn
         idx += 1
-    # 去重（一个目标可能多个 HUD？保守按 owner 去重，保留最小 idx）
+    # Dedupe (one target may have multiple HUDs? conservatively dedupe by owner, keep the smallest idx)
     seen_owner = {}
     for i in sorted(targets):
         o = targets[i]
@@ -341,50 +341,50 @@ def calibrate(p, items, nume):
             del targets[i]
         else:
             seen_owner[i] = o
-    print("[calib] 目标（HUD owner）: %d 个" % len(targets))
+    print("[calib] targets (HUD owner): %d" % len(targets))
     for o, cn in owner_classes.items():
         print("    owner=0x%x class=%s" % (o, cn))
     if len(targets) < 3:
-        print("!! owner 不足 3 个（菜单/残留态），等真正进场")
+        print("!! fewer than 3 owners (menu/leftover state), waiting for actual scenario entry")
         return None
 
-    # 偏移：本构建实测验证常量（2026-08-29 两轮真值轨迹验证），不再自动猜测
+    # Offsets: constants verified on this build (2026-08-29, validated with two rounds of ground-truth trajectories); no more auto-guessing
     root_off = 0x130
     xform_off = 0x1c0
     tl = list(targets.values())
 
-    print("[calib] 使用验证偏移: RootComponent=0x130 ComponentToWorld=0x1c0")
-    print("[calib] 样例:")
+    print("[calib] using verified offsets: RootComponent=0x130 ComponentToWorld=0x1c0")
+    print("[calib] samples:")
     samples = []
     for tt in tl[:6]:
         c2 = p.u64(tt + root_off)
         pos = [p.f32(c2 + xform_off + 16 + i * 4) for i in range(3)] if c2 else None
         samples.append(pos)
         print("    owner=0x%x pos=%s" % (tt, ["%.1f" % v for v in pos] if pos else None))
-    # [v2.1] 偏移哨兵：样例位置须全部落在场景域内（|coord|≤8192，同 cleaner 野值界）
-    # 且至少一个非零。全出域/全零 ⇒ 疑似游戏更新使 0x130/0x1c0 失效——fail-fast
-    # 拒绝启动（宁可停采，不可静默产出错误坐标）。
+    # [v2.1] Offset sentinel: sample positions must all fall within the scenario domain (|coord|≤8192, same as the cleaner outlier bound)
+    # and at least one must be non-zero. All out of domain/all zero ⇒ a game update likely invalidated 0x130/0x1c0 -- fail-fast
+    # and refuse to start (better to stop capture than silently output wrong coordinates).
     ok_samples = [s for s in samples if s and all(v is not None for v in s)]
     if ok_samples and not any(all(abs(v) <= 8192 for v in s) and
                               any(abs(v) > 1.0 for v in s) for s in ok_samples):
         raise RuntimeError(
-            "偏移哨兵: ComponentToWorld 样例全部出域或为零 —— 疑似游戏更新使 "
-            "0x130/0x1c0 失效，拒绝采样（更新后需重验偏移）")
+            "Offset sentinel: ComponentToWorld samples all out of domain or zero -- a game update likely invalidated "
+            "0x130/0x1c0, refusing to sample (re-verify offsets after the update)")
 
-    # [flags 2026-10-05] 死亡标志位偏移解析：运行时反射按属性名沿类链定位
-    # （per UClass 缓存）。失败不 fail-fast（该目标回退坐标推导，录制继续），
-    # 降级可观测：flag_reflection = ok(≥1 目标类双字段解析) | degraded(锚定
-    # 机制在但零解析——类链无 MetaCharacter 或属性名被改) | unavailable(PCM/
-    # Offset_Internal 锚定机制不可用)。同 camera_probe reflection=degraded 先例。
+    # [flags 2026-10-05] Death flag offset resolution: runtime reflection locates by property name along the class chain
+    # (cached per UClass). Failure does not fail-fast (that target falls back to coordinate inference, recording continues);
+    # degradation is observable: flag_reflection = ok(≥1 target class resolved both fields) | degraded(anchor
+    # mechanism present but zero resolved -- no MetaCharacter in class chain or property names changed) | unavailable(PCM/
+    # Offset_Internal anchor mechanism unavailable). Same precedent as camera_probe reflection=degraded.
     flag_offset_pos = None
     try:
         pcm_cls = find_named_class(p, blocks_rt, obc, meta, "PlayerCameraManager")
         if pcm_cls:
             flag_offset_pos = cp.anchor_offset_pos(p, blocks_rt, meta, pcm_cls)
     except Exception as e:
-        print("[calib] flag 反射锚定失败: %s" % e)
+        print("[calib] flag reflection anchoring failed: %s" % e)
         flag_offset_pos = None
-    flag_cache = {}     # UClass 指针 -> (hp_off, dc_off, class_name)，跨线程共享只增
+    flag_cache = {}     # UClass pointer -> (hp_off, dc_off, class_name), shared across threads, append-only
     n_flagged = 0
     owners0 = set(targets.values())
     if flag_offset_pos is not None:
@@ -401,53 +401,53 @@ def calibrate(p, items, nume):
         flag_reflection = "ok"
     else:
         flag_reflection = "degraded"
-        print("[calib] !! flag_reflection=degraded（目标类链无 MetaCharacter 或 "
-              "Health/DeathCount 反射不到——属性名被改/重构的信号，需人工核对；"
-              "死亡推导回退坐标路径）")
-    print("[calib] flag_reflection=%s（%d/%d 目标类有标志位）"
+        print("[calib] !! flag_reflection=degraded (target class chain has no MetaCharacter or "
+              "Health/DeathCount not reachable via reflection -- signals renamed/refactored properties, needs manual check; "
+              "death inference falls back to coordinate path)")
+    print("[calib] flag_reflection=%s (%d/%d target classes have flags)"
           % (flag_reflection, n_flagged, len(owners0)))
     return {"targets": targets, "item_addr": t.make_item_addr(p),
             "root_off": root_off, "xform_off": xform_off,
             "hud": hud, "owner_classes": owner_classes, "last_index": idx,
             "tmt": tmt, "tmt_cdo": tmt_cdo,
-            "blocks_rt": blocks_rt,   # [fix 2026-08-30] 家族路径读 CDO 名字用
+            "blocks_rt": blocks_rt,   # [fix 2026-08-30] used by family path to read CDO names
             "hud_set": hud_set, "family_roots": family_roots,
-            "family_set": family_set,   # [fix 2026-08-30] 族集随 cal 下发
+            "family_set": family_set,   # [fix 2026-08-30] family set passed down with cal
             "flag_offset_pos": flag_offset_pos, "flag_cache": flag_cache,
             "flag_reflection": flag_reflection}   # [flags 2026-10-05]
 
 
 def run(p, cal, hz, scale=False, out_dir=None):
-    """[v2.1] scale=True 时每秒每目标额外读 FTransform.Scale3D（ComponentToWorld
-    内 quat@0x0/平移@0x10/Scale3D@0x20），写 {"ev":"scale","t","addr","s":[sx,sy,sz]}
-    旁线——目标尺寸缺口的内存侧验证/兜底路线（.sce 配置路线见 sce_bb.py）。
-    cleaner 配套补丁会跳过非 frame 行，帧 schema 不变。"""
+    """[v2.1] When scale=True, additionally read FTransform.Scale3D per target per second (within ComponentToWorld
+    quat@0x0/translation@0x10/Scale3D@0x20), writing {"ev":"scale","t","addr","s":[sx,sy,sz]}
+    side lines -- memory-side verification/fallback route for the target size gap (.sce config route: see sce_bb.py).
+    The matching cleaner patch skips non-frame lines; frame schema unchanged."""
     root_off, xo = cal["root_off"], cal["xform_off"]
     item_addr = cal["item_addr"]
     tmt_cdo = cal.get("tmt_cdo")
-    blocks_rt = cal["blocks_rt"]     # [fix 2026-08-30] 家族路径读 CDO 名字用
-    # [fix 2026-08-30] 可热重建的族集（rescan 时按当前内存类集动态重建，
-    # 新加载的场景 BP 子类自动纳入）；hud/tmt 精确类指针不再直接用于匹配
+    blocks_rt = cal["blocks_rt"]     # [fix 2026-08-30] used by family path to read CDO names
+    # [fix 2026-08-30] Hot-rebuildable family set (rebuilt dynamically from current in-memory classes on rescan,
+    # newly loaded scenario BP subclasses included automatically); exact hud/tmt class pointers no longer used directly for matching
     sets = {"hud": set(cal["hud_set"]), "family": set(cal["family_set"])}
     targets = dict(cal["targets"])   # item_index -> owner
-    owners = set(targets.values())   # 去重用
+    owners = set(targets.values())   # for dedupe
     serials = {i: p.u32(item_addr(i) + 0x10) for i in targets}
-    # [spd 2026-10-04] chunk 差分的状态（snap/items）与布局解析随差分线程私有
-    # （原先在采样主线程），采样循环内不再有任何全数组级工作
-    # [fix 2026-08-30b] targets/owners/serials 由采样主线程与后台重扫线程双方读写，
-    # 变更一律收进 st_lock；sets 单写者（后台线程），读侧靠 GIL 原子取值
+    # [spd 2026-10-04] chunk diff state (snap/items) and layout resolution are private to the diff thread
+    # (previously in the main sampling thread); the sampling loop no longer does any full-array work
+    # [fix 2026-08-30b] targets/owners/serials are read/written by both the main sampling thread and the background rescan thread;
+    # all mutations go under st_lock; sets has a single writer (background thread), readers rely on GIL-atomic reads
     st_lock = threading.Lock()
     stop = threading.Event()
-    # [fix 2026-10-09] 盲窗看门狗 → 带外重扫请求：flag 目标 hp/dc 双 None 连续
-    # BLIND_STALE_S（serial 在册=目标应可读）判「疑似失明」，置位请求重扫线程
-    # 立即全量重扫（恢复上界 2.0s 检测 + ~2.1s 扫描 ≈ 4s，替代 20s 盲等）
+    # [fix 2026-10-09] Blind-window watchdog → out-of-band rescan request: flag target hp/dc both None continuously for
+    # BLIND_STALE_S (serial registered = target should be readable) ⇒ 'suspected blind', signal the rescan thread
+    # to do an immediate full rescan (recovery bound 2.0s detection + ~2.1s scan ≈ 4s, replacing a 20s blind wait)
     rescan_req = threading.Event()
-    # [flags 2026-10-05] 标志位偏移与死亡边沿状态（与 serials 同生命周期：
-    # 发现时解析、摘除时清理）：
-    #   flg    idx -> (hp_off, dc_off)，None 分量=该类无标志（回退坐标推导）
-    #   fstate idx -> [prev_dc, zero_streak, fired]（update_flag_state 状态机）
-    # 写入方：calibrate 初装（下）、差分/重扫线程发现新目标时（st_lock 内）；
-    # 采样线程只读 flg、私有 fstate（单线程消费）。反射复用函数头 blocks_rt。
+    # [flags 2026-10-05] Flag offsets and death edge state (same lifecycle as serials:
+    # resolved on discovery, cleared on removal):
+    #   flg    idx -> (hp_off, dc_off), None component = class has no flag (fall back to coordinate inference)
+    #   fstate idx -> [prev_dc, zero_streak, fired] (update_flag_state state machine)
+    # Writers: calibrate initial setup (below), diff/rescan threads on discovering new targets (inside st_lock);
+    # the sampling thread only reads flg, owns fstate privately (single-thread consumer). Reflection reuses blocks_rt from the function head.
     flag_offset_pos = cal.get("flag_offset_pos")
     flag_cache = cal.get("flag_cache")
     if not isinstance(flag_cache, dict):
@@ -460,14 +460,14 @@ def run(p, cal, hz, scale=False, out_dir=None):
     out_path = OUT_PATH.replace(".jsonl", "_" + time.strftime("%m%d_%H%M%S") + ".jsonl")
     if out_dir:
         out_path = os.path.join(out_dir, os.path.basename(out_path))
-    print("[run] %dHz → %s（Ctrl+C 停止）；chunk 差分发现开启；全量重扫=后台线程"
+    print("[run] %dHz → %s (Ctrl+C to stop); chunk diff discovery on; full rescan = background thread"
           % (hz, out_path))
     f = open(out_path, "a", encoding="utf-8")
-    # [v2.1] 首行 clock_map：本文件绝对 epoch 锚（此前只有文件名墙钟 ±1s）。
-    # 先写锚再取 t0 ⇒ 帧 epoch ≈ clock_map.t + t（<1ms，与 camera_probe 同序约定）。
-    # cleaner 配套：跳过非 frame 行，并把锚透传为 rounds_index 的 t0_epoch。
-    # [flags 2026-10-05] 附 flag_reflection（ok/degraded/unavailable），downstream
-    # 审计与 merge manifest 透传用（同 camera reflection=degraded 先例）。
+    # [v2.1] First line clock_map: absolute epoch anchor for this file (previously only filename wall clock ±1s).
+    # Write anchor before taking t0 ⇒ frame epoch ≈ clock_map.t + t (<1ms, same ordering convention as camera_probe).
+    # cleaner counterpart: skips non-frame lines and passes the anchor through as rounds_index's t0_epoch.
+    # [flags 2026-10-05] Attach flag_reflection (ok/degraded/unavailable), for downstream
+    # audit and merge manifest pass-through (same precedent as camera reflection=degraded).
     f.write(json.dumps({"ev": "clock_map", "t": time.time(),
                         "note": "epoch anchor; frame t = time.time()-t0, "
                                 "t0 taken right after this line",
@@ -475,17 +475,17 @@ def run(p, cal, hz, scale=False, out_dir=None):
                             cal.get("flag_reflection") or "unavailable"}) + "\n")
     t0 = time.time()
     n = 0
-    # [fix 2026-08-31] 进程死亡熔断：RPM 对已退出进程返回 None 而不抛异常，run()
-    # 原先会永远写空帧、main() 的重附着循环永远不触发（实测 0831 重启验证发现；
-    # FORMAT §1.3-8 的"confirmed"只覆盖抛异常的死法）。每 0.5s 读一次对象数组头
-    # 做活性探测（[spd 2026-10-04] 起为时间门控，原为每 25 帧搭差分周期），
-    # 连续 >15s 失败即中断本段交由 main 重附着。
+    # [fix 2026-08-31] Process-death circuit breaker: RPM returns None for an exited process instead of raising, so run()
+    # used to write empty frames forever and main()'s re-attach loop never triggered (found in the 0831 restart test;
+    # FORMAT §1.3-8's "confirmed" only covers deaths that raise). Read the object array header every 0.5s
+    # as a liveness probe ([spd 2026-10-04] now time-gated, previously piggybacked on the diff cycle every 25 frames);
+    # failing continuously for >15s aborts this segment and hands off to main for re-attach.
     dead_streak = 0
-    # [fix 2026-10-09] serial 读失败容忍 + 盲窗看门狗状态（idx 键，随摘除清理）
-    none_streak = {}     # idx -> 连续 serial None 帧数
-    none_since = {}      # idx -> 首个 None 帧的 now（硬摘除计时）
-    blind_since = {}     # idx -> 首个 hp/dc 双 None 帧的 now
-    blind_suspect = set()  # 已判疑似失明并触发过重扫的 idx
+    # [fix 2026-10-09] serial read-failure tolerance + blind-window watchdog state (keyed by idx, cleared on removal)
+    none_streak = {}     # idx -> consecutive serial None frame count
+    none_since = {}      # idx -> now of first None frame (hard-removal timer)
+    blind_since = {}     # idx -> now of first frame with hp/dc both None
+    blind_suspect = set()  # idxs already judged suspected-blind that have triggered a rescan
     last_blind_rescan = 0.0
 
     array_header = t.current_object_array(p).header
@@ -494,21 +494,21 @@ def run(p, cal, hz, scale=False, out_dir=None):
         return p.i32(array_header + 0x14), p.i32(array_header + 0x1C)
 
     def discover_diff(snap, items, cl, per_chunk, stride):
-        """[fix 2026-08-30b] 差分发现。原 discovery() 的 force 路径拆出到后台
-        rescan_worker；差分路径逻辑与 [fix 2026-08-30] 一致（族匹配 + Package 野
-        owner 排除 + Default__ CDO 排除）。共享态变更收敛到函数末尾的 st_lock 内。
-        [spd 2026-10-04] 由采样主线程内联（n%25≈0.5s）改为 diff_worker 后台线程
-        调用；snap/items 由调用方持有（差分线程私有）；本函数只增不删——摘除仍由
-        采样 serial 检查 + 后台重扫负责。"""
+        """[fix 2026-08-30b] Diff discovery. The force path of the original discovery() was split out into the background
+        rescan_worker; the diff path logic matches [fix 2026-08-30] (family match + Package stray
+        owner exclusion + Default__ CDO exclusion). Shared-state changes are consolidated inside st_lock at the end of the function.
+        [spd 2026-10-04] Changed from inline in the sampling main thread (n%25≈0.5s) to being called by the diff_worker background
+        thread; snap/items are held by the caller (private to the diff thread); this function only adds, never removes - removal is still handled by
+        the sampling serial check + background rescan."""
         nume, numc = read_num()
         if not nume or not numc:
-            return  # 游戏退出/读数失败：本轮跳过
-        # [fix 2026-08-30b] 首轮差分只播种基线（snap/items），不做类判定：
-        # 冷基线逐槽类读取 = 主线程内联 ~85k 次 RPM（实测 2.7s 空洞，0830 晚间
-        # 数据 0→3.22s 同源的"首帧全量解析"既有开销）。附着时已存在对象的发现
-        # 由 calibrate + 后台重扫首轮覆盖；此后正常差分不受影响。
+            return  # game exited/read failed: skip this round
+        # [fix 2026-08-30b] The first diff round only seeds the baseline (snap/items), no class judgment:
+        # cold-baseline per-slot class reads = ~85k inline RPM calls on the main thread (measured 2.7s gap; the 0830 evening
+        # data 0→3.22s shares the same source, the existing 'first-frame full parse' overhead). Discovery of objects already present at attach
+        # is covered by calibrate + the first background rescan round; normal diffs afterwards are unaffected.
         seed = not snap
-        cand = {}          # idx -> (ptr, cls, sn)：待类判定槽位（统一在第二阶段处理）
+        cand = {}          # idx -> (ptr, cls, sn): slots pending class judgment (handled uniformly in phase two)
         for c in range(numc):
             ca = p.u64(cl + c * 8)
             if not ca:
@@ -534,20 +534,20 @@ def run(p, cal, hz, scale=False, out_dir=None):
                     continue
                 items[idx] = (ptr, sn)
                 if ptr == 0:
-                    continue   # 摘除交给采样循环的 serial 检查 + 后台重扫
+                    continue   # removal is handled by the sampling loop's serial check + background rescan
                 cls = p.u64(ptr + 0x10)
                 cand[idx] = (ptr, cls, sn)
             snap[c] = blob
         hud_set, fam_set = sets["hud"], sets["family"]
-        adds = []          # (idx, sn, 对象指针, 是否 HUD 路径)
+        adds = []          # (idx, sn, object pointer, whether HUD path)
         for idx, (ptr, cls, sn) in cand.items():
             if cls in hud_set:
                 owner = p.u64(ptr + 0x20)
                 if not owner:
                     continue
-                # [fix 2026-08-30] 与 calibrate 对齐：owner 类=Package 的野 owner 排除
-                # （rescan 实测发现 Default__TargetHudComponent CDO 的 owner 是
-                # Package 对象 0x28031735600，会被全量重扫捞入）
+                # [fix 2026-08-30] aligned with calibrate: exclude stray owners whose owner class=Package
+                # (rescan testing found the owner of the Default__TargetHudComponent CDO is
+                # Package object 0x28031735600, which a full rescan would pick up)
                 ocls = p.u64(owner + 0x10)
                 fi2 = p.i32(ocls + 0x18) if ocls else None
                 ocn = nm.read_class_name(p, blocks_rt, fi2) if fi2 else None
@@ -555,7 +555,7 @@ def run(p, cal, hz, scale=False, out_dir=None):
                     continue
                 adds.append((idx, sn, owner, True))
             elif cls in fam_set and ptr != tmt_cdo:
-                # 家族直采：CDO/子类 CDO 一并排除（名字前缀 Default__，覆盖子类 CDO）
+                # Direct family capture: exclude CDO/subclass CDOs too (name prefix Default__, covers subclass CDOs)
                 fi = p.i32(ptr + 0x18)
                 nm_ = nm.read_class_name(p, blocks_rt, fi) if fi else None
                 if nm_ and nm_.startswith("Default__"):
@@ -563,8 +563,8 @@ def run(p, cal, hz, scale=False, out_dir=None):
                 adds.append((idx, sn, ptr, False))
         if not adds:
             return
-        # [flags 2026-10-05] 新 owner 的标志位偏移解析（锁外执行——链反射是几十次
-        # 小读，不能进 st_lock 挡采样快照；per UClass 缓存命中近零开销）
+        # [flags 2026-10-05] resolve flag offsets for new owners (done outside the lock: chain reflection is dozens of
+        # small reads and must not enter st_lock and block sampling snapshots; per-UClass cache hits are near-zero cost)
         flag_new = None
         if flag_offset_pos is not None:
             flag_new = {}
@@ -579,24 +579,24 @@ def run(p, cal, hz, scale=False, out_dir=None):
                 targets[idx] = o
                 serials[idx] = sn
                 owners.add(o)
-                # [flags] None 分量=该类无标志；flg 与 targets 同生共死
+                # [flags] None component = class has no flag; flg lives and dies with targets
                 flg[idx] = flag_new.get(o) if flag_new is not None else (None, None)
                 if is_hud:
-                    print("    +新目标(HUD) owner=0x%x (idx=%d)" % (o, idx))
+                    print("    +new target(HUD) owner=0x%x (idx=%d)" % (o, idx))
                 else:
-                    print("    +新目标(族) obj=0x%x (idx=%d)" % (o, idx))
+                    print("    +new target(family) obj=0x%x (idx=%d)" % (o, idx))
 
     def diff_worker():
-        """[spd 2026-10-04] 差分发现线程：绝对节拍 0.5s（与原 n%25@50Hz 等周期）。
-        200Hz 采样帧预算 5ms，全数组 chunk 差分（~85k 槽 ~3MB 读+比对）偶发 2~5ms
-        在采样循环内会周期性打穿预算，故移入后台。snap/items 本线程私有；加目标
-        收口 st_lock（同 rescan 协议）。异常容忍 3 次连续失败后线程退出——原内联
-        实现遇到异常会炸掉整段采样走重附着；线程化后由重扫兜底发现 + 采样活性熔断
-        （进程真死时 15s 内中断本段）收敛，语义不劣化。"""
+        """[spd 2026-10-04] Diff discovery thread: absolute beat 0.5s (same period as the original n%25@50Hz).
+        200Hz sampling has a 5ms frame budget; full-array chunk diff (~85k slots, ~3MB read + compare) occasionally takes 2~5ms
+        and inside the sampling loop would periodically blow the budget, so it moved to the background. snap/items are private to this thread; adding targets
+        goes through st_lock (same protocol as rescan). Exceptions tolerated up to 3 consecutive failures, then the thread exits; the original inline
+        implementation would blow up the whole sampling segment on exception and go to re-attach; once threaded, the rescan fallback discovery + sampling liveness circuit breaker
+        (aborts this segment within 15s when the process truly dies) converge, with no semantic degradation."""
         try:
             d_cl, d_pc, d_st, _nume0 = t.chunk_layout(p)
         except Exception as e:
-            print("    [diff] chunk 布局解析失败，差分线程退出: %s" % e)
+            print("    [diff] chunk layout parse failed, diff thread exiting: %s" % e)
             return
         d_snap = {}    # chunk_idx -> bytes
         d_items = {}   # item_index -> (ptr, serial)
@@ -608,40 +608,40 @@ def run(p, cal, hz, scale=False, out_dir=None):
                 fails = 0
             except Exception as e:
                 fails += 1
-                print("    [diff] 本轮失败(%d/3): %s" % (fails, e))
+                print("    [diff] pass failed(%d/3): %s" % (fails, e))
                 if fails >= 3:
-                    print("    [diff] 连续失败，差分线程退出（重扫兜底仍在）")
+                    print("    [diff] consecutive failures, diff thread exiting (rescan fallback still active)")
                     return
-            # 绝对节拍：周期保持 0.5s；被超过时不追补连扫
+            # Absolute beat: period stays 0.5s; when overrun, no catch-up back-to-back scans
             due = max(due + 0.5, time.time() - t0)
 
     def rescan_worker():
-        """[fix 2026-08-30b] 后台全量重扫线程。原 force 路径内联在采样循环里，
-        每次阻塞 ~3.1s（85k 对象全扫 + 族链走查），一晚 96 次 → A2 81.83% FAIL；
-        现移到独立线程，采样帧间隔不再受影响。重扫语义与 [fix 2026-08-30] force
-        路径逐条保持：全部槽位解析（忽略差分快照）+ cls_seen 动态重建族集 +
-        owner=Package 排除 + Default__ CDO 排除 + 槽位零化摘除 + owners 去重。
-        跨线程依据：kernel32 句柄进程级可跨线程；ctypes CDLL 调用释放 GIL；
-        tp1.Proc.read 每次新建缓冲，无共享可变状态。
-        线程私有缓存：
-          w_prev — idx→ptr（上一轮非零槽位），供"槽位零化摘除"提案（apply 时复核）；
-          w_cls  — idx→((ptr,sn),cls)，(ptr,serial) 未变的槽位复用类指针读取
-                   （UE 对象 ClassPrivate 构造后不变，同 (ptr,sn) 必同类），
-                   把每轮 ~85k 次类指针 RPM 压到仅新增/变化槽位。"""
+        """[fix 2026-08-30b] Background full rescan thread. The original force path was inline in the sampling loop,
+        blocking ~3.1s each time (full scan of 85k objects + family chain walk), 96 times a night → A2 81.83% FAIL;
+        now moved to a separate thread so sampling frame intervals are no longer affected. Rescan semantics match the [fix 2026-08-30] force
+        path item by item: resolve all slots (ignoring the diff snapshot) + cls_seen dynamically rebuilds the family set +
+        owner=Package exclusion + Default__ CDO exclusion + zeroed-slot removal + owners dedup.
+        Cross-thread basis: kernel32 handles are process-level and usable across threads; ctypes CDLL calls release the GIL;
+        tp1.Proc.read allocates a new buffer each time, no shared mutable state.
+        Thread-private caches:
+          w_prev — idx→ptr (non-zero slots from the previous pass), for 'zeroed-slot removal' proposals (rechecked at apply);
+          w_cls  — idx→((ptr,sn),cls), slots with unchanged (ptr,serial) reuse the class pointer read
+                   (a UE object's ClassPrivate is fixed after construction; same (ptr,sn) means same class),
+                   cutting ~85k class-pointer RPMs per pass down to only new/changed slots."""
         w_prev = {}
         w_cls = {}
-        # [spd 2026-10-04] 布局解析移入各线程私有（原先在 run() 作用域共享；
-        # 差分线程化后重扫线程改用本地副本，值只读、语义不变）
+        # [spd 2026-10-04] layout parsing moved to each thread privately (previously shared in run() scope;
+        # after threading the diff, the rescan thread uses a local copy; values read-only, semantics unchanged)
         try:
             r_cl, r_pc, r_st, _nume0 = t.chunk_layout(p)
         except Exception as e:
-            print("    [rescan] chunk 布局解析失败，后台重扫线程退出: %s" % e)
+            print("    [rescan] chunk layout parse failed, background rescan thread exiting: %s" % e)
             return
         due = 0.0
         fails = 0
         while not stop.is_set():
-            # [fix 2026-10-09] 等待条件 = 周期到 OR 盲窗看门狗触发（0.2s 粒度
-            # 轮询）。触发式重扫不追补不重置周期锚：due 推进公式保持绝对节拍。
+            # [fix 2026-10-09] wait condition = period due OR blind-window watchdog triggered (0.2s granularity
+            # polling). Triggered rescans neither catch up nor reset the period anchor: the due advance formula keeps the absolute beat.
             triggered = rescan_req.is_set()
             if triggered:
                 rescan_req.clear()
@@ -655,10 +655,10 @@ def run(p, cal, hz, scale=False, out_dir=None):
             try:
                 nume, numc = read_num()
                 if not nume or not numc:
-                    raise RuntimeError("nume/numc 读失败（游戏退出？）")
+                    raise RuntimeError("nume/numc read failed (game exited?)")
                 cand = {}          # idx -> (ptr, cls, sn)
-                cls_seen = set()   # 当前类集 → 动态重建族集
-                dead_props = []    # 槽位零化摘除提案（apply 时复核）
+                cls_seen = set()   # current class set → dynamically rebuild family set
+                dead_props = []    # zeroed-slot removal proposals (rechecked at apply)
                 for c in range(numc):
                     ca = p.u64(r_cl + c * 8)
                     if not ca:
@@ -688,8 +688,8 @@ def run(p, cal, hz, scale=False, out_dir=None):
                             w_cls[idx] = ((ptr, sn), cls)
                         cls_seen.add(cls)
                         cand[idx] = (ptr, cls, sn)
-                # 族集重建（同原 force：基于当前内存类集；空类集时保留旧集，
-                # 防止整轮读失败把好集打穿——原 `if force and cls_seen` 语义）
+                # Family-set rebuild (same as original force: based on current in-memory class set; keep the old set when the class set is empty,
+                # so a whole pass of read failures can't wipe out a good set — original `if force and cls_seen` semantics)
                 if cls_seen:
                     nh = nm_subclasses(p, cal["hud"], cls_seen)
                     fam = set()
@@ -704,7 +704,7 @@ def run(p, cal, hz, scale=False, out_dir=None):
                         owner = p.u64(ptr + 0x20)
                         if not owner:
                             continue
-                        # owner 类=Package 的野 owner 排除（同差分路径/原 force）
+                        # Exclude stray owners whose owner class = Package (same as diff path / original force)
                         ocls = p.u64(owner + 0x10)
                         fi2 = p.i32(ocls + 0x18) if ocls else None
                         ocn = nm.read_class_name(p, blocks_rt, fi2) if fi2 else None
@@ -712,16 +712,16 @@ def run(p, cal, hz, scale=False, out_dir=None):
                             continue
                         add_hud.append((idx, sn, owner))
                     elif cls in fam and ptr != tmt_cdo:
-                        # 家族直采：CDO/子类 CDO 排除（Default__ 前缀）
+                        # Direct family capture: exclude CDO/subclass CDO (Default__ prefix)
                         fi = p.i32(ptr + 0x18)
                         nm_ = nm.read_class_name(p, blocks_rt, fi) if fi else None
                         if nm_ and nm_.startswith("Default__"):
                             continue
                         add_fam.append((idx, sn, ptr))
-                # sets 单写者（本线程）：键赋值 GIL 原子，采样侧读到新旧皆有效
+                # sets has a single writer (this thread): key assignment is GIL-atomic, sampling side sees either old or new, both valid
                 if nh is not None:
                     sets["hud"], sets["family"] = nh, fam
-                # [flags 2026-10-05] 新 owner 标志位解析（锁外，同差分路径）
+                # [flags 2026-10-05] Resolve flag fields for new owners (outside the lock, same as diff path)
                 flag_new = None
                 if flag_offset_pos is not None:
                     flag_new = {}
@@ -738,7 +738,7 @@ def run(p, cal, hz, scale=False, out_dir=None):
                         if idx in targets:
                             owners.discard(targets[idx])
                             del targets[idx]
-                            flg.pop(idx, None)      # [flags] 摘除同步清理
+                            flg.pop(idx, None)      # [flags] clean up in sync with removal
                             fstate.pop(idx, None)
                     for idx, sn, owner in add_hud:
                         if owner in owners:
@@ -748,7 +748,7 @@ def run(p, cal, hz, scale=False, out_dir=None):
                         owners.add(owner)
                         flg[idx] = flag_new.get(owner) if flag_new is not None \
                             else (None, None)       # [flags]
-                        print("    +新目标(HUD) owner=0x%x (idx=%d) [后台重扫]"
+                        print("    +new target(HUD) owner=0x%x (idx=%d) [background rescan]"
                               % (owner, idx))
                     for idx, sn, ptr in add_fam:
                         if ptr in owners:
@@ -758,19 +758,19 @@ def run(p, cal, hz, scale=False, out_dir=None):
                         owners.add(ptr)
                         flg[idx] = flag_new.get(ptr) if flag_new is not None \
                             else (None, None)       # [flags]
-                        print("    +新目标(族) obj=0x%x (idx=%d) [后台重扫]"
+                        print("    +new target(family) obj=0x%x (idx=%d) [background rescan]"
                               % (ptr, idx))
-                print("    [rescan] 后台完成 用时 %.2fs hud候选=%d 族候选=%d 摘除=%d"
+                print("    [rescan] background pass done in %.2fs hud candidates=%d family candidates=%d removed=%d"
                       % (time.time() - tc, len(add_hud), len(add_fam),
                          len(dead_props)))
                 fails = 0
             except Exception as e:
                 fails += 1
-                print("    [rescan] 本轮失败(%d/3): %s" % (fails, e))
+                print("    [rescan] pass failed(%d/3): %s" % (fails, e))
                 if fails >= 3:
-                    print("    [rescan] 连续失败，后台重扫线程退出")
+                    print("    [rescan] consecutive failures, background rescan thread exiting")
                     return
-            # 绝对节拍：周期保持 RESCAN_SECS；周期被超过时不追补连扫
+            # Absolute beat: keep period at RESCAN_SECS; when a period is overrun, don't catch up with back-to-back scans
             due = max(due + RESCAN_SECS, time.time() - t0)
 
     worker = threading.Thread(target=rescan_worker, name="rescan-worker",
@@ -780,10 +780,10 @@ def run(p, cal, hz, scale=False, out_dir=None):
                                daemon=True)
     dworker.start()
 
-    # [spd 2026-10-04] 绝对节拍：deadline 基于 perf_counter（单调高精度），帧时间戳
-    # 仍用 time.time()-t0（epoch 差，schema 语义不变）。单帧落后超过一个周期即重对齐，
-    # 不突发补帧。三个节拍（探测 0.5s / flush 2s / scale 1s）从"帧数取模"改"墙钟门控"，
-    # 语义按原 50Hz 意图保持（原取模在 200Hz 下周期会被放大 4 倍）。
+    # [spd 2026-10-04] Absolute beat: deadline based on perf_counter (monotonic, high precision); frame timestamps
+    # still use time.time()-t0 (epoch diff, schema semantics unchanged). If a frame falls behind by more than one period, realign;
+    # no burst catch-up frames. The three beats (probe 0.5s / flush 2s / scale 1s) changed from "frame-count modulo" to "wall-clock gating",
+    # preserving the original 50Hz intent (the old modulo would stretch periods 4x at 200Hz).
     _timer_res_begin()
     period = 1.0 / hz
     next_dl = time.perf_counter() + period
@@ -798,40 +798,40 @@ def run(p, cal, hz, scale=False, out_dir=None):
                 next_dl = pc_now
             next_dl += period
             now = time.time() - t0
-            if now - last_probe >= 0.5:   # [fix 2026-08-31] 活性探测（0.5s 不变）
+            if now - last_probe >= 0.5:   # [fix 2026-08-31] liveness probe (0.5s unchanged)
                 last_probe = now
                 nume, numc = read_num()
                 if not nume or not numc:
                     dead_streak += 1
                     if dead_streak > 30:   # 30 × 0.5s = 15s
-                        print("[run] 对象数组连续 %.0fs 读失败（进程退出？），"
-                              "中断等待重附着" % (dead_streak * 0.5))
+                        print("[run] object array read failed for %.0fs straight (process exited?), "
+                              "aborting to wait for re-attach" % (dead_streak * 0.5))
                         break
                 else:
                     dead_streak = 0
-            with st_lock:            # 快照后 RPM 读取在锁外（不阻塞后台合并）
+            with st_lock:            # snapshot; RPM reads happen outside the lock (don't block background merge)
                 tg = list(targets.items())
                 ser = dict(serials)
             arr = []
-            scale_rows = []       # [v2.1] --scale：每秒每目标一条旁线
+            scale_rows = []       # [v2.1] --scale: one side row per target per second
             scale_due = scale and (now - last_scale >= 1.0)
             if scale_due:
                 last_scale = now
             dead = []
-            death_rows = []   # [flags 2026-10-05] 本帧死亡事件行（随帧落盘）
-            flag_rows = []    # [flags 2026-10-05b] 坐标缺席帧的 flag 观测行（dc 减法口径用）
-            blind_rows = []   # [fix 2026-10-09] 盲窗看门狗旁线行（suspect/rescan/recovered）
+            death_rows = []   # [flags 2026-10-05] death event rows for this frame (written to disk with the frame)
+            flag_rows = []    # [flags 2026-10-05b] flag observation rows for frames missing coordinates (for dc subtraction accounting)
+            blind_rows = []   # [fix 2026-10-09] blind-window watchdog side rows (suspect/rescan/recovered)
             for i, owner in tg:
                 ia = item_addr(i)
                 sn = p.u32(ia + 0x10)
                 if sn is None:
-                    # [fix 2026-10-09] serial 读失败（RPM 瞬态）≠ 槽位复用：
-                    # None 与真变化同等提案会把瞬态读失败的目标误摘出发现层
-                    # （54109 盲窗根因：483.23 一帧 hp/dc/serial 多路读失败即
-                    # 误摘，0.5s diff 对池化复用结构性失明，恢复只能等 20s
-                    # 重扫）。容忍 SERIAL_NONE_STREAK 帧后允许提案（走既有
-                    # 复核）；停摆超 SERIAL_NONE_HARD_DROP_S 强制摘除防僵尸
-                    # 槽位空转。真变化（int 且 != 期望）照旧立即提案。
+                    # [fix 2026-10-09] serial read failure (transient RPM) ≠ slot reuse:
+                    # proposing on None just like a real change would wrongly drop transiently-unreadable targets from the discovery layer
+                    # (root cause of the 54109 blind window: at 483.23 one frame of hp/dc/serial multi-read failures caused
+                    # a wrong removal; the 0.5s diff is structurally blind to pooled reuse, so recovery had to wait for the 20s
+                    # rescan). Allow proposing after SERIAL_NONE_STREAK frames of tolerance (goes through the existing
+                    # re-check); if stalled beyond SERIAL_NONE_HARD_DROP_S, force removal to prevent zombie
+                    # slots busy-spinning. Real changes (int and != expected) still propose immediately.
                     streak = none_streak.get(i, 0) + 1
                     none_streak[i] = streak
                     first = none_since.setdefault(i, now)
@@ -844,26 +844,26 @@ def run(p, cal, hz, scale=False, out_dir=None):
                             none_since.pop(i, None)
                     continue
                 if none_streak.pop(i, None) is not None:
-                    none_since.pop(i, None)   # 读恢复，容忍计数清零
+                    none_since.pop(i, None)   # read recovered, reset tolerance counter
                 if sn != ser.get(i):
-                    dead.append(i)   # 槽位被复用 = 原对象已销毁
+                    dead.append(i)   # slot reused = original object destroyed
                     continue
                 comp = p.u64(owner + root_off)
                 coord_ok = False
                 px = py = pz = None
                 if comp:
-                    # [spd 2026-10-04] 平移 12B 连续：一次 RPM 替代 3 次 f32。
-                    # 同地址同字节同解法（"<3f" ≡ 逐个 "<f"）；读失败/短读整点跳过
-                    # ≡ 原来任一分量 None 跳过；NaN 通路不变（cleaner 照旧剔除）。
+                    # [spd 2026-10-04] translation is 12B contiguous: one RPM replaces 3 f32 reads.
+                    # Same address, same bytes, same decoding ("<3f" ≡ per-component "<f"); read failure/short read skips the whole point
+                    # ≡ old behavior of skipping when any component is None; NaN path unchanged (cleaner still strips it).
                     blob = p.read(comp + xo + 16, 12)
                     if blob is not None and len(blob) >= 12:
                         px, py, pz = struct.unpack_from("<3f", blob, 0)
                         coord_ok = True
-                # [flags 2026-10-05b] flag/dc 读取脱离坐标分支：死亡计数不依赖
-                # 坐标（RootComponent 悬空/transform 读失败的槽位照常计 dc），
-                # 每目标每帧仍恰 +2 次 4B RPM，不破坏 200Hz 帧预算。有效性门见
-                # sanitize_flags（有限性/非负）；单调性/身份更替在 update_flag_state；
-                # 指针有效性由读失败→None 与既有 serial 检查兜底。
+                # [flags 2026-10-05b] flag/dc reads decoupled from the coordinate branch: death counting doesn't depend on
+                # coordinates (slots with dangling RootComponent/failed transform read still count dc),
+                # still exactly +2 4B RPMs per target per frame, within the 200Hz frame budget. Validity gate: see
+                # sanitize_flags (finite/non-negative); monotonicity/identity change in update_flag_state;
+                # pointer validity falls back on read failure→None plus the existing serial check.
                 hp = dc = None
                 fo = flg.get(i)
                 if fo is not None:
@@ -877,12 +877,12 @@ def run(p, cal, hz, scale=False, out_dir=None):
                             dc = struct.unpack("<i", d)[0]
                     hp, dc = sanitize_flags(hp, dc)
                 hp, dc, died = update_flag_state(fstate, i, hp, dc)
-                # [fix 2026-10-09] 盲窗看门狗：flag 目标（dc 分量在册）hp/dc 双
-                # None 连续 BLIND_STALE_S 且 serial 在册 → 判「疑似失明」，触发
-                # 带外重扫（恢复上界 ~4s 替代 20s 盲等）。判别性：真死亡尸体
-                # hp=0 可读、垂死停更坐标冻结但旗标可读，均不触发；只对「注册
-                # 在表但完全读不到」的目标触发。旁线行进 jsonl（cleaner 对非
-                # frame 行跳过，零下游破坏）。
+                # [fix 2026-10-09] blind-window watchdog: flag target (dc field registered) with hp/dc both
+                # None for BLIND_STALE_S straight and serial registered → mark 'suspected blind', triggering
+                # an out-of-band rescan (recovery bound ~4s instead of a 20s blind wait). Discrimination: a truly dead corpse
+                # has readable hp=0, a dying target with frozen coordinates still has readable flags, neither triggers; only targets
+                # 'registered in the table but completely unreadable' trigger. Side rows go into jsonl (cleaner skips non-
+                # frame rows, zero downstream breakage).
                 blind = (fo is not None and fo[1] is not None
                          and hp is None and dc is None)
                 if blind:
@@ -910,12 +910,12 @@ def run(p, cal, hz, scale=False, out_dir=None):
                 if coord_ok:
                     arr.append([owner, px, py, pz, hp, dc])
                 elif fo is not None and (hp is not None or dc is not None):
-                    # 坐标缺席但 flag 在：发 flag 行补 dc 观测（cleaner 的
-                    # deaths_summary 减法口径对采样空洞免疫的依据）。坐标路径
-                    # 帧不重复发（dc 已在帧条目第 5/6 列）。
+                    # Coordinates absent but flag present: emit a flag row to supplement the dc observation (the
+                    # basis for the cleaner's deaths_summary subtraction convention being immune to sampling gaps). Coordinate-path
+                    # frames are not emitted twice (dc is already in columns 5/6 of the frame entry).
                     flag_rows.append({"ev": "flag", "t": round(now, 4),
                                       "addr": owner, "hp": hp, "dc": dc})
-                if died and dc is not None:   # dc 未读到时不产行（行 schema 恒 int dc）
+                if died and dc is not None:   # no row when dc was not read (row schema always has int dc)
                     death_rows.append({"ev": "death", "t": round(now, 4),
                                        "addr": owner, "dc": dc})
                 if coord_ok and scale_due:
@@ -927,26 +927,26 @@ def run(p, cal, hz, scale=False, out_dir=None):
             if dead:
                 with st_lock:
                     for i in dead:
-                        # [fix 2026-08-30b] 复核：快照到合并之间该槽位可能已被
-                        # 差分/后台重扫换绑（新对象新 serial），复核避免误摘
+                        # [fix 2026-08-30b] Re-check: between snapshot and merge the slot may have been
+                        # rebound by diff/background rescan (new object, new serial); re-check avoids wrongful removal
                         if i in targets and serials.get(i) != p.u32(item_addr(i) + 0x10):
                             owners.discard(targets[i])
                             del targets[i]
-                            flg.pop(i, None)        # [flags] 摘除同步清理
+                            flg.pop(i, None)        # [flags] clean up in sync with removal
                             fstate.pop(i, None)
-                            # [fix 2026-10-09] 容忍/看门狗状态随摘除清理
+                            # [fix 2026-10-09] tolerance/watchdog state cleaned up on removal
                             none_streak.pop(i, None)
                             none_since.pop(i, None)
                             blind_since.pop(i, None)
                             blind_suspect.discard(i)
             f.write(json.dumps({"ev": "frame", "t": round(now, 4), "targets": arr}) + "\n")
-            for drow in death_rows:   # [flags 2026-10-05] 死亡事件行（cleaner 消费）
+            for drow in death_rows:   # [flags 2026-10-05] death event rows (consumed by cleaner)
                 f.write(json.dumps(drow) + "\n")
-            for frow in flag_rows:    # [flags 2026-10-05b] 坐标缺席帧的 dc 观测行
+            for frow in flag_rows:    # [flags 2026-10-05b] dc observation rows for frames with absent coordinates
                 f.write(json.dumps(frow) + "\n")
-            for brow in blind_rows:   # [fix 2026-10-09] 盲窗看门狗旁线行
+            for brow in blind_rows:   # [fix 2026-10-09] blind-window watchdog side-line rows
                 f.write(json.dumps(brow) + "\n")
-            for srow in scale_rows:   # [v2.1] scale 旁线（cleaner 跳过）
+            for srow in scale_rows:   # [v2.1] scale side-line (skipped by cleaner)
                 f.write(json.dumps(srow) + "\n")
             n += 1
             if now - last_flush >= 2.0:
@@ -956,19 +956,19 @@ def run(p, cal, hz, scale=False, out_dir=None):
     except KeyboardInterrupt:
         pass
     finally:
-        stop.set()          # [fix 2026-08-30b] 停掉后台线程再退出（含差分线程）
+        stop.set()          # [fix 2026-08-30b] stop background threads (incl. diff thread) before exiting
         worker.join(timeout=8)
         dworker.join(timeout=2)
         _timer_res_end()
         f.flush(); f.close()
-        print("[run] 结束，共 %d 帧 → %s" % (n, out_path))
+        print("[run] Finished, %d frames total → %s" % (n, out_path))
 
 
 def main():
-    hz = 200    # [spd 2026-10-04] 默认 200Hz（原 50；--hz 可覆盖）
+    hz = 200    # [spd 2026-10-04] default 200Hz (was 50; --hz overrides)
     wait = False
-    scale = False          # [v2.1] --scale：每秒每目标读 Scale3D 旁线
-    out_dir = None         # [产品化 2026-09-06] --out-dir：产物落会话目录（默认仍脚本目录）
+    scale = False          # [v2.1] --scale: read Scale3D side-line per target once per second
+    out_dir = None         # [productization 2026-09-06] --out-dir: write artifacts to session dir (default still script dir)
     args = sys.argv[1:]
     if "--hz" in args:
         hz = int(args[args.index("--hz") + 1])
@@ -985,7 +985,7 @@ def main():
         try:
             pid = t.find_pid()
             if p is not None and p.pid != pid:
-                print("[proc] 原游戏进程已退出，等待重新附着")
+                print("[proc] Original game process exited, waiting to re-attach")
                 p = None
             if pid is None:
                 time.sleep(10)
@@ -997,19 +997,19 @@ def main():
                 attach_failures = 0
         except (OSError, RuntimeError) as e:
             attach_failures += 1
-            print("[proc] 附着失败: %s" % e)
+            print("[proc] Attach failed: %s" % e)
             time.sleep(2 if attach_failures < 3 else 10)
             continue
         try:
             items, nume = t.parse_object_array(p)
             cal = calibrate(p, items, nume)
         except ObjectArrayLayoutError as e:
-            print("[calib] 失败: %s，重新附着并自定位" % e)
+            print("[calib] Failed: %s, re-attaching and self-locating" % e)
             rescan_pid = pid
             p = None
             cal = None
         except (RuntimeError, OSError) as e:
-            print("[calib] 失败: %s" % e)
+            print("[calib] failed: %s" % e)
             cal = None
         attempt += 1
         if not run_requested and (cal or not wait or attempt >= 40):
@@ -1022,7 +1022,7 @@ def main():
             run(p, cal, hz, scale, out_dir)
         except Exception as e:
             traceback.print_exc()
-            print("[run] 采样中断（%s），等待重新附着" % e)
+            print("[run] Sampling interrupted (%s), waiting to re-attach" % e)
         p = None
         time.sleep(20 if time.monotonic() - started < 5 else 10)
 

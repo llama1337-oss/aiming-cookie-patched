@@ -515,8 +515,8 @@ def test_ambiguous_target_identity_keeps_click_row_but_withholds_target_relative
 
 
 def test_unmeasured_radius_frame_is_not_a_geometric_candidate():
-    """遥测 bb 兜底 → 样本 radius=None：该帧不作为几何关联候选（不 crash、
-    不拿兜底常数硬算几何），行落 target_click_association_unavailable 并降级。"""
+    """Telemetry bb fallback → sample radius=None: this frame is not used as a geometric association candidate (no crash,
+    no forcing geometry from the fallback constant); the row falls to target_click_association_unavailable and is degraded."""
     payload = _payload()
     payload["visual_event_bundle"]["outcome_associations"] = []
     payload["target_tracks"][0]["samples"][-1]["radius"] = None
@@ -536,8 +536,8 @@ def test_unmeasured_radius_frame_is_not_a_geometric_candidate():
 
 
 def test_mixed_measured_and_unmeasured_radius_keeps_click_geometry_and_acquisition():
-    """混合半径轨（中间帧缺测、点击帧在测）：点击帧几何照旧，acquisition 扫描
-    跳过缺测帧（不 KeyError）且仍由在测点击帧证明——不 crash、不放大降级。"""
+    """Mixed-radius track (middle frame unmeasured, click frame measured): click-frame geometry is unchanged, the acquisition scan
+    skips unmeasured frames (no KeyError) and is still proven by the measured click frame - no crash, no amplified degradation."""
     payload = _payload()
     payload["target_tracks"][0]["samples"][1]["radius"] = None
 

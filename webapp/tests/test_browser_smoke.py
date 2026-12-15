@@ -1,14 +1,14 @@
-"""Browser E2E 骨架：Playwright 打开 API /healthz，确认页面不崩。
+"""Browser E2E skeleton: Playwright opens the API /healthz and confirms the page doesn't crash.
 
-默认在无 Playwright 或未安装 Chromium 时 **skip**（不阻塞日常 pytest）。
+By default, **skip** when Playwright is missing or Chromium isn't installed (doesn't block everyday pytest).
 
-安装与运行（可选）::
+Install and run (optional)::
 
     pip install playwright
     playwright install chromium
     pytest webapp/tests/test_browser_smoke.py -v
 
-若前端首页也要测，先起 dev server 再设::
+To also test the frontend home page, start the dev server first, then set::
 
     BROWSER_E2E_FRONTEND_URL=http://127.0.0.1:3000 pytest webapp/tests/test_browser_smoke.py -v -k frontend
 """
@@ -24,7 +24,7 @@ import pytest
 
 pytest.importorskip(
     "playwright",
-    reason="未安装 playwright：pip install playwright && playwright install chromium",
+    reason="playwright not installed: pip install playwright && playwright install chromium",
 )
 
 from playwright.async_api import async_playwright  # noqa: E402
@@ -58,14 +58,14 @@ def _start_uvicorn_thread(host: str, port: int) -> threading.Thread:
         except OSError:
             time.sleep(0.05)
     else:
-        pytest.fail(f"uvicorn 未在 {host}:{port} 就绪")
+        pytest.fail(f"uvicorn not ready on {host}:{port}")
 
     return thread
 
 
 @pytest.mark.asyncio
 async def test_browser_healthz_json_ok():
-    """用真实浏览器请求本进程起的 /healthz。"""
+    """Request /healthz served by this process using a real browser."""
     host = "127.0.0.1"
     port = _pick_free_port()
     _start_uvicorn_thread(host, port)
@@ -77,7 +77,7 @@ async def test_browser_healthz_json_ok():
                 browser = await p.chromium.launch(headless=True)
             except Exception as exc:  # pragma: no cover - env dependent
                 pytest.skip(
-                    f"Chromium 不可用（{exc!r}）。运行: playwright install chromium"
+                    f"Chromium unavailable ({exc!r}). Run: playwright install chromium"
                 )
             try:
                 page = await browser.new_page()
@@ -92,7 +92,7 @@ async def test_browser_healthz_json_ok():
     except Exception as exc:
         if "Executable doesn't exist" in str(exc) or "browserType.launch" in str(exc):
             pytest.skip(
-                f"Playwright 浏览器未安装（{exc!r}）。运行: playwright install chromium"
+                f"Playwright browser not installed ({exc!r}). Run: playwright install chromium"
             )
         raise
 
@@ -100,7 +100,7 @@ async def test_browser_healthz_json_ok():
 @pytest.mark.asyncio
 @pytest.mark.skipif(
     not os.environ.get("BROWSER_E2E_FRONTEND_URL", "").strip(),
-    reason="设 BROWSER_E2E_FRONTEND_URL（如 http://127.0.0.1:3000）以测前端首页",
+    reason="Set BROWSER_E2E_FRONTEND_URL (e.g. http://127.0.0.1:3000) to test the frontend home page",
 )
 async def test_browser_frontend_home_loads():
     base = os.environ["BROWSER_E2E_FRONTEND_URL"].rstrip("/")
@@ -108,7 +108,7 @@ async def test_browser_frontend_home_loads():
         try:
             browser = await p.chromium.launch(headless=True)
         except Exception as exc:
-            pytest.skip(f"Chromium 不可用: {exc!r}")
+            pytest.skip(f"Chromium unavailable: {exc!r}")
         try:
             page = await browser.new_page()
             resp = await page.goto(

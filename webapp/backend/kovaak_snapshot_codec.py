@@ -17,9 +17,9 @@ SNAPSHOT_RECORD_SIZE = 20
 MAX_SNAPSHOT_BYTES = 32 * 1024 * 1024
 MAX_SNAPSHOT_POINTS = 1_000_000
 MAX_SNAPSHOT_SPAN_MS = 10 * 60 * 1000
-# 盖章机制切换（墙钟 + clockSource=utc_epoch_ms+qpc_guard）过渡容差：旧
-# QPC 盖章在混合核机器上的系统性失谐可让名义跨度略超上限，校验放宽 5s
-# 只吸收该过渡偏差，不改变 10 分钟保留窗语义。
+# Transition tolerance for the timestamping mechanism switch (wall clock + clockSource=utc_epoch_ms+qpc_guard): legacy
+# QPC timestamps drift systematically on hybrid-core machines, so the nominal span can slightly exceed the cap; the 5s validation relaxation
+# only absorbs this transition deviation and does not change the 10-minute retention window semantics.
 SNAPSHOT_SPAN_TOLERANCE_MS = 5_000
 SUPPORTED_BUTTON_MASK = 0b111
 
@@ -151,11 +151,11 @@ def read_mouse_snapshot(path: str | Path) -> list[dict[str, int]]:
 
 
 def snapshot_bounds(path: str | Path) -> tuple[int, int, int] | None:
-    """读快照文件结构摘要：首/尾点时间戳与点数。
+    """Read a structural summary of the snapshot file: first/last point timestamps and point count.
 
-    只读文件头与两端记录（零全量解析），供收尾路径区分「快照尚未覆盖到
-    局窗口尾」与「窗口内从未有过输入事件」。结构异常返回 None，调用方
-    沿用原语义。
+    Reads only the file header and the records at both ends (no full parse), so the finalize path can tell "snapshot has not yet covered
+    the round window's end" apart from "no input events ever occurred within the window". Returns None on structural anomalies; callers
+    keep the original semantics.
     """
     source = Path(path)
     try:
@@ -188,11 +188,11 @@ def count_mouse_snapshot_points_around_window(
     *,
     margin_ms: int = 5_000,
 ) -> dict[str, int] | None:
-    """统计切窗 [start_ms, end_ms) 前后各 margin_ms 内的点数直方图。
+    """Compute a histogram of point counts within margin_ms before and after the window cut [start_ms, end_ms).
 
-    一遍流式读取记录，不落全量点表；供零点切窗分支区分「窗前 5s 内有输入、
-    尾部还没刷出来」与「窗口前后都没有输入」。结构异常或读取失败返回 None，
-    调用方省略直方图键。
+    Reads records in a single streaming pass without materializing the full point table; lets the zero-point window-cut branch distinguish "input within 5s before the window,
+    tail not yet flushed" from "no input before or after the window". Returns None on malformed structure or read failure;
+    the caller then omits the histogram key.
     """
     source = Path(path)
     try:

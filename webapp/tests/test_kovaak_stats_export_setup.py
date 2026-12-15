@@ -1,10 +1,10 @@
-"""自动开启 KovaaK 统计导出（kovaak_stats_export_setup）的行为测试。
+"""Behavior tests for automatically enabling KovaaK stats export (kovaak_stats_export_setup).
 
-全部场景都在 ``tmp_path`` 构造 PUS 副本，绝不触碰真实 KovaaK 安装目录
-（E:/SteamLibrary/...）与 AC 真实 DATA_ROOT；进程检测按 INJECTOR.md §5 的
-打桩方法替换 ``kovaaks_settings_inject.find_game_processes``。硬重启路径额外
-替换本模块的进程杀/拉起缝（``_kill_game_processes`` / ``_launch_kovaak``），
-绝不杀/拉起真实进程。
+All scenarios build a PUS copy under ``tmp_path`` and never touch the real KovaaK install directory
+(E:/SteamLibrary/...) or AC's real DATA_ROOT; process detection follows the stubbing method of INJECTOR.md §5,
+replacing ``kovaaks_settings_inject.find_game_processes``. The hard-restart path additionally
+replaces this module's process kill/launch seams (``_kill_game_processes`` / ``_launch_kovaak``),
+and never kills/launches real processes.
 """
 
 from __future__ import annotations
@@ -25,7 +25,7 @@ BOM = b"\xef\xbb\xbf"
 
 @pytest.fixture(autouse=True)
 def _reset_hard_restart_state():
-    """硬重启退避状态是模块级全局：每个测试前后清零，避免相互污染。"""
+    """Hard-restart backoff state is a module-level global: reset it before and after each test to avoid cross-contamination."""
     setup_mod._last_hard_restart_monotonic = None
     yield
     setup_mod._last_hard_restart_monotonic = None
@@ -35,10 +35,10 @@ def _patch_running_game(
     monkeypatch: pytest.MonkeyPatch,
     events: list[str],
 ) -> dict:
-    """打桩「游戏运行中」：进程检测/杀/拉起全部走状态变量与事件记录。
+    """Stub 'game running': process detection/kill/launch all go through a state variable and event log.
 
-    杀进程会把状态清空，于是随后的 ``_wait_for_game_exit`` 与注入器守卫都看到
-    「已退出」，写入得以进行。
+    Killing the process clears the state, so the subsequent ``_wait_for_game_exit`` and the injector guard both see
+    'exited', allowing the write to proceed.
     """
     state = {"running": [(4321, "FPSAimTrainer.exe")]}
 
@@ -55,7 +55,7 @@ def _patch_running_game(
 
 
 def _pus_text(*, save_statistics: bool = False, stats_export_level: int = 0) -> str:
-    """仿真 PUS 结构（CRLF + Tab 缩进 + 目标两键 + 干扰键）。"""
+    """Simulated PUS structure (CRLF + Tab indentation + the two target keys + distractor keys)."""
     return "\r\n".join([
         "{",
         '\t"booleanSettings":',
@@ -78,7 +78,7 @@ def _pus_text(*, save_statistics: bool = False, stats_export_level: int = 0) -> 
 
 
 def _make_install(tmp_path: Path, raw: bytes) -> tuple[Path, Path]:
-    """返回 (install_root, PUS 路径)：install_root 含 FPSAimTrainer/Saved/SaveGames。"""
+    """Return (install_root, PUS path): install_root contains FPSAimTrainer/Saved/SaveGames."""
     savegames = tmp_path / "FPSAimTrainer" / "Saved" / "SaveGames"
     savegames.mkdir(parents=True)
     pus = savegames / injector.PUS_NAME
@@ -117,7 +117,7 @@ def test_already_at_target_is_noop_without_backup_or_stdout(tmp_path: Path, caps
     assert result == setup_mod.RESULT_ALREADY_OK
     assert pus.read_bytes() == raw
     assert not list(pus.parent.glob("*.bak.*"))
-    # 桌面运行时 stdout 是 Tauri ready 协议通道：包装层必须吃掉注入器的 print。
+    # In the desktop runtime, stdout is the Tauri ready-protocol channel: the wrapper layer must swallow the injector's print.
     assert capsys.readouterr().out == ""
 
 
@@ -134,18 +134,18 @@ def test_injection_fixes_exactly_two_keys_and_keeps_rest_byte_identical(
 
     assert result == setup_mod.RESULT_FIXED
     new_raw = pus.read_bytes()
-    assert new_raw.startswith(BOM)  # BOM 保留
+    assert new_raw.startswith(BOM)  # BOM preserved
     new_text = new_raw.decode("utf-8-sig")
     parsed = json.loads(new_text)
-    # 两键生效，且类型正确（bool 必须真 bool）。
+    # Both keys take effect with correct types (bool must be a real bool).
     assert parsed["booleanSettings"][BOOLEAN_KEY] is True
     assert parsed["integerSettings"][INTEGER_KEY] == 1
-    # 其余键深度不变。
+    # All other keys deeply unchanged.
     assert parsed["booleanSettings"]["EBooleanSettingId::ShowFps"] is True
     assert parsed["integerSettings"]["EIntegerSettingId::ChallengeHistogramStats"] == 3
     assert parsed["floatSettings"]["EFloatSettingId::Gamma"] == 2.2
     assert parsed["version"] == 3
-    # 未触及行字节不变：恰好只有两行不同。
+    # Untouched lines are byte-identical: exactly two lines differ.
     old_lines = text.split("\r\n")
     new_lines = new_text.split("\r\n")
     assert len(old_lines) == len(new_lines)
@@ -153,8 +153,8 @@ def test_injection_fixes_exactly_two_keys_and_keeps_rest_byte_identical(
         index for index, (old, new) in enumerate(zip(old_lines, new_lines))
         if old != new
     ]
-    assert changed == [3, 8]  # SaveStatistics 行与 StatsExportLevel 行
-    # 写后结构无损断言（注入器自带校验器交叉验证）。
+    assert changed == [3, 8]  # SaveStatistics line and StatsExportLevel line
+    # Post-write structural integrity assertion (cross-checked with the injector's built-in verifier).
     injector.verify_edited_structure(
         text,
         new_text,
@@ -163,7 +163,7 @@ def test_injection_fixes_exactly_two_keys_and_keeps_rest_byte_identical(
             INTEGER_KEY: ("integerSettings", 1),
         },
     )
-    # 写前自动备份：恰好一份，内容等于写前字节。
+    # Automatic pre-write backup: exactly one, content equals the pre-write bytes.
     backups = list(pus.parent.glob("*.bak.*"))
     assert len(backups) == 1
     assert backups[0].read_bytes() == raw
@@ -187,14 +187,14 @@ def test_game_running_and_not_at_target_hard_restarts_kill_write_launch(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """游戏运行中 + 设置不对：杀进程 → 写 PUS → 重新拉起，三步都发生。"""
+    """Game running + settings wrong: kill process → write PUS → relaunch; all three steps happen."""
     events: list[str] = []
     _patch_running_game(monkeypatch, events)
     text = _pus_text()
     install_root, pus, raw = _install_from_text(tmp_path, text)
 
     def fake_launch(root: Path) -> None:
-        # 拉起之前 PUS 必须已经写好（证明顺序是 杀→写→拉起，而非先拉起）。
+        # PUS must already be written before launch (proves order is kill→write→launch, not launch first).
         parsed = json.loads(pus.read_bytes().decode("utf-8-sig"))
         assert parsed["booleanSettings"][BOOLEAN_KEY] is True
         assert parsed["integerSettings"][INTEGER_KEY] == 1
@@ -210,7 +210,7 @@ def test_game_running_and_not_at_target_hard_restarts_kill_write_launch(
     parsed = json.loads(new_text)
     assert parsed["booleanSettings"][BOOLEAN_KEY] is True
     assert parsed["integerSettings"][INTEGER_KEY] == 1
-    # 写前自动备份恰好一份，内容等于写前字节。
+    # Automatic pre-write backup: exactly one, content equals the pre-write bytes.
     backups = list(pus.parent.glob("*.bak.*"))
     assert len(backups) == 1
     assert backups[0].read_bytes() == raw
@@ -220,7 +220,7 @@ def test_game_running_but_already_at_target_does_not_touch_game(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """设置已达标时全程不动：不杀、不写、不拉起。"""
+    """When settings already meet the target, touch nothing: no kill, no write, no launch."""
     events: list[str] = []
     _patch_running_game(monkeypatch, events)
     monkeypatch.setattr(
@@ -243,7 +243,7 @@ def test_hard_restart_backoff_suppresses_second_restart(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """退避窗口内「游戏在跑 + 设置仍不对」只记日志，不二次重启。"""
+    """Within the backoff window, 'game running + settings still wrong' only logs; no second restart."""
     events: list[str] = []
     _patch_running_game(monkeypatch, events)
     monkeypatch.setattr(
@@ -259,7 +259,7 @@ def test_hard_restart_backoff_suppresses_second_restart(
     backups_after_first = list(pus.parent.glob("*.bak.*"))
     assert events == ["kill", "launch"]
 
-    # 状态回滚成「仍在跑 + 仍未达标」，模拟重启后仍不对的下一轮复查。
+    # Roll state back to 'still running + still not at target', simulating the next recheck after a restart that didn't fix it.
     pus.write_bytes(raw)
     monkeypatch.setattr(
         injector,
@@ -274,8 +274,8 @@ def test_hard_restart_backoff_suppresses_second_restart(
     second = setup_mod.ensure_kovaak_stats_export(install_root)
 
     assert second == setup_mod.RESULT_RESTART_BACKOFF
-    assert events == ["kill", "launch"]  # 没有第二次杀/拉起
-    assert pus.read_bytes() == raw  # 退避期间绝不写盘
+    assert events == ["kill", "launch"]  # no second kill/launch
+    assert pus.read_bytes() == raw  # never write to disk during backoff
     assert list(pus.parent.glob("*.bak.*")) == backups_after_first
 
 
@@ -291,7 +291,7 @@ def test_hard_restart_allowed_again_after_backoff_elapses(
         lambda _root: events.append("launch"),
     )
     install_root, _pus, _raw = _install_from_text(tmp_path, _pus_text())
-    # 把最近重启时刻推远到退避窗口之外。
+    # Push the last restart time back beyond the backoff window.
     monkeypatch.setattr(
         setup_mod,
         "_last_hard_restart_monotonic",
@@ -308,13 +308,13 @@ def test_hard_restart_aborts_write_when_game_survives_kill(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """杀进程失败（进程仍在）：绝不写 PUS，返回 restart_failed。"""
+    """Kill failed (process still alive): never write PUS; return restart_failed."""
     events: list[str] = []
     state = _patch_running_game(monkeypatch, events)
 
     def kill_but_ignore(_processes: list[tuple[int, str]]) -> None:
         events.append("kill")
-        state["running"] = [(4321, "FPSAimTrainer.exe")]  # 没杀掉
+        state["running"] = [(4321, "FPSAimTrainer.exe")]  # not killed
 
     monkeypatch.setattr(setup_mod, "_kill_game_processes", kill_but_ignore)
     monkeypatch.setattr(
@@ -329,7 +329,7 @@ def test_hard_restart_aborts_write_when_game_survives_kill(
     result = setup_mod.ensure_kovaak_stats_export(install_root)
 
     assert result == setup_mod.RESULT_RESTART_FAILED
-    assert events == ["kill"]  # 未写、未拉起
+    assert events == ["kill"]  # not written, not launched
     assert pus.read_bytes() == raw
     assert not list(pus.parent.glob("*.bak.*"))
 
@@ -338,14 +338,14 @@ def test_game_started_between_precheck_and_write_maps_to_skip(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """包装层预检通过后，注入器守卫命中（SystemExit 2）也必须折损为跳过。"""
+    """After the wrapper's precheck passes, an injector guard hit (SystemExit 2) must still be mapped to a skip."""
     calls: list[int] = []
 
     def fake_processes() -> list[tuple[int, str]]:
         calls.append(1)
         if len(calls) == 1:
-            return []  # 包装层预检：未见游戏进程
-        return [(7, "FPSAimTrainer-Win64-Shipping.exe")]  # 注入器守卫：命中
+            return []  # wrapper precheck: no game process seen
+        return [(7, "FPSAimTrainer-Win64-Shipping.exe")]  # injector guard: hit
 
     monkeypatch.setattr(injector, "find_game_processes", fake_processes)
     text = _pus_text()
@@ -359,7 +359,7 @@ def test_game_started_between_precheck_and_write_maps_to_skip(
 
 
 def test_pus_without_target_keys_fails_soft_and_writes_nothing(tmp_path: Path) -> None:
-    """跨版本 PUS 缺键：注入器默认拒绝新增键（会被旧程序丢弃），必须跳过。"""
+    """Cross-version PUS missing keys: the injector refuses to add new keys by default (old builds would drop them), so it must skip."""
     text = "\r\n".join([
         "{",
         '\t"booleanSettings":',

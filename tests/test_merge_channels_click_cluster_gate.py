@@ -1,10 +1,10 @@
 # -*- coding: utf-8 -*-
-"""merge_channels click_geom 下分位簇门单测（纯逻辑）。
+"""Unit tests for the quantile cluster gate under merge_channels click_geom (pure logic).
 
-[fix 2026-10-19] 高射速+击杀即刷新场景（1w1ts Advanced，e0d6721b 1019 报障案）
-中位被 miss 点击/目标刷新污染而锚健康，click_geom 级加簇门备选：
-share_lt_3deg ≥ CLICK_SHARE3_MIN ⇒ grade=click_geom_cluster（非静默）。
-数字全部取自该案三局真实回执与既有负对照（2156 R3 错锚、垃圾死亡流）。
+[fix 2026-10-19] High fire-rate + instant respawn-on-kill scenarios (1w1ts Advanced, e0d6721b 1019 bug report case)
+have the median polluted by miss clicks/target respawns while the anchor is healthy; add a cluster gate fallback at the click_geom level:
+share_lt_3deg ≥ CLICK_SHARE3_MIN ⇒ grade=click_geom_cluster (not silent).
+All numbers are taken from the three rounds' real receipts in that case and existing negative controls (2156 R3 wrong anchor, garbage death stream).
 """
 from telemetry_capture import merge_channels as mc
 
@@ -18,49 +18,49 @@ def _check(n, median, share3=None, share1=None):
     return out
 
 
-# ---------------- 真实案：e0d6721b 1019 三局（1w1ts Advanced） ----------------
+# ---------------- Real case: e0d6721b 1019, three rounds (1w1ts Advanced) ----------------
 
 def test_cluster_gate_passes_e0d6721b_three_cuts():
-    # cut-run993/994/995：中位 17.6/16.7/18.0°，<3° 占 0.32/0.31/0.21
-    # （xcorr 偏差 1ms、score 72/72、click→death 中位 3.7ms = 锚健康）
+    # cut-run993/994/995: median 17.6/16.7/18.0°, <3° share 0.32/0.31/0.21
+    # (xcorr deviation 1ms, score 72/72, click→death median 3.7ms = anchor healthy)
     for share3 in (0.32, 0.31, 0.21):
         assert mc._click_geom_grade(
             _check(72, 17.6, share3=share3), True) == "click_geom_cluster"
 
 
 def test_cluster_gate_minimum_sample_just_above_threshold():
-    # 0.21 是案内最小实证样本：0.15 下限留 0.06 裕量；恰在限上也过
+    # 0.21 is the smallest empirical sample in the case: the 0.15 floor leaves 0.06 margin; exactly at the threshold also passes
     assert mc._click_geom_grade(
         _check(72, 18.0, share3=mc.CLICK_SHARE3_MIN), True) == "click_geom_cluster"
 
 
-# ---------------- 负对照不回退 ----------------
+# ---------------- Negative controls do not regress ----------------
 
 def test_cluster_gate_rejects_wrong_anchor_negative_control():
-    # 2156 R3 错锚 ±1.125s：中位 34~44°、<10° 占 3~10% ⇒ <3°≈0
+    # 2156 R3 wrong anchor ±1.125s: median 34~44°, <10° share 3~10% ⇒ <3°≈0
     assert mc._click_geom_grade(_check(72, 34.3, share3=0.02), True) is None
 
 
 def test_cluster_gate_rejects_garbage_death_stream():
-    # 垃圾死亡流 37°+
+    # Garbage death stream 37°+
     assert mc._click_geom_grade(_check(72, 37.0, share3=0.0), True) is None
 
 
 def test_cluster_gate_rejects_virtual_screen_domain_offset():
-    # 虚拟屏域错位：角误差近均匀，3°/180°≈2%
+    # Virtual-screen domain misalignment: angular error near-uniform, 3°/180°≈2%
     assert mc._click_geom_grade(_check(72, 88.0, share3=0.02), True) is None
 
 
-# ---------------- 原中位门路径零漂移 ----------------
+# ---------------- Original median gate path has zero drift ----------------
 
 def test_median_gate_unchanged():
-    # 0901 验证局形态：中位 0.233°/<1°占98% ⇒ 原 grade click_geom
+    # 0901 validation round shape: median 0.233°/<1° share 98% ⇒ original grade click_geom
     assert mc._click_geom_grade(
         _check(118, 0.233, share3=0.98), True) == "click_geom"
 
 
 def test_median_gate_still_rejects_when_share_missing():
-    # 旧 schema check 无 share 键：只走中位门，行为与修复前一致
+    # Old schema check has no share key: only the median gate runs, behavior same as before the fix
     assert mc._click_geom_grade(_check(72, 17.6), True) is None
     assert mc._click_geom_grade(_check(72, 0.4), True) == "click_geom"
 
@@ -73,10 +73,10 @@ def test_gates_still_require_semantics_and_n_and_median():
     assert mc._click_geom_grade(None, True) is None
 
 
-# ---------------- 拒绝 detail 留档 ----------------
+# ---------------- Rejection detail recorded ----------------
 
 def test_reject_causes_detail_records_share3():
-    # 中位超限且簇占比不足被拒时，detail 带 check_share_lt_3deg 供分诊
+    # When rejected for median over limit and insufficient cluster share, detail carries check_share_lt_3deg for triage
     causes, detail = mc._reject_causes(
         _check(72, 34.3, share3=0.02),
         {"n": 73, "median_deg": 34.0, "share_lt_10deg": 0.1},

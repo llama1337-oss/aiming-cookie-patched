@@ -1,10 +1,10 @@
 # -*- coding: utf-8 -*-
-"""修C回归：增量冻结件相机通道零帧时 merge_channels 须 fail-closed 拒旁车
-（exit=2 + cause=camera_zero_frames），不得 IndexError crash（exit=1）。
+"""Fix-C regression: when the incremental frozen artifact's camera channel has zero frames, merge_channels must fail-closed and reject the sidecar
+(exit=2 + cause=camera_zero_frames), and must not crash with IndexError (exit=1).
 
-00:19 Administrator 机报障形态：incr/cut-run3、cut-run4 连续两次
-kill_click_check cam["frames"][c] IndexError（v1.3.9:562）——空 cam_ts 时
-钳制 min(max(c,0), len(cam_ts)-1) 产出 -1，负索引越界。修A/B/1.4.1 不覆盖。
+00:19 failure pattern reported on the Administrator machine: incr/cut-run3, cut-run4 twice in a row
+kill_click_check cam["frames"][c] IndexError (v1.3.9:562) - with empty cam_ts,
+the clamp min(max(c,0), len(cam_ts)-1) yields -1, a negative index out of range. Fixes A/B/1.4.1 do not cover this.
 """
 import json
 import os
@@ -26,7 +26,7 @@ def _write(path, rows):
 
 @pytest.fixture()
 def zero_camera_scene(tmp_path):
-    """有 t0_epoch 的 rounds_index + 轮文件 + 零帧相机（仅 clock_map）+ 正常输入。"""
+    """rounds_index with t0_epoch + round file + zero-frame camera (clock_map only) + normal input."""
     t0 = 1791128865.1261
     round_dir = tmp_path / "incr" / "cut-run3-000" / "target_poll_out_1006_001500"
     round_dir.mkdir(parents=True)
@@ -49,20 +49,20 @@ def zero_camera_scene(tmp_path):
         "params": {"epoch_window": [t0, t0 + 75.0]},
         "sources": [entry],
     }, ensure_ascii=False), encoding="utf-8")
-    # 轮文件：覆盖 lives 的帧（正常目标轨迹）
+    # Round file: frames covering the lives (normal target trajectory)
     frames = []
     for i in range(140):
         t = 1.0 + i * 0.05
         frames.append({"ev": "frame", "t": t, "targets": [[1234, 100.0, 50.0, 10.0]]})
     _write(str(round_dir / "round_01.jsonl"), frames)
-    # 相机：只有 clock_map，零 cam 行（00:19 案形态）
+    # Camera: only clock_map, zero cam rows (00:19 case pattern)
     _write(str(tmp_path / "camera.jsonl"), [{"ev": "clock_map", "t": 88.0}])
-    # 输入：clock_map + 鼠标事件 + L_down 点击（死亡前 ≤250ms 配对——00:19 案
-    # 走到 cam["frames"][c] 炸点的前提：kill_click_check 的 click↔death 配对成立）
+    # Input: clock_map + mouse events + L_down clicks (paired within ≤250ms before death - prerequisite for the 00:19 case
+    # to reach the cam["frames"][c] crash point: kill_click_check's click↔death pairing holds)
     inp = [{"ev": "clock_map", "t_unix": t0 + 88.0, "t": 88.0}]
     for i in range(10):
         inp.append({"ev": "m", "t": 100.0 + i, "dx": 0, "dy": 0, "btn": []})
-    for k in range(1, 7):   # 每条 life 一个配对点击（t_end-0.1）
+    for k in range(1, 7):   # one paired click per life (t_end-0.1)
         inp.append({"ev": "m", "t": k + 0.9, "dx": 0, "dy": 0, "btn": ["L_down"]})
     _write(str(tmp_path / "input_log.jsonl"), inp)
     return {"round_dir": str(round_dir), "camera": str(tmp_path / "camera.jsonl"),
@@ -70,7 +70,7 @@ def zero_camera_scene(tmp_path):
 
 
 def test_zero_frame_camera_fails_closed_not_crash(zero_camera_scene, capsys, monkeypatch):
-    """空相机通道：exit=2 + cause 码，绝不 IndexError。"""
+    """Empty camera channel: exit=2 + cause code, never IndexError."""
     s = zero_camera_scene
     monkeypatch.setattr(sys, "argv", [
         "merge_channels.py",
@@ -85,8 +85,8 @@ def test_zero_frame_camera_fails_closed_not_crash(zero_camera_scene, capsys, mon
 
 
 def test_zero_frame_camera_writes_no_sidecar(zero_camera_scene):
-    """拒绝路径不落任何旁车件；[fix 2026-10-09] 拒绝本身写 accepted=false
-    manifest（cause 码机读），旁车数据件仍一个不落。"""
+    """The reject path writes no sidecar artifacts to disk; [fix 2026-10-09] the rejection itself writes an accepted=false
+    manifest (machine-readable cause code), while still writing none of the sidecar data artifacts."""
     s = zero_camera_scene
     monkeypatch = pytest.MonkeyPatch()
     monkeypatch.setattr(sys, "argv", [
@@ -110,14 +110,14 @@ def test_zero_frame_camera_writes_no_sidecar(zero_camera_scene):
 
 
 def test_nonempty_camera_still_passes(zero_camera_scene, monkeypatch, tmp_path):
-    """健康相机（有 cam 行）同场景不被新守卫误拒，且 aim 验收过 → exit 0。"""
+    """A healthy camera (with cam rows) in the same scenario is not wrongly rejected by the new guard, and aim passes acceptance → exit 0."""
     import math
     s = zero_camera_scene
     cam_path = str(tmp_path / "camera_ok.jsonl")
     rows = [{"ev": "clock_map", "t": 88.0}]
     t0 = s["t0"]
-    # cam 帧朝向对准目标 (100,50,10)；帧 t=文件内相对秒，cam_ts=epoch+t-s，
-    # 取 t = t0-86+i*0.02 ⇒ cam_ts = 2+i*0.02，覆盖死亡窗与轮窗
+    # cam frames oriented at the target (100,50,10); frame t = relative seconds within the file, cam_ts=epoch+t-s,
+    # take t = t0-86+i*0.02 ⇒ cam_ts = 2+i*0.02, covering the death windows and round window
     yaw = math.degrees(math.atan2(50.0, 100.0))
     pitch = math.degrees(math.atan2(10.0, math.hypot(100.0, 50.0)))
     for i in range(200):

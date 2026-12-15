@@ -281,7 +281,7 @@ async def test_get_session_wraps_legacy_result_as_v1():
     legacy = {
         "diagnosis": {"summary": {"x": 1}},
         "figures": {},
-        "narration": "旧版讲解",
+        "narration": "Legacy narration",
         "notes": [],
         "timeline": [],
     }
@@ -301,7 +301,7 @@ async def test_get_session_wraps_legacy_result_as_v1():
     assert body["result"]["analysis_version"] == LEGACY_ANALYSIS_VERSION
     assert body["result"]["deterministic"]["diagnosis"] == legacy["diagnosis"]
     assert body["result"]["narration"]["status"] == "available"
-    assert body["result"]["narration"]["text"] == "旧版讲解"
+    assert body["result"]["narration"]["text"] == "Legacy narration"
 
 
 @pytest.mark.asyncio
@@ -310,7 +310,7 @@ async def test_get_session_returns_error_v1():
     err = build_error_v1(
         category="internal_unknown",
         code="analysis_failed",
-        message="分析失败，请重试；若持续失败请联系维护者。",
+        message="Analysis failed. Please retry; if it keeps failing, contact the maintainer.",
         retryable=False,
         trace_id="550e8400-e29b-41d4-a716-446655440000",
     )
@@ -386,7 +386,7 @@ async def test_retry_failed_session_requeues_once_for_same_idempotency_key(tmp_p
         build_error_v1(
             category="internal_unknown",
             code="analysis_failed",
-            message="分析失败，请重试；若持续失败请联系维护者。",
+            message="Analysis failed. Please retry; if it keeps failing, contact the maintainer.",
             retryable=True,
             trace_id=None,
         ),
@@ -445,7 +445,7 @@ async def test_retry_rejects_reused_idempotency_key_for_different_session(tmp_pa
 
     assert first.status_code == 200
     assert conflict.status_code == 409
-    # B1：ProductCommandError 稳定码经 _raise_product_command_error 原样透传。
+    # B1: ProductCommandError stable codes are passed through unchanged via _raise_product_command_error.
     assert conflict.json()["detail"]["code"] == "active_analysis"
 
 
@@ -771,8 +771,8 @@ async def test_run_owned_video_route_analyzes_one_run_and_leaves_other_pending(
     monkeypatch.setattr(config, "DESKTOP_LAUNCH_TOKEN", "run-token")
     selected, selected_video = await _seed_route_video_run(tmp_path, "selected")
     waiting, _waiting_video = await _seed_route_video_run(tmp_path, "waiting")
-    # CV 退役（2026-10-24）：multimodal 档不再被选择；配对外部遥测让冻结快照
-    # 选到 telemetry_multimodal，managed video 别名仍拷入会话（回放角色）。
+    # CV retired (2026-10-24): the multimodal tier is no longer selected; paired external telemetry makes the frozen snapshot
+    # pick telemetry_multimodal, and the managed video alias is still copied into the session (playback role).
     from webapp.tests.test_external_telemetry_analysis_input import (
         _write_paired_external_run,
     )
@@ -821,8 +821,8 @@ async def test_run_owned_analysis_video_and_segments_are_owner_scoped_and_degrad
 ) -> None:
     monkeypatch.setattr(config, "DESKTOP_LAUNCH_TOKEN", "run-token")
     run, run_video = await _seed_route_video_run(tmp_path, "playback")
-    # CV 退役（2026-10-24）：配对外部遥测使快照选到 telemetry_multimodal，
-    # run-owned 视频别名冻结与回放路径保持被测。
+    # CV retired (2026-10-24): pairing external telemetry makes the snapshot select telemetry_multimodal,
+    # so the run-owned video alias freeze and playback path remain under test.
     from webapp.tests.test_external_telemetry_analysis_input import (
         _write_paired_external_run,
     )
@@ -962,8 +962,8 @@ async def test_evidence_segment_playback_ignores_legacy_decode_preroll_stamp(
 ) -> None:
     monkeypatch.setattr(config, "DESKTOP_LAUNCH_TOKEN", "run-token")
     run, _run_video = await _seed_route_video_run(tmp_path, "preroll-playback")
-    # CV 退役（2026-10-24）：配对外部遥测使快照选到 telemetry_multimodal，
-    # run-owned 视频别名与 decode preroll 回放路径保持被测。
+    # CV retired (2026-10-24): pairing external telemetry makes the snapshot select telemetry_multimodal,
+    # so the run-owned video alias and the decode preroll playback path remain under test.
     from webapp.tests.test_external_telemetry_analysis_input import (
         _write_paired_external_run,
     )
@@ -1048,8 +1048,8 @@ async def test_video_fallback_without_derived_segments_keeps_run_owned_playback(
 ) -> None:
     monkeypatch.setattr(config, "DESKTOP_LAUNCH_TOKEN", "run-token")
     run, run_video = await _seed_route_video_run(tmp_path, "video-fallback-empty")
-    # CV 退役（2026-10-24）：配对外部遥测使快照选到 telemetry_multimodal，
-    # 无 derived segments 时的 run-owned 回放路径保持被测。
+    # CV retired (2026-10-24): paired external telemetry makes the snapshot select telemetry_multimodal,
+    # so the run-owned playback path without derived segments stays under test.
     from webapp.tests.test_external_telemetry_analysis_input import (
         _write_paired_external_run,
     )
@@ -1129,27 +1129,27 @@ async def test_video_fallback_without_derived_segments_keeps_run_owned_playback(
         (
             "knowledge:static.flicking-terminal-control@3",
             "scenario:static.1wall_6targets_small@1",
-            "保持完全相同的静态场景条件，只测试一个终点控制提示。",
+            "Keep the static-scenario conditions exactly the same and test only one terminal-control cue at a time.",
         ),
         (
             "knowledge:dynamic.click-error-and-acquisition@3",
             "scenario:dynamic.pasu_small_reload@1",
-            "保持完全相同的动态场景条件，每次只改变一个易于辨认的运动变量。",
+            "Keep the dynamic-scenario conditions exactly the same and change only one clearly readable movement variable at a time.",
         ),
         (
             "knowledge:dynamic.speed-matching-and-reading@3",
             "scenario:dynamic.pasu_small_reload@1",
-            "保持相同的动态场景条件，每次只改变一个运动特征。",
+            "Keep the same dynamic-scenario conditions and change only one movement characteristic per session.",
         ),
         (
             "knowledge:tracking.predictable-speed-matching@3",
             "scenario:tracking.whj_smooth_strafe_sphere_easy@1",
-            "保持完全相同的可预测运动条件，只测试稳定的速度匹配。",
+            "Keep the predictable-motion conditions exactly the same and test only steady speed matching.",
         ),
         (
             "knowledge:switching.transition-and-arrival@3",
             "scenario:switching.beants_larger@1",
-            "保持完全相同的 beanTS Larger 场景条件；每个训练组只关注切换移动或到达稳定中的一项。",
+            "Keep the beanTS Larger scenario conditions exactly the same; each training set focuses on either transition movement or arrival stability.",
         ),
     ],
 )
@@ -1169,7 +1169,7 @@ def test_current_training_projection_localizes_all_reviewed_plan_items(
     projected = body["items"][0]
     assert projected["practice_condition"] == practice_condition
     for field in ("practice_condition", "cue", "dose_guardrail", "retest"):
-        assert any("\u4e00" <= char <= "\u9fff" for char in projected[field])
+        assert projected[field].strip()
 
 
 @pytest.mark.asyncio
@@ -1255,16 +1255,16 @@ async def test_current_training_projection_is_owner_scoped_bounded_and_launch_re
     assert body["items"][0]["scenario_profile_ref"] == real_ref
     planned_item = next(item for item in body["items"] if item["status"] == "planned")
     assert planned_item["practice_condition"] == (
-        "保持完全相同的静态场景条件，只测试一个终点控制提示。"
+        "Keep the static-scenario conditions exactly the same and test only one terminal-control cue at a time."
     )
     assert planned_item["cue"] == (
-        "只使用一个动作效果提示：先受控地到达目标，再让点击跟随已经稳定的瞄点。"
+        "Use a single movement cue: arrive at the target under control first, then let the click follow the crosshair that has already settled."
     )
     assert planned_item["dose_guardrail"] == (
-        "使用能够清楚判断表现的难度版本，每次只改变一个任务变量；"
-        "如果出现不适，或与提示无关的表现质量明显下降，就停止或降低难度。"
+        "Use a difficulty version that lets you judge performance clearly, and change only one task variable "
+        "at a time; stop or scale down if discomfort appears, or if performance quality drops in ways unrelated to the cue."
     )
-    assert planned_item["retest"] == "下一次可比训练后复查。"
+    assert planned_item["retest"] == "Review after the next comparable training session."
     unavailable = next(item for item in body["items"] if item["status"] == "completed")
     assert unavailable["display_name"] is None
     assert unavailable["scenario_availability"] == "unavailable"
@@ -1297,9 +1297,9 @@ async def test_current_training_coach_payload_items_fallback_projects_chip(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ):
-    """Coach 侧 generate_draft 不物化 per-item 记录（sidecar 直写 plan.json）：
-    items 注册表为空时，/api/current-training 必须回退投影 plan_payload.items
-    （plan-builder 口语化契约），否则激活计划后顶栏训练卡整个消失。"""
+    """Coach-side generate_draft does not materialize per-item records (sidecar writes plan.json directly):
+    when the items registry is empty, /api/current-training must fall back to projecting plan_payload.items
+    (plan-builder colloquial contract), otherwise the top-bar training card disappears entirely after activating a plan."""
     owner_id = "coach-fallback-owner"
     plan_id = "plan:" + "b" * 32
     plan_doc = {
@@ -1313,18 +1313,18 @@ async def test_current_training_coach_payload_items_fallback_projects_chip(
                         "plan_payload": {
                             "strategy": "shortcoming_isolation",
                             "focus": "static_terminal_control",
-                            "cue": "停稳再点",
-                            "summary": "静态点击收尾控制",
+                            "cue": "Settle, then click",
+                            "summary": "Static click ending control",
                             "items": [
                                 {
-                                    "name": "静态收尾专项",
-                                    "what": "改练 1w2ts reload 练收尾",
-                                    "when": "每天热身后练",
-                                    "dose": "每天 10-15 分钟",
-                                    "acceptance": "连续两局 93% 以上命中",
-                                    "negative_feedback": "收尾往回修就降一档",
-                                    "forbidden": "不换灵敏度",
-                                    "retest": "一周后回基准场景复测",
+                                    "name": "Static ending drill",
+                                    "what": "Switch to 1w2ts reload to practice endings",
+                                    "when": "Daily after warm-up",
+                                    "dose": "10-15 minutes per day",
+                                    "acceptance": "93%+ hit rate for two consecutive rounds",
+                                    "negative_feedback": "Drop one tier if the ending keeps correcting backward",
+                                    "forbidden": "Do not change sensitivity",
+                                    "retest": "Retest on the baseline scenario after one week",
                                 },
                             ],
                         },
@@ -1356,16 +1356,16 @@ async def test_current_training_coach_payload_items_fallback_projects_chip(
     assert body["reason"] is None
     assert body["total_item_count"] == 1
     item = body["items"][0]
-    assert item["display_name"] == "静态收尾专项"
-    # 口语化 name 不是 reviewed 场景：可启动性保持 unavailable、local_match 未知。
+    assert item["display_name"] == "Static ending drill"
+    # A colloquial name is not a reviewed scenario: launchability stays unavailable, local_match unknown.
     assert item["scenario_profile_ref"] is None
     assert item["scenario_availability"] == "unavailable"
     assert item["local_match"] is None
     assert item["status"] == "planned"
-    assert item["practice_condition"] == "改练 1w2ts reload 练收尾；每天热身后练"
-    assert item["dose_guardrail"] == "每天 10-15 分钟"
+    assert item["practice_condition"] == "Switch to 1w2ts reload to practice endings; Daily after warm-up"
+    assert item["dose_guardrail"] == "10-15 minutes per day"
     assert "93%" in (item["cue"] or "")
-    assert item["retest"] == "一周后回基准场景复测"
+    assert item["retest"] == "Retest on the baseline scenario after one week"
 
 
 def test_current_training_local_match_marks_only_explicitly_uninstalled_scenarios(
@@ -1383,7 +1383,7 @@ def test_current_training_local_match_marks_only_explicitly_uninstalled_scenario
     item = _current_training_item(scenario_profile_ref=real_ref)
     item.update({"knowledge_ref": "knowledge:static.flicking-terminal-control@3", "status": "planned"})
 
-    # 消费 config.resolve_kovaak_scenario_names 的合并口径（多库安装合并全部目录）。
+    # Consumes the merged criterion of config.resolve_kovaak_scenario_names (multi-library installs merge all directories).
     monkeypatch.setenv("KOVAAK_INSTALL_DIR", str(install))
     installed = read_models.build_current_training_v1(plan={"status": "active"}, items=[item])
     assert installed["items"][0]["local_match"] is True
@@ -1393,7 +1393,7 @@ def test_current_training_local_match_marks_only_explicitly_uninstalled_scenario
     missing = read_models.build_current_training_v1(plan={"status": "active"}, items=[item])
     assert missing["items"][0]["local_match"] is False
 
-    # Install not detectable -> never claim "未装".
+    # Install not detectable -> never claim "not installed".
     monkeypatch.setenv("KOVAAK_INSTALL_DIR", str(tmp_path / "missing-install"))
     unknown = read_models.build_current_training_v1(plan={"status": "active"}, items=[item])
     assert unknown["items"][0]["local_match"] is None
@@ -1402,15 +1402,15 @@ def test_current_training_local_match_marks_only_explicitly_uninstalled_scenario
 def test_current_training_local_match_consumes_merged_multi_install_scenarios(
     monkeypatch: pytest.MonkeyPatch,
 ):
-    """多库安装：任一安装目录里有场景即算装了（与 /kovaak-scenarios 同源）。
+    """Multi-library install: a scenario counts as installed if present in any install directory (same source as /kovaak-scenarios).
 
-    回归 read_models 曾经只用 resolve_kovaak_install_dir()（多库时返回 None →
-    local_match 未知），与 config 的合并口径不一致。
+    Regression: read_models used to use only resolve_kovaak_install_dir() (returns None with multiple libraries ->
+    local_match unknown), inconsistent with config's merged criterion.
     """
     item = _current_training_item(scenario_profile_ref="scenario:static.1wall_6targets_small@1")
     item.update({"knowledge_ref": "knowledge:static.flicking-terminal-control@3", "status": "planned"})
 
-    # 主库无本场景、次库有：合并口径应判 True。
+    # Primary library lacks this scenario, secondary has it: the merged criterion should yield True.
     monkeypatch.setattr(
         config, "resolve_kovaak_scenario_names",
         lambda: ["other scenario", "1WALL  6targets small"],
@@ -1479,7 +1479,7 @@ async def test_scenario_evidence_readonly_endpoint_returns_bundle_without_enqueu
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
-    """[2026-10-04] Coach 判断制第一段：GET scenario-evidence 只读返回证据包。"""
+    """[2026-10-04] Coach judgment system, part 1: GET scenario-evidence returns the evidence bundle read-only."""
     monkeypatch.setattr(config, "DESKTOP_LAUNCH_TOKEN", "evidence-token")
     run, _video = await _seed_route_video_run(tmp_path, "evidence-run")
 

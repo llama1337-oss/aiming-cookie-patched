@@ -1,14 +1,14 @@
 # -*- coding: utf-8 -*-
-"""cleaner 窗口模式幽灵豁免验收单测。
+"""Acceptance-check unit tests for the cleaner's window-mode phantom exemption.
 
-[fix 2026-10-04] 按局增量切窗（epoch_window，窗口=[run_start-10s, run_end+5s]）下，
-上一局仍在场/池化复用的慢速真目标会命中幽灵三联判据（首帧在场 ∧ 占比>95% ∧
-速度<10 u/s）被整轨删除 → assign_rounds 拿到空目标 → 0 轮（用户报障根因，
-"larger + slowed - challenge" 类场景实测 0 轮）。
+[fix 2026-10-04] Under per-round incremental window cut (epoch_window, window=[run_start-10s, run_end+5s]),
+slow real targets still present from the previous round / pool-reused hit the phantom triple criterion (present in first frame ∧ ratio>95% ∧
+speed<10 u/s) and get the whole track deleted → assign_rounds gets no targets → 0 rounds (root cause of the user's bug report;
+"larger + slowed - challenge"-type scenarios measured 0 rounds).
 
-本单测钉死：窗口模式下三联命中者追加真目标生命周期复核（D1a 多段/切段、
-D1b 原点残留、D2 bbox 净跨度，任一命中即保留 fail-open）；全程模式行为不变
-（同数据仍删除）；CDO 冻结体在窗口模式下仍正确删除。
+These tests pin down: in window mode, triple-criterion hits get an additional real-target lifecycle review (D1a multi-segment/segment split,
+D1b origin residue, D2 bbox net span; any hit keeps it, fail-open); full-session mode behavior unchanged
+(same data still deleted); frozen CDO bodies are still correctly deleted in window mode.
 """
 import json
 import os
@@ -23,7 +23,7 @@ WINDOW = (T0_EPOCH - 10.0, T0_EPOCH + 70.0)
 
 
 def make_cfg(epoch_window):
-    """与 cleaner.main() 的 cfg 同构（不过 argparse，直接喂 clean_file）。"""
+    """Same shape as the cfg in cleaner.main() (skips argparse, fed directly to clean_file)."""
     return {"jump_dist": cleaner.JUMP_DIST, "jump_speed": cleaner.JUMP_SPEED,
             "bound": cleaner.BOUND, "origin_eps": cleaner.ORIGIN_EPS,
             "min_life": cleaner.MIN_LIFE, "min_move": cleaner.MIN_MOVE,
@@ -38,7 +38,7 @@ def make_cfg(epoch_window):
 
 
 def write_jsonl(path, frames):
-    """frames: [(t_rel, [[addr,x,y,z],...]), ...] → target_poll2 产物形 JSONL（含 clock_map 锚）。"""
+    """frames: [(t_rel, [[addr,x,y,z],...]), ...] → JSONL shaped like target_poll2 output (with clock_map anchor)."""
     with open(path, "w", encoding="utf-8") as f:
         f.write(json.dumps({"ev": "clock_map", "t": T0_EPOCH}) + "\n")
         for t, targets in frames:
@@ -53,9 +53,9 @@ def clean_tmp(tmp_path, frames, epoch_window=WINDOW, name="synth"):
 
 
 def pooled_slow_frames(duration=60.0, speed=6.0, jump_every=8.0):
-    """池化慢速真目标：全程在场、6 u/s 滑行（<幽灵速度上限 10）、每 8s 换道重生跳
-    （一帧 424 u / 21213 u/s → 主阈值切段）。
-    旧行为（无复核）：幽灵三联判据整轨删除 → 0 轮，即报障场景的最小复现。"""
+    """Pooled slow real target: present throughout, gliding at 6 u/s (< phantom speed cap 10), respawn jump to a new lane every 8s
+    (one frame 424 u / 21213 u/s → segment split at main threshold).
+    Old behavior (no review): phantom triple criterion deletes the whole track → 0 rounds, i.e. minimal repro of the reported scenario."""
     frames = []
     x, y = 500.0, 500.0
     next_jump = jump_every
@@ -162,8 +162,8 @@ def test_empty_frames_h1_fingerprint(tmp_path):
 
 
 def test_regroup_lives_matches_naive_reference():
-    """bisect 切片输出必须与逐边界全量列表推导逐点一致（含死亡端点追加、
-    局末存活 tail、unpaired 计数、空边界间隙不产空生命）。"""
+    """bisect slicing output must match per-boundary full list comprehension point by point (incl. death endpoint append,
+    end-of-round surviving tail, unpaired count, empty boundary gaps produce no empty lives)."""
     import random
 
     rng = random.Random(20261011)

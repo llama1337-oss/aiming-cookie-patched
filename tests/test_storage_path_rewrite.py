@@ -1,4 +1,4 @@
-"""storage_path_rewrite：存储迁移后库内绝对路径一次性重写的单测。"""
+"""storage_path_rewrite: unit tests for the one-time rewrite of absolute paths in the database after a storage migration."""
 
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ NEW_ROOT = r"E:\NewRoot"
 
 @pytest.fixture(autouse=True)
 def _hermetic_default_root(monkeypatch: pytest.MonkeyPatch):
-    """切断默认根探测：单测不得读到开发机真实的迁移记录。"""
+    """Cut off default-root detection: unit tests must not read the dev machine's real migration record."""
     monkeypatch.setattr(spr, "_platform_default_data_root", lambda: None)
 
 
@@ -116,14 +116,14 @@ def test_rewrites_both_separator_forms_and_sets_flag(tmp_path: Path):
     assert sessions[0] == (1, r"E:\NewRoot\sessions\9\video.mp4", "keep", 1)
     assert sessions[1] == (2, "E:/NewRoot/sessions/9/derived/frame.png", "keep", 2)
     assert sessions[2] == (3, r"E:\NewRoot", "keep", 3)
-    # 共享字符串前缀的同级目录不得误伤；NULL 与无关根原样保留。
+    # Sibling directories sharing a string prefix must not be hit by mistake; NULL and unrelated roots are kept as-is.
     assert sessions[3] == (4, r"D:\OldRootBackup\sessions\1\v.mp4", "keep", 4)
     assert sessions[4] == (5, None, "keep", 5)
     assert sessions[5] == (6, r"E:\Other\sessions\1\v.mp4", "keep", 6)
     runs = _read_rows(db_path, "kovaak_runs")
     assert runs == [(1, r"E:\NewRoot\runs\a.mp4", r"E:\NewRoot\traces\a.bin")]
     assert _read_rows(db_path, "evidence") == [(1, r"E:\NewRoot\evidence\e.json")]
-    # 标志写回，其余字段保留。
+    # Flag is written back; other fields are preserved.
     record = _record_of(record_path)
     assert record["path_rewrite_done"] is True
     assert record["phase"] == "done"
@@ -194,7 +194,7 @@ def test_underscore_in_root_matches_literally(tmp_path: Path):
         "INSERT INTO t (id, p) VALUES (?, ?)",
         [
             (1, r"D:\old_root\a.mp4"),
-            (2, r"D:\oldXroot\a.mp4"),  # LIKE 未转义时会误命中
+            (2, r"D:\oldXroot\a.mp4"),  # would be falsely matched if LIKE is not escaped
         ],
     )
     con.commit()
@@ -233,7 +233,7 @@ def test_missing_db_skips_without_flag(tmp_path: Path):
 def test_default_root_fallback_finds_record_when_data_root_differs(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
-    """生产自定义位置场景：记录在默认根，db 在生效根（DATA_ROOT）。"""
+    """Production custom-location scenario: the record is in the default root, the db is in the effective root (DATA_ROOT)."""
     data_root = tmp_path / "effective"
     default_root = tmp_path / "default"
     data_root.mkdir()
@@ -273,10 +273,10 @@ def test_strip_extended_prefix_mirrors_rust_semantics():
     assert spr.strip_extended_prefix(long_path) == long_path
 
 
-# ── 会话 JSON 重写（sessions/*.json）：0928 存储位置迁移后，会话文件里的
-# 绝对路径（video_path / trace.path 等）未随 db 重写一起修复，全部旧根断链。
-# 独立标志 session_json_rewrite_done，不复用 db 的 path_rewrite_done——
-# 已跑过 db 重写的存量机器（标志已置位）也必须能拿到这次修复。
+# ── Session JSON rewrite (sessions/*.json): after the 0928 storage-location migration, the
+# absolute paths in session files (video_path / trace.path, etc.) were not fixed along with the db rewrite, so all links to the old root broke.
+# Separate flag session_json_rewrite_done, not reusing the db's path_rewrite_done --
+# existing machines that already ran the db rewrite (flag already set) must also get this fix.
 
 
 def _make_session_files(data_root: Path) -> None:
@@ -323,11 +323,11 @@ def test_session_json_rewrite_updates_every_matching_field(tmp_path: Path):
     assert session["csv_path"] == "E:/NewRoot/sessions/53/stats.csv"
     assert session["input_snapshot"]["trace"]["path"] == r"E:\NewRoot\sessions\53\trace.bin"
     assert session["kovaak_run"]["video"]["path"] == r"E:\NewRoot\sessions\53\video.mp4"
-    # 共享前缀的同级目录、NULL、无关根原样保留。
+    # Sibling directories sharing the prefix, NULL, and unrelated roots are kept as-is.
     assert session["note"] == r"D:\OldRootBackup\sessions\53\keep.mp4"
     assert session["external_telemetry"]["frames_path"] is None
     assert session["unrelated"] == r"E:\Other\sessions\53\v.mp4"
-    # 独立标志写回，db 标志不受影响，记录其余字段保留。
+    # The separate flag is written back, the db flag is unaffected, and other record fields are kept.
     record = _record_of(record_path)
     assert record["session_json_rewrite_done"] is True
     assert "path_rewrite_done" not in record
@@ -335,7 +335,7 @@ def test_session_json_rewrite_updates_every_matching_field(tmp_path: Path):
 
 
 def test_session_json_rewrite_runs_after_db_flag_is_set(tmp_path: Path):
-    """存量迁移机器：db 标志已置位也必须重写会话文件（本次修复的前提）。"""
+    """Existing migrated machines: session files must be rewritten even if the db flag is already set (the premise of this fix)."""
     _make_session_files(tmp_path)
     record_path = _write_record(tmp_path, extra={"path_rewrite_done": True})
 
@@ -384,7 +384,7 @@ def test_session_json_rewrite_skips_meta_files_and_corrupt_json(tmp_path: Path):
 
 
 def test_session_json_rewrite_verbatim_prefix_in_record_roots(tmp_path: Path):
-    r"""真实记录形态：targetRoot 带 \\?\ 前缀（0928 迁移记录原样）。"""
+    r"""Real record shape: targetRoot carries the \\?\ prefix (verbatim from the 0928 migration record)."""
     _make_session_files(tmp_path)
     record_path = _write_record(
         tmp_path,
@@ -419,7 +419,7 @@ def test_session_json_rewrite_missing_record_is_a_no_op(tmp_path: Path):
 
 
 def test_session_json_rewrite_default_root_fallback(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    """生产自定义位置场景：记录在默认根，会话文件在生效根（DATA_ROOT）。"""
+    """Production custom-location scenario: the record is in the default root, session files are in the effective root (DATA_ROOT)."""
     data_root = tmp_path / "effective"
     default_root = tmp_path / "default"
     data_root.mkdir()

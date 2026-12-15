@@ -1,10 +1,10 @@
 # -*- coding: utf-8 -*-
-"""_session_output_counts 指纹测试（鲁棒性审计 P1-15，先于实现编写）。
+"""_session_output_counts fingerprint tests (robustness audit P1-15, written before the implementation).
 
-病灶：input 通道指纹只有 is_file()——input_logger 落盘失败停通道后文件仍在
-（恒 True），"进程活着但零产出"的僵尸通道对指纹不可见。修复合同：加性字段
-input_log_bytes 携带字节尺寸（两次采样不涨 + 进程活着 = 僵尸），既有布尔
-字段保留不动（消费方零破坏）。
+Root issue: the input channel fingerprint is only is_file() -- after input_logger fails to write to disk and stops the channel, the file still exists
+(always True), so a zombie channel where the "process is alive but produces nothing" is invisible to the fingerprint. Fix contract: additive field
+input_log_bytes carries the byte size (no growth across two samples + process alive = zombie); the existing boolean
+field stays unchanged (zero breakage for consumers).
 """
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ from webapp.backend.telemetry_capture_service import TelemetryCaptureService
 
 
 def _svc_with_session_dir(session_dir: Path | None) -> TelemetryCaptureService:
-    # _session_output_counts 只读 _session_dir：object.__new__ 绕开重初始化。
+    # _session_output_counts only reads _session_dir: object.__new__ bypasses the heavy initialization.
     svc = object.__new__(TelemetryCaptureService)
     svc._session_dir = session_dir
     return svc
@@ -22,7 +22,7 @@ def _svc_with_session_dir(session_dir: Path | None) -> TelemetryCaptureService:
 
 def test_input_log_fingerprint_carries_byte_size(tmp_path: Path) -> None:
     payload = '{"ev":"m","t":1.0}\n'
-    # newline="\n"：Windows 默认会把 \n 翻译成 \r\n，字节数断言会被扰动。
+    # newline="\n": Windows translates \n to \r\n by default, which would disturb the byte-count assertion.
     (tmp_path / "input_log.jsonl").write_text(payload, encoding="utf-8", newline="\n")
     counts = _svc_with_session_dir(tmp_path)._session_output_counts()
     assert counts["input_log"] is True

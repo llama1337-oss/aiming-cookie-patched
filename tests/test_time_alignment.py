@@ -182,7 +182,7 @@ def test_conflicting_stats_start_fails_closed():
 
 
 def test_anchor_mismatch_within_two_seconds_uses_stats_ms_anchor():
-    # 秒桶差 1（1321ms）：主源制放行，Stats 毫秒锚为准，偏差入 warnings。
+    # Second-bucket difference of 1 (1321ms): primary-source rule lets it pass, the Stats millisecond anchor takes precedence, and the deviation goes into warnings.
     result = resolve_time_window(
         performance(),
         stats_challenge_start="01:46:41.321",
@@ -226,7 +226,7 @@ def test_anchor_mismatch_just_over_two_seconds_fails_closed():
 
 
 def test_exact_second_match_keeps_no_mismatch_warning():
-    # 秒桶一致（正常亚秒精化）不得追加 anchor_mismatch 警告。
+    # When the second buckets match (normal sub-second refinement), no anchor_mismatch warning may be appended.
     result = resolve_time_window(
         performance(),
         stats_challenge_start="01:46:40.321",
@@ -292,9 +292,9 @@ def test_versioned_stats_timezone_mapping_is_preserved_in_window():
 
 
 # ---------------------------------------------------------------------------
-# CSV-only 解析器（2026-10-08）：KovaaK 不产 .perf 机器的窗口重建。
-# 验证底账：本机 183 局 CSV+perf 配对对账（起点 166/166 ≤1s 含 81 跨午夜；
-# 满窗锚 119/119 非暂停计时局；暂停局公式不可恢复 → v1 pause fail-closed）。
+# CSV-only resolver (2026-10-08): window reconstruction for machines where KovaaK doesn't produce .perf.
+# Verification baseline: reconciliation of 183 local rounds with paired CSV+perf (start 166/166 within ≤1s, incl. 81 crossing midnight;
+# full-window anchor 119/119 for non-paused timed rounds; formula unrecoverable for paused rounds → v1 pause fail-closed).
 
 from kovaak_tracker.time_alignment import resolve_time_window_stats_only
 
@@ -311,11 +311,11 @@ def test_stats_only_event_end_and_filename_day_anchor():
         time_remaining_seconds=0.0,
         local_timezone=CSV_ONLY_LOCAL_TZ,
     )
-    # 跨午夜：Challenge Start(23:58) 晚于词干(00:02) ⇒ 挑战始于前一天
+    # Crossing midnight: Challenge Start (23:58) is later than the stem (00:02) ⇒ challenge began the previous day
     start = datetime.fromtimestamp(result.start_ms / 1000, CSV_ONLY_LOCAL_TZ)
     assert (start.year, start.month, start.day) == (2026, 10, 7)
     assert result.start_source == "stats_challenge_start_csv_only"
-    # 事件终点优先（production 同语义）
+    # Event end point takes priority (same semantics as production)
     assert result.end_source == "stats_event"
     assert result.end_ms == result.start_ms + 59_944
 
@@ -377,9 +377,9 @@ def test_stats_only_missing_filename_date_fails_closed():
 
 
 # ---------------------------------------------------------------------------
-# CSV-only 起点锚时区确定性（2026-10-10 缺陷修复）：起点锚不得依赖「分析那一刻」
-# 的本机时区（同一 CSV 换机器/跨 DST 重分析窗口会漂移）。时区解析优先级：
-# 注入 stats_local_to_utc.v1 mapping > local_timezone 参数 > 机器回退（留痕）。
+# CSV-only start-anchor timezone determinism (2026-10-10 bug fix): the start anchor must not depend on the
+# local timezone "at the moment of analysis" (re-analyzing the same CSV on another machine / across DST would drift the window). Timezone resolution priority:
+# injected stats_local_to_utc.v1 mapping > local_timezone parameter > machine fallback (with audit trail).
 
 
 def _csv_only_mapping(offset_minutes: int) -> dict:
@@ -391,7 +391,7 @@ def _csv_only_mapping(offset_minutes: int) -> dict:
 
 
 class _FakeAnalysisMachineTz(datetime):
-    """把 datetime.now().astimezone() 伪装成另一台机器的本地时区（UTC+13）。"""
+    """Disguise datetime.now().astimezone() as another machine's local timezone (UTC+13)."""
 
     def astimezone(self, tz=None):
         return self.replace(tzinfo=timezone(timedelta(hours=13)))
@@ -438,7 +438,7 @@ def test_stats_only_injected_mapping_matches_explicit_timezone_result():
     assert injected.warnings == explicit.warnings
     assert injected.stats_local_to_utc_mapping["utc_offset_minutes"] == 480
     assert explicit.stats_local_to_utc_mapping["utc_offset_minutes"] == 480
-    # 来源标注按实际取用：注入=persisted_mapping，显式参数=explicit_timezone_argument。
+    # Source label reflects what was actually used: injected=persisted_mapping, explicit argument=explicit_timezone_argument.
     assert injected.stats_anchor_status == "persisted_mapping"
     assert explicit.stats_anchor_status == "explicit_timezone_argument"
 
@@ -453,8 +453,8 @@ def test_stats_only_injected_mapping_ignores_analysis_machine_timezone(monkeypat
         stats_event_times_seconds=[1.0, 59.944],
         stats_local_to_utc_mapping=_csv_only_mapping(0),
     )
-    # 跨午夜：23:58 > 词干 00:02 ⇒ 前一天。窗口=naive 墙钟按 mapping 偏移（UTC+0）
-    # 的绝对时刻，与伪装的分析机器时区（UTC+13）无关。
+    # Crosses midnight: 23:58 > stem 00:02 ⇒ previous day. Window = absolute instant of the naive wall clock at the mapping offset (UTC+0),
+    # independent of the faked analysis machine timezone (UTC+13).
     expected = int(
         datetime(2026, 10, 7, 23, 58, 40, 321000, tzinfo=timezone.utc).timestamp() * 1000
     )
@@ -464,14 +464,14 @@ def test_stats_only_injected_mapping_ignores_analysis_machine_timezone(monkeypat
 
 
 def test_stats_only_reimport_reuses_persisted_mapping_across_machine_tz(monkeypatch):
-    # 第一次分析：机器回退（本机 UTC+8）→ 窗口 + mapping（source=analysis_machine_local）。
+    # First analysis: machine fallback (local UTC+8) → window + mapping (source=analysis_machine_local).
     first = resolve_time_window_stats_only(
         stats_challenge_start="23:58:40.321",
         filename_time="2026.10.08-00.02.11",
         stats_event_times_seconds=[1.0, 59.944],
     )
     assert first.stats_local_to_utc_mapping["source"] == "analysis_machine_local"
-    # 第二次：伪装另一台机器（UTC+13），注入第一次存下的 mapping → 窗口必须一致。
+    # Second: fake a different machine (UTC+13), inject the mapping saved the first time → windows must match.
     monkeypatch.setattr(
         "kovaak_tracker.time_alignment.datetime", _FakeAnalysisMachineTz
     )

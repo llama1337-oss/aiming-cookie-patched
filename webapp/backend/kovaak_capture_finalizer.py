@@ -91,7 +91,7 @@ def _sources_unchanged(run: dict, discovery: KovaaKFileDiscovery) -> bool:
 
 
 def _window_is_stale(run: dict, now_ms: int) -> bool:
-    """补跑预判的窗口条件：30 天活动窗内且终点早于回放覆盖下界。"""
+    """Window condition for the backfill pre-check: within the 30-day activity window and the end point is earlier than the replay coverage lower bound."""
     start_ms = run.get("window_start_epoch_ms")
     end_ms = run.get("window_end_epoch_ms")
     if (
@@ -244,9 +244,9 @@ class KovaaKCaptureFinalizer:
     async def finalize(self, discovery: KovaaKFileDiscovery) -> dict:
         """Run _finalize with pipeline timing instrumentation (log-only).
 
-        native export_replay 响应协议不含 native 端耗时（elapsed_ms 只进
-        native.log 与诊断包）；以下分段均为 Python 侧墙钟差值，export 段
-        含客户端内部最多 3 次瞬态重试。异常收尾路径记 finalization_state=raised。
+        The native export_replay response protocol does not include native-side elapsed time (elapsed_ms only goes into
+        native.log and the diagnosis bundle); the segments below are all Python-side wall-clock deltas, and the export segment
+        includes up to 3 transient retries inside the client. The exception finalize path records finalization_state=raised.
         """
         finalize_started = time.monotonic()
         timings: dict[str, float] = {}
@@ -659,9 +659,9 @@ class KovaaKCaptureFinalizer:
         return attached, None
 
     async def _settle_stale_replay(self, run: dict) -> dict:
-        """补跑预判终态：heal-from-disk（能自愈就回挂）+ 过期标记 + 收尾。
+        """Pre-determine terminal state for catch-up runs: heal-from-disk (re-attach if self-healable) + stale marking + finalize.
 
-        解析前后两个调用点共用：解析前调用可以整轮跳过 CSV 解析/哈希。
+        Shared by the two call sites before and after parsing: calling before parsing can skip CSV parsing/hashing for the entire pass.
         """
         if self._needs_capture_refresh(run):
             run = await self._refresh_capture(run)

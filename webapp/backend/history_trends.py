@@ -732,12 +732,12 @@ def _manifest_is_path_free(value: object) -> bool:
 
 
 def visual_replay_capability(session: dict) -> dict[str, object]:
-    """MP4 回放能力，与"本档是否用视频做分析"解耦。
+    """MP4 replay capability, decoupled from "whether this tier uses video for analysis".
 
-    档位收敛后 input_native 接手了"有视频但无遥测"的局，MP4 只承担给人看的
-    回放（PRD §14），所以判定只看"有可校验 MP4 + 有托管文件"，不看档位。
-    历史 input_native 分析（结果里从未记录 mp4 证据）保持 native_only，
-    不会因为本轮语义变更被误报成"视频丢了"。
+    After tier consolidation, input_native took over rounds that "have video but no telemetry"; MP4 only serves human-viewable
+    replay (PRD §14), so the check only looks at "has verifiable MP4 + has managed file", not the tier.
+    Historical input_native analyses (whose results never recorded mp4 evidence) stay native_only,
+    and won't be misreported as "video lost" due to this revision's semantic change.
     """
     session_id = int(session["id"])
     input_mode = session.get("input_mode") or "video_fallback"

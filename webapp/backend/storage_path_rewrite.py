@@ -1,33 +1,33 @@
 """Post-migration rewrite of absolute paths stored inside the legacy database.
 
-存储位置迁移（壳侧 storage_location.rs）搬走整个数据根后，历史 SQLite 库
-``aiming_cookie.db`` 里以绝对路径落盘的列（如 ``sessions.video_path``、
-``kovaak_runs.video_path`` / ``mouse_trace_path``）仍指向旧根，媒体/轨迹引用
-全部断链（2026-09-29 真机：40 行）。这里在 Python 后端启动时做一次性、幂等
-的整库重写：
+After a storage location migration (shell-side storage_location.rs) moves the entire data root, columns in the legacy SQLite db
+``aiming_cookie.db`` written to disk as absolute paths (e.g. ``sessions.video_path``,
+``kovaak_runs.video_path`` / ``mouse_trace_path``) still point to the old root, so all media/trajectory references
+break (2026-09-29 real machine: 40 rows). Here, at Python backend startup, we perform a one-time, idempotent
+whole-database rewrite:
 
-- 依据迁移记录 ``storage-migration.json``（sourceRoot/targetRoot/phase）。该
-  记录由壳写入并**始终留在默认数据根**（与指针同处），而子进程 ``DATA_ROOT``
-  是生效根——自定义位置场景下两者不同，因此候选路径同时探测 DATA_ROOT 与
-  平台默认根（Tauri ``app_data_dir`` = ``<平台数据目录>/<identifier>``）。
-- 仅当 ``phase == "done"`` 且尚未写过 ``path_rewrite_done`` 标志时执行；
-  成功后把标志写回记录，之后启动零开销跳过。
-- 对所有用户表的所有 TEXT 列做前缀命中更新，同时处理反斜杠与正斜杠两种
-  形态；仅当整值等于旧根、或以「旧根 + 路径分隔符」开头才更新，避免误伤
-  共享字符串前缀的同级目录（如 ``D:\\OldRootBackup``）。
-- 记录里的根可能带 Windows 扩展前缀（``\\\\?\\\\E:\\Data`` / ``\\\\?\\\\UNC\\...``，
-  旧版本 canonicalize 泄漏），重写前先剥成普通形态（与壳侧
-  ``strip_extended_prefix`` 同语义，纯字符串处理）。
-- 全程 fail-soft：任何异常只进日志，绝不阻塞启动。
+- Based on the migration record ``storage-migration.json`` (sourceRoot/targetRoot/phase). This
+  record is written by the shell and **always stays in the default data root** (alongside the pointer), while the child process's ``DATA_ROOT``
+  is the effective root - with a custom location the two differ, so candidate paths probe both DATA_ROOT and
+  the platform default root (Tauri ``app_data_dir`` = ``<platform data dir>/<identifier>``).
+- Runs only when ``phase == "done"`` and the ``path_rewrite_done`` flag has not yet been written;
+  on success the flag is written back to the record, and later startups skip at zero cost.
+- Applies prefix-match updates to all TEXT columns of all user tables, handling both backslash and forward-slash
+  forms; updates only when the whole value equals the old root or starts with 'old root + path separator', to avoid hitting
+  sibling directories sharing a string prefix (e.g. ``D:\\OldRootBackup``).
+- Roots in the record may carry the Windows extended prefix (``\\\\?\\\\E:\\Data`` / ``\\\\?\\\\UNC\\...``,
+  leaked by canonicalize in older versions); strip to the plain form before rewriting (same semantics as the shell-side
+  ``strip_extended_prefix``, pure string processing).
+- Fail-soft throughout: any exception only goes to the log and never blocks startup.
 
-会话 JSON 重写（2026-10-02）：会话存储 0813 起是 ``sessions/*.json`` 文件，
-``video_path`` / ``trace.path`` / ``external_telemetry.frames_path`` 等字段
-同样落着旧根绝对路径，db 重写覆盖不到它们——0928 迁移后全部老会话的视频
-挂载断链（``visual_replay_capability`` 判 unavailable，前端显示「本档分析
-基于输入数据」）。``rewrite_session_json_paths_for_migration`` 用同一记录、
-同一前缀守卫递归重写会话文件里的字符串值，标志是独立的
-``session_json_rewrite_done``（不复用 db 标志，已跑过 db 重写的存量迁移
-机器也必须能拿到这次修复）；单个文件损坏只跳过不挡批次。
+Session JSON rewrite (2026-10-02): since 0813 session storage is ``sessions/*.json`` files,
+and fields like ``video_path`` / ``trace.path`` / ``external_telemetry.frames_path``
+likewise hold old-root absolute paths that the db rewrite does not cover - after the 0928 migration all old sessions' video
+mounts broke (``visual_replay_capability`` judged unavailable, frontend showed 'this tier's analysis
+is based on input data'). ``rewrite_session_json_paths_for_migration`` uses the same record and
+the same prefix guard to recursively rewrite string values in session files; the flag is a separate
+``session_json_rewrite_done`` (not reusing the db flag, so existing migrated machines that already ran the db rewrite
+also get this fix); a single corrupt file is just skipped without blocking the batch.
 """
 
 from __future__ import annotations
@@ -45,24 +45,24 @@ log = logging.getLogger(__name__)
 MIGRATION_FILE_NAME = "storage-migration.json"
 DB_FILE_NAME = "aiming_cookie.db"
 SESSIONS_DIR_NAME = "sessions"
-# 必须与 webapp/frontend/src-tauri/tauri.conf.json 的 identifier 保持一致；
-# 默认根由壳的 Tauri app_data_dir 决定，Python 侧只能按同规则推导。
+# Must stay consistent with the identifier in webapp/frontend/src-tauri/tauri.conf.json;
+# the default root is determined by the shell's Tauri app_data_dir; the Python side can only derive it by the same rule.
 TAURI_APP_IDENTIFIER = "com.aimingcookie.desktop"
 
 MIGRATION_PHASE_DONE = "done"
-# db 重写与会话 JSON 重写各自的一次性标志：分开才能让已跑过 db 重写的存量
-# 迁移机器（path_rewrite_done 已置位）仍被会话重写兜住。
+# Separate one-time flags for the db rewrite and session JSON rewrite: keeping them apart lets existing
+# migrated machines that already ran the db rewrite (path_rewrite_done set) still be covered by the session rewrite.
 DB_REWRITE_FLAG = "path_rewrite_done"
 SESSION_JSON_REWRITE_FLAG = "session_json_rewrite_done"
-# 会话目录下以下划线开头的元数据文件（_counter.json、_deletion_tombstones.json），
-# 不是会话记录，不参与重写。
+# Metadata files in the sessions dir starting with an underscore (_counter.json, _deletion_tombstones.json)
+# are not session records and are excluded from the rewrite.
 _SESSION_META_PREFIX = "_"
-# 迁移记录写回失败时的重试（设置页轮询并发读可能让 Windows 原子替换瞬时冲突，
-# 与壳侧 MIGRATION_WRITE_ATTEMPTS 同思路）。
+# Retries when writing back the migration record fails (concurrent reads from settings-page polling can cause transient Windows atomic-replace conflicts,
+# same idea as the shell-side MIGRATION_WRITE_ATTEMPTS).
 _FLAG_WRITE_ATTEMPTS = 3
 _FLAG_WRITE_RETRY_SECONDS = 0.02
 
-# 重写结果状态（只进日志/测试断言，不构成对外契约）。
+# Rewrite result statuses (only for logs/test assertions, not an external contract).
 STATUS_REWRITTEN = "rewritten"
 STATUS_NOOP_IDENTICAL_ROOTS = "noop-identical-roots"
 STATUS_SKIPPED_NO_RECORD = "skipped-no-record"
@@ -74,11 +74,11 @@ STATUS_FAILED = "failed"
 
 
 def strip_extended_prefix(value: str) -> str:
-    """剥掉 Windows 扩展路径前缀，语义对齐壳侧 strip_extended_prefix。
+    """Strip the Windows extended path prefix, semantics aligned with the shell-side strip_extended_prefix.
 
-    ``\\\\?\\E:\\Data`` → ``E:\\Data``，``\\\\?\\UNC\\server\\share`` →
-    ``\\\\server\\share``，其余形态原样返回。剥完超过 260 字符（MAX_PATH）的
-    路径保留前缀——此时前缀是功能性的（Win32 处理不了超长路径）。
+    ``\\\\?\\E:\\Data`` → ``E:\\Data``, ``\\\\?\\UNC\\server\\share`` →
+    ``\\\\server\\share``, other forms are returned as-is. Paths exceeding 260 characters (MAX_PATH) after stripping
+    keep the prefix - in that case the prefix is functional (Win32 cannot handle overlong paths).
     """
     if value.startswith("\\\\?\\UNC\\"):
         stripped = "\\\\" + value[len("\\\\?\\UNC\\"):]
@@ -92,7 +92,7 @@ def strip_extended_prefix(value: str) -> str:
 
 
 def _platform_default_data_root() -> Path | None:
-    """推导壳的默认数据根（Tauri app_data_dir = dirs::data_dir()/identifier）。"""
+    """Derive the shell's default data root (Tauri app_data_dir = dirs::data_dir()/identifier)."""
     if sys.platform == "win32":
         base = os.environ.get("APPDATA") or os.environ.get("LOCALAPPDATA")
         return Path(base) / TAURI_APP_IDENTIFIER if base else None
@@ -104,7 +104,7 @@ def _platform_default_data_root() -> Path | None:
 
 
 def _candidate_migration_paths(data_root: Path) -> list[Path]:
-    """迁移记录的候选路径：生效根优先（无自定义位置时两者同处），默认根兜底。"""
+    """Candidate paths for the migration record: effective root first (same place when no custom location), default root as fallback."""
     candidates = [data_root / MIGRATION_FILE_NAME]
     default_root = _platform_default_data_root()
     if default_root is not None and default_root != data_root:
@@ -121,7 +121,7 @@ def _read_migration_record(path: Path) -> dict | None:
 
 
 def _write_flag_done(path: Path, record: dict, flag: str = DB_REWRITE_FLAG) -> bool:
-    """把重写标志原子写回迁移记录，保留其余字段。"""
+    """Atomically write the rewrite flag back into the migration record, preserving other fields."""
     payload = json.dumps({**record, flag: True}, ensure_ascii=False, indent=2)
     tmp_path = path.parent / (path.name + ".tmp")
     for attempt in range(_FLAG_WRITE_ATTEMPTS):
@@ -142,7 +142,7 @@ def _like_escape(value: str) -> str:
 
 
 def _replacement_pairs(source_root: str, target_root: str) -> list[tuple[str, str, str]]:
-    """生成 (旧前缀, 新前缀, LIKE 前缀模式) 三元组，覆盖反斜杠与正斜杠两形态。"""
+    """Generate (old prefix, new prefix, LIKE prefix pattern) triples, covering both backslash and forward-slash forms."""
     pairs: list[tuple[str, str, str]] = []
     seen: set[tuple[str, str]] = set()
     for separator in ("\\", "/"):
@@ -157,7 +157,7 @@ def _replacement_pairs(source_root: str, target_root: str) -> list[tuple[str, st
 
 
 def _user_text_columns(con: sqlite3.Connection) -> list[tuple[str, str]]:
-    """所有用户表（排除 sqlite_* 内部表）的所有 TEXT 声明列。"""
+    """All TEXT-declared columns of all user tables (excluding internal sqlite_* tables)."""
     tables = con.execute(
         "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\'"
     ).fetchall()
@@ -172,7 +172,7 @@ def _user_text_columns(con: sqlite3.Connection) -> list[tuple[str, str]]:
 
 
 def rewrite_paths_for_migration(data_root: Path, migration_path: Path | None = None) -> str:
-    """按迁移记录一次性重写库内绝对路径。返回状态字符串，绝不抛异常。"""
+    """One-time rewrite of absolute paths in the db per the migration record. Returns a status string, never raises."""
     try:
         return _rewrite_paths_for_migration(data_root, migration_path)
     except Exception:
@@ -201,20 +201,20 @@ def _rewrite_paths_for_migration(data_root: Path, migration_path: Path | None) -
     source_root = strip_extended_prefix(source_root)
     target_root = strip_extended_prefix(target_root)
     if os.path.normcase(os.path.normpath(source_root)) == os.path.normcase(os.path.normpath(target_root)):
-        # 未真正换根（迁移回默认位置等）：no-op，但仍落标志避免每次启动扫描。
+        # Root not actually changed (e.g. migrated back to the default location): no-op, but still write the flag to avoid scanning on every startup.
         _write_flag_done(record_path, record)
         return STATUS_NOOP_IDENTICAL_ROOTS
 
     db_path = data_root / DB_FILE_NAME
     if not db_path.is_file():
-        # 库不在生效根时不落标志：等库真正就位的那次启动再重写。
+        # Don't write the flag when the DB isn't under the effective root: rewrite on the startup when the DB is actually in place.
         return STATUS_SKIPPED_DB_MISSING
 
     pairs = _replacement_pairs(source_root, target_root)
     changed = 0
     con = sqlite3.connect(db_path, timeout=3.0)
     try:
-        # 单事务：任一语句失败整体回滚，库不会被写成半旧半新。
+        # Single transaction: if any statement fails, everything rolls back, so the DB is never left half-old, half-new.
         with con:
             for table, column in _user_text_columns(con):
                 column_sql = '"' + column.replace('"', '""') + '"'
@@ -236,11 +236,11 @@ def _rewrite_paths_for_migration(data_root: Path, migration_path: Path | None) -
     return STATUS_REWRITTEN
 
 
-# ── 会话 JSON 重写 ──────────────────────────────────────────────────────────
+# ── Session JSON rewrite ──────────────────────────────────────────────────────────
 
 def _rewrite_path_string(value: str, pairs: list[tuple[str, str]]) -> str:
-    """前缀命中重写：整值等于旧根，或以「旧根 + 分隔符」开头才算命中，
-    与 db 重写器的 WHERE 守卫同语义（不误伤同级前缀目录）。"""
+    """Prefix-match rewrite: a match only when the whole value equals the old root, or starts with 'old root + separator',
+    same semantics as the db rewriter's WHERE guard (doesn't clobber sibling directories sharing the prefix)."""
     for source, target in pairs:
         if value == source:
             return target
@@ -250,7 +250,7 @@ def _rewrite_path_string(value: str, pairs: list[tuple[str, str]]) -> str:
 
 
 def _rewrite_json_strings(value: object, pairs: list[tuple[str, str]]) -> int:
-    """原位递归重写 JSON 结构里命中旧根前缀的字符串值，返回改写条数。"""
+    """Recursively rewrite in place string values in the JSON structure that match the old root prefix; returns the number rewritten."""
     if isinstance(value, dict):
         changed = 0
         for key, child in value.items():
@@ -280,12 +280,12 @@ def rewrite_session_json_paths_for_migration(
     data_root: Path,
     migration_path: Path | None = None,
 ) -> str:
-    """按迁移记录一次性重写 sessions/*.json 内的旧根绝对路径。绝不抛异常。
+    """One-shot rewrite of old-root absolute paths inside sessions/*.json per the migration record. Never raises.
 
-    与 db 重写器同一条记录、同一前缀守卫，但标志独立
-    （session_json_rewrite_done）：会话文件不在 db 重写的覆盖范围内，
-    0928 迁移后全部老会话的视频挂载因此断链。单文件损坏只跳过并告警，
-    不挡其余文件；写回与 file_store.write_json 同格式（indent=2、原子替换）。
+    Uses the same record and the same prefix guard as the db rewriter, but a separate flag
+    (session_json_rewrite_done): session files are outside the db rewrite's coverage,
+    so after the 0928 migration every old session's video attachment link was broken. A corrupt single file is only skipped with a warning,
+    without blocking the remaining files; write-back uses the same format as file_store.write_json (indent=2, atomic replace).
     """
     try:
         return _rewrite_session_json_paths_for_migration(data_root, migration_path)
@@ -323,10 +323,10 @@ def _rewrite_session_json_paths_for_migration(
 
     sessions_dir = data_root / SESSIONS_DIR_NAME
     if not sessions_dir.is_dir():
-        # 会话目录不在生效根时不落标志：等目录真正就位的那次启动再重写。
+        # Don't write the flag when the sessions dir isn't under the effective root: rewrite on the startup where the dir is actually in place.
         return STATUS_SKIPPED_SESSIONS_MISSING
 
-    # 复用 db 重写器的双分隔符形态对（第三元 LIKE 模式只服务 SQL，此处不用）。
+    # Reuse the db rewriter's dual-separator form pairs (the third element, the LIKE pattern, only serves SQL and is unused here).
     pairs = [(source, target) for source, target, _ in _replacement_pairs(source_root, target_root)]
     changed_files = 0
     changed_values = 0
@@ -336,7 +336,7 @@ def _rewrite_session_json_paths_for_migration(
         try:
             payload = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, UnicodeError, ValueError):
-            # 单文件损坏不是本次修复的职责：跳过并告警，不挡其余会话。
+            # A single corrupted file is not this fix's responsibility: skip and warn, don't block the remaining sessions.
             log.warning("session json path rewrite: skipping unreadable %s", path)
             continue
         changed = _rewrite_json_strings(payload, pairs)
@@ -359,9 +359,9 @@ def _rewrite_session_json_paths_for_migration(
 
 
 def run_startup_path_rewrite() -> str | None:
-    """启动钩子：fail-soft 包装，任何异常只进日志，绝不阻塞启动。"""
+    """Startup hook: fail-soft wrapper; any exception only goes to the log and never blocks startup."""
     try:
-        from . import config  # 延迟导入：核心函数可被测试独立使用，不触发 config 副作用
+        from . import config  # Lazy import: core functions can be used independently by tests without triggering config side effects
 
         statuses = {
             "db": rewrite_paths_for_migration(config.DATA_ROOT),

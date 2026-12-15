@@ -1,29 +1,29 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
-"""merge_channels.py — 把同会话的相机(通道B)/OS输入(通道C)并进 cleaned 轮次目录（旁车）。
+"""merge_channels.py — merge same-session camera (channel B) / OS input (channel C) into the cleaned round directory (sidecar).
 
-产出（写在 --round-dir 内，全部原子写 tmp+os.replace；文件名刻意不以 round_ 开头——
-Aiming-cookie 导入器按 round_*.jsonl glob 轮文件，旁车不得匹配该模式）:
-  views_NN.jsonl       每行 {"t","pos","rot","fov"}，t 域 = 轮文件 t 域（源文件相对秒）
-  inputs_NN.jsonl      每行 {"t","dx","dy","btn"}
-  merge_manifest.json  对齐回执 + 每轮覆盖统计（--check 时含击杀几何回执）
+Outputs (written inside --round-dir, all atomic writes via tmp+os.replace; filenames deliberately do not start with round_ --
+the Aiming-cookie importer globs round files by round_*.jsonl, sidecars must not match that pattern):
+  views_NN.jsonl       one {"t","pos","rot","fov"} per line, t domain = round file t domain (seconds relative to source file)
+  inputs_NN.jsonl      one {"t","dx","dy","btn"} per line
+  merge_manifest.json  alignment receipt + per-round coverage stats (includes kill-geometry receipt with --check)
 
-对齐算法（FORMAT.md §5.3 两步法，全部已有实证）:
-  1) 粗锚: 轮目录名 target_poll_out_<MMDD_HHMMSS> 墙钟（±1s，--year 补年）；
-     若 rounds_index 的 source 条目带 t0_epoch（cleaner 配套补丁透传），直接用精确锚
-  2) 细化: 池化 click↔death 互相关（±3s, 2ms 步；score = 死亡时刻前 ≤250ms 存在
-     L_down 点击的死亡数），峰值 ≥5×随机基线 p95 才接受（FORMAT §5.3 判据）；
-     相机/输入各自有文件内 clock_map epoch 锚，换算源 t 域: t_src = epoch - s
-  3) fail-closed: 无 t0_epoch 且互相关不达峰 → 拒绝写任何旁车（退出码 2），
-     宁可无旁车不可错对齐
+Alignment algorithm (FORMAT.md §5.3 two-step method, all empirically validated):
+  1) Coarse anchor: wall clock from round dir name target_poll_out_<MMDD_HHMMSS> (±1s, --year supplies the year);
+     if the rounds_index source entry carries t0_epoch (passed through by the companion cleaner patch), use that precise anchor directly
+  2) Refinement: pooled click↔death cross-correlation (±3s, 2ms step; score = number of deaths with an
+     L_down click within ≤250ms before the death), accepted only if peak ≥5× random-baseline p95 (FORMAT §5.3 criterion);
+     camera/input each have an in-file clock_map epoch anchor, converted to source t domain: t_src = epoch - s
+  3) fail-closed: no t0_epoch and cross-correlation misses peak → refuse to write any sidecar (exit code 2),
+     better no sidecar than misaligned
 
-用法:
+Usage:
   python merge_channels.py --round-dir cleaned/final_0831/target_poll_out_0831_003140 \
       --camera camera_probe_out_0831_003138.jsonl --input input_log_final_0831.jsonl \
       [--year 2026] [--check]
 
-只读 相机/输入/轮次源文件；副作用仅限 round-dir 内旁车件。输入日志可达数十 MB：
-两遍流式（一遍取 clock_map+点击，一遍按窗分桶），不整载入内存。
+Reads camera/input/round source files only; side effects limited to sidecar files in round-dir. Input logs can reach tens of MB:
+two-pass streaming (one pass for clock_map+clicks, one pass bucketing by window), never fully loaded into memory.
 """
 import argparse
 import bisect
@@ -51,15 +51,15 @@ AIM_SHARE10_MIN = 0.5
 AIM_MEDIAN_DEGRADED_MAX_DEG = 7.0
 INPUT_DELTA_TOL_S = 0.25
 CLICK_SEMANTICS_MIN_SHARE = 0.5
-# [fix 2026-10-19] click_geom 下分位簇门：高射速+击杀即刷新场景（1w1ts Advanced
-# e0d6721b 1019 案三局）中位被污染——死亡前 250ms 窗内的最近点击大量是 miss 点击、
-# 且击杀瞬间目标刷新后 target_poll（60Hz）可能已读到下一目标位置——但锚本身健康
-# （xcorr 偏差 1ms、score 72/72 满分、click→death 中位 3.7ms）。误差分布双峰：
-# 真击杀簇 <3°（share_lt_3deg 0.21~0.32），污染簇 15~30°，中位被拉到 17~18° 而
-# 双挂。负对照不回退：错锚（2156 R3 ±1.125s）中位 34~44°、<10° 占 3~10% ⇒ <3°≈0；
-# 垃圾死亡流 37°+；虚拟屏域错位角误差近均匀（3°/180°≈2%）。0.15 下限与负对照
-# 间隔 ≥7×，与最小实证样本（0.21）留 0.06 裕量。过此门 grade=click_geom_cluster
-# （manifest/stdout 区分，非静默放行）；中位门路径一字不动。
+# [fix 2026-10-19] click_geom lower-quantile cluster gate: in high-fire-rate + instant-respawn-on-kill scenarios (1w1ts Advanced
+# e0d6721b 1019 case, three rounds) the median is polluted: most of the latest clicks in the 250ms window before death are miss clicks,
+# and right after a kill the target respawns, so target_poll (60Hz) may already read the next target's position; yet the anchor itself is healthy
+# (xcorr deviation 1ms, score 72/72 full marks, click→death median 3.7ms). The error distribution is bimodal:
+# true kill cluster <3° (share_lt_3deg 0.21~0.32), polluted cluster 15~30°, median dragged to 17~18° and
+# both gates fail. Negative controls do not regress: wrong anchor (2156 R3 ±1.125s) median 34~44°, <10° share 3~10% ⇒ <3°≈0;
+# garbage death stream 37°+; virtual-screen-domain misalignment angle error is near uniform (3°/180°≈2%). The 0.15 floor is
+# ≥7× away from negative controls and leaves 0.06 margin to the smallest empirical sample (0.21). Passing this gate gives grade=click_geom_cluster
+# (distinguished in manifest/stdout, not a silent pass); the median gate path is left completely unchanged.
 CLICK_SHARE3_MIN = 0.15
 PER_ROUND_MIN_N = 3
 GAP_MS = 200.0
@@ -74,7 +74,7 @@ def find_index_and_source(round_dir):
             idx_path = cand
             break
     if idx_path is None:
-        raise SystemExit("!! 找不到 rounds_index.json（round-dir 内/父目录均无）")
+        raise SystemExit("!! rounds_index.json not found (neither in round-dir nor its parent directory)")
     idx = json.load(open(idx_path, encoding="utf-8"))
     name = os.path.basename(os.path.normpath(round_dir))
     entry = None
@@ -83,15 +83,15 @@ def find_index_and_source(round_dir):
             entry = src
             break
     if entry is None:
-        raise SystemExit("!! rounds_index 里没有 source 匹配目录名 %r" % name)
+        raise SystemExit("!! no source in rounds_index matches directory name %r" % name)
     return idx_path, idx, entry
 
 
 
 def load_camera(path):
-    """首行 clock_map(epoch 锚) + cam 帧流。null 行只计数（无 t，§2.4-2）。
-    [B 2026-10-04] 透传首行 clock_map 的 reflection 标记（camera_probe 常量回退
-    在效时为 'degraded'；旧文件无此字段 → None，manifest 不写该键）。"""
+    """First line clock_map (epoch anchor) + cam frame stream. Null lines are only counted (no t, §2.4-2).
+    [B 2026-10-04] Pass through the reflection flag from the first-line clock_map ('degraded' when the camera_probe constant fallback
+    is in effect; old files lack this field → None, and manifest does not write the key)."""
     epoch = None
     reflection = None
     frames = []
@@ -119,7 +119,7 @@ def load_camera(path):
             elif rec.get("ev") == "cam":
                 frames.append((float(rec["t"]), rec["pos"], rec["rot"], rec["fov"]))
     if epoch is None:
-        raise SystemExit("!! 相机文件缺首行 clock_map（无法定 epoch 锚）")
+        raise SystemExit("!! Camera file is missing the leading clock_map line (cannot set the epoch anchor)")
     frames.sort(key=lambda r: r[0])
     dts = [b[0] - a[0] for a, b in zip(frames, frames[1:])]
     return {
@@ -133,7 +133,7 @@ def load_camera(path):
 
 
 def load_input_maps_clicks(path):
-    """第一遍流式：clock_map（epoch↔perf 换算）+ L_down 点击时刻（perf 域）。"""
+    """First streaming pass: clock_map (epoch↔perf conversion) + L_down click times (perf domain)."""
     deltas, clicks = [], []
     n_events = 0
     first_t = last_t = None
@@ -157,7 +157,7 @@ def load_input_maps_clicks(path):
                 if any(b == "L_down" for b in rec.get("btn", [])):
                     clicks.append(t)
     if not deltas:
-        raise SystemExit("!! 输入日志缺 clock_map（无法换 epoch）")
+        raise SystemExit("!! Input log is missing clock_map (cannot convert to epoch)")
     delta = sum(deltas) / len(deltas)
     drift = (max(deltas) - min(deltas)) if deltas else 0.0
     clicks.sort()
@@ -175,7 +175,7 @@ def load_input_maps_clicks(path):
 
 
 def _score_at(death_t_src, click_epochs, off):
-    """score(off) = 死亡时刻(t域+off→epoch) 前 ≤250ms 存在点击的死亡数。"""
+    """score(off) = number of deaths with a click within ≤250ms before the death time (t domain + off → epoch)."""
     n = 0
     for d in death_t_src:
         de = d + off
@@ -186,7 +186,7 @@ def _score_at(death_t_src, click_epochs, off):
 
 
 def correlate(death_t_src, click_epochs, seed):
-    """返回互相关回执。s = 源 t=0 的 epoch。"""
+    """Return the cross-correlation receipt. s = epoch of source t=0."""
     grid = [seed + i * POOL_STEP
             for i in range(-int(POOL_HALF / POOL_STEP), int(POOL_HALF / POOL_STEP) + 1)]
     scores = [_score_at(death_t_src, click_epochs, s) for s in grid]
@@ -232,9 +232,9 @@ def atomic_write_jsonl(path, rows):
 
 
 def _per_round_aim_verdicts(aim_result):
-    """session 级未过时的逐轮独立判据（tracking_aim 同门，n 门放宽到 PER_ROUND_MIN_N）。
+    """Per-round independent criterion when session-level fails (same gate as tracking_aim, n gate relaxed to PER_ROUND_MIN_N).
 
-    返回 round(str) → bool；调用方对全 False 仍走整体拒绝。"""
+    Returns round(str) → bool; if all False, the caller still rejects as a whole."""
     verdicts = {}
     for pr in (aim_result or {}).get("per_round", []):
         verdicts[str(pr["round"])] = (
@@ -248,11 +248,11 @@ def _per_round_aim_verdicts(aim_result):
 
 
 def _aim_session_grade(aim_result):
-    """[fix 2026-10-06] tracking_aim 会话级分级：全过 / 缓冲带降级 / 不过（None）。
+    """[fix 2026-10-06] tracking_aim session-level grading: full pass / buffer-band degraded / fail (None).
 
-    降级带与全过共享 n/share 门，仅 median 上限放宽到 AIM_MEDIAN_DEGRADED_MAX_DEG
-    （标定见常量注）；降级以独立 grade 值 tracking_aim_degraded 入 manifest，
-    非静默放行。逐轮判据不放宽（_per_round_aim_verdicts 保持全门槛）。"""
+    The degraded band shares the n/share gates with full pass; only the median ceiling is relaxed to AIM_MEDIAN_DEGRADED_MAX_DEG
+    (calibration: see constant note); degraded enters the manifest as a separate grade value tracking_aim_degraded,
+    not a silent pass. Per-round criteria are not relaxed (_per_round_aim_verdicts keeps the full thresholds)."""
     if (aim_result["n"] < AIM_CHECK_MIN_N
             or aim_result["median_deg"] is None
             or aim_result["share_lt_10deg"] < AIM_SHARE10_MIN):
@@ -265,12 +265,12 @@ def _aim_session_grade(aim_result):
 
 
 def _click_geom_grade(check_result, click_semantics):
-    """[fix 2026-10-19] click_geom 级分级：中位门（原判据）或下分位簇门。
+    """[fix 2026-10-19] click_geom-level grading: median gate (original criterion) or lower-quantile cluster gate.
 
-    中位门一字不动（n≥5 且中位≤1° ⇒ click_geom）；簇门针对高射速+击杀即刷新
-    场景的中位污染（标定见 CLICK_SHARE3_MIN 注）：<3° 占比达标 ⇒
-    click_geom_cluster，与中位门 grade 在 manifest/stdout 区分，非静默放行。
-    纯函数，便于直测。"""
+    Median gate unchanged verbatim (n≥5 and median≤1° ⇒ click_geom); cluster gate targets median contamination in high fire-rate + respawn-on-kill
+    scenarios (calibration: see CLICK_SHARE3_MIN note): share of <3° meets threshold ⇒
+    click_geom_cluster, distinguished from the median-gate grade in manifest/stdout, not a silent pass.
+    Pure function, easy to test directly."""
     if not click_semantics or not isinstance(check_result, dict):
         return None
     if (check_result.get("n") or 0) < CLICK_CHECK_MIN_N:
@@ -286,14 +286,14 @@ def _click_geom_grade(check_result, click_semantics):
 
 
 def _game_fingerprint(entry, cam, inp):
-    """[fix 2026-10-06] 同源数据指纹：重洗（cleaner 重跑）不变、换局必变。
+    """[fix 2026-10-06] Same-source data fingerprint: unchanged by re-cleaning (cleaner rerun), always changes with a different round.
 
-    分级验收的语义是「锚正确性」——两级回执都在 index t0_epoch 锚上评估——
-    锚身份即录制件身份：源件名 + t0_epoch（target 通道 clock_map）+ 相机锚
-    （camera 通道 clock_map；增量 finalize 的切窗冻结件无条件保留锚行，故与
-    全量件同值）+ 输入 delta（同次开机内近似恒定，仅区分重启，弱守卫）。
-    rounds/轮文件/死亡账目是切分段派生物，刻意不入指纹——入指纹则重洗本身
-    会使复用失效（正是要修的缺陷）。"""
+    Graded acceptance check semantics are 'anchor correctness' -- both receipt tiers are evaluated on the index t0_epoch anchor --
+    anchor identity is recording identity: source file name + t0_epoch (target channel clock_map) + camera anchor
+    (camera channel clock_map; window-cut frozen artifacts from incremental finalize unconditionally keep the anchor row, so same value as
+    the full artifact) + input delta (roughly constant within one boot, only distinguishes restarts, weak guard).
+    rounds/round files/death ledger are segment-split derivatives, deliberately excluded from the fingerprint -- including them would make re-cleaning itself
+    invalidate reuse (exactly the defect being fixed)."""
     return {
         "source": entry.get("source"),
         "t0_epoch": entry.get("t0_epoch"),
@@ -327,12 +327,12 @@ def _load_manifest_if_json(path):
 
 
 def _prior_verdict_of(manifest, fp):
-    """manifest 可复用条件：已 accepted、带 grade、指纹匹配。返回复用记录或 None。
+    """Conditions for reusing a manifest: already accepted, has a grade, fingerprint matches. Returns the reuse record or None.
 
-    旧版 manifest（本次修复前）没有 game_fingerprint 键——四元身份字段在
-    schema v1 里本就存在（source / alignment.t0_epoch_from_index /
-    camera.epoch_anchor / input.delta_epoch_perf），据此合成，存量前科同样
-    可复用，否则修复只对新写的 manifest 生效。"""
+    Old manifests (from before this fix) lack the game_fingerprint key; the four identity fields already
+    exist in schema v1 (source / alignment.t0_epoch_from_index /
+    camera.epoch_anchor / input.delta_epoch_perf), so we synthesize it from them, letting existing prior records
+    be reused too; otherwise the fix would only apply to newly written manifests."""
     aln = (manifest.get("alignment")
            if isinstance(manifest.get("alignment"), dict) else None)
     if aln is None or aln.get("accepted") is not True:
@@ -367,11 +367,11 @@ def _prior_verdict_of(manifest, fp):
 
 
 def _find_prior_accepted_manifest(round_dir, fp):
-    """[fix 2026-10-06] 查同源已过验 manifest：本目录（重跑）→ 增量洗 cut-run 目录。
+    """[fix 2026-10-06] Look up a same-source manifest that already passed acceptance: this directory (rerun) → incremental-clean cut-run directories.
 
-    生产拓扑：增量 finalize 落 cleaned/incr/cut-runNN-TS/<stem>/，退场全量
-    finalize 落 cleaned/<stem>/——同一局从增量路径过验后，全量重洗的重跑须能
-    找到该前科。本目录优先（最近同路径 verdict），cut-run 按 mtime 新→旧。"""
+    Production topology: incremental finalize writes to cleaned/incr/cut-runNN-TS/<stem>/, the on-exit full
+    finalize writes to cleaned/<stem>/ — once a round passes acceptance via the incremental path, a rerun of the full re-clean must be able to
+    find that prior record. This directory takes priority (most recent same-path verdict); cut-runs are ordered by mtime newest→oldest."""
     name = os.path.basename(os.path.normpath(round_dir))
     cut_glob = os.path.join(os.path.dirname(round_dir), "incr", "cut-run*",
                             name, "merge_manifest.json")
@@ -393,8 +393,8 @@ def _find_prior_accepted_manifest(round_dir, fp):
 
 def _reject_causes(check_result, aim_result, click_semantics, xcr, xcorr_dev_s,
                    round_verdicts, verdict_reuse, game_fp):
-    """[fix 2026-10-09] 精确锚拒绝的机读 cause 码：全部小写下划线，进
-    manifest.alignment.reject.causes 与 stdout 拒绝行。纯函数，便于直测。"""
+    """[fix 2026-10-09] Machine-readable cause codes for precise-anchor rejection: all lowercase with underscores, written to
+    manifest.alignment.reject.causes and the stdout rejection line. Pure function, easy to test directly."""
     causes = []
     detail = {}
     if check_result is not None:
@@ -443,10 +443,10 @@ def _write_rejected_manifest(round_dir, idx_path, entry, args, cam, inp, *,
                              seed, s, method, xcr, causes, detail,
                              t0_epoch=None, check_result=None, aim_result=None,
                              game_fp=None):
-    """[fix 2026-10-09] 拒绝也写 merge_manifest.json（alignment.accepted=false
-    + reject{causes,detail} + 已算出的回执数字）。消费合同不变：worker 侧只读
-    alignment.accepted；_prior_verdict_of 要求 accepted=true，拒绝件不会被
-    verdict 复用命中。"""
+    """[fix 2026-10-09] Rejections also write merge_manifest.json (alignment.accepted=false
+    + reject{causes,detail} + the receipt numbers already computed). Consumer contract unchanged: the worker side only reads
+    alignment.accepted; _prior_verdict_of requires accepted=true, so rejected artifacts will never be
+    hit by verdict reuse."""
     aln = {"method": method, "seed_epoch": round(seed, 3) if seed else None,
            "s_epoch_of_t0": s,
            "xcorr": xcr if xcr is not None else {},
@@ -475,7 +475,7 @@ def _write_rejected_manifest(round_dir, idx_path, entry, args, cam, inp, *,
         **({"deaths_summary": ds}
            if (ds := entry.get("deaths_summary")) is not None else {}),
         **({"game_fingerprint": game_fp} if game_fp is not None else {}),
-        "t_domain_note": ("sidecar 与轮文件同 t 域（源文件相对秒）；"
+        "t_domain_note": ("sidecar shares the same t domain as round files (seconds relative to source file); "
                           "epoch = s_epoch_of_t0 + t"),
         "rounds": [],
     }
@@ -487,32 +487,32 @@ def _write_rejected_manifest(round_dir, idx_path, entry, args, cam, inp, *,
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(manifest, f, ensure_ascii=False, indent=1)
     os.replace(tmp, dst)
-    print("[rejected] merge_manifest.json（accepted=false, causes=%s）→ %s"
+    print("[rejected] merge_manifest.json (accepted=false, causes=%s) → %s"
           % (",".join(causes), round_dir))
 
 
 def main():
-    ap = argparse.ArgumentParser(description="相机/输入并入 cleaned 轮次（旁车）")
+    ap = argparse.ArgumentParser(description="Merge camera/input into cleaned rounds (sidecar)")
     ap.add_argument("--round-dir", required=True)
     ap.add_argument("--camera", required=True)
     ap.add_argument("--input", required=True)
     ap.add_argument("--year", type=int, default=time.localtime().tm_year,
-                    help="文件名锚补年（默认当前年）")
-    ap.add_argument("--check", action="store_true", help="击杀点击几何回执（角误差分布）")
+                    help="Year to fill in for the filename anchor (default: current year)")
+    ap.add_argument("--check", action="store_true", help="Kill-click geometry receipt (angular error distribution)")
     args = ap.parse_args()
 
     round_dir = os.path.abspath(args.round_dir)
     idx_path, _idx, entry = find_index_and_source(round_dir)
     rounds = sorted(entry.get("rounds", []), key=lambda r: r["t_start"])
     if not rounds:
-        raise SystemExit("!! source 条目无 rounds")
+        raise SystemExit("!! source entry has no rounds")
 
     t0_epoch = entry.get("t0_epoch")
 
     cam = load_camera(args.camera)
     inp = load_input_maps_clicks(args.input)
     if not cam["frames"]:
-        print("!! 相机通道零帧（冻结件无有效 cam 记录）—— fail-closed 拒绝写旁车 "
+        print("!! Camera channel has zero frames (frozen artifact has no valid cam records) -- fail-closed, refusing to write sidecar "
               "[cause=camera_zero_frames]")
         _write_rejected_manifest(round_dir, idx_path, entry, args, cam, inp,
                                  seed=None, s=None, method=None, xcr=None,
@@ -522,7 +522,7 @@ def main():
 
     m = re.match(r".*?(\d{4})_(\d{6})$", os.path.basename(round_dir))
     if not m:
-        raise SystemExit("!! 轮目录名不带 MMDD_HHMMSS 且 index 无 t0_epoch，无法定粗锚")
+        raise SystemExit("!! Round directory name lacks MMDD_HHMMSS and index has no t0_epoch; cannot determine coarse anchor")
     mmdd, hhmmss = m.group(1), m.group(2)
     seed = time.mktime((args.year, int(mmdd[:2]), int(mmdd[2:]),
                         int(hhmmss[:2]), int(hhmmss[2:4]), int(hhmmss[4:]),
@@ -534,8 +534,8 @@ def main():
                 for lv in tgt.get("lives", [])
                 if lv.get("death_event") is not False]
     xcr = correlate(deaths_t, click_epochs, seed)
-    print("[align] 粗锚 seed=%.3f  互相关 s*=%.3f  plateau=[%.3f, %.3f]  "
-          "score=%d/%d  基线 mean=%.1f p95=%d max=%d  click→death 中位=%sms" % (
+    print("[align] coarse anchor seed=%.3f  cross-correlation s*=%.3f  plateau=[%.3f, %.3f]  "
+          "score=%d/%d  baseline mean=%.1f p95=%d max=%d  click→death median=%sms" % (
               seed, xcr["s"], xcr["plateau_s"][0], xcr["plateau_s"][1],
               xcr["score"], xcr["n_deaths"], xcr["baseline"]["mean"],
               xcr["baseline"]["p95"], xcr["baseline"]["max"],
@@ -545,15 +545,15 @@ def main():
         and (xcr["plateau_s"][1] - xcr["plateau_s"][0]) <= 0.050
     if t0_epoch is not None:
         s = float(t0_epoch)
-        print("[align] 使用 index t0_epoch=%.3f（互相关仅诊断，偏差 %.3fs）"
+        print("[align] using index t0_epoch=%.3f (cross-correlation is diagnostic only, deviation %.3fs)"
               % (s, xcr["s"] - s))
         method = "index_t0_epoch+xcorr_verify"
     elif accepted:
         s = xcr["s"]
         method = "pooled_click_death_xcorr"
     else:
-        print("!! 互相关不达峰（%d < %.1f×基线mean=%.1f 或平台过宽）且无 t0_epoch "
-              "—— 拒绝写旁车 [cause=xcorr_below_peak_no_anchor]"
+        print("!! Cross-correlation did not reach peak (%d < %.1f×baseline mean=%.1f or plateau too wide) and no t0_epoch "
+              "-- refusing to write sidecar [cause=xcorr_below_peak_no_anchor]"
               % (xcr["score"], ACCEPT_RATIO, xcr["baseline"]["mean"]))
         _write_rejected_manifest(round_dir, idx_path, entry, args, cam, inp,
                                  seed=seed, s=None, method=None, xcr=xcr,
@@ -588,9 +588,9 @@ def main():
         elif aim_grade:
             accept_grade = aim_grade
         accepted = accept_grade is not None
-        print("[align] 精确锚分级验收: click_geom(n=%d 中位=%s°, <3°占%.0f%%, "
-              "xcorr偏差=%.0fms, 点击语义=%s)"
-              "=%s | tracking_aim(n=%d 窗最小中位=%s°, <10°占%.0f%%)=%s"
+        print("[align] precise anchor tiered acceptance check: click_geom(n=%d median=%s°, <3° share %.0f%%, "
+              "xcorr deviation=%.0fms, click semantics=%s)"
+              "=%s | tracking_aim(n=%d min window median=%s°, <10° share %.0f%%)=%s"
               " => grade=%s accepted=%s"
               % (check_result["n"], check_result["median_deg"],
                  100.0 * (check_result.get("share_lt_3deg") or 0.0),
@@ -604,7 +604,7 @@ def main():
                 accept_grade = "tracking_aim_per_round"
                 accepted = True
                 round_verdicts = verdicts
-                print("[align] session 级未过 → 逐轮部分验收: %d/%d 轮过验 %s"
+                print("[align] session level failed → per-round partial acceptance check: %d/%d rounds passed acceptance %s"
                       % (sum(1 for v in verdicts.values() if v), len(verdicts),
                          [k for k, v in verdicts.items() if v]))
         if not accepted:
@@ -614,16 +614,16 @@ def main():
                 round_verdicts = prior["round_verdicts"]
                 accepted = True
                 verdict_reuse = prior
-                print("[align] 验收 verdict 复用: 同源数据已过验（grade=%s @ %s，"
-                      "生成于 %s），重洗不翻案"
+                print("[align] acceptance verdict reuse: same-source data already passed acceptance (grade=%s @ %s, "
+                      "generated at %s), re-clean does not overturn the verdict"
                       % (prior["prior_grade"], prior["prior_manifest"],
                          prior["prior_generated"]))
         if not accepted:
             causes, detail = _reject_causes(
                 check_result, aim_result, click_semantics, xcr, xcorr_dev_s,
                 round_verdicts, verdict_reuse, game_fp)
-            print("!! 精确锚对齐验收未过（click 几何与 aim-at-death 双回执均不达标）"
-                  "[causes=%s] —— 拒绝写旁车" % ",".join(causes))
+            print("!! precise anchor alignment acceptance check failed (both click geometry and aim-at-death receipts below threshold)"
+                  "[causes=%s] —— refusing to write sidecar" % ",".join(causes))
             _write_rejected_manifest(round_dir, idx_path, entry, args, cam, inp,
                                      seed=seed, s=s, method=method, xcr=xcr,
                                      t0_epoch=t0_epoch, causes=causes,
@@ -693,33 +693,33 @@ def main():
     if t0_epoch is not None:
         aln["accept_grade"] = accept_grade
         aln["accept_rule"] = (
-            "click_geom: click语义(死亡-点击配对率>=%.2f) and check.n>=%d and "
+            "click_geom: click semantics (death-click pairing rate>=%.2f) and check.n>=%d and "
             "check.median_deg<=1.0 | click_geom_cluster[fix 2026-10-19]: "
-            "同前但 check.share_lt_3deg>=%.2f(高射速+击杀即刷新场景中位被污染,"
-            "下分位簇验锚) | tracking_aim: "
+            "same as above but check.share_lt_3deg>=%.2f (high fire rate + instant refresh on kill pollutes the scenario median,"
+            "verify anchor via lower-quantile cluster) | tracking_aim: "
             "aim_check.n>=%d and aim_check.median_deg<=%.1f and "
             "aim_check.share_lt_10deg>=%.2f "
-            "(死亡前200ms窗最小夹角; xcorr 峰在 click 稀疏局被场景动力学锁偏,"
-            "仅诊断[fix 2026-10-09 摘出硬门],偏差随 manifest.xcorr/detail 留档)"
+            "(min angle in 200ms window before death; xcorr peak gets locked off by scenario dynamics in click-sparse rounds,"
+            "diagnosis only [fix 2026-10-09 removed from hard gate], deviation archived in manifest.xcorr/detail)"
             % (CLICK_SEMANTICS_MIN_SHARE, CLICK_CHECK_MIN_N, CLICK_SHARE3_MIN,
                AIM_CHECK_MIN_N, AIM_MEDIAN_MAX_DEG, AIM_SHARE10_MIN))
         if round_verdicts is not None:
             aln["round_verdicts"] = round_verdicts
             aln["accept_rule"] += (
-                " | per_round partial: session 级双挂时逐轮独立 fail-closed"
-                "(轮级 n>=%d and median_deg<=%.1f and share_lt_10deg>=%.2f)，"
-                "过验轮写旁车，脏轮 alignment_rejected 不写"
+                " | per_round partial: on session-level double failure, each round independently fail-closed"
+                "(round-level n>=%d and median_deg<=%.1f and share_lt_10deg>=%.2f), "
+                "rounds that passed acceptance write sidecar, dirty rounds alignment_rejected not written"
                 % (PER_ROUND_MIN_N, AIM_MEDIAN_MAX_DEG, AIM_SHARE10_MIN))
         aln["accept_rule"] += (
-            " | 缓冲带: %.1f°<median_deg<=%.1f° 且 share 达标 ⇒ 降级 "
-            "tracking_aim_degraded 放行(非静默)，>%.1f° 仍拒"
+            " | buffer zone: %.1f°<median_deg<=%.1f° and share meets threshold ⇒ degraded "
+            "tracking_aim_degraded allowed (not silent), >%.1f° still rejected"
             % (AIM_MEDIAN_MAX_DEG, AIM_MEDIAN_DEGRADED_MAX_DEG,
                AIM_MEDIAN_DEGRADED_MAX_DEG))
         if verdict_reuse is not None:
             aln["verdict_reuse"] = verdict_reuse
             aln["accept_rule"] += (
-                " | verdict reuse: 游戏指纹(源件+t0_epoch+相机锚+输入delta)匹配"
-                "的已过验 manifest，重洗重跑不翻案(grade 继承，见 verdict_reuse)")
+                " | verdict reuse: matches game fingerprint (source artifact+t0_epoch+camera anchor+input delta)"
+                " of an already-passed manifest; re-clean/re-run does not overturn the verdict (grade inherited, see verdict_reuse)")
     manifest = {
         "schema_version": "round_merge.v1",
         "generated": time.strftime("%Y-%m-%dT%H:%M:%S"),
@@ -730,9 +730,9 @@ def main():
                    "n_cam": len(cam["frames"]), "n_null": cam["n_null"],
                    "n_extra_map": cam["n_extra_map"], "dt": cam["dt"],
                    "span_s": cam["span_s"],
-                   # [B 2026-10-04] 降级透传：camera_probe 常量回退在效时为
-                   # "degraded"（0xe9c 为 08-30 旧 build 实测，3.9.10 未复测）；
-                   # 旧相机文件无标记则不写键，schema 语义不变，验收阶梯不动。
+                   # [B 2026-10-04] Degrade passthrough: when camera_probe constant fallback is in effect, it is
+                   # "degraded" (0xe9c measured on old 08-30 build, not re-tested on 3.9.10);
+                   # old camera files without the flag don't write the key; schema semantics unchanged, acceptance ladder untouched.
                    **({"reflection": cam["reflection"]}
                       if cam.get("reflection") else {})},
         "input": {"path": os.path.abspath(args.input),
@@ -745,7 +745,7 @@ def main():
         **({"deaths_summary": src_entry_deaths}
            if (src_entry_deaths := entry.get("deaths_summary")) is not None else {}),
         **({"game_fingerprint": game_fp} if game_fp is not None else {}),
-        "t_domain_note": ("sidecar 与轮文件同 t 域（源文件相对秒）；"
+        "t_domain_note": ("sidecar shares the same t domain as round files (seconds relative to source file); "
                           "epoch = s_epoch_of_t0 + t"),
         "rounds": manifest_rounds,
     }
@@ -762,8 +762,8 @@ def main():
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(manifest, f, ensure_ascii=False, indent=1)
     os.replace(tmp, dst)
-    print("[done] %d 轮旁车 + merge_manifest.json → %s" % (len(rounds), round_dir))
-    print("[note] rounds_index 若重洗（mtime 变化）本旁车即过期，需重跑本工具")
+    print("[done] %d round sidecars + merge_manifest.json → %s" % (len(rounds), round_dir))
+    print("[note] if rounds_index is re-cleaned (mtime changes), this sidecar is stale; re-run this tool")
     return 0
 
 
@@ -875,7 +875,7 @@ def _click_report(round_errors):
             "p75_deg": round(errs[3 * len(errs) // 4], 3)})
     errs_all.sort()
     out = {
-        "note": "击杀点击瞬间 准心→目标 角误差（几何+对齐总验收）",
+        "note": "crosshair→target angular error at the moment of the kill click (geometry + alignment overall acceptance check)",
         "n": len(errs_all),
         "median_deg": round(statistics.median(errs_all), 3) if errs_all else None,
         "p25_deg": round(errs_all[len(errs_all) // 4], 3) if errs_all else None,
@@ -884,7 +884,7 @@ def _click_report(round_errors):
         "share_lt_3deg": round(sum(1 for e in errs_all if e < 3.0) / max(len(errs_all), 1), 3),
         "per_round": per_round,
     }
-    print("[check] 击杀点击角误差: n=%d 中位=%s° p25=%s° p75=%s°  <1°占%.0f%%  <3°占%.0f%%" % (
+    print("[check] kill-click angular error: n=%d median=%s° p25=%s° p75=%s°  <1° share %.0f%%  <3° share %.0f%%" % (
         out["n"], out["median_deg"], out["p25_deg"], out["p75_deg"],
         100 * (out["share_lt_1deg"] or 0), 100 * (out["share_lt_3deg"] or 0)))
     return out
@@ -903,7 +903,7 @@ def _aim_report(round_errors, win_ms):
             "share_lt_10deg": round(sum(1 for e in errs if e < 10.0) / len(errs), 3)})
     errs_all.sort()
     out = {
-        "note": "死亡前 %dms 窗内 准星→垂死目标 最小夹角（跟枪兼容锚验收；锚错位⇒数量级恶化）"
+        "note": "min angle crosshair→dying target within %dms window before death (tracking-compatible anchor acceptance check; misaligned anchor ⇒ order-of-magnitude degradation)"
                 % win_ms,
         "window_ms": win_ms,
         "n": len(errs_all),
@@ -914,8 +914,8 @@ def _aim_report(round_errors, win_ms):
         "share_lt_10deg": round(sum(1 for e in errs_all if e < 10.0) / max(len(errs_all), 1), 3),
         "per_round": per_round,
     }
-    print("[aim_check] 死亡前%dms窗最小夹角: n=%d 中位=%s° p25=%s° p75=%s°  "
-          "<5°占%.0f%%  <10°占%.0f%%"
+    print("[aim_check] min angle in %dms window before death: n=%d median=%s° p25=%s° p75=%s°  "
+          "<5° share %.0f%%  <10° share %.0f%%"
           % (win_ms, out["n"], out["median_deg"], out["p25_deg"], out["p75_deg"],
              100 * (out["share_lt_5deg"] or 0), 100 * (out["share_lt_10deg"] or 0)))
     return out

@@ -86,7 +86,7 @@ from webapp.backend.desktop_runtime import _watch_parent_stdin
 async def main() -> int:
     stop = asyncio.Event()
     _watch_parent_stdin(stop)
-    time.sleep(0.2)  # 让 watcher 先真正开始消费管道，复现生产启动时序
+    time.sleep(0.2)  # Let the watcher actually start consuming the pipe first, reproducing the production startup timing
     start = time.perf_counter()
     from scipy.signal import coherence, find_peaks, periodogram, savgol_filter
     elapsed = time.perf_counter() - start
@@ -106,12 +106,12 @@ raise SystemExit(asyncio.run(main()))
     reason="parent stdin pipe watcher conflict is Windows-specific",
 )
 def test_first_scipy_signal_import_completes_with_parent_stdin_pipe_open() -> None:
-    """父进程保持 stdin 管道打开时，首次 scipy.signal 导入必须正常完成。
+    """With the parent process keeping the stdin pipe open, the first scipy.signal import must complete normally.
 
-    回归：watcher 用阻塞 read(1) 消费同一同步管道时，scipy 首次导入被拖过
-    15s（科学库首分析卡死的机制）；PeekNamedPipe 轮询实测约 1.2s。必须用
-    同步 Popen 管道：asyncio 子进程的 stdin 是 overlapped 句柄，复现不了
-    生产 Tauri 同步管道下的冲突。
+    Regression: when the watcher consumed the same synchronous pipe with a blocking read(1), the first scipy import was dragged past
+    15s (the mechanism behind the scientific-library first-analysis hang); PeekNamedPipe polling measured ~1.2s. Must use a
+    synchronous Popen pipe: an asyncio subprocess's stdin is an overlapped handle and cannot reproduce
+    the conflict under production Tauri's synchronous pipe.
     """
     repo_root = Path(__file__).resolve().parents[2]
     process = subprocess.Popen(
@@ -968,7 +968,7 @@ class _FakeServerShell:
 async def test_diagnostics_monitor_rechecks_kovaak_export_settings(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """诊断监控循环按节流间隔复查统计导出设置（游戏可能在 AC 启动后才打开）。"""
+    """The diagnostics monitor loop rechecks the stats export settings at a throttled interval (the game may only be opened after AC starts)."""
     stop = asyncio.Event()
     calls: list[str] = []
 
@@ -1019,7 +1019,7 @@ async def test_diagnostics_monitor_rechecks_kovaak_export_settings(
 async def test_diagnostics_monitor_self_heals_zero_watchers(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """启动时目录解析失败留下 zero watchers，恢复后按周期自愈重建（只重建一次）。"""
+    """Directory resolution failure at startup leaves zero watchers; after recovery, it self-heals and rebuilds on the periodic check (rebuilding only once)."""
     stop = asyncio.Event()
     reconfigure_calls: list[tuple[list[Path], list[Path], str]] = []
 
@@ -1092,7 +1092,7 @@ async def test_diagnostics_monitor_self_heals_zero_watchers(
 async def test_diagnostics_monitor_self_heal_failure_is_fail_soft(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """自愈时目录解析仍失败：不抛异常、不重建，周期任务继续存活。"""
+    """Directory resolution still fails during self-heal: no exception raised, no rebuild, and the periodic task stays alive."""
     stop = asyncio.Event()
 
     class FakeIngestionService:
@@ -1243,8 +1243,8 @@ def test_acquire_runtime_lock_allows_first_and_refuses_second(tmp_path) -> None:
 def test_force_utf8_stdio_reconfigures_cp1252_streams(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """冻结 bootloader 按系统 locale 初始化 stdio 且无视 PYTHONIOENCODING
-    （1013 巴西报障分诊）：helper 必须把 cp1252 流改写为 utf-8。"""
+    """The frozen bootloader initializes stdio from the system locale and ignores PYTHONIOENCODING
+    (1013 Brazil bug-report triage): the helper must rewrite cp1252 streams to utf-8."""
     monkeypatch.setattr(
         sys, "stdout", io.TextIOWrapper(io.BytesIO(), encoding="cp1252"),
     )
@@ -1259,10 +1259,10 @@ def test_force_utf8_stdio_reconfigures_cp1252_streams(
 def test_kovaaks_settings_inject_chinese_print_survives_cp1252_stdout(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """主进程实弹回归：kovaaks_settings_inject 的中文 print 在 cp1252 locale
-    下由 main() 首行的 force_utf8_stdio 救回（1013 巴西报障：启动调用 + 每 45s
-    复查路径无 try 包裹）。走纯打印路径 print_pus_diff（removed 键必打中文
-    「删除」），断言不抛 UnicodeEncodeError 且字节可按 utf-8 解码。"""
+    """Main-process live-fire regression: kovaaks_settings_inject's print (originally Chinese text) under a cp1252 locale
+    is rescued by force_utf8_stdio on the first line of main() (1013 Brazil bug report: startup call + every-45s
+    recheck path has no try wrapper). Uses the pure-print path print_pus_diff (removed keys always print
+    "(removed ...)"), asserting no UnicodeEncodeError is raised and the bytes decode as utf-8."""
     from webapp.backend import kovaaks_settings_inject
 
     section = next(iter(kovaaks_settings_inject.PUS_SECTIONS))
@@ -1278,4 +1278,4 @@ def test_kovaaks_settings_inject_chinese_print_survives_cp1252_stdout(
     count = kovaaks_settings_inject.print_pus_diff(old, new)
     sys.stdout.flush()
     assert count == 1
-    assert "删除" in out_buf.getvalue().decode("utf-8")
+    assert "removed" in out_buf.getvalue().decode("utf-8")

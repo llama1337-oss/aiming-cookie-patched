@@ -25,13 +25,13 @@ def valid_registry() -> dict:
                 "topics": ["stopping_corrections"],
                 "signals": ["reverse_ratio high"],
                 "metric_refs": ["metric:reverse_ratio"],
-                "text": "reverse ratio 描述一次移动中反向运动相对总运动的比例。",
+                "text": "reverse ratio describes the proportion of reverse motion relative to total motion within a single movement.",
                 "sources": [{
                     "source_ref": "product:metric:reverse-ratio",
                     "source_level": "product_contract",
                 }],
                 "max_claim_level": "deterministic_rule",
-                "limitations": ["它不能单独证明身体或握持原因。"],
+                "limitations": ["It cannot by itself prove a physical or grip-related cause."],
                 "counterevidence": [],
                 "supported_uses": ["definition", "mechanism"],
             },
@@ -43,14 +43,14 @@ def valid_registry() -> dict:
                 "topics": ["body_tension"],
                 "signals": ["reverse_ratio high"],
                 "metric_refs": ["metric:reverse_ratio"],
-                "text": "动作末段的力量释放方式可以作为单变量候选实验。",
+                "text": "How force is released at the end of a movement can serve as a single-variable candidate experiment.",
                 "sources": [{
                     "source_ref": "community:viscose:tension-budget",
                     "source_level": "personal_experience_unverified",
                 }],
                 "max_claim_level": "experimental",
-                "limitations": ["没有 EMG、握力或其它身体传感器测量。"],
-                "counterevidence": ["相同轨迹现象可能由多种动作策略产生。"],
+                "limitations": ["No EMG, grip strength, or other physical sensor measurements."],
+                "counterevidence": ["The same trajectory pattern may result from several different movement strategies."],
                 "supported_uses": ["candidate_hypothesis", "training_cue"],
             },
             {
@@ -61,13 +61,13 @@ def valid_registry() -> dict:
                 "topics": ["stopping_corrections"],
                 "signals": [],
                 "metric_refs": [],
-                "text": "旧知识仅用于历史解析。",
+                "text": "Old knowledge is used only for historical parsing.",
                 "sources": [{
                     "source_ref": "research:retired",
                     "source_level": "academic_peer_reviewed",
                 }],
                 "max_claim_level": "research_supported",
-                "limitations": ["不进入默认检索。"],
+                "limitations": ["Excluded from default retrieval."],
                 "counterevidence": [],
                 "supported_uses": ["mechanism"],
             },
@@ -196,8 +196,8 @@ def _load_audit() -> dict:
 
 
 def test_full_migration_audit_covers_every_legacy_asset_exactly_once():
-    # v1 信号清单原由 knowledge.py 兼容 shim 提供（09-10 删除），此处直接
-    # 从 v1 注册表推导，语义不变：每个 v1 信号在迁移审计里恰好出现一次。
+    # The v1 signal list was originally provided by the knowledge.py compatibility shim (removed 09-10); here we derive it
+    # directly from the v1 registry, with unchanged semantics: each v1 signal appears exactly once in the migration audit.
     v1 = registry.load_registry(registry_version="2026-07-14.v1")
     v1_signals = {
         signal
@@ -239,8 +239,8 @@ def test_migration_audit_actions_and_targets_are_valid():
 
 
 def test_full_registry_covers_all_flicking_and_tracking_signals():
-    # 09-10 从 v1 迁到当前注册表：v6 收缩曾把 v1 覆盖丢掉（v11 赎回），
-    # 此测试此后守护"分析器实际产出的信号在当前注册表必须有承接"。
+    # 09-10 migrated from v1 to the current registry: the v6 shrink once dropped v1 coverage (recovered in v11),
+    # since then this test guards that "signals actually produced by the analyzers must be covered in the current registry".
     loaded = registry.load_registry()
     covered = {
         signal
@@ -299,8 +299,8 @@ def test_registry_rewrites_old_absolute_threshold_and_fixed_setting_claims():
         ensure_ascii=False,
     )
     for forbidden in (
-        "指标健康区间", "主流健康", "降 sens 5-10%", "70-80 cm/360",
-        "每天 10 分钟", "SPARC 是运动平滑度金标准",
+        "metric healthy range", "mainstream healthy", "lower sens 5-10%", "70-80 cm/360",
+        "10 minutes a day", "SPARC is the gold standard for movement smoothness",
     ):
         assert forbidden not in wire
 
@@ -314,8 +314,8 @@ def test_verification_entries_define_retest_and_insufficient_evidence_behavior()
     )
     assert entries
     text = " ".join(entry["text"] for entry in entries)
-    assert "相同场景" in text
-    assert "证据不足" in text
+    assert "same scenario" in text
+    assert "insufficient evidence" in text
 
 
 def test_legacy_signal_fetch_returns_versioned_registry_entries():
@@ -558,8 +558,8 @@ def test_v3_rejects_invalid_scenario_prescription_contract(mutation, message):
 def test_current_registry_rejects_scenario_prescriptions_outside_active_scenario_profiles(
     scenario_profile_ref,
 ):
-    """[2026-10-05] 活跃性校验只约束当前版本：WHJ 退役后其 ref 在当前
-    v14 上必须被拒；v3-v13 历史版本的冻结语义见下一条测试。"""
+    """[2026-10-05] The activeness check only constrains the current version: after WHJ is retired, its ref must be
+    rejected on the current v14; for the frozen semantics of historical versions v3-v13, see the next test."""
     invalid = copy.deepcopy(registry.load_registry())
     invalid["entries"][0]["scenario_prescription"]["scenario_profile_ref"] = (
         scenario_profile_ref
@@ -570,8 +570,8 @@ def test_current_registry_rejects_scenario_prescriptions_outside_active_scenario
 
 
 def test_historical_registries_keep_frozen_scenario_prescriptions_loadable():
-    """[2026-10-05] 历史版本数据零改动：场景退役不追溯重校验历史注册表，
-    v3-v13 当年有效的 WHJ 指向照常加载，其校验也不因今日退役而炸。"""
+    """[2026-10-05] Zero changes to historical version data: scenario retirement does not retroactively re-validate historical registries;
+    WHJ references that were valid in v3-v13 at the time still load normally, and their validation does not blow up due to today's retirement."""
     frozen = copy.deepcopy(registry.load_registry(registry_version="2026-07-28.v3"))
     frozen["entries"][0]["scenario_prescription"]["scenario_profile_ref"] = (
         "scenario:movement.unreviewed@99"
@@ -711,7 +711,7 @@ def test_v6_adds_reviewed_community_practice_without_changing_metric_contract():
     sources = {source["source_ref"]: source for source in loaded["sources"]}
     static_source = sources["community.qiluno.bilibili.static-guide"]
     assert static_source["source_level"] == "coach_first_party"
-    assert static_source["author_or_org"] == "天才烧酒琪露诺"
+    assert static_source["author_or_org"] == "Tiancai Shaojiu Qiluno"
     assert static_source["published_at"] == "2024-03-10"
     assert "BV1Xt421L72J" in static_source["locator"]
     for entry_id in (
@@ -728,7 +728,7 @@ def test_v6_adds_reviewed_community_practice_without_changing_metric_contract():
     assert all("model" not in source["locator"].lower()
                for source in loaded["sources"] if source["source_ref"].startswith("community.viscose.youtube."))
     wire = json.dumps(loaded, ensure_ascii=False).lower()
-    for forbidden in ("90%", "94%", "转化率97", "one war"):
+    for forbidden in ("90%", "94%", "conversion rate 97", "one war"):
         assert forbidden not in wire
 
 
@@ -1377,10 +1377,10 @@ def test_v12_corpus_prescriptions_are_the_default_registry():
     for old in v13["entries"]:
         new = by_id[old["entry_id"]]
         if old["entry_id"] == "tracking.predictable-speed-matching":
-            # [2026-10-05] WHJ 判型锚点退役：处方场景指向按既有三档语义降级——
-            # 移出"本机可开"（结构化 scenario_prescription 与它锚定的
-            # near_transfer_retest 随能力档退役），处方知识主体（cue、dose、
-            # matched_retest、stop_adjust_rule 与全部正文）逐字节保留。
+            # [2026-10-05] WHJ classification anchor retired: the prescription scenario pointer is degraded per the existing three-tier semantics --
+            # removed from "available on this machine" (the structured scenario_prescription and the
+            # near_transfer_retest anchored to it are retired with the capability tier); the core prescription knowledge (cue, dose,
+            # matched_retest, stop_adjust_rule and all body text) is kept byte-for-byte.
             for key, value in old.items():
                 if key in {
                     "supported_uses", "scenario_prescription", "near_transfer_retest",
@@ -1424,11 +1424,11 @@ def test_v12_corpus_prescriptions_are_the_default_registry():
         assert len(source_refs) == 1
         assert entry["mechanisms"]
         provenance = entry["mechanisms"][0]["text"]
-        assert "出处：" in provenance and "原文引用：" in provenance
+        assert "Source: " in provenance and "Original quote: " in provenance
         # confidence is stated honestly in limitations
-        assert any("置信度" in item for item in entry["limitations"])
+        assert any("Confidence" in item for item in entry["limitations"])
         # scenario availability is always stated in scope
-        assert "场景可用性：" in entry["scope"]["text"]
+        assert "Scenario availability: " in entry["scope"]["text"]
 
     # The overflick pair (P030) resolves local + official + unresolved together.
     overflick = next(
@@ -1436,9 +1436,9 @@ def test_v12_corpus_prescriptions_are_the_default_registry():
         if entry["entry_id"] == "prescription.p030.static-clicking-terminal-control"
     )
     scope = overflick["scope"]["text"]
-    assert "本机可开：" in scope
-    assert "官方库：" in scope
-    assert "未解析：" in scope and "转写存疑，未对应到官方场景" in scope
+    assert "Available locally: " in scope
+    assert "Official library: " in scope
+    assert "Unresolved: " in scope and "transcription uncertain, not matched to an official scenario" in scope
 
     # query_registry keeps the deterministic annotation surface at v11: the
     # prescription namespace is Coach-facing content, not an explanation anchor.
@@ -1476,11 +1476,11 @@ def test_v12_corpus_prescriptions_are_the_default_registry():
 
 
 def test_v15_adds_reading_scope_subaxis_and_carries_v14_over():
-    """v15 = Tile Frenzy 停稳错配审计施工单 #1：可选 reading_scope 图语义子轴。
+    """v15 = Tile Frenzy settle-mismatch audit work order #1: optional reading_scope scenario-semantics sub-axis.
 
-    白名单语义（缺席=不限读图）；打标 8 条停稳类 + metronome 节拍条目
-    （migrations/2026-10-07-v14-to-v15-audit.json）。entry_version 全部不动
-    ——诊断引用面钉着 knowledge:static.flicking-terminal-control@3。
+    Whitelist semantics (absent = no scenario-reading restriction); tags 8 settle-type entries + the metronome beat entry
+    (migrations/2026-10-07-v14-to-v15-audit.json). entry_version is left unchanged everywhere
+    -- the diagnosis citation surface is pinned to knowledge:static.flicking-terminal-control@3.
     """
     root = Path(__file__).resolve().parents[2] / "knowledge" / "coach"
     audit = json.loads(
@@ -1494,7 +1494,7 @@ def test_v15_adds_reading_scope_subaxis_and_carries_v14_over():
     assert len(loaded["entries"]) == len(v14["entries"]) == 118
     assert len(loaded["sources"]) == len(v14["sources"]) == 135
 
-    # Audited set 之外逐字节承自 v14（含 v14 当日已冻结的 Pokey Bowl/标注修订）。
+    # Outside the audited set, carried over byte-for-byte from v14 (including the Pokey Bowl/annotation revisions frozen on the v14 date).
     v14_by_id = {entry["entry_id"]: entry for entry in v14["entries"]}
     by_id = {entry["entry_id"]: entry for entry in loaded["entries"]}
     for entry_id, old in v14_by_id.items():
@@ -1510,8 +1510,8 @@ def test_v15_adds_reading_scope_subaxis_and_carries_v14_over():
         elif entry_id not in amended:
             assert by_id[entry_id] == old, entry_id
 
-    # Amended entries: 只新增 reading_scope + scope 文本声明，其余字段与
-    # entry_version 逐字节保留。
+    # Amended entries: only add reading_scope + a scope text declaration; all other fields and
+    # entry_version are preserved byte-for-byte.
     for entry_id in amended:
         old = v14_by_id[entry_id]
         new = by_id[entry_id]
@@ -1523,18 +1523,18 @@ def test_v15_adds_reading_scope_subaxis_and_carries_v14_over():
         assert new["reading_scope"] == audit["reading_scope_assignment"][entry_id], entry_id
         assert new["scope"]["text"].startswith(old["scope"]["text"]), entry_id
 
-    # 仲裁锚点：停稳派 cue 只在精瞄读图出场；节拍配速法带速度吞吐优先。
+    # Arbitration anchor: settle-school cues appear only in precision scenario reading; the metronome pacing method prioritizes speed throughput.
     assert by_id["community.continuous-braking-cue"]["reading_scope"] == ["precision_terminal"]
     metronome = by_id["community.aimwiki.metronome-pacing-method"]
     assert metronome["reading_scope"] == ["speed_throughput", "precision_terminal"]
-    assert "速度吞吐型读图优先教案" in metronome["scope"]["text"]
+    assert "Priority lesson for speed-throughput readings" in metronome["scope"]["text"]
 
-    # 张力自查条目经评估不打标：不是收尾确认教学法，速度吞吐图上仍要可用。
+    # Tension self-check entry evaluated and not tagged: it is not an ending-confirmation teaching method, and must stay usable on speed-throughput scenarios.
     tension_id = "community.aimwiki.tension-screen-signs-and-drills"
     assert "reading_scope" not in by_id[tension_id]
     assert audit["evaluated_not_amended_entry_ids"] == [tension_id]
 
-    # 校验器拒绝词汇表之外的 reading_scope 值（与 TS validateEntryV3 同口径）。
+    # Validator rejects reading_scope values outside the vocabulary (same criteria as TS validateEntryV3).
     malformed = json.loads((root / "registry.v14.json").read_text(encoding="utf-8"))
     target = next(
         entry for entry in malformed["entries"]

@@ -57,7 +57,7 @@
    "scenario": "1w2ts reload",
    "sources": [
     "local_scenarios:E:\\SteamLibrary\\steamapps\\common\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\1w2ts reload.sce",
-    "research_local:C:\\Users\\袜子\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\1w2ts reload.sce"
+    "research_local:C:\\Users\\Wazi\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\1w2ts reload.sce"
    ],
    "timescale": 1.0
   },
@@ -836,7 +836,7 @@
    "scenario": "1wall 6targets extra small",
    "sources": [
     "local_scenarios:E:\\SteamLibrary\\steamapps\\common\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\1wall 6targets extra small.sce",
-    "research_local:C:\\Users\\袜子\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\1wall 6targets extra small.sce"
+    "research_local:C:\\Users\\Wazi\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\1wall 6targets extra small.sce"
    ],
    "timescale": 1.0
   },
@@ -883,7 +883,7 @@
    "scenario": "1wall 6targets small",
    "sources": [
     "local_scenarios:E:\\SteamLibrary\\steamapps\\common\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\1wall 6targets small.sce",
-    "research_local:C:\\Users\\袜子\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\1wall 6targets small.sce"
+    "research_local:C:\\Users\\Wazi\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\1wall 6targets small.sce"
    ],
    "timescale": 1.0
   },
@@ -924,7 +924,7 @@
    "scenario": "1wall5targets_pasu",
    "sources": [
     "local_scenarios:E:\\SteamLibrary\\steamapps\\common\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\1wall5targets_pasu.sce",
-    "research_local:C:\\Users\\袜子\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\1wall5targets_pasu.sce"
+    "research_local:C:\\Users\\Wazi\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\1wall5targets_pasu.sce"
    ],
    "timescale": 0.7
   },
@@ -1017,7 +1017,7 @@
    "scenario": "1wall6targets TE",
    "sources": [
     "local_scenarios:E:\\SteamLibrary\\steamapps\\common\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\1wall6targets TE.sce",
-    "research_local:C:\\Users\\袜子\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\1wall6targets TE.sce"
+    "research_local:C:\\Users\\Wazi\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\1wall6targets TE.sce"
    ],
    "timescale": 1.0
   },
@@ -1356,7 +1356,7 @@
    "scenario": "Aimerz+ Week #7 - Suavetrack",
    "sources": [
     "local_scenarios:E:\\SteamLibrary\\steamapps\\common\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Aimerz+ Week #7 - Suavetrack.sce",
-    "research_local:C:\\Users\\袜子\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Aimerz+ Week #7 - Suavetrack.sce"
+    "research_local:C:\\Users\\Wazi\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Aimerz+ Week #7 - Suavetrack.sce"
    ],
    "timescale": 1.05
   },
@@ -1528,7 +1528,7 @@
    "sce_file": "AK recoil test.sce",
    "scenario": "AK recoil test",
    "sources": [
-    "research_local:C:\\Users\\袜子\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\AK recoil test.sce"
+    "research_local:C:\\Users\\Wazi\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\AK recoil test.sce"
    ],
    "timescale": 1.0
   },
@@ -1551,7 +1551,7 @@
    "scenario": "Amare GarfMicroTS",
    "sources": [
     "local_scenarios:E:\\SteamLibrary\\steamapps\\common\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Amare GarfMicroTS.sce",
-    "research_local:C:\\Users\\袜子\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Amare GarfMicroTS.sce",
+    "research_local:C:\\Users\\Wazi\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Amare GarfMicroTS.sce",
     "workshop:SteamLibrary/3170767863:E:\\SteamLibrary\\steamapps\\workshop\\content\\824270\\3170767863\\Amare GarfMicroTS.sce"
    ],
    "timescale": 1.0
@@ -1637,7 +1637,7 @@
    "scenario": "beanClick",
    "sources": [
     "local_scenarios:E:\\SteamLibrary\\steamapps\\common\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\beanClick.sce",
-    "research_local:C:\\Users\\袜子\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\beanClick.sce"
+    "research_local:C:\\Users\\Wazi\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\beanClick.sce"
    ],
    "timescale": 1.0
   },
@@ -1666,7 +1666,7 @@
    "scenario": "beanClick Valorant",
    "sources": [
     "local_scenarios:E:\\SteamLibrary\\steamapps\\common\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\beanClick Valorant.sce",
-    "research_local:C:\\Users\\袜子\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\beanClick Valorant.sce"
+    "research_local:C:\\Users\\Wazi\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\beanClick Valorant.sce"
    ],
    "timescale": 1.0
   },
@@ -1807,7 +1807,7 @@
    "scenario": "Cata IC Fast Strafes",
    "sources": [
     "local_scenarios:E:\\SteamLibrary\\steamapps\\common\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Cata IC Fast Strafes.sce",
-    "research_local:C:\\Users\\袜子\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Cata IC Fast Strafes.sce"
+    "research_local:C:\\Users\\Wazi\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Cata IC Fast Strafes.sce"
    ],
    "timescale": 1.0
   },
@@ -1824,7 +1824,7 @@
    "scenario": "Cata IC Long Strafes",
    "sources": [
     "local_scenarios:E:\\SteamLibrary\\steamapps\\common\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Cata IC Long Strafes.sce",
-    "research_local:C:\\Users\\袜子\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Cata IC Long Strafes.sce"
+    "research_local:C:\\Users\\Wazi\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Cata IC Long Strafes.sce"
    ],
    "timescale": 1.0
   },
@@ -1841,7 +1841,7 @@
    "scenario": "Cata IC Pizz Plz LighthawkFPS",
    "sources": [
     "local_scenarios:E:\\SteamLibrary\\steamapps\\common\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Cata IC Pizz Plz LighthawkFPS.sce",
-    "research_local:C:\\Users\\袜子\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Cata IC Pizz Plz LighthawkFPS.sce"
+    "research_local:C:\\Users\\Wazi\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Cata IC Pizz Plz LighthawkFPS.sce"
    ],
    "timescale": 1.0
   },
@@ -1858,7 +1858,7 @@
    "scenario": "Cata Orb Fast Strafes",
    "sources": [
     "local_scenarios:E:\\SteamLibrary\\steamapps\\common\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Cata Orb Fast Strafes.sce",
-    "research_local:C:\\Users\\袜子\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Cata Orb Fast Strafes.sce"
+    "research_local:C:\\Users\\Wazi\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Cata Orb Fast Strafes.sce"
    ],
    "timescale": 1.0
   },
@@ -1875,7 +1875,7 @@
    "scenario": "Cata Orb Long Strafes",
    "sources": [
     "local_scenarios:E:\\SteamLibrary\\steamapps\\common\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Cata Orb Long Strafes.sce",
-    "research_local:C:\\Users\\袜子\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Cata Orb Long Strafes.sce"
+    "research_local:C:\\Users\\Wazi\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Cata Orb Long Strafes.sce"
    ],
    "timescale": 1.0
   },
@@ -1892,7 +1892,7 @@
    "scenario": "Centering I 180",
    "sources": [
     "local_scenarios:E:\\SteamLibrary\\steamapps\\common\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Centering I 180.sce",
-    "research_local:C:\\Users\\袜子\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Centering I 180.sce",
+    "research_local:C:\\Users\\Wazi\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Centering I 180.sce",
     "workshop:SteamLibrary/2194471278:E:\\SteamLibrary\\steamapps\\workshop\\content\\824270\\2194471278\\Centering I 180.sce"
    ],
    "timescale": 1.0
@@ -1910,7 +1910,7 @@
    "scenario": "Centering I 180 no strafes",
    "sources": [
     "local_scenarios:E:\\SteamLibrary\\steamapps\\common\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Centering I 180 no strafes.sce",
-    "research_local:C:\\Users\\袜子\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Centering I 180 no strafes.sce"
+    "research_local:C:\\Users\\Wazi\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Centering I 180 no strafes.sce"
    ],
    "timescale": 1.0
   },
@@ -2091,7 +2091,7 @@
    "scenario": "Cockroach Simulator [with easter eggs]",
    "sources": [
     "local_scenarios:E:\\SteamLibrary\\steamapps\\common\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Cockroach Simulator [with easter eggs].sce",
-    "research_local:C:\\Users\\袜子\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Cockroach Simulator [with easter eggs].sce"
+    "research_local:C:\\Users\\Wazi\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Cockroach Simulator [with easter eggs].sce"
    ],
    "timescale": 1.0
   },
@@ -2108,7 +2108,7 @@
    "scenario": "Controlsphere",
    "sources": [
     "local_scenarios:E:\\SteamLibrary\\steamapps\\common\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Controlsphere.sce",
-    "research_local:C:\\Users\\袜子\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Controlsphere.sce"
+    "research_local:C:\\Users\\Wazi\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Controlsphere.sce"
    ],
    "timescale": 1.0
   },
@@ -2125,7 +2125,7 @@
    "scenario": "Controlsphere Easy",
    "sources": [
     "local_scenarios:E:\\SteamLibrary\\steamapps\\common\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Controlsphere Easy.sce",
-    "research_local:C:\\Users\\袜子\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Controlsphere Easy.sce"
+    "research_local:C:\\Users\\Wazi\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Controlsphere Easy.sce"
    ],
    "timescale": 1.0
   },
@@ -2364,7 +2364,7 @@
    "scenario": "Fisher Simulator",
    "sources": [
     "local_scenarios:E:\\SteamLibrary\\steamapps\\common\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Fisher Simulator.sce",
-    "research_local:C:\\Users\\袜子\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Fisher Simulator.sce"
+    "research_local:C:\\Users\\Wazi\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Fisher Simulator.sce"
    ],
    "timescale": 0.85
   },
@@ -2559,7 +2559,7 @@
    "scenario": "Frog Simulator - @wa11p1per",
    "sources": [
     "local_scenarios:E:\\SteamLibrary\\steamapps\\common\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Frog Simulator - @wa11p1per.sce",
-    "research_local:C:\\Users\\袜子\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Frog Simulator - @wa11p1per.sce"
+    "research_local:C:\\Users\\Wazi\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Frog Simulator - @wa11p1per.sce"
    ],
    "timescale": 1.0
   },
@@ -2862,7 +2862,7 @@
    "scenario": "Humanoid Strafe",
    "sources": [
     "local_scenarios:E:\\SteamLibrary\\steamapps\\common\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Humanoid Strafe.sce",
-    "research_local:C:\\Users\\袜子\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Humanoid Strafe.sce"
+    "research_local:C:\\Users\\Wazi\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Humanoid Strafe.sce"
    ],
    "timescale": 1.0
   },
@@ -2933,7 +2933,7 @@
    "scenario": "Humanoid Strafe Flat",
    "sources": [
     "local_scenarios:E:\\SteamLibrary\\steamapps\\common\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Humanoid Strafe Flat.sce",
-    "research_local:C:\\Users\\袜子\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Humanoid Strafe Flat.sce"
+    "research_local:C:\\Users\\Wazi\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Humanoid Strafe Flat.sce"
    ],
    "timescale": 1.0
   },
@@ -3002,7 +3002,7 @@
    "scenario": "KovaaKs Sandbox Intro Scenario",
    "sources": [
     "local_scenarios:E:\\SteamLibrary\\steamapps\\common\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\KovaaKs Sandbox Intro Scenario.sce",
-    "research_local:C:\\Users\\袜子\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\KovaaKs Sandbox Intro Scenario.sce"
+    "research_local:C:\\Users\\Wazi\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\KovaaKs Sandbox Intro Scenario.sce"
    ],
    "timescale": 1.0
   },
@@ -3121,7 +3121,7 @@
    "scenario": "lgc3 Reborn Varied Easy Meso",
    "sources": [
     "local_scenarios:E:\\SteamLibrary\\steamapps\\common\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\lgc3 Reborn Varied Easy Meso.sce",
-    "research_local:C:\\Users\\袜子\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\lgc3 Reborn Varied Easy Meso.sce"
+    "research_local:C:\\Users\\Wazi\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\lgc3 Reborn Varied Easy Meso.sce"
    ],
    "timescale": 1.0
   },
@@ -3156,7 +3156,7 @@
    "scenario": "mccoyfrozentrack",
    "sources": [
     "local_scenarios:E:\\SteamLibrary\\steamapps\\common\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\mccoyfrozentrack.sce",
-    "research_local:C:\\Users\\袜子\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\mccoyfrozentrack.sce"
+    "research_local:C:\\Users\\Wazi\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\mccoyfrozentrack.sce"
    ],
    "timescale": 1.0
   },
@@ -3185,7 +3185,7 @@
    "scenario": "Midair Mix",
    "sources": [
     "local_scenarios:E:\\SteamLibrary\\steamapps\\common\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Midair Mix.sce",
-    "research_local:C:\\Users\\袜子\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Midair Mix.sce"
+    "research_local:C:\\Users\\Wazi\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Midair Mix.sce"
    ],
    "timescale": 1.0
   },
@@ -3202,7 +3202,7 @@
    "scenario": "Narrow Strafe",
    "sources": [
     "local_scenarios:E:\\SteamLibrary\\steamapps\\common\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Narrow Strafe.sce",
-    "research_local:C:\\Users\\袜子\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Narrow Strafe.sce"
+    "research_local:C:\\Users\\Wazi\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Narrow Strafe.sce"
    ],
    "timescale": 1.0
   },
@@ -3249,7 +3249,7 @@
    "scenario": "Night Lantern - @wa11p1per",
    "sources": [
     "local_scenarios:E:\\SteamLibrary\\steamapps\\common\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Night Lantern - @wa11p1per.sce",
-    "research_local:C:\\Users\\袜子\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Night Lantern - @wa11p1per.sce"
+    "research_local:C:\\Users\\Wazi\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Night Lantern - @wa11p1per.sce"
    ],
    "timescale": 1.0
   },
@@ -3330,7 +3330,7 @@
    "scenario": "Pasu SuperbAim Easy",
    "sources": [
     "local_scenarios:E:\\SteamLibrary\\steamapps\\common\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Pasu SuperbAim Easy.sce",
-    "research_local:C:\\Users\\袜子\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Pasu SuperbAim Easy.sce"
+    "research_local:C:\\Users\\Wazi\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Pasu SuperbAim Easy.sce"
    ],
    "timescale": 0.94
   },
@@ -3409,7 +3409,7 @@
    "scenario": "Piano Tiles I 50% SLOW",
    "sources": [
     "local_scenarios:E:\\SteamLibrary\\steamapps\\common\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Piano Tiles I 50% SLOW.sce",
-    "research_local:C:\\Users\\袜子\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Piano Tiles I 50% SLOW.sce"
+    "research_local:C:\\Users\\Wazi\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Piano Tiles I 50% SLOW.sce"
    ],
    "timescale": 1.0
   },
@@ -3450,7 +3450,7 @@
    "scenario": "Pokeball 5 Sphere Hipfire Extra Small",
    "sources": [
     "local_scenarios:E:\\SteamLibrary\\steamapps\\common\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Pokeball 5 Sphere Hipfire Extra Small.sce",
-    "research_local:C:\\Users\\袜子\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Pokeball 5 Sphere Hipfire Extra Small.sce"
+    "research_local:C:\\Users\\Wazi\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Pokeball 5 Sphere Hipfire Extra Small.sce"
    ],
    "timescale": 1.0
   },
@@ -3565,7 +3565,7 @@
    "scenario": "POPCORN",
    "sources": [
     "local_scenarios:E:\\SteamLibrary\\steamapps\\common\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\POPCORN.sce",
-    "research_local:C:\\Users\\袜子\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\POPCORN.sce"
+    "research_local:C:\\Users\\Wazi\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\POPCORN.sce"
    ],
    "timescale": 1.0
   },
@@ -3652,7 +3652,7 @@
    "scenario": "Pressure Aiming - 10 Targets",
    "sources": [
     "local_scenarios:E:\\SteamLibrary\\steamapps\\common\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Pressure Aiming - 10 Targets.sce",
-    "research_local:C:\\Users\\袜子\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Pressure Aiming - 10 Targets.sce"
+    "research_local:C:\\Users\\Wazi\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Pressure Aiming - 10 Targets.sce"
    ],
    "timescale": 1.0
   },
@@ -3705,7 +3705,7 @@
    "scenario": "Pressure Aiming - 7 Targets",
    "sources": [
     "local_scenarios:E:\\SteamLibrary\\steamapps\\common\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Pressure Aiming - 7 Targets.sce",
-    "research_local:C:\\Users\\袜子\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Pressure Aiming - 7 Targets.sce"
+    "research_local:C:\\Users\\Wazi\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Pressure Aiming - 7 Targets.sce"
    ],
    "timescale": 1.0
   },
@@ -3854,7 +3854,7 @@
    "scenario": "Reactive Flick",
    "sources": [
     "local_scenarios:E:\\SteamLibrary\\steamapps\\common\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Reactive Flick.sce",
-    "research_local:C:\\Users\\袜子\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Reactive Flick.sce"
+    "research_local:C:\\Users\\Wazi\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Reactive Flick.sce"
    ],
    "timescale": 1.0
   },
@@ -3887,7 +3887,7 @@
    "scenario": "Reflex Flick - Easy",
    "sources": [
     "local_scenarios:E:\\SteamLibrary\\steamapps\\common\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Reflex Flick - Easy.sce",
-    "research_local:C:\\Users\\袜子\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Reflex Flick - Easy.sce"
+    "research_local:C:\\Users\\Wazi\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Reflex Flick - Easy.sce"
    ],
    "timescale": 1.0
   },
@@ -3904,7 +3904,7 @@
    "scenario": "Reflex Flick - Fair",
    "sources": [
     "local_scenarios:E:\\SteamLibrary\\steamapps\\common\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Reflex Flick - Fair.sce",
-    "research_local:C:\\Users\\袜子\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Reflex Flick - Fair.sce"
+    "research_local:C:\\Users\\Wazi\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Reflex Flick - Fair.sce"
    ],
    "timescale": 1.0
   },
@@ -3921,7 +3921,7 @@
    "scenario": "Reflex Flick - Hard",
    "sources": [
     "local_scenarios:E:\\SteamLibrary\\steamapps\\common\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Reflex Flick - Hard.sce",
-    "research_local:C:\\Users\\袜子\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Reflex Flick - Hard.sce"
+    "research_local:C:\\Users\\Wazi\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Reflex Flick - Hard.sce"
    ],
    "timescale": 1.0
   },
@@ -3944,7 +3944,7 @@
    "scenario": "Revolving Tracking",
    "sources": [
     "local_scenarios:E:\\SteamLibrary\\steamapps\\common\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Revolving Tracking.sce",
-    "research_local:C:\\Users\\袜子\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Revolving Tracking.sce"
+    "research_local:C:\\Users\\Wazi\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Revolving Tracking.sce"
    ],
    "timescale": 1.0
   },
@@ -4129,7 +4129,7 @@
    "scenario": "Skeet Tracking",
    "sources": [
     "local_scenarios:E:\\SteamLibrary\\steamapps\\common\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Skeet Tracking.sce",
-    "research_local:C:\\Users\\袜子\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Skeet Tracking.sce"
+    "research_local:C:\\Users\\Wazi\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Skeet Tracking.sce"
    ],
    "timescale": 1.0
   },
@@ -4284,7 +4284,7 @@
    "scenario": "Surge Tags Training Clicking",
    "sources": [
     "local_scenarios:E:\\SteamLibrary\\steamapps\\common\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Surge Tags Training Clicking.sce",
-    "research_local:C:\\Users\\袜子\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Surge Tags Training Clicking.sce"
+    "research_local:C:\\Users\\Wazi\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Surge Tags Training Clicking.sce"
    ],
    "timescale": 1.0
   },
@@ -4537,7 +4537,7 @@
    "scenario": "Tile Frenzy 180 Strafing Tracking",
    "sources": [
     "local_scenarios:E:\\SteamLibrary\\steamapps\\common\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Tile Frenzy 180 Strafing Tracking.sce",
-    "research_local:C:\\Users\\袜子\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Tile Frenzy 180 Strafing Tracking.sce",
+    "research_local:C:\\Users\\Wazi\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Tile Frenzy 180 Strafing Tracking.sce",
     "workshop:SteamLibrary/1622707102:E:\\SteamLibrary\\steamapps\\workshop\\content\\824270\\1622707102\\Tile Frenzy 180 Strafing Tracking.sce"
    ],
    "timescale": 1.0
@@ -4891,7 +4891,7 @@
    "scenario": "Valorant Fireworks Flick Horizontal",
    "sources": [
     "local_scenarios:E:\\SteamLibrary\\steamapps\\common\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Valorant Fireworks Flick Horizontal.sce",
-    "research_local:C:\\Users\\袜子\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Valorant Fireworks Flick Horizontal.sce"
+    "research_local:C:\\Users\\Wazi\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Valorant Fireworks Flick Horizontal.sce"
    ],
    "timescale": 1.0
   },
@@ -4914,7 +4914,7 @@
    "scenario": "Valorant Fireworks Flick Horizontal - Far",
    "sources": [
     "local_scenarios:E:\\SteamLibrary\\steamapps\\common\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Valorant Fireworks Flick Horizontal - Far.sce",
-    "research_local:C:\\Users\\袜子\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Valorant Fireworks Flick Horizontal - Far.sce"
+    "research_local:C:\\Users\\Wazi\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Valorant Fireworks Flick Horizontal - Far.sce"
    ],
    "timescale": 1.0
   },
@@ -4943,7 +4943,7 @@
    "scenario": "Valorant One Taps",
    "sources": [
     "local_scenarios:E:\\SteamLibrary\\steamapps\\common\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Valorant One Taps.sce",
-    "research_local:C:\\Users\\袜子\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Valorant One Taps.sce"
+    "research_local:C:\\Users\\Wazi\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Valorant One Taps.sce"
    ],
    "timescale": 1.0
   },
@@ -5018,7 +5018,7 @@
    "scenario": "Valorant Small Flicks",
    "sources": [
     "local_scenarios:E:\\SteamLibrary\\steamapps\\common\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Valorant Small Flicks.sce",
-    "research_local:C:\\Users\\袜子\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Valorant Small Flicks.sce"
+    "research_local:C:\\Users\\Wazi\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Valorant Small Flicks.sce"
    ],
    "timescale": 1.0
   },
@@ -5083,7 +5083,7 @@
    "scenario": "Vertical Smoothness Training Very Easy",
    "sources": [
     "local_scenarios:E:\\SteamLibrary\\steamapps\\common\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Vertical Smoothness Training Very Easy.sce",
-    "research_local:C:\\Users\\袜子\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Vertical Smoothness Training Very Easy.sce"
+    "research_local:C:\\Users\\Wazi\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Vertical Smoothness Training Very Easy.sce"
    ],
    "timescale": 1.0
   },
@@ -5872,7 +5872,7 @@
    "scenario": "WHJ 1w2ts Smallflicks Hard",
    "sources": [
     "local_scenarios:E:\\SteamLibrary\\steamapps\\common\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\WHJ 1w2ts Smallflicks Hard.sce",
-    "research_local:C:\\Users\\袜子\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\WHJ 1w2ts Smallflicks Hard.sce"
+    "research_local:C:\\Users\\Wazi\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\WHJ 1w2ts Smallflicks Hard.sce"
    ],
    "timescale": 1.0
   },
@@ -5907,7 +5907,7 @@
    "scenario": "WHJ 1w4ts Clusters Easy",
    "sources": [
     "local_scenarios:E:\\SteamLibrary\\steamapps\\common\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\WHJ 1w4ts Clusters Easy.sce",
-    "research_local:C:\\Users\\袜子\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\WHJ 1w4ts Clusters Easy.sce"
+    "research_local:C:\\Users\\Wazi\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\WHJ 1w4ts Clusters Easy.sce"
    ],
    "timescale": 1.0
   },
@@ -5936,7 +5936,7 @@
    "scenario": "WHJ 3t Wide Hard",
    "sources": [
     "local_scenarios:E:\\SteamLibrary\\steamapps\\common\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\WHJ 3t Wide Hard.sce",
-    "research_local:C:\\Users\\袜子\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\WHJ 3t Wide Hard.sce"
+    "research_local:C:\\Users\\Wazi\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\WHJ 3t Wide Hard.sce"
    ],
    "timescale": 1.0
   },
@@ -5977,7 +5977,7 @@
    "scenario": "WHJ 5 Sphere Hipfire Hard",
    "sources": [
     "local_scenarios:E:\\SteamLibrary\\steamapps\\common\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\WHJ 5 Sphere Hipfire Hard.sce",
-    "research_local:C:\\Users\\袜子\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\WHJ 5 Sphere Hipfire Hard.sce"
+    "research_local:C:\\Users\\Wazi\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\WHJ 5 Sphere Hipfire Hard.sce"
    ],
    "timescale": 1.0
   },
@@ -6018,7 +6018,7 @@
    "scenario": "WHJ 5 Sphere Hipfire Pokeball Easy",
    "sources": [
     "local_scenarios:E:\\SteamLibrary\\steamapps\\common\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\WHJ 5 Sphere Hipfire Pokeball Easy.sce",
-    "research_local:C:\\Users\\袜子\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\WHJ 5 Sphere Hipfire Pokeball Easy.sce"
+    "research_local:C:\\Users\\Wazi\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\WHJ 5 Sphere Hipfire Pokeball Easy.sce"
    ],
    "timescale": 1.0
   },
@@ -6035,7 +6035,7 @@
    "scenario": "WHJ [2 MINUTE REST BREAK]",
    "sources": [
     "local_scenarios:E:\\SteamLibrary\\steamapps\\common\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\WHJ [2 MINUTE REST BREAK].sce",
-    "research_local:C:\\Users\\袜子\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\WHJ [2 MINUTE REST BREAK].sce"
+    "research_local:C:\\Users\\Wazi\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\WHJ [2 MINUTE REST BREAK].sce"
    ],
    "timescale": 1.0
   },
@@ -6052,7 +6052,7 @@
    "scenario": "WHJ AdjustTrack Easy",
    "sources": [
     "local_scenarios:E:\\SteamLibrary\\steamapps\\common\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\WHJ AdjustTrack Easy.sce",
-    "research_local:C:\\Users\\袜子\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\WHJ AdjustTrack Easy.sce"
+    "research_local:C:\\Users\\Wazi\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\WHJ AdjustTrack Easy.sce"
    ],
    "timescale": 0.675
   },
@@ -6069,7 +6069,7 @@
    "scenario": "WHJ AdjustTrack Hard",
    "sources": [
     "local_scenarios:E:\\SteamLibrary\\steamapps\\common\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\WHJ AdjustTrack Hard.sce",
-    "research_local:C:\\Users\\袜子\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\WHJ AdjustTrack Hard.sce"
+    "research_local:C:\\Users\\Wazi\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\WHJ AdjustTrack Hard.sce"
    ],
    "timescale": 0.7
   },
@@ -6086,7 +6086,7 @@
    "scenario": "WHJ Angle3shot Easy",
    "sources": [
     "local_scenarios:E:\\SteamLibrary\\steamapps\\common\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\WHJ Angle3shot Easy.sce",
-    "research_local:C:\\Users\\袜子\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\WHJ Angle3shot Easy.sce"
+    "research_local:C:\\Users\\Wazi\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\WHJ Angle3shot Easy.sce"
    ],
    "timescale": 0.5
   },
@@ -6103,7 +6103,7 @@
    "scenario": "WHJ DynamicRFX Hard",
    "sources": [
     "local_scenarios:E:\\SteamLibrary\\steamapps\\common\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\WHJ DynamicRFX Hard.sce",
-    "research_local:C:\\Users\\袜子\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\WHJ DynamicRFX Hard.sce"
+    "research_local:C:\\Users\\Wazi\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\WHJ DynamicRFX Hard.sce"
    ],
    "timescale": 0.75
   },
@@ -6120,7 +6120,7 @@
    "scenario": "WHJ SmoothStrafeSphere Easy",
    "sources": [
     "local_scenarios:E:\\SteamLibrary\\steamapps\\common\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\WHJ SmoothStrafeSphere Easy.sce",
-    "research_local:C:\\Users\\袜子\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\WHJ SmoothStrafeSphere Easy.sce"
+    "research_local:C:\\Users\\Wazi\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\WHJ SmoothStrafeSphere Easy.sce"
    ],
    "timescale": 0.9
   },
@@ -6137,7 +6137,7 @@
    "scenario": "WHJ SmoothStrafeSphere Hard",
    "sources": [
     "local_scenarios:E:\\SteamLibrary\\steamapps\\common\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\WHJ SmoothStrafeSphere Hard.sce",
-    "research_local:C:\\Users\\袜子\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\WHJ SmoothStrafeSphere Hard.sce"
+    "research_local:C:\\Users\\Wazi\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\WHJ SmoothStrafeSphere Hard.sce"
    ],
    "timescale": 1.0
   },
@@ -6154,7 +6154,7 @@
    "scenario": "WHJ SmoothStrafeSphere Very Easy",
    "sources": [
     "local_scenarios:E:\\SteamLibrary\\steamapps\\common\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\WHJ SmoothStrafeSphere Very Easy.sce",
-    "research_local:C:\\Users\\袜子\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\WHJ SmoothStrafeSphere Very Easy.sce"
+    "research_local:C:\\Users\\Wazi\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\WHJ SmoothStrafeSphere Very Easy.sce"
    ],
    "timescale": 0.9
   },
@@ -6189,7 +6189,7 @@
    "scenario": "WHJ SpeedClick Hard",
    "sources": [
     "local_scenarios:E:\\SteamLibrary\\steamapps\\common\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\WHJ SpeedClick Hard.sce",
-    "research_local:C:\\Users\\袜子\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\WHJ SpeedClick Hard.sce"
+    "research_local:C:\\Users\\Wazi\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\WHJ SpeedClick Hard.sce"
    ],
    "timescale": 0.9
   },
@@ -6212,7 +6212,7 @@
    "scenario": "WHJ TwoShot Pressure Easy",
    "sources": [
     "local_scenarios:E:\\SteamLibrary\\steamapps\\common\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\WHJ TwoShot Pressure Easy.sce",
-    "research_local:C:\\Users\\袜子\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\WHJ TwoShot Pressure Easy.sce"
+    "research_local:C:\\Users\\Wazi\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\WHJ TwoShot Pressure Easy.sce"
    ],
    "timescale": 2.0
   },
@@ -6247,7 +6247,7 @@
    "scenario": "WHJ ww4t Pokeball Easy",
    "sources": [
     "local_scenarios:E:\\SteamLibrary\\steamapps\\common\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\WHJ ww4t Pokeball Easy.sce",
-    "research_local:C:\\Users\\袜子\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\WHJ ww4t Pokeball Easy.sce"
+    "research_local:C:\\Users\\Wazi\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\WHJ ww4t Pokeball Easy.sce"
    ],
    "timescale": 0.8
   },
@@ -6318,7 +6318,7 @@
    "scenario": "Wide Wall 10 Extra Small",
    "sources": [
     "local_scenarios:E:\\SteamLibrary\\steamapps\\common\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Wide Wall 10 Extra Small.sce",
-    "research_local:C:\\Users\\袜子\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Wide Wall 10 Extra Small.sce"
+    "research_local:C:\\Users\\Wazi\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Wide Wall 10 Extra Small.sce"
    ],
    "timescale": 1.0
   },
@@ -6347,7 +6347,7 @@
    "scenario": "Wide Wall 3 Targets",
    "sources": [
     "local_scenarios:E:\\SteamLibrary\\steamapps\\common\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Wide Wall 3 Targets.sce",
-    "research_local:C:\\Users\\袜子\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Wide Wall 3 Targets.sce"
+    "research_local:C:\\Users\\Wazi\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Wide Wall 3 Targets.sce"
    ],
    "timescale": 1.0
   },
@@ -6394,7 +6394,7 @@
    "scenario": "Wide Wall 6Targets Pasu Reload",
    "sources": [
     "local_scenarios:E:\\SteamLibrary\\steamapps\\common\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Wide Wall 6Targets Pasu Reload.sce",
-    "research_local:C:\\Users\\袜子\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Wide Wall 6Targets Pasu Reload.sce"
+    "research_local:C:\\Users\\Wazi\\Desktop\\FPSAimTrainer\\FPSAimTrainer\\Saved\\SaveGames\\Scenarios\\Wide Wall 6Targets Pasu Reload.sce"
    ],
    "timescale": 0.7
   },

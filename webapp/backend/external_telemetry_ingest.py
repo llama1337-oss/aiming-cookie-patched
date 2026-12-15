@@ -40,7 +40,7 @@ from .kovaak_ingest import NonRetryableIngestionError, RetryableIngestionError
 
 log = logging.getLogger(__name__)
 
-# 清洗阈值口径对齐 FORMAT.md §6（v2，版本钉死在 docs/EXTERNAL_TELEMETRY_IMPORT.md）。
+# Cleaning thresholds aligned with FORMAT.md §6 (v2, version pinned in docs/EXTERNAL_TELEMETRY_IMPORT.md).
 SUPPORTED_FORMAT_VERSION = store.SUPPORTED_FORMAT_VERSION
 IMPORT_PARSER_VERSION = store.IMPORT_PARSER_VERSION
 T2K_LONG_SECONDS = 2.0
@@ -49,8 +49,8 @@ _PAIR_TOLERANCE_MS = 1000
 _DIAGNOSTIC_CANDIDATE_LIMIT = 10
 _RETRY_WINDOW_SECONDS = 10 * 60.0
 _SOURCE_TS_RE = re.compile(r"_(\d{2})(\d{2})_(\d{6})\.jsonl$", re.IGNORECASE)
-# 已知目标数交叉检查只认标签里显式写出数量的场景（如 "1wall 6targets small"）；
-# 没有官方目标数知识时不检查（gate=unknown）。
+# The known-target-count cross-check only applies to scenarios whose label explicitly states the count (e.g. "1wall 6targets small");
+# without official target-count knowledge, no check is done (gate=unknown).
 _KNOWN_TARGET_COUNT_RE = re.compile(r"(\d+)\s*targets", re.IGNORECASE)
 
 _SUMMARY_KEYS = ("imported", "revised", "skipped", "rejected", "proposal_patches", "failed")
@@ -142,7 +142,7 @@ def summarize_frames(payload: bytes) -> dict:
             bad_lines += 1
             continue
         if record.get("ev") != "frame":
-            # 未来事件（input/cam）一期不受支持：可观测、不崩溃（§1.2 版本门）。
+            # Future events (input/cam) are unsupported in phase 1: observable, no crash (§1.2 version gate).
             unsupported_events += 1
             continue
         frame_lines += 1
@@ -163,9 +163,9 @@ def summarize_frames(payload: bytes) -> dict:
 def t2k_rollup(lives: list[dict], t_start: float, t_end: float) -> dict:
     """Deterministic target-channel T2K summary over the round's own window.
 
-    口径照抄 session_quant 系列（已对拍 ±0.001s）：仅统计窗内出生且在窗内
-    死亡的 life；最后一帧仍存活（death ≥ t_end − ε）的 life 记为 timeout，
-    不入分布。只依赖目标通道 + tr 时基，与灵敏度常数无关。
+    Methodology copied verbatim from the session_quant series (cross-checked to ±0.001s): only counts lives born and
+    dying within the window; a life still alive at the last frame (death ≥ t_end − ε) is recorded as timeout,
+    excluded from the distribution. Depends only on the target channel + tr timebase, independent of sensitivity constants.
     """
     durations = sorted(
         float(life["t_end"]) - float(life["t_start"])
@@ -312,7 +312,7 @@ def scenario_proposal_for(
         scenario = entry.get("scenario")
         if not isinstance(scenario, dict):
             return None
-        proposal = dict(scenario)  # 逐字段原样透传（含置信度/tie_group/candidates）
+        proposal = dict(scenario)  # pass every field through verbatim (incl. confidence/tie_group/candidates)
         proposal["generator"] = data.get("generator")
         proposal["generated_at"] = data.get("generated_at")
         proposal["source"] = "scenario.json"
@@ -331,9 +331,9 @@ def known_target_count(label: object) -> int | None:
 def _sidecar_names(round_file: str) -> tuple[tuple[str, str], ...]:
     """(meta key, source filename) pairs of one round's sidecars (SIDECARS.md §0).
 
-    views/inputs 按轮号 NN 与 round_NN.jsonl 一一对应；bb/merge_manifest 是轮
-    目录级共享件。命名铁律（SIDECARS.md）：旁车不以 round_ 开头，不会被
-    round_*.jsonl glob 误当孤儿轮。
+    views/inputs map one-to-one to round_NN.jsonl by round number NN; bb/merge_manifest are
+    round-directory-level shared files. Naming iron rule (SIDECARS.md): sidecars never start with round_, so they
+    are never mistaken for orphan rounds by the round_*.jsonl glob.
     """
     round_no = round_file[len("round_"):-len(".jsonl")]
     return (
@@ -414,14 +414,14 @@ class ExternalTelemetryWatcher:
         self._last_summary: dict | None = None
         self._recent_candidates: list[dict[str, object]] = []
         self._scan_runs: list[dict] | None = None
-        # 旁车每扫缓存（SIDECARS.md v1）：round_dir -> {文件名: (size, mtime_ns)}，
-        # 只含本次 scan 已稳定的旁车源件。
+        # Per-scan sidecar cache (SIDECARS.md v1): round_dir -> {filename: (size, mtime_ns)},
+        # containing only sidecar source files already stable in this scan.
         self._scan_sidecars: dict[Path, dict[str, tuple[int, int]]] = {}
-        # 上次哈希旁车时的 (size, mtime_ns)：skip 路径据此免重读大文件（幂等快路径）。
+        # (size, mtime_ns) at last sidecar hash: the skip path uses it to avoid rereading large files (idempotent fast path).
         self._hashed_sidecars: dict[Path, tuple[int, int]] = {}
         self._failed_index_dirs: set[Path] = set()
-        # 本次 scan 内冻结副本写失败次数（如 Windows 杀软锁目标文件）：
-        # 不中止 scan，并入 summary["failed"] 可观测。
+        # Count of frozen-copy write failures within this scan (e.g. Windows antivirus locking the target file):
+        # does not abort the scan; merged into summary["failed"] for observability.
         self._sidecar_write_failures = 0
 
     # ------------------------------------------------------------------ scan
@@ -438,8 +438,8 @@ class ExternalTelemetryWatcher:
         index_files = self._stable_files("rounds_index.json")
         round_files = self._stable_files("round_*.jsonl")
         scenario_files = self._stable_files("scenario.json")
-        # 旁车（FPSAimTrainer SIDECARS.md v1）复用同一稳定检测机制：四个 pattern
-        # 在 _states 里按 (pattern, path) 分槽各扫各的，导入侧只冻结已稳定源件。
+        # Sidecars (FPSAimTrainer SIDECARS.md v1) reuse the same stability detection: the four patterns
+        # are scanned in separate (pattern, path) slots in _states; the import side only freezes stable source files.
         sidecar_patterns = ("views_*.jsonl", "inputs_*.jsonl", "bb.json", "merge_manifest.json")
         sidecar_files = {pattern: self._stable_files(pattern) for pattern in sidecar_patterns}
         with self._lock:
@@ -466,8 +466,8 @@ class ExternalTelemetryWatcher:
             seen_index_paths = {path for path in self.watch_root.rglob("rounds_index.json") if path.is_file()}
         except OSError:
             seen_index_paths = set(index_files)
-        # 尚未成功解析的 index（未稳定/半写失败）：其目录树下本轮文件暂不做
-        # 孤立导入，等 index 就绪走带完整元数据的导入路径，避免重复身份。
+        # Indexes not yet parsed successfully (unstable/half-written failures): skip orphan import of this pass's files
+        # under their directory tree for now; wait until the index is ready and use the full-metadata import path, avoiding duplicate identities.
         self._failed_index_dirs = {path.parent for path in seen_index_paths - set(index_files)}
         covered_round_dirs: set[Path] = set()
         for index_path in index_files:
@@ -508,8 +508,8 @@ class ExternalTelemetryWatcher:
             return []
         stable: list[Path] = []
         with self._lock:
-            # 状态按 (pattern, path) 分槽：三个模式各扫各的稳定计数；本模式消失
-            # 的文件才清槽，不能冲掉其它模式的计数。
+            # State is slotted by (pattern, path): each of the three patterns scans its own stability count; only files that
+            # disappear under this pattern clear their slot, so other patterns' counts must not be wiped.
             current = {(pattern, path) for path in paths}
             self._states = {
                 key: state
@@ -543,8 +543,8 @@ class ExternalTelemetryWatcher:
             payload = index_path.read_bytes()
             index_data = json.loads(payload.decode("utf-8"))
         except (OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
-            # cleaner 批量重写期间读到半成品 → 重试预算，绝不半写 meta。
-            # 其目录树下的轮文件同时挂起孤立导入（等 index 就绪）。
+            # Read a half-written file during a cleaner batch rewrite → use retry budget, never half-write meta.
+            # Round files under its directory tree also have orphan imports suspended (until index is ready).
             self._failed_index_dirs.add(index_path.parent)
             self._handle_retryable(f"index|{self._proposal_key(index_path)}", error, summary)
             return set()
@@ -561,7 +561,7 @@ class ExternalTelemetryWatcher:
             if isinstance(source, dict)
         }
         if index_data.get("format_version") != SUPPORTED_FORMAT_VERSION:
-            # fail-closed：未知版本只进台账，不产 meta（§2.6 质量门 1）。
+            # fail-closed: unknown versions only go into the ledger, no meta is produced (§2.6 quality gate 1).
             self._reject(
                 f"index|{self._proposal_key(index_path)}",
                 UnsupportedFormatVersion(
@@ -649,9 +649,9 @@ class ExternalTelemetryWatcher:
             and previous.get("content_hash") == content_hash
             and existing_meta is not None
         ):
-            # 同内容 skip：旁车可能后到或 merge 重跑变了哈希——先走轻路径补
-            # 冻结+更新 meta.sidecars，不触发 content revision（revisions 只跟
-            # 轮内容哈希，SIDECARS.md v1）。
+            # Same-content skip: sidecars may arrive later or a merge rerun may change the hash -- take the light path first to backfill
+            # freeze + update meta.sidecars, without triggering a content revision (revisions only track the
+            # round content hash, SIDECARS.md v1).
             self._refresh_skip_sidecars(external_id, round_dir, round_file, existing_meta)
             return "skipped"
 
@@ -660,7 +660,7 @@ class ExternalTelemetryWatcher:
         t_end = float(round_entry.get("t_end", frame_stats["t_max"] or 0.0))
         duration = float(round_entry.get("duration", t_end - t_start))
         if duration <= 0 or frame_stats["frame_lines"] <= 0:
-            # 不可信数据不入库，但必须可观测：只记台账，不产 meta。
+            # Untrusted data is not ingested, but must be observable: only record in the ledger, no meta produced.
             raise UnsupportedFormatVersion(
                 f"round {round_entry.get('round')}: duration={duration} frames={frame_stats['frame_lines']}",
                 code="duration_nonpositive",
@@ -674,21 +674,21 @@ class ExternalTelemetryWatcher:
             "duration_positive": "pass",
         }
         known_issues = []
-        # [lives 2026-10-05d] cleaner_short_respawn_merge 两态：flag 数据且死亡
-        # 账本重组成功（reorg_audit.ok：碎段全部并回[无 per-addr 违例] + 无未
-        # 配对局内死亡）时不再挂；坐标推导源（旧 cleaner 数据）、缺 reorg 证据
-        # 的旧 index、或重组仍有违例/unpaired 时保留（fail-closed）。
+        # [lives 2026-10-05d] cleaner_short_respawn_merge has two states: for flag data where the death
+        # ledger reorg succeeded (reorg_audit.ok: all fragments merged back [no per-addr violations] + no un-
+        # paired in-round deaths) it is no longer attached; for coordinate-derived sources (old cleaner data), old index lacking reorg evidence
+        # or reorg still having violations/unpaired, it is kept (fail-closed).
         if not (isinstance(source_reorg_audit, dict)
                 and source_reorg_audit.get("ok") is True):
             known_issues.append("cleaner_short_respawn_merge")
-        # [carryover v2 2026-10-09] 幸存者塌缩（cleaner sanity floor，可观测非门）：
-        # dc 账本死亡数正常而 death_event lives 不足一半 = cleaner 甄别塌缩家族；
-        # 数据 fail-open 照常入库（merge 验收门自己拦），known_issues 显名。
+        # [carryover v2 2026-10-09] Survivor collapse (cleaner sanity floor, observable, not a gate):
+        # dc ledger death count is normal but death_event lives are under half = cleaner identification collapsed for the family;
+        # data is fail-open and ingested as usual (the merge acceptance check gate blocks it itself), named in known_issues.
         if (isinstance(source_survivor_check, dict)
                 and source_survivor_check.get("status") == "collapsed"):
             known_issues.append("cleaner_life_starvation")
-        # [fix 2026-10-09] 盲窗缺记（capture_blind_window）：跳变残差>0 = 采集
-        # 端失明窗内死亡个体时刻不可回溯（如实记损，fail-open 不拦数据）。
+        # [fix 2026-10-09] Blind-window missed records (capture_blind_window): jump residual > 0 = moments of
+        # individuals dying within the capture-side blind window cannot be traced back (loss recorded truthfully, fail-open, data not blocked).
         if (isinstance(source_survivor_check, dict)
                 and source_survivor_check.get("cause") == "capture_blind_window"):
             known_issues.append("capture_blind_window")
@@ -738,14 +738,14 @@ class ExternalTelemetryWatcher:
                 "gates": gates,
                 "discarded": source_discarded,
                 "per_addr_cut_stats": source_cut_stats,
-                # [carryover v2 2026-10-09] additive：塌缩观测（健康局 status=ok
-                # 也透传，供趋势观测）；旧 index 无该键时整体缺席，形状不变。
+                # [carryover v2 2026-10-09] additive: collapse observation (healthy rounds with status=ok
+                # are also passed through, for trend observation); when an old index lacks this key it is omitted entirely and the shape stays unchanged.
                 **({"survivor_check": source_survivor_check}
                    if isinstance(source_survivor_check, dict) else {}),
                 "known_issues": known_issues,
             },
-            # proposal-only：置信度/tie_group/candidates 原样透传，绝不写
-            # config/scenario-overrides.json（§4 标签语义）。
+            # proposal-only: confidence/tie_group/candidates are passed through as-is; never write
+            # config/scenario-overrides.json (§4 label semantics).
             "scenario_proposal": proposal if proposal is not None else {"source": "pending"},
             "pairing": pairing,
             "rollups": {"t2k": t2k_rollup(
@@ -760,7 +760,7 @@ class ExternalTelemetryWatcher:
         outcome = "imported"
         sidecars_recorded = None
         if isinstance(previous, dict) and previous.get("content_hash") not in (None, content_hash):
-            # cleaner 重洗 → 同一 id 下登记 content revision（§2.3）。
+            # cleaner re-clean → register a content revision under the same id (§2.3).
             outcome = "revised"
             sidecars_recorded = (existing_meta or {}).get("sidecars")
             meta["revisions"] = list((existing_meta or {}).get("revisions", [])) + [{
@@ -769,8 +769,8 @@ class ExternalTelemetryWatcher:
                 "superseded_at": meta["imported_at"],
             }]
 
-        # 旁车冻结（SIDECARS.md v1）：指纹进 meta.sidecars，副本与帧同目录、保持
-        # 原名；旁车哈希变化只刷指纹+副本，不触发 content revision。
+        # Sidecar freeze (SIDECARS.md v1): fingerprints go into meta.sidecars, copies sit in the same directory as frames and keep
+        # their original names; a sidecar hash change only refreshes fingerprint + copy and does not trigger a content revision.
         meta["sidecars"] = self._freeze_sidecars(external_id, round_dir, round_file, sidecars_recorded)
         store.write_frozen_frames(external_id, payload)
         store.save_meta(external_id, meta)
@@ -813,16 +813,16 @@ class ExternalTelemetryWatcher:
             and previous.get("content_hash") == content_hash
             and existing_meta is not None
         ):
-            # 同内容 skip 的旁车补齐与带 index 路径同口径（SIDECARS.md v1）。
+            # Sidecar backfill on same-content skip follows the same convention as the indexed path (SIDECARS.md v1).
             self._refresh_skip_sidecars(external_id, round_path.parent, round_path.name, existing_meta)
             summary["skipped"] += 1
             return
-        # 跨 key 同内容去重：cleaner 每次 finalize 覆写共享根下的 rounds_index，
-        # 旧会话的轮会失去索引覆盖而落入 orphan 路径（dedup key 与索引路径不同）。
-        # 若同一个轮文件（round_file 相对路径一致）此前已由带索引路径导入，则按
-        # 同内容 skip 处理，不再二次导入——否则 orphan 贫瘠 meta（targets 空）会以
-        # 更新的 imported_at 在选轮时挤掉完整版本。按 round_file 限定只合并「同一
-        # 物理轮」的两种身份，不会误并不同目录下内容恰好相同的两个轮文件。
+        # Cross-key same-content dedup: on every finalize the cleaner overwrites rounds_index under the shared root,
+        # so rounds from older sessions lose index coverage and fall into the orphan path (dedup key differs from the indexed path).
+        # If the same round file (identical round_file relative path) was already imported via the indexed path, treat it as
+        # a same-content skip and do not import it again; otherwise the sparse orphan meta (empty targets) would, with
+        # a newer imported_at, displace the complete version during round selection. Restricting by round_file only merges the two identities of the 'same
+        # physical round', and never wrongly merges two round files in different directories that happen to have identical content.
         round_rel = self._relative(round_path)
         for candidate in ledger.values():
             if not isinstance(candidate, dict):
@@ -906,7 +906,7 @@ class ExternalTelemetryWatcher:
             "imported_at": _utc_now(),
             "revisions": [],
         }
-        # 旁车冻结（SIDECARS.md v1）：与带 index 路径同口径。
+        # Sidecar freeze (SIDECARS.md v1): same convention as the path with index.
         meta["sidecars"] = self._freeze_sidecars(external_id, round_path.parent, round_path.name, None)
         store.write_frozen_frames(external_id, payload)
         store.save_meta(external_id, meta)
@@ -932,11 +932,11 @@ class ExternalTelemetryWatcher:
     ) -> dict[str, dict]:
         """Freeze this round's stable sidecars; return the meta.sidecars section.
 
-        旁车合同（FPSAimTrainer analysis/external/SIDECARS.md v1）：views/inputs
-        按轮号对应轮文件；bb/merge_manifest 是轮目录级共享件（该目录任一轮导入
-        时各随轮冻结一份，meta 各轮都记指纹）。只消费稳定检测通过的源件；指纹
-        与 recorded 一致时不重读不重冻（幂等），缺/变才写新副本；源件未稳定
-        （merge 重写中）沿用 recorded 旧指纹，稳定后下轮 scan 补齐。
+        Sidecar contract (FPSAimTrainer analysis/external/SIDECARS.md v1): views/inputs
+        map to round files by round number; bb/merge_manifest are shared at the round-directory level (whenever any round in that directory is imported
+        each gets a frozen copy alongside that round, and every round's meta records the fingerprint). Only source files that passed the stability check are consumed; when the fingerprint
+        matches recorded, nothing is re-read or re-frozen (idempotent), and a new copy is written only if missing/changed; if the source file is not yet stable
+        (merge is rewriting it), keep the old recorded fingerprint and let the next scan fill it in once stable.
         """
         stable = self._scan_sidecars.get(round_dir, {})
         section: dict[str, dict] = {}
@@ -950,7 +950,7 @@ class ExternalTelemetryWatcher:
                 section[key] = recorded_fp if known else absent
                 continue
             if known and self._hashed_sidecars.get(path) == stat:
-                # 自上次哈希起 size+mtime 未变：指纹必然一致，不重读大文件。
+                # size+mtime unchanged since the last hash: the fingerprint must match, so don't re-read the large file.
                 section[key] = recorded_fp
                 continue
             try:
@@ -965,16 +965,16 @@ class ExternalTelemetryWatcher:
                 and len(payload) == recorded_fp.get("size")
             ):
                 self._hashed_sidecars[path] = stat
-                section[key] = recorded_fp  # 内容未变：不重写冻结副本
+                section[key] = recorded_fp  # Content unchanged: don't rewrite the frozen copy
                 continue
             fingerprint = {"present": True, "sha256": digest, "size": len(payload)}
             try:
                 store.write_frozen_sidecar(external_id, name, payload)
             except OSError:
-                # 写副本失败（store 内 mkdir/tmp/replace，如 Windows 杀软锁住
-                # 目标文件触发 PermissionError）：降级保留 recorded 指纹并计入
-                # failed；缓存不写入，下轮 scan 的 size+mtime 快路径不生效，
-                # 会重试写副本。失败必须与读失败一样不逃出逐轮错误隔离。
+                # Writing the copy failed (mkdir/tmp/replace inside store, e.g. Windows antivirus locking
+                # the target file triggers PermissionError): degrade by keeping the recorded fingerprint and counting it in
+                # failed; the cache is not written, so the next scan's size+mtime fast path won't apply
+                # and the copy write will be retried. Like read failures, this must not escape the per-round error isolation.
                 self._sidecar_write_failures += 1
                 section[key] = recorded_fp if known else absent
                 continue
@@ -987,8 +987,8 @@ class ExternalTelemetryWatcher:
     ) -> None:
         """Skip-path light refresh: freeze late/changed sidecars, patch meta.sidecars.
 
-        轻路径（同 §2.5 的读-改-写口径）：只动 sidecars 段，不重建 meta、不动
-        revisions/台账；指纹无变化时连 meta 都不重写（幂等，§SIDECARS 后到件）。
+        Light path (same read-modify-write convention as §2.5): touches only the sidecars section, doesn't rebuild meta or touch
+        revisions/the ledger; when fingerprints are unchanged, meta isn't even rewritten (idempotent, §SIDECARS late-arriving files).
         """
         recorded = meta.get("sidecars")
         section = self._freeze_sidecars(external_id, round_dir, round_file, recorded)
@@ -1001,9 +1001,9 @@ class ExternalTelemetryWatcher:
     def _patch_scenario_proposals(self, scenario_files: list[Path], summary: dict) -> None:
         """Single-field patch when a scenario.json appears/changes after import.
 
-        实测 morning 的 scenario.json 曾滞后于轮文件生成；meta 先以 pending
-        落盘，旁车稳定后读-改-写补齐（仍原子，§2.5）。判定基准是各 run 台账
-        记录的旁车 mtime：mtime 未变且 proposal 已非 pending → 不动 meta。
+        In practice, morning's scenario.json was observed lagging behind round-file generation; meta is first written to disk as pending,
+        then filled in via read-modify-write once the sidecar is stable (still atomic, §2.5). The criterion is the sidecar mtime recorded
+        in each run's ledger entry: mtime unchanged and proposal no longer pending → leave meta alone.
         """
         for scenario_path in scenario_files:
             mtime_ns = self._mtime_ns(scenario_path)
@@ -1022,15 +1022,15 @@ class ExternalTelemetryWatcher:
                     if meta is None:
                         continue
                     origin = meta.get("origin", {})
-                    # orphan 轮（无 index）的 origin.round 是合成值，只能按
-                    # round_file 名匹配旁车条目，防止错配到别的轮的标签。
+                    # For orphan rounds (no index), origin.round is synthesized, so sidecar entries can only be matched
+                    # by round_file name, to avoid mismatching another round's label.
                     round_number = int(origin.get("round") or 0) if origin.get("index_file") is not None else 0
                     round_dir = self._round_dir_of(origin.get("round_file"))
                     proposal = scenario_proposal_for(
                         round_dir, round_number, Path(str(origin.get("round_file") or "")).name,
                     )
                     if proposal is None:
-                        continue  # 旁车还没写到本轮（半写/缺 entry）：mtime 保持旧值，下轮再试
+                        continue  # Sidecar hasn't covered this round yet (half-written/missing entry): keep the old mtime, retry on the next scan
                     meta["scenario_proposal"] = proposal
                     store.save_meta(str(entry["external_run_id"]), meta)
                     entry["proposal_mtime_ns"] = mtime_ns

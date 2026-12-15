@@ -34,7 +34,7 @@ def test_fingerprint_changes_when_content_changes(tmp_path):
     path.write_bytes(b"short")
     digest_before, _ = worker.analysis_code_fingerprint([("a.py", path)])
 
-    path.write_bytes(b"longer content")  # size 变化，指纹必变
+    path.write_bytes(b"longer content")  # size changes, so the fingerprint must change
     digest_after, _ = worker.analysis_code_fingerprint([("a.py", path)])
 
     assert digest_before != digest_after
@@ -70,5 +70,5 @@ def test_default_fingerprint_covers_analysis_chain():
     assert len(manifest) == len(worker.ANALYSIS_CODE_FINGERPRINT_FILES)
     for rel in worker.ANALYSIS_CODE_FINGERPRINT_FILES:
         assert any(entry.startswith(f"{rel}:") for entry in manifest)
-    # 进程内缓存：同一进程两次调用返回同值（同 hash 即同代码的前提）。
+    # In-process cache: two calls in the same process return the same value (the premise for "same hash means same code").
     assert worker._analysis_code_fingerprint() == (digest, manifest)

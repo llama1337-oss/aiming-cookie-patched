@@ -41,8 +41,8 @@ _RETRYABLE_CODES = {
     "raw_snapshot_timed_out",
     "raw_snapshot_failed",
     "raw_snapshot_unavailable",
-    # 传输层被腐蚀的症状（0930 提案 D）：按可重试处理，收尾管线稍后自动
-    # 重试，而不是把整局视频判成终态失败。
+    # Symptoms of a corrupted transport layer (0930 proposal D): treated as retryable; the finalize pipeline automatically
+    # retries later instead of marking the whole round's video as a terminal failure.
     "control_read_failed",
     "control_message_invalid",
 }
@@ -73,8 +73,8 @@ def _exact_object(
 ) -> dict[str, Any]:
     """Exact-key object check with an explicit optional-key allowance.
 
-    ``optional`` 只放宽“额外键”容忍度：必需键仍须全部在场，且不属于
-    ``keys | optional`` 的键依旧拒绝；可选字段值形态不做深度校验。
+    ``optional`` only relaxes tolerance for "extra keys": all required keys must still be present, and keys not in
+    ``keys | optional`` are still rejected; optional field values are not deeply validated for shape.
     """
     if (
         not isinstance(value, dict)
@@ -206,7 +206,7 @@ def _validate_snapshot_barrier(value: object) -> dict[str, object]:
     _strict_int(snapshot.get("pointCount"), "response", minimum=0)
     if covered_through > snapshot_at:
         raise NativeCaptureProtocolError("capture_control_response_schema_invalid")
-    # 盖章机制切换双收：新盖章（墙钟+guard）与旧盖章在切换期并存。
+    # Dual-accept during the stamping-mechanism switch: the new stamp (wall clock + guard) and the old stamp coexist during the transition.
     if snapshot.get("clockSource") not in {"utc_epoch_ms+qpc", "utc_epoch_ms+qpc_guard"}:
         raise NativeCaptureProtocolError("capture_control_response_schema_invalid")
     if snapshot.get("timebaseVersion") != "time_alignment.v2":
@@ -214,8 +214,8 @@ def _validate_snapshot_barrier(value: object) -> dict[str, object]:
     return snapshot
 
 
-# 窗口漂移 replay 的 letterbox 几何事件（病灶 A3）：replay 内可选加性字段，
-# 值形态由消费端 fail-safe 归一，此处只做键级白名单（与落盘 receipt 一致）。
+# Letterbox geometry events for window-drift replay (root issue A3): optional additive field inside replay;
+# value shape is normalized fail-safe by the consumer; here we only whitelist keys (consistent with the on-disk receipt).
 _REPLAY_OPTIONAL_GEOMETRY_KEYS = frozenset({"geometryEvents"})
 
 
@@ -297,9 +297,9 @@ class NativeCaptureClient:
         self._secret = secret
         self._connect_timeout_seconds = float(connect_timeout_seconds)
         self._read_timeout_seconds = float(read_timeout_seconds)
-        # 持久控制连接（0930 提案 C）：本机回环新建 TCP 会被部分安全软件
-        # 随机 RST（实测 8%~39%），控制协议改为惰性建立、串行复用长连接；
-        # 行协议本身严格一问一答，用锁串行化请求即可，无需后台线程。
+        # Persistent control connection (0930 proposal C): new loopback TCP connections get randomly RST by some security software
+        # (measured 8%~39%), so the control protocol now lazily establishes and serially reuses a long-lived connection;
+        # the line protocol itself is strictly one-request-one-response, so serializing requests with a lock suffices; no background thread needed.
         self._control_lock = threading.Lock()
         self._control_connection: socket.socket | None = None
 
@@ -380,8 +380,8 @@ class NativeCaptureClient:
             raise ValueError("native capture export request is invalid")
         for attempt in range(3):
             try:
-                # 导出走独立一次性连接（0930 提案 C）：导出可阻塞数十秒，
-                # 不得占用持久控制连接饿死 status/flush 心跳。
+                # Exports use a separate one-shot connection (0930 proposal C): an export can block for tens of seconds,
+                # so it must not occupy the persistent control connection and starve the status/flush heartbeat.
                 response = self._request_oneshot(
                     {
                         "type": "exportReplay",
@@ -461,11 +461,11 @@ class NativeCaptureClient:
         request: dict[str, object],
         expected_type: str,
     ) -> dict[str, object]:
-        """status / flushRawSnapshot / releaseCaptureSession 走持久控制连接。
+        """status / flushRawSnapshot / releaseCaptureSession go over the persistent control connection.
 
-        惰性建立；锁内串行复用；任何传输层失败（OSError/超时/响应丢失）
-        或响应流腐蚀后作废连接，下次请求自动重连。协议级错误响应（服务端
-        正常返回的 ok:false）不算传输失败，连接保持可用。
+        Lazily established; reused serially under the lock; any transport-layer failure (OSError/timeout/lost response)
+        or a corrupted response stream invalidates the connection, and the next request reconnects automatically. Protocol-level error responses (the server
+        returning ok:false normally) do not count as transport failures; the connection stays usable.
         """
         payload = self._encode_request(request)
         with self._control_lock:
@@ -476,7 +476,7 @@ class NativeCaptureClient:
                     self._control_connection, payload, expected_type,
                 )
             except (NativeCaptureRetryableError, NativeCaptureProtocolError):
-                # 传输层失效或响应流腐蚀后连接状态不可信：作废重连。
+                # Connection state is untrustworthy after transport failure or response-stream corruption: discard and reconnect.
                 self._discard_control_connection()
                 raise
 
@@ -485,10 +485,10 @@ class NativeCaptureClient:
         request: dict[str, object],
         expected_type: str,
     ) -> dict[str, object]:
-        """exportReplay 专用：独立一次性连接。
+        """exportReplay only: a separate one-shot connection.
 
-        导出可在 native 侧阻塞数十秒，绝不能占用/阻塞持久控制连接，
-        否则 status/release 心跳会被饿死。
+        Export can block for tens of seconds on the native side, so it must never occupy/block the persistent control connection,
+        otherwise status/release heartbeats would be starved.
         """
         payload = self._encode_request(request)
         connection = self._open_connection()
@@ -515,7 +515,7 @@ class NativeCaptureClient:
             raise NativeCaptureRetryableError("capture_control_unavailable") from error
         try:
             connection.settimeout(self._read_timeout_seconds)
-            # 控制协议是严格一问一答的小消息：禁 Nagle 省掉合并延迟。
+            # The control protocol uses small, strictly request-response messages: disable Nagle to avoid coalescing delay.
             connection.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
         except OSError as error:
             connection.close()

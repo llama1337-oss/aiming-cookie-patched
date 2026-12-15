@@ -438,7 +438,7 @@ async def recover_stale_jobs(now: str | None = None) -> dict:
                 err = build_error_v1(
                     category="local_cv_runtime",
                     code="stale_lease_exhausted",
-                    message="分析中断且重试次数已用尽，请重新提交或点击重试。",
+                    message="The analysis was interrupted and its retry attempts are exhausted. Please submit again or hit retry.",
                     retryable=True,
                     trace_id=None,
                 )
@@ -492,7 +492,7 @@ async def expire_stalled_analyses(now: str | None = None) -> dict:
             err = build_error_v1(
                 category="local_cv_runtime",
                 code="analysis_stalled",
-                message="分析长时间无进展已被系统回收，请点击重试。",
+                message="Analysis made no progress for too long and was reclaimed by the system. Please click Retry.",
                 retryable=True,
                 trace_id=None,
             )
@@ -521,29 +521,29 @@ async def requeue_for_retry(session_id: int) -> dict:
     async with _QUEUE_LOCK:
         source = _load_session(session_id)
         if source is None:
-            raise RetryNotAllowed("not_found", "session 不存在")
+            raise RetryNotAllowed("not_found", "Session not found")
         if source["status"] != "failed":
             raise RetryNotAllowed(
                 "invalid_status",
-                f"仅 failed 状态可重试，当前为 {source['status']}",
+                f"Only sessions in failed status can be retried; current status is {source['status']}",
             )
         for s in _all_sessions(source["user_id"]):
             if s.get("parent_session_id") == session_id:
                 raise RetryNotAllowed("invalid_status", "this failed attempt already has a retry attempt")
         for s in _all_sessions(source["user_id"]):
             if s.get("status") in ("uploading", "queued", "running"):
-                raise RetryNotAllowed("active_analysis", "已有其它 Analysis 正在进行")
+                raise RetryNotAllowed("active_analysis", "Another Analysis is already in progress")
 
         input_mode = source.get("input_mode") or "video_fallback"
         if input_mode == "video_fallback":
             video_path = source.get("video_path") or ""
             csv_path = source.get("csv_path") or ""
             if not video_path or not os.path.isfile(video_path):
-                raise RetryNotAllowed("missing_video", "输入视频已不存在，请重新上传分析")
+                raise RetryNotAllowed("missing_video", "The input video no longer exists. Please upload it again.")
             if not csv_path or not os.path.isfile(csv_path):
-                raise RetryNotAllowed("missing_csv", "输入 CSV 已不存在，请重新上传分析")
+                raise RetryNotAllowed("missing_csv", "The input CSV no longer exists. Please upload it again.")
         elif not isinstance(source.get("input_snapshot"), dict):
-            raise RetryNotAllowed("missing_snapshot", "分析输入快照不存在，请重新提交分析")
+            raise RetryNotAllowed("missing_snapshot", "The analysis input snapshot no longer exists. Please submit the analysis again.")
 
         parent_group = source.get("task_group_ref") or f"task:{session_id}"
         next_attempt = int(source.get("attempt_number", 1)) + 1
@@ -640,7 +640,7 @@ async def requeue_for_retry(session_id: int) -> dict:
 
     s = await get_session(new_id)
     if s is None:
-        raise RetryNotAllowed("not_found", "session 不存在")
+        raise RetryNotAllowed("not_found", "Session not found")
     return s
 
 
@@ -914,7 +914,7 @@ async def delete_session(session_id: int, user_id: str) -> dict:
         if status not in ("done", "failed"):
             raise SessionNotDeletable(
                 code="active",
-                message="分析进行中，请等完成或失败后再删除",
+                message="An analysis is in progress. Wait until it completes or fails before deleting.",
             )
         _delete_session_file(session_id)
         tombstones = file_store.read_json(_ANALYSES_TOMBSTONES) or []
@@ -1015,12 +1015,12 @@ async def reconcile_analysis_deletions() -> dict[str, int]:
 
 
 def _remove_orphan_workspaces() -> tuple[list[int], int]:
-    """清掉 sessions 根下的孤立分析工作区（目录在、记录文件已不存在）。
+    """Clean up orphaned analysis workspaces under the sessions root (directory exists, record file is gone).
 
-    [ac P0-5 2026-10-11] 级联删除与总量上限清理共用的兜底：记录被删但工作区
-    清理失败的遗留物无任何用户可见入口，按无主产物收敛。移除前重查记录：
-    扫描与移除之间新出现的记录（并发入队）一律跳过——宁可留下次收敛，不冒
-    删掉活工作区的险。返回 (移除的 session_id 列表, 释放字节数)。
+    [ac P0-5 2026-10-11] Fallback shared by cascade deletion and total-size-cap cleanup: leftovers where the record was deleted but
+    workspace cleanup failed have no user-visible entry point, so they are converged as ownerless artifacts. Re-check the record before removal:
+    any record that appears between scan and removal (concurrent enqueue) is always skipped - better to leave it for the next convergence than
+    risk deleting a live workspace. Returns (list of removed session_ids, bytes freed).
     """
     removed: list[int] = []
     freed = 0
@@ -1042,13 +1042,13 @@ def _remove_orphan_workspaces() -> tuple[list[int], int]:
 
 
 async def delete_sessions_for_run(run_id: int, user_id: str) -> dict:
-    """Run 删除级联（[ac P0-5 2026-10-11] 点点拍板三层清理，层 1）。
+    """Run deletion cascade ([ac P0-5 2026-10-11] Diandian's call on three-layer cleanup, layer 1).
 
-    删除训练记录时连带删除该 Run 的全部分析产物：done/failed 分析的记录、
-    工作区与 profile 贡献（与单删一条 Analysis 同语义），外加 sessions 根下
-    的孤立工作区。活动分析（uploading/queued/running）仍拒绝——级联绝不打断
-    在途工作，等完成或失败后重试即可收敛。Run-owned 录像与 Raw 不在此处：
-    它们由 kovaak_run_store.delete_kovaak_run 的证据墓碑链负责。
+    When a training record is deleted, all analysis artifacts of that Run are deleted with it: records of done/failed analyses,
+    workspaces and profile contributions (same semantics as deleting a single Analysis), plus orphaned workspaces
+    under the sessions root. Active analyses (uploading/queued/running) are still refused - the cascade never interrupts
+    in-flight work; retrying after completion or failure converges. Run-owned recordings and Raw are not handled here:
+    they are handled by the evidence tombstone chain of kovaak_run_store.delete_kovaak_run.
     """
     active_ids: list[int] = []
     terminal: list[dict] = []
@@ -1062,7 +1062,7 @@ async def delete_sessions_for_run(run_id: int, user_id: str) -> dict:
     if active_ids:
         raise SessionNotDeletable(
             code="run_analysis_active",
-            message="该训练记录还有进行中的分析，请等完成或失败后再删除",
+            message="This training record still has analyses in progress; please wait until they complete or fail before deleting",
         )
 
     removed_session_ids: list[int] = []

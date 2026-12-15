@@ -80,9 +80,9 @@ def _doc() -> dict:
             {  # C1 example 1 (static threshold), extended with a settings channel
                 "signal": "decel_frac high",
                 "severity": "fix",
-                "text": "减速占比 0.65+：速度峰值后用了较长时间完成减速。",
-                "plain_language_meaning": "速度峰值后用了较长时间完成减速",
-                "expected_result": "decel_frac 向个体校准目标靠近",
+                "text": "Deceleration share 0.65+: took a long time to complete deceleration after the speed peak.",
+                "plain_language_meaning": "Deceleration takes a long time after the peak speed",
+                "expected_result": "decel_frac moves toward the individually calibrated target",
                 "claim_level": "experimental",
                 "metric_refs": ["decel_frac"],
                 "limitations": ["threshold_requires_product_calibration"],
@@ -95,13 +95,13 @@ def _doc() -> dict:
                 "prescriptions": [
                     {
                         "scenario": "pasu",
-                        "reason": "练完整的加速→减速，接近目标时果断完成制动",
-                        "cue": "把减速段当一次独立动作完成",
-                        "purpose": "改善减速段占比",
+                        "reason": "Practice the full accelerate→decelerate arc and commit to the brake near the target",
+                        "cue": "Treat the deceleration phase as a separate, standalone action",
+                        "purpose": "Improve the deceleration-phase share",
                         "target_metrics": ["decel_frac"],
-                        "expected_direction": ["decel_frac 向个体校准目标靠近"],
-                        "retest_after": "在相同场景、设置和证据质量下复测",
-                        "stop_or_adjust_rule": "若目标指标未改善或准确率明显恶化，停止调整并恢复原练法",
+                        "expected_direction": ["decel_frac moves toward the individually calibrated target"],
+                        "retest_after": "Retest under the same scenario, settings, and evidence quality",
+                        "stop_or_adjust_rule": "If the target metric does not improve or accuracy clearly worsens, stop adjusting and return to the previous practice",
                         "source_level": "community_consensus",
                     }
                 ],
@@ -109,7 +109,7 @@ def _doc() -> dict:
             {  # C1 example 2 (sparc version gate)
                 "signal": "sparc low",
                 "severity": "fix",
-                "text": "减速段平滑度 SPARC 偏低：速度轮廓快速波动较多。",
+                "text": "Deceleration-phase smoothness SPARC is low: the velocity profile has many rapid fluctuations.",
                 "claim_level": "experimental",
                 "metric_refs": ["sparc"],
                 "observation_ref": "metric.terminal_control",
@@ -154,15 +154,15 @@ def _doc() -> dict:
             "target_switching": [],
         },
         "archetypes": [
-            {"id": "long_decel", "label": "急加速-长减速型",
+            {"id": "long_decel", "label": "Hard-accel / long-decel profile",
              "conditions": {"decel_frac high": 1.0, "sparc low": 0.5}, "positive": False},
-            {"id": "fluid_precise", "label": "流体精度型", "conditions": {}, "positive": True},
+            {"id": "fluid_precise", "label": "Fluid-precision profile", "conditions": {}, "positive": True},
         ],
         "root_causes": {
             "decel_frac high": [
-                "减速阶段偏长",
-                "证据只能说明减速阶段偏长",
-                "练完整加减速，接近目标时果断完成制动",
+                "The deceleration phase is fairly long",
+                "The evidence only shows the deceleration phase is fairly long",
+                "Practice full acceleration-deceleration, and brake decisively when approaching the target",
             ],
         },
     }
@@ -239,7 +239,7 @@ def test_compile_normalizes_conditions_and_defaults():
     assert compiled.archetypes[1].conditions == {}
     assert compiled.archetypes[0].conditions == {"decel_frac high": 1.0, "sparc low": 0.5}
     assert compiled.root_causes["decel_frac high"] == (
-        "减速阶段偏长", "证据只能说明减速阶段偏长", "练完整加减速，接近目标时果断完成制动",
+        "The deceleration phase is fairly long", "The evidence only shows the deceleration phase is fairly long", "Practice full acceleration-deceleration, and brake decisively when approaching the target",
     )
     assert compiled.source_path is None
 
@@ -480,7 +480,7 @@ def test_total_rules_at_128_boundary_passes():
 def test_archetypes_over_32_rejected():
     doc = _doc()
     doc["archetypes"] = [
-        {"id": f"arch_{i}", "label": f"型{i}", "conditions": {}, "positive": True}
+        {"id": f"arch_{i}", "label": f"Type {i}", "conditions": {}, "positive": True}
         for i in range(33)
     ]
     with pytest.raises(MappingValidationError, match="archetypes exceeds"):
@@ -550,7 +550,7 @@ def test_depth_exceeded_rejected():
         lambda d: d["static_clicking"][0].__setitem__("text", "/absolute/path/instruction"),
         "unsafe text", id="path-text"),
     pytest.param(
-        lambda d: d["static_clicking"][0].__setitem__("text", "长" * 1300),
+        lambda d: d["static_clicking"][0].__setitem__("text", "L" * 1300),
         "overlong text", id="overlong-text"),
 ])
 def test_field_smuggling_rejected(mutator, match):
@@ -585,10 +585,10 @@ def test_missing_family_key_rejected():
 
 
 @pytest.mark.parametrize("triple, match", [
-    pytest.param(["只有一层"], "three copy strings", id="one-layer"),
+    pytest.param(["only one layer"], "three copy strings", id="one-layer"),
     pytest.param(["a", "b", "c", "d"], "three copy strings", id="four-layers"),
-    pytest.param("纯文本", "three copy strings", id="plain-string"),
-    pytest.param(["症状", "物理", 3], "non-empty text", id="non-string-item"),
+    pytest.param("plain text", "three copy strings", id="plain-string"),
+    pytest.param(["symptom", "physical", 3], "non-empty text", id="non-string-item"),
 ])
 def test_root_cause_value_must_be_triple_text(triple, match):
     doc = _doc()
@@ -599,7 +599,7 @@ def test_root_cause_value_must_be_triple_text(triple, match):
 
 def test_root_cause_overlong_item_rejected():
     doc = _doc()
-    doc["root_causes"]["decel_frac high"] = ["a", "b", "长" * 401]
+    doc["root_causes"]["decel_frac high"] = ["a", "b", "L" * 401]
     with pytest.raises(MappingValidationError, match="character limit"):
         _validated(doc)
 
@@ -690,14 +690,14 @@ def test_compile_cache_hit_and_invalidation(tmp_path: Path):
     # The replacement text is shorter, then an ASCII-space pad on an archetype
     # label restores the exact original byte size so only mtime_ns differs.
     changed = _doc()
-    changed["static_clicking"][0]["text"] = "减速占比 0.65+：内容已变更。"
+    changed["static_clicking"][0]["text"] = "Deceleration share 0.65+: content changed."
     payload = json.dumps(changed, ensure_ascii=False)
     pad = (
         len(json.dumps(doc, ensure_ascii=False).encode("utf-8"))
         - len(payload.encode("utf-8"))
     )
     assert pad >= 0
-    changed["archetypes"][0]["label"] = "急加速-长减速型" + " " * pad
+    changed["archetypes"][0]["label"] = "Hard-accel / long-decel profile" + " " * pad
     payload = json.dumps(changed, ensure_ascii=False)
     assert len(payload.encode("utf-8")) == len(
         json.dumps(doc, ensure_ascii=False).encode("utf-8")
@@ -710,10 +710,10 @@ def test_compile_cache_hit_and_invalidation(tmp_path: Path):
     )
     recompiled = mapping_rules.compile_mapping(changed, path=mapping_path)
     assert recompiled is not first
-    assert recompiled.static_rules[0].text == "减速占比 0.65+：内容已变更。"
+    assert recompiled.static_rules[0].text == "Deceleration share 0.65+: content changed."
 
     # Growing the file (size change) invalidates too.
-    changed["root_causes"]["sparc low"] = ["症状", "物理", "训练"]
+    changed["root_causes"]["sparc low"] = ["symptom", "physical", "training"]
     mapping_path.write_text(json.dumps(changed, ensure_ascii=False), encoding="utf-8")
     grew = mapping_rules.compile_mapping(changed, path=mapping_path)
     assert grew is not recompiled

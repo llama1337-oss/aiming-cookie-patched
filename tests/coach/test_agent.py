@@ -19,11 +19,11 @@ from kovaak_tracker.advice import Prescription
 
 def _diag() -> CoachDiagnosis:
     return CoachDiagnosis(
-        profile=ProfileMatch("decel_jitter", "减速抖动型", 1.0, []),
+        profile=ProfileMatch("decel_jitter", "Deceleration-jitter profile", 1.0, []),
         issues=[DiagnosisIssue(
             signal="sparc low", severity="fix", priority=1,
             priority_reason="top",
-            root_causes=[RootCause("symptom", "减速段抖动")],
+            root_causes=[RootCause("symptom", "Jitter during deceleration phase")],
             prescriptions=[],
         )],
         summary={"sparc": {"med": -7.0}},
@@ -34,34 +34,34 @@ def _diag() -> CoachDiagnosis:
 
 def _contract_diag() -> CoachDiagnosis:
     return CoachDiagnosis(
-        profile=ProfileMatch("decel_jitter", "减速抖动观察型", 0.8, []),
+        profile=ProfileMatch("decel_jitter", "Deceleration jitter (observational) type", 0.8, []),
         issues=[DiagnosisIssue(
             signal="sparc low",
             severity="info",
             priority=1,
-            priority_reason="[experimental] 观察项排序第 1",
-            root_causes=[RootCause("symptom", "减速轮廓存在较多快速波动")],
+            priority_reason="[experimental] Observation item ranked #1",
+            root_causes=[RootCause("symptom", "Deceleration profile has many rapid fluctuations")],
             prescriptions=[Prescription(
                 scenario="pasu",
-                reason="练习连续减速",
-                cue="接近目标时让速度连续下降，不要硬停",
-                purpose="减少减速末段的速度波动",
+                reason="Practice continuous deceleration",
+                cue="When approaching the target, let speed drop continuously; don't stop abruptly",
+                purpose="Reduce speed fluctuations at the end of deceleration",
                 target_metrics=["sparc", "reverse_ratio"],
                 expected_direction=["sparc ↑", "reverse_ratio ↓"],
-                retest_after="同场景完成一组后复测",
-                stop_or_adjust_rule="若准确率明显下降，降低速度或放大目标",
+                retest_after="Retest after completing one set in the same scenario",
+                stop_or_adjust_rule="If accuracy drops noticeably, reduce speed or enlarge the target",
                 source_level="community_consensus",
             )],
-            plain_language_meaning="减速过程不够连续",
+            plain_language_meaning="Deceleration is not continuous enough",
             claim_level="experimental",
             metric_refs=["sparc", "reverse_ratio"],
             event_refs=["flick:37"],
             limitations=["threshold_requires_product_calibration"],
-            expected_result="减速更连续，反向修正减少",
+            expected_result="Smoother deceleration, fewer reverse corrections",
             verification={
-                "comparable_requirements": ["相同场景", "相同设置"],
+                "comparable_requirements": ["same scenario", "same settings"],
                 "success_signals": ["sparc ↑", "reverse_ratio ↓"],
-                "insufficient_evidence_behavior": "样本不足时只记录",
+                "insufficient_evidence_behavior": "When samples are insufficient, only record",
                 "raw_payload": {"dx": [123456]},
                 "api_key": "sk-secret-sentinel",
                 "source_path": "/Users/clickist/private.trace",
@@ -90,28 +90,28 @@ def _contract_diag() -> CoachDiagnosis:
 
 def _assert_explanation_contract(payload: dict[str, Any]) -> None:
     issue = payload["issues"][0]
-    assert issue["plain_language_meaning"] == "减速过程不够连续"
+    assert issue["plain_language_meaning"] == "Deceleration is not continuous enough"
     assert issue["claim_level"] == "experimental"
     assert issue["metric_refs"] == ["sparc", "reverse_ratio"]
     assert issue["event_refs"] == ["flick:37"]
     assert issue["limitations"] == ["threshold_requires_product_calibration"]
-    assert issue["expected_result"] == "减速更连续，反向修正减少"
+    assert issue["expected_result"] == "Smoother deceleration, fewer reverse corrections"
     assert issue["verification"] == {
-        "comparable_requirements": ["相同场景", "相同设置"],
+        "comparable_requirements": ["same scenario", "same settings"],
         "success_signals": ["sparc ↑", "reverse_ratio ↓"],
-        "insufficient_evidence_behavior": "样本不足时只记录",
+        "insufficient_evidence_behavior": "When samples are insufficient, only record",
     }
 
     prescription = issue["prescriptions"][0]
     assert prescription == {
         "scenario": "pasu",
-        "reason": "练习连续减速",
-        "cue": "接近目标时让速度连续下降，不要硬停",
-        "purpose": "减少减速末段的速度波动",
+        "reason": "Practice continuous deceleration",
+        "cue": "When approaching the target, let speed drop continuously; don't stop abruptly",
+        "purpose": "Reduce speed fluctuations at the end of deceleration",
         "target_metrics": ["sparc", "reverse_ratio"],
         "expected_direction": ["sparc ↑", "reverse_ratio ↓"],
-        "retest_after": "同场景完成一组后复测",
-        "stop_or_adjust_rule": "若准确率明显下降，降低速度或放大目标",
+        "retest_after": "Retest after completing one set in the same scenario",
+        "stop_or_adjust_rule": "If accuracy drops noticeably, reduce speed or enlarge the target",
         "source_level": "community_consensus",
     }
 

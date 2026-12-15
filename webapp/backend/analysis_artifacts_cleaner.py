@@ -1,20 +1,20 @@
-"""Analysis artifacts 总量上限自动清理（[ac P0-5 2026-10-11] 点点拍板 Steam 方案）.
+"""Automatic cleanup of analysis artifacts by total-size cap ([ac P0-5 2026-10-11] Diandian's call, Steam approach).
 
-三层清理机制的层 2 + 层 3：
+Layers 2 + 3 of the three-layer cleanup mechanism:
 
-- 层 2（总量上限）：分析产物目录（``{DATA_ROOT}/sessions/<id>/`` 工作区）总
-  占用默认上限 **10GB**；超限从最旧的分析产物开始删，直到回落到上限或没有
-  可删产物。用户可在设置调整上限或整体关闭。触发点：应用启动对账一次 +
-  设置保存即刻对账（不挂在分析完成路径上——后台任务与测试/关停生命周期
-  竞态的教训，保持触发点可预测）。
-- 层 3（明示留痕）：自动清理绝不静默——设置里可见可关；每次触发把「删了哪
-  些、各释放多少」写日志并落 ``diagnostics/analysis-cleanup.json`` 快照供
-  设置页展示。
+- Layer 2 (total-size cap): total usage of the analysis artifact directories (``{DATA_ROOT}/sessions/<id>/`` workspaces)
+  has a default cap of **10GB**; when exceeded, delete starting from the oldest analysis artifacts until usage drops back under the cap or no
+  deletable artifacts remain. Users can adjust the cap or disable it entirely in settings. Triggers: one reconciliation at app startup +
+  immediate reconciliation on settings save (not hooked into the analysis-completion path - lesson learned from background tasks racing
+  the test/shutdown lifecycle; keep triggers predictable).
+- Layer 3 (explicit audit trail): auto-cleanup is never silent - visible and disableable in settings; each trigger logs 'what was
+  deleted and how much each freed' and writes a ``diagnostics/analysis-cleanup.json`` snapshot to disk for
+  display on the settings page.
 
-红线（PRD :285 / ARCHITECTURE :242 合同）：上限清理**只删 Analysis-owned
-workspace**，绝不触碰 Run 录像 MP4、Raw trace 等用户证据——那些只有用户
-手动动作（按条目移除 / 删训练记录）才能动。进行中（uploading/queued/
-running）的分析工作区永不清理。
+Red line (PRD :285 / ARCHITECTURE :242 contract): cap cleanup **only deletes Analysis-owned
+workspace**, and never touches user evidence such as Run recording MP4s or Raw traces - those can only be
+removed by explicit user action (remove per entry / delete training record). In-progress (uploading/queued/
+running) analysis workspaces are never cleaned.
 """
 
 from __future__ import annotations
@@ -35,20 +35,20 @@ _LAST_RUN_PATH = "diagnostics/analysis-cleanup.json"
 SETTINGS_SCHEMA_VERSION = "analysis_cleanup_settings.v1"
 LAST_RUN_SCHEMA_VERSION = "analysis_cleanup_run.v1"
 
-# 默认 10GB（点点拍板）；可调边界 1GB–1TB——下限防用户误设 0 变相全删，
-# 上限防 int 溢出式荒谬值。
+# Default 10GB (Diandian's call); adjustable range 1GB–1TB - the lower bound prevents users mistakenly setting 0 and effectively deleting everything,
+# the upper bound prevents absurd int-overflow-style values.
 DEFAULT_LIMIT_BYTES = 10 * 1024**3
 MIN_LIMIT_BYTES = 1 * 1024**3
 MAX_LIMIT_BYTES = 1 * 1024**3 * 1024
 
-# 只清已知终态；未知状态保守跳过（宁可留待下次，不误删未知生命周期）。
+# Only clean known terminal states; unknown states are conservatively skipped (better to leave for next time than wrongly delete an unknown lifecycle).
 _TERMINAL_STATUSES = frozenset({"done", "failed"})
 _ACTIVE_STATUSES = frozenset({"uploading", "queued", "running"})
 
 
 def get_cleanup_settings() -> dict[str, object]:
-    """读取清理设置；缺失/损坏回默认（enabled=True，10GB）——默认开启是
-    拍板语义（无界增长是审计伤口），损坏配置不能让上限失效。"""
+    """Read cleanup settings; fall back to defaults (enabled=True, 10GB) if missing/corrupt - default-on is
+    the signed-off semantics (unbounded growth is an audit wound); corrupt config must not disable the cap."""
     try:
         data = file_store.read_json(_SETTINGS_PATH)
     except (OSError, ValueError):
@@ -69,7 +69,7 @@ def get_cleanup_settings() -> dict[str, object]:
 
 
 def save_cleanup_settings(*, enabled: bool, limit_bytes: int) -> dict[str, object]:
-    """校验并持久化清理设置；返回规范化的设置（供响应投影）。"""
+    """Validate and persist cleanup settings; return the normalized settings (for response projection)."""
     if not isinstance(enabled, bool):
         raise ValueError("enabled must be a boolean")
     if (
@@ -97,10 +97,10 @@ def _session_record(session_id: int) -> dict | None:
 
 
 def _workspace_candidates() -> list[dict[str, object]]:
-    """扫描 sessions 根，产出可清理候选（终态工作区 + 孤立工作区）。
+    """Scan the sessions root and yield cleanable candidates (terminal-state workspaces + orphaned workspaces).
 
-    活动工作区不在候选里；未知状态同样保守跳过。孤立工作区（记录已不存在）
-    是级联/对账失败的遗留物，无用户可见入口，按无主产物参与最旧优先。
+    Active workspaces are not candidates; unknown states are likewise conservatively skipped. Orphaned workspaces (whose records no longer exist)
+    are leftovers from cascade/reconciliation failures with no user-visible entry point, and take part in oldest-first cleanup as ownerless artifacts.
     """
     candidates: list[dict[str, object]] = []
     sessions_root = Path(config.DATA_ROOT) / "sessions"
@@ -130,7 +130,7 @@ def _workspace_candidates() -> list[dict[str, object]]:
             continue
         status = record.get("status")
         if status not in _TERMINAL_STATUSES:
-            # 活动与未知状态一律跳过（含 active 集合之外的未知值）。
+            # Skip all active and unknown statuses (including unknown values outside the active set).
             continue
         created_at = record.get("created_at")
         candidates.append({
@@ -143,7 +143,7 @@ def _workspace_candidates() -> list[dict[str, object]]:
 
 
 def _parse_created_at(raw: object) -> float:
-    """session created_at（ISO 字符串）→ epoch 秒；解析失败回退 0（按最旧处理）。"""
+    """session created_at (ISO string) → epoch seconds; on parse failure fall back to 0 (treated as oldest)."""
     if not isinstance(raw, str) or not raw:
         return 0.0
     try:
@@ -157,10 +157,10 @@ def _parse_created_at(raw: object) -> float:
 def enforce_analysis_artifacts_cap(
     *, settings: dict[str, object] | None = None,
 ) -> dict[str, object]:
-    """执行总量上限清理（同步、纯本地 IO；调用方决定放线程还是事件循环）。
+    """Run total-size cap cleanup (synchronous, local IO only; the caller decides whether to use a thread or the event loop).
 
-    返回 last-run 快照（与落盘的 ``diagnostics/analysis-cleanup.json`` 同构）。
-    关闭时直接返回不落盘（保留上次触发的快照供设置页展示）。
+    Returns the last-run snapshot (same shape as the ``diagnostics/analysis-cleanup.json`` written to disk).
+    When disabled, returns directly without writing to disk (keeping the last triggered snapshot for the settings page to display).
     """
     resolved = settings if settings is not None else get_cleanup_settings()
     enabled = resolved.get("enabled") is True
@@ -200,8 +200,8 @@ def enforce_analysis_artifacts_cap(
         if total <= limit_bytes:
             break
         session_id = int(candidate["session_id"])
-        # 移除前重查记录（防扫描间隙并发出现的新分析被误删）：记录存在且非
-        # 终态 → 跳过；记录缺 → 按扫描时的孤立候选清理。
+        # Re-check the record before removal (guards against new analyses that appeared concurrently during the scan gap being wrongly deleted): record exists and is non-
+        # terminal → skip; record missing → clean up as the orphan candidate found at scan time.
         record = _session_record(session_id)
         if record is not None and (record.get("status") or "") not in _TERMINAL_STATUSES:
             skipped_active += 1
@@ -220,7 +220,7 @@ def enforce_analysis_artifacts_cap(
                 "orphan": bool(candidate["orphan"]),
                 "bytes": size,
             })
-            # 层 3 留痕：每删一个产物一条日志（删了哪个、释放多少）。
+            # Layer 3 audit trail: one log line per removed artifact (which one was deleted, how much was freed).
             log.info(
                 "analysis artifacts cap removed session=%s orphan=%s bytes=%d "
                 "total_before_remaining=%d limit=%d",
@@ -235,7 +235,7 @@ def enforce_analysis_artifacts_cap(
         "limit_bytes": limit_bytes,
         "total_after_bytes": total,
         "removed": removed,
-        # 进行中的工作区不在可清理集里（红线）；这里报数让「为什么不删」可回答。
+        # In-progress workspaces are not in the cleanable set (red line); reporting the count here makes "why wasn't it deleted" answerable.
         "skipped_active": len(active_guard) + skipped_active,
         "error": error,
     }

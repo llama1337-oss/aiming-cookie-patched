@@ -25,64 +25,64 @@ CURRENT_TRAINING_SCHEMA_VERSION = "current_training.v1"
 _CURRENT_TRAINING_ZH_CN = {
     "knowledge:static.flicking-terminal-control@3": {
         "scenario_profile_ref": "scenario:static.1wall_6targets_small@1",
-        "practice_condition": "保持完全相同的静态场景条件，只测试一个终点控制提示。",
-        "cue": "只使用一个动作效果提示：先受控地到达目标，再让点击跟随已经稳定的瞄点。",
+        "practice_condition": "Keep the static-scenario conditions exactly the same and test only one terminal-control cue at a time.",
+        "cue": "Use a single movement cue: arrive at the target under control first, then let the click follow the crosshair that has already settled.",
         "dose_guardrail": (
-            "使用能够清楚判断表现的难度版本，每次只改变一个任务变量；"
-            "如果出现不适，或与提示无关的表现质量明显下降，就停止或降低难度。"
+            "Use a difficulty version that lets you judge performance clearly, and change only one task variable at a time; "
+            "stop or scale down if discomfort appears, or if performance quality drops in ways unrelated to the cue."
         ),
-        "review_date": "下一次可比训练后复查。",
+        "review_date": "Review after the next comparable training session.",
     },
     "knowledge:dynamic.click-error-and-acquisition@3": {
         "scenario_profile_ref": "scenario:dynamic.pasu_small_reload@1",
-        "practice_condition": "保持完全相同的动态场景条件，每次只改变一个易于辨认的运动变量。",
+        "practice_condition": "Keep the dynamic-scenario conditions exactly the same and change only one clearly readable movement variable at a time.",
         "cue": (
-            "选择运动清晰可读的目标；先判断它当前的运动并完成捕获，"
-            "再进行一次有意识的点击，不要追着分数打。"
+            "Pick targets whose motion is clearly readable; first read the target's current motion and complete the acquisition, "
+            "then make one deliberate click—don't chase the score."
         ),
         "dose_guardrail": (
-            "先降低一个运动变量并保持结果质量；不要规定统一的训练时长或命中率目标。"
+            "Lower one movement variable first and keep result quality stable; do not set a uniform training duration or hit-rate target."
         ),
-        "review_date": "下一次可比训练后复查。",
+        "review_date": "Review after the next comparable training session.",
     },
     "knowledge:dynamic.speed-matching-and-reading@3": {
         "scenario_profile_ref": "scenario:dynamic.pasu_small_reload@1",
-        "practice_condition": "保持相同的动态场景条件，每次只改变一个运动特征。",
+        "practice_condition": "Keep the same dynamic-scenario conditions and change only one movement characteristic per session.",
         "cue": (
-            "在一段运动清晰可读的长距离横移中，先匹配方向和速度再点击；"
-            "确认目标改变运动后，先重新判断新的运动。"
+            "In a long, clearly readable strafe, match direction and speed before clicking; "
+            "once the target changes its motion, re-read the new motion first."
         ),
         "dose_guardrail": (
-            "每个训练组只改变速度、变向密度或目标大小中的一项，"
-            "并把高难变体保留为压力测试。"
+            "Change only one of speed, direction-change density, or target size per training set, "
+            "and keep the hardest variants as stress tests."
         ),
-        "review_date": "下一次可比训练后复查。",
+        "review_date": "Review after the next comparable training session.",
     },
     "knowledge:tracking.predictable-speed-matching@3": {
         "scenario_profile_ref": "scenario:tracking.whj_smooth_strafe_sphere_easy@1",
-        "practice_condition": "保持完全相同的可预测运动条件，只测试稳定的速度匹配。",
+        "practice_condition": "Keep the predictable-motion conditions exactly the same and test only steady speed matching.",
         "cue": (
-            "在运动清晰可读的阶段保持相对速度稳定，使用小幅修正，避免反复大幅追回。"
+            "Hold relative speed steady while the motion is clearly readable, using small corrections instead of repeatedly catching up with large ones."
         ),
         "dose_guardrail": (
-            "先使用运动清晰可读的脚本；测试迁移时，只改变速度或运动阶段中的一项。"
+            "Start with scripts whose motion is clearly readable; when testing transfer, change only one of speed or motion phase."
         ),
-        "review_date": "下一次可比训练后复查。",
+        "review_date": "Review after the next comparable training session.",
     },
     "knowledge:switching.transition-and-arrival@3": {
         "scenario_profile_ref": "scenario:switching.beants_larger@1",
         "practice_condition": (
-            "保持完全相同的 beanTS Larger 场景条件；"
-            "每个训练组只关注切换移动或到达稳定中的一项。"
+            "Keep the beanTS Larger scenario conditions exactly the same; "
+            "each training set focuses on either transition movement or arrival stability."
         ),
         "cue": (
-            "分别练习切换移动和到达：确认上一个目标后离开，直接移动到下一个目标，"
-            "并在第一枪前完成稳定。"
+            "Practice transitions and arrivals separately: confirm the previous target, leave it, move straight to the next target, "
+            "and settle before the first shot."
         ),
         "dose_guardrail": (
-            "每个训练组只改变布局距离、方向或目标数量中的一项，并持续关注结果质量。"
+            "Change only one of layout distance, direction, or target count per training set, and keep watching result quality."
         ),
-        "review_date": "下一次可比训练后复查。",
+        "review_date": "Review after the next comparable training session.",
     },
 }
 
@@ -278,10 +278,10 @@ def _safe_presentation_timestamp(value: object) -> str | None:
 
 _PRESENTATION_LABEL_TEXTS = {
     "zh-CN": {
-        "unnamed_scenario": "未命名场景",
-        "training_unknown": "训练时间未知",
-        "analysis_pending": "分析尚未完成",
-        "template": "{scenario} | 训练：{training} | 分析：{analysis}",
+        "unnamed_scenario": "Unnamed scenario",
+        "training_unknown": "training time unknown",
+        "analysis_pending": "analysis not finished yet",
+        "template": "{scenario} | Trained: {training} | Analyzed: {analysis}",
     },
     "en-US": {
         "unnamed_scenario": "Unnamed scenario",
@@ -1256,10 +1256,10 @@ def _local_scenario_names() -> set[str] | None:
     """Installed KovaaK scenario names, normalized; None when detection fails.
 
     None (unknown) is distinct from an empty set (KovaaK found, no scenarios):
-    the frontend only marks a plan item "本机未装" on an explicit False. 用
-    resolve_kovaak_scenario_names 的合并口径（多库安装合并全部安装目录），与
-    /kovaak-scenarios 保持同源，避免多库机器两边答案不同。归一化留在本侧
-    （config 返回未归一化的文件名词干）。
+    the frontend only marks a plan item "not installed locally" on an explicit False. Uses
+    the merged basis of resolve_kovaak_scenario_names (multi-library installs merge all install dirs), keeping it
+    same-source with /kovaak-scenarios so multi-library machines don't get different answers. Normalization stays on this side
+    (config returns un-normalized filename stems).
     """
     try:
         from .config import resolve_kovaak_scenario_names
@@ -1318,16 +1318,16 @@ def _reviewed_scenario(scenario_profile_ref_value: object) -> tuple[str | None, 
 
 
 def _coach_payload_items(plan_payload: Mapping[str, object] | None) -> list[dict[str, object]]:
-    """Coach 生成计划的 per-item 读侧回退投影。
+    """Read-side per-item fallback projection for coach-generated plans.
 
-    sidecar 的 training_plan.generate_draft 不物化 per-item 记录（doc["items"]
-    为空），item 以 plan-builder 的口语化字段（name/what/when/dose/...）存在
-    plan_payload.items 里。这里把它们归一化成 build_current_training_v1 可
-    渲染的条目，只在 items 注册表为空时使用；字段名映射：
-    what/when → practice_condition、dose → dose_guardrail、
-    acceptance/forbidden → cue。
-    （negative_feedback → observation 的映射已删：训练卡 1.0.0 起不再展示
-    观察栏，投影层 observation 恒 None，翻译无人消费。）
+    The sidecar's training_plan.generate_draft does not materialize per-item records (doc["items"]
+    is empty); items live in plan_payload.items as plan-builder's colloquial fields (name/what/when/dose/...).
+    Here we normalize them into entries that build_current_training_v1 can
+    render, used only when the items registry is empty; field-name mapping:
+    what/when → practice_condition, dose → dose_guardrail,
+    acceptance/forbidden → cue.
+    (The negative_feedback → observation mapping was removed: since training card 1.0.0 the observation
+    column is no longer shown, projection-layer observation is always None, and nobody consumes the translation.)
     """
     if not isinstance(plan_payload, Mapping):
         return []
@@ -1335,7 +1335,7 @@ def _coach_payload_items(plan_payload: Mapping[str, object] | None) -> list[dict
     if isinstance(raw_items, (str, bytes)) or not isinstance(raw_items, Sequence):
         return []
 
-    def _entry_text(entry: Mapping[str, object], *keys: str, separator: str = "；") -> str | None:
+    def _entry_text(entry: Mapping[str, object], *keys: str, separator: str = "; ") -> str | None:
         parts = []
         for key in keys:
             value = entry.get(key)

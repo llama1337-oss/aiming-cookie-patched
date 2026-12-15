@@ -247,13 +247,13 @@ async def test_local_directories_reports_watcher_health_from_live_service(
 ) -> None:
     monkeypatch.setattr(config, "DATA_ROOT", tmp_path / "data")
     cases = [
-        # 候选目录为 0：自动发现失败且未确认过目录。
+        # 0 candidate directories: auto-discovery failed and no directory was ever confirmed.
         (_watcher_snapshot(), "no_candidates"),
-        # watcher 在盯但目录已消失。
+        # The watcher is watching, but the directory has disappeared.
         (_watcher_snapshot({"directory_state": "directory_missing", "supported_count": 0}), "not_exporting"),
-        # 目录存在但识别到的受支持文件数为 0（大概率没开统计导出）。
+        # Directory exists but 0 supported files were recognized (most likely stats export is not enabled).
         (_watcher_snapshot({"directory_state": "ready", "supported_count": 0}), "not_exporting"),
-        # 已有数据：不提示任何引导卡片。
+        # Data already present: show no onboarding card.
         (_watcher_snapshot(
             {"directory_state": "ready", "supported_count": 2},
             {"directory_state": "ready", "supported_count": 0},
@@ -313,7 +313,7 @@ async def test_save_reconfigure_runs_off_event_loop_and_keeps_activation(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
-    """reconfigure 内部 join 最长 2s；阻塞期间事件循环必须仍能服务其他请求。"""
+    """reconfigure joins internally for up to 2s; while it blocks, the event loop must still be able to serve other requests."""
     monkeypatch.setattr(config, "DATA_ROOT", tmp_path / "data")
     _clear_kovaak_overrides(monkeypatch)
     stats_dir = tmp_path / "stats"
@@ -343,7 +343,7 @@ async def test_save_reconfigure_runs_off_event_loop_and_keeps_activation(
                 json={"stats_dir": str(stats_dir), "performance_dir": str(performance_dir)},
             ))
             await asyncio.wait_for(asyncio.to_thread(started.wait), timeout=5)
-            # reconfigure 仍在阻塞线程里等待：GET 必须能立即返回。
+            # reconfigure is still waiting in the blocking thread: GET must return immediately.
             probe_task = asyncio.create_task(client.get(
                 "/api/kovaak-local-directories", headers=_desktop_headers(),
             ))

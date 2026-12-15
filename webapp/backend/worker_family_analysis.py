@@ -19,7 +19,7 @@ MISSING_RADIUS_SAMPLES_FILTERED = "missing_radius_samples_filtered"
 
 
 def _sample_geometry_valid(sample: Mapping) -> bool:
-    """样本像素坐标必须为有限数值且在画布合理界内（画布外扩保守余量）。"""
+    """Sample pixel coordinates must be finite numbers within reasonable canvas bounds (canvas expanded by a conservative margin)."""
     x = sample.get("x")
     y = sample.get("y")
     for value in (x, y):
@@ -34,9 +34,9 @@ def _sample_geometry_valid(sample: Mapping) -> bool:
 
 
 def _partition_valid_geometry_samples(samples: list) -> tuple[list, int]:
-    """按几何有效性分区（保持原序），返回 (合法样本, 被剔除数)。
+    """Partition by geometric validity (preserving original order); returns (valid samples, filtered count).
 
-    非 Mapping 样本维持各装样点既有的静默丢弃语义，不计入剔除数。
+    Non-Mapping samples keep each sample-loading site's existing silent-drop semantics and are not counted as filtered.
     """
     valid: list = []
     filtered_count = 0
@@ -51,13 +51,13 @@ def _partition_valid_geometry_samples(samples: list) -> tuple[list, int]:
 
 
 def _partition_measured_radius_samples(samples: list) -> tuple[list, int]:
-    """按半径可测性分区（保持原序），返回 (visible_radius 有限的样本, 被剔除数)。
+    """Partition by radius measurability (preserving original order); returns (samples with finite visible_radius, filtered count).
 
-    bb.json 缺失时 producer 的兜底采样帧记 ``visible_radius=None``（缺测；
-    通道域半径仍是有限常数）。switching 分析器以 ``require_radius=True`` 解析
-    目标轨道，对非有限半径 raise——缺测样本不剔除会从「兜底假数」恶化成
-    「解析报错拖垮整场」。装样侧剔除缺测样本；全被剔除的空轨道交给既有空轨
-    道过滤（不进 payload）。输入应为几何过滤后的样本（元素均为 Mapping）。
+    When bb.json is missing, the producer's fallback sampled frames record ``visible_radius=None`` (unmeasured;
+    the channel-domain radius is still a finite constant). The switching analyzer parses target tracks with ``require_radius=True``
+    and raises on non-finite radii — not filtering unmeasured samples would worsen from 'fallback fake numbers' into
+    'a parse error taking down the whole session'. The sample-loading side filters unmeasured samples; empty tracks with all samples filtered are handed to the existing empty-track
+    filter (not included in payload). Input should be geometry-filtered samples (all elements are Mapping).
     """
     valid: list = []
     filtered_count = 0
@@ -75,7 +75,7 @@ def _partition_measured_radius_samples(samples: list) -> tuple[list, int]:
 
 
 def _mark_quality_limitation(quality: dict, limitation: str) -> None:
-    """把降级标注写进 visual_quality limitations（幂等；仅在确实降级时调用）。"""
+    """Write a degradation note into visual_quality limitations (idempotent; call only when actually degraded)."""
     limitations = list(quality.get("limitations") or [])
     if limitation not in limitations:
         limitations.append(limitation)
@@ -83,7 +83,7 @@ def _mark_quality_limitation(quality: dict, limitation: str) -> None:
 
 
 def _mark_samples_filtered(quality: dict) -> None:
-    """把样本过滤降级写进 visual_quality limitations（仅在确实过滤时调用）。"""
+    """Write the sample-filtering degradation into visual_quality limitations (call only when actually filtered)."""
     _mark_quality_limitation(quality, NONFINITE_OR_OFFSCREEN_SAMPLES_FILTERED)
 
 
@@ -419,21 +419,21 @@ def _tracking_frozen_trace_source(
     job: Mapping[str, object],
     snapshot: Mapping[str, object],
 ) -> dict | None:
-    """冻结 raw input trace 源解析（装样缝/融合 alignment 共用取数源）。
+    """Resolve the frozen raw input trace source (shared data source for sample-loading seam / fusion alignment).
 
-    真实遥测路径的队列 job 上 ``input_snapshot.trace`` 可缺席（visual_result
-    由 ``worker._build_external_telemetry_visual_result`` 从 kovaak_run 冻结
-    数据运行时重建，不依赖快照 trace）。取数照同源回退：
+    On the real telemetry path, ``input_snapshot.trace`` may be absent from the queued job (visual_result
+    is rebuilt at runtime by ``worker._build_external_telemetry_visual_result`` from kovaak_run frozen
+    data and does not depend on the snapshot trace). Data retrieval falls back along the same source:
 
-    1. 快照 trace available → 原样返回（冻结指纹 fail-closed 契约不变）；
-    2. 否则从 kovaak_run 的 runs 目录冻结 trace bin 取——run 标识与 producer
-       同源（``job.kovaak_run_id``，缺了回落 ``snapshot.run_id``），目录
-       ``{DATA_ROOT}/runs/{run_id}/trace-*.bin``（``kovaak_run_store`` 的 run
-       布局）。运行时计算指纹装源，读取仍经 ``_read_frozen_source_bytes``
-       （读中变更/身份缺失照旧 raise，不做静默降级）。
+    1. Snapshot trace available → return as-is (frozen fingerprint fail-closed contract unchanged);
+    2. Otherwise take the frozen trace bin from the kovaak_run runs directory - the run identifier shares its source with the producer
+       (``job.kovaak_run_id``, falling back to ``snapshot.run_id`` if missing), directory
+       ``{DATA_ROOT}/runs/{run_id}/trace-*.bin`` (the run layout of ``kovaak_run_store``
+       ). The fingerprint is computed at runtime to populate the source; reading still goes through ``_read_frozen_source_bytes``
+       (changes during read / missing identity still raise as before, no silent degrade).
 
-    缺件（无 run 标识 / runs 目录无唯一 trace bin）返回 None，由调用方按既有
-    缺件语义降级，不拖垮整场。
+    Missing pieces (no run identifier / no unique trace bin in the runs directory) return None, and the caller degrades per the existing
+    missing-piece semantics without bringing down the whole session.
     """
     trace = snapshot.get("trace")
     if isinstance(trace, Mapping) and trace.get("availability") == "available":
@@ -478,29 +478,29 @@ def _tracking_player_motion_inputs(
     visual_result: Mapping[str, object],
     window: Mapping[str, object],
 ) -> dict:
-    """S3 装样缝：fused raw input trace 角位置 -> px 域准星运动样本。
+    """S3 sample-loading seam: fused raw input trace angular position -> px-domain crosshair motion samples.
 
-    trace 取数经 ``_tracking_frozen_trace_source``：快照冻结指纹优先，缺件
-    回落 runs 目录冻结 trace bin（同 ``_apply_fused_alignment_metric``）；
-    校准取 calibration_snapshot.cm_per_360 + parsed_stats.dpi。鼠标计数序列经
-    ``build_angular_position_series`` 转窗内相对角位置，再经 ``f*tan()`` 换到
-    与目标投影一致的 px 域（f 取 visual_runtime_selector 的 fov，换算式同
-    ``telemetry_signals`` 的 ``_focal_length_px``；缺 selector 时沿用 103°
-    先例默认）。
+    Trace data is fetched via ``_tracking_frozen_trace_source``: snapshot frozen fingerprint first, missing artifacts
+    fall back to the frozen trace bin in the runs directory (same as ``_apply_fused_alignment_metric``);
+    calibration uses calibration_snapshot.cm_per_360 + parsed_stats.dpi. The mouse count series goes through
+    ``build_angular_position_series`` to get in-window relative angular position, then via ``f*tan()`` into
+    the px domain consistent with target projection (f from the fov of visual_runtime_selector, conversion same as
+    ``_focal_length_px`` in ``telemetry_signals``; without a selector, keep the 103°
+    precedent default).
 
-    px 域方向与投影 ``project_world_to_viewport`` 同域同向，最终 (x, y) 语义
-    是「屏幕像素坐标里的准星运动」：
-    - x：yaw 右正 → x 右正，同 px_x = W/2 + f*tan(dyaw) 的右正方向；yaw 的
-      ±180 wrap 对 tan 无影响（tan 周期 180°），px 序列连续；
-    - y：投影 px_y = H/2 - f*tan(dpitch)（dpitch 为视图角，上正），而角度序列
-      pitch 是屏幕 dy 约定（dy 正 = 向下 = 增，不 wrap），dpitch = -pitch序列，
-      代入得 Δy = +f*tan(pitch序列)：鼠标下移 → y 增，与屏幕 y 向下语义一致。
+    The px-domain direction matches the projection ``project_world_to_viewport`` in domain and direction; final (x, y) semantics
+    are "crosshair motion in screen pixel coordinates":
+    - x: yaw right-positive → x right-positive, same right-positive direction as px_x = W/2 + f*tan(dyaw); yaw's
+      ±180 wrap does not affect tan (tan period 180°), so the px series is continuous;
+    - y: projection px_y = H/2 - f*tan(dpitch) (dpitch is view angle, up-positive), while the angle series
+      pitch follows the screen dy convention (dy positive = down = increasing, no wrap), dpitch = -pitch series,
+      substituting gives Δy = +f*tan(pitch series): mouse moves down → y increases, consistent with screen y-down semantics.
 
-    缺件（窗非法 / trace 缺席或不可解码 / 无校准 cm_per_360 或 DPI / 窗内无
-    点）返回 ``{}``——不拖垮整场，纪律同 ``_switching_press_fusion_inputs``
-    先例；``SourceSnapshotChangedError`` 原样上抛（fail-closed 契约）。
-    ``player_motion_status`` 的既有 unavailable 语义不动（error/on_target
-    几何仍钉死中心）。
+    Missing artifacts (invalid window / trace absent or undecodable / no calibration cm_per_360 or DPI / no in-window
+    points) return ``{}`` -- does not take down the whole session, same discipline as the ``_switching_press_fusion_inputs``
+    precedent; ``SourceSnapshotChangedError`` is re-raised as-is (fail-closed contract).
+    The existing unavailable semantics of ``player_motion_status`` are unchanged (error/on_target
+    geometry remains pinned to the center).
     """
     start_ms = window.get("start_ms")
     end_ms = window.get("end_ms")
@@ -657,17 +657,17 @@ def _apply_fused_alignment_metric(
     analysis_ref: str,
     window: Mapping[str, object],
 ) -> None:
-    """双输入源融合 alignment_latency（合同 ``.zcode/fusion-spec-1005.md`` §二.2）。
+    """Dual-input-source fused alignment_latency (contract ``.zcode/fusion-spec-1005.md`` §II.2).
 
-    锚事件 = 权威击杀 N（producer kill 事件）→ 下一受害目标出生（同轨道
-    kill 前最近一次出生事件，孰晚）；值 = 锚后 trace 角速度流（cm_per_360
-    + DPI 换算）首个（角速度 >= 阈值 且 方向朝目标）桶与锚之差。不需要
-    按压沿。trace 取数经 ``_tracking_frozen_trace_source``：快照冻结指纹
-    优先，缺件回落 runs 目录冻结 trace bin。
+    Anchor event = authoritative kill N (producer kill event) → next victim target spawn (the most recent spawn event on the same track
+    before the kill, whichever is later); value = difference between the anchor and the first post-anchor bucket in the trace angular-velocity stream (cm_per_360
+    + DPI conversion) where (angular velocity >= threshold and direction toward target). No press
+    edge needed. Trace data is fetched via ``_tracking_frozen_trace_source``: snapshot frozen fingerprint
+    first; if missing, falls back to the frozen trace bin in the runs directory.
 
-    前提不满足（kill < 2 / trace 缺席或不可解码 / 校准缺 cm_per_360 或
-    DPI / 无可判方位段）时不改指标——既有 capture 描述子语义原样保留。
-    ``SourceSnapshotChangedError`` 原样上抛（fail-closed 契约）。
+    When preconditions are not met (kill < 2 / trace absent or undecodable / calibration missing cm_per_360 or
+    DPI / no determinable bearing segment) the metric is left unchanged — existing capture descriptor semantics are preserved as-is.
+    ``SourceSnapshotChangedError`` is re-raised as-is (fail-closed contract).
     """
     start_ms = window.get("start_ms")
     end_ms = window.get("end_ms")
@@ -731,7 +731,7 @@ def _apply_fused_alignment_metric(
         times.sort()
 
     def victim_birth_ms(track_ref: str, death_ms: int) -> int:
-        """该轨道 death 前最近一次出生（无出生事件时回退 leave 锚）。"""
+        """Most recent birth on this track before death (falls back to the leave anchor when there is no birth event)."""
         times = births_by_track.get(track_ref) or []
         index = bisect.bisect_right(times, death_ms)
         return times[index - 1] if index > 0 else death_ms
@@ -1057,17 +1057,17 @@ def _switching_press_fusion_inputs(
     visual_result: Mapping[str, object],
     window: Mapping[str, object],
 ) -> dict:
-    """双源按压沿融合（合同 ``.zcode/fusion-spec-1005.md`` §二.1）。
+    """Dual-source press-edge fusion (contract ``.zcode/fusion-spec-1005.md`` §2.1).
 
-    遥测 inputs L_down 沿（producer 的 shot 事件，canonical ms）优先，
-    trace buttons 沿回填/交叉验证（``kovaak_tracker.input_fusion``）。
-    trace 缺席/不可解码/事件束无 shot 沿 → 返回 ``{}``（分析器保持既有
-    占位语义，不让融合缺陷拖垮整场分析）；``SourceSnapshotChangedError``
-    原样上抛（冻结源中途变更是 fail-closed 契约，不归融合降级）。
+    Telemetry inputs L_down edges (producer shot events, canonical ms) take priority;
+    trace buttons edges backfill/cross-validate (``kovaak_tracker.input_fusion``).
+    trace absent/undecodable/event bundle has no shot edges → return ``{}`` (the analyzer keeps its existing
+    placeholder semantics, so fusion defects don't bring down the whole analysis); ``SourceSnapshotChangedError``
+    is re-raised as-is (a frozen source changing mid-way is a fail-closed contract, not a fusion degrade).
 
-    producer 事件束截断（``visual_event_budget_exceeded``）会使 quality
-    停用全部 metric family → 分析器 outcome_only，截断的 shot 序列到不了
-    融合路径，无需另设降级。
+    Producer event bundle truncation (``visual_event_budget_exceeded``) makes quality
+    disable all metric families → analyzer goes outcome_only, so a truncated shot sequence never reaches
+    the fusion path; no separate degrade is needed.
     """
     snapshot = job.get("input_snapshot")
     trace = snapshot.get("trace") if isinstance(snapshot, Mapping) else None
@@ -1115,11 +1115,11 @@ def _telemetry_switching_inputs(
     job: Mapping[str, object],
     visual_result: Mapping[str, object],
 ) -> dict:
-    """遥测真值 visual_result -> target_switching_telemetry_input.v1 组装。
+    """Assemble telemetry ground-truth visual_result -> target_switching_telemetry_input.v1.
 
-    权威击杀 = producer event_bundle 的 kill 事件（生命窗 t_end）；出生与
-    候选可见性 = 冻结 meta 的目标生命窗（producer 同一身份源，按 track+时间
-    配对，失配 fail-closed）。几何样本 = producer 投影的 local_samples。
+    Authoritative kills = kill events from the producer event_bundle (life window t_end); spawns and
+    candidate visibility = target life windows from the frozen meta (same identity source as producer, paired by track+time,
+    fail-closed on mismatch). Geometry samples = local_samples projected by the producer.
     """
     from kovaak_tracker.analysis_evidence import validate_event_bundle_v1
     from . import external_telemetry_store as telemetry_store
@@ -1313,7 +1313,7 @@ def run_target_switching_telemetry_analysis(
     job: dict,
     visual_result: Mapping[str, object],
 ) -> dict:
-    """遥测真值 target_switching 分析（本进程，纯数值，无 CV 子进程）。"""
+    """Telemetry ground-truth target_switching analysis (in this process, purely numeric, no CV subprocess)."""
     from kovaak_tracker.switching_analysis import analyze_target_switching_telemetry_v1
 
     return analyze_target_switching_telemetry_v1(

@@ -1,23 +1,23 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
-"""merge_window_recalibration.py — merge 验收「窗口口径修正」重标定评估（只读）。
+"""merge_window_recalibration.py — recalibration assessment for the merge acceptance check 'window-metric fix' (read-only).
 
-背景：death_aim_check 现役口径 =「死亡前 200ms 窗内 准星→目标最后已知位置 最小夹角」，
-已证实带伪影：垂死目标位置停更（死亡动画期检测器持续输出冻结坐标）使样本角误差虚大
-（同局同锚对照：点击口径 0.257° vs 死亡窗口径 21.3°）。
+Background: the current death_aim_check metric = 'minimum angle from crosshair to target's last known position within the 200ms window before death',
+proven to carry an artifact: a dying target's position stops updating (the detector keeps emitting frozen coordinates during the death animation), inflating per-sample angular error
+(same-round, same-anchor comparison: click metric 0.257° vs death-window metric 21.3°).
 
-本脚本对本地真实语料的每种历史洗法逐 life 计算四种口径并对照：
-  deathwin    现役口径（基线复现，应与 merge_manifest.aim_check 一致）
-  deathwin_b  候选 b：deathwin + 剔除位置停更(staleness>T)样本（默认 T=0.3s，含敏感性扫描）
-  click_a     候选 a：点击锚口径（kill_click_check 同取数：相机取点击时刻帧、
-              位置取 t_end 前最后样本，配对窗 250ms）
-  click_a2    候选 a 变体：同 a 但位置取样改为点击时刻前最后样本（消 t_end 死亡动画暴露）
+This script computes and compares four metrics per life for each historical wash on the local real corpus:
+  deathwin    current metric (baseline reproduction, should match merge_manifest.aim_check)
+  deathwin_b  candidate b: deathwin + drop stale-position (staleness>T) samples (default T=0.3s, with sensitivity sweep)
+  click_a     candidate a: click-anchor metric (same data selection as kill_click_check: camera takes the click-time frame,
+              position takes the last sample before t_end, pairing window 250ms)
+  click_a2    candidate a variant: same as a but position sampled as the last sample before click time (removes t_end death-animation exposure)
 
-另做错锚证伪：相机锚人为偏移 ±0.5s / ±1.125s（2156 实测场景动力学锁偏量级），
-任一口径在错锚下放行 = 漏放；基线锚下健康洗被拒 = 误杀。
+Also runs wrong-anchor falsification: camera anchor artificially shifted ±0.5s / ±1.125s (magnitude of the measured scenario-dynamics lock offset in 2156);
+any metric passing under a wrong anchor = false pass; a healthy wash rejected under the baseline anchor = false kill.
 
-只读所有输入；输出 JSON 落 .zcode/merge-recal-1006/results.json。
-用法: python scripts/merge_window_recalibration.py [--staleness 0.3]
+All inputs are read-only; JSON output is written to disk at .zcode/merge-recal-1006/results.json.
+Usage: python scripts/merge_window_recalibration.py [--staleness 0.3]
 """
 import argparse
 import bisect
@@ -40,7 +40,7 @@ WIN_S = 0.2
 SHIFTS = (0.0, 0.5, -0.5, 1.125, -1.125)
 
 WASHES = [
-    # (label, round_dir, camera, input)  round_dir = 含 round_*.jsonl 的目录
+    # (label, round_dir, camera, input)  round_dir = directory containing round_*.jsonl
     ("54075_w1", "E:/ACData/external-capture/cleaned/incr/cut-run54075-1791088182490/target_poll_out_1004_122757",
      "E:/ACData/external-capture/sessions/session-261004-122545/camera_probe_out_1004_122755.jsonl",
      "E:/ACData/external-capture/sessions/session-261004-122545/input_log.jsonl"),
@@ -50,32 +50,32 @@ WASHES = [
     ("54078_w1", "E:/ACData/external-capture/cleaned/incr/cut-run54078-1791128943621/target_poll_out_1004_234745",
      "E:/ACData/external-capture/sessions/session-261004-233656/camera_probe_out_1004_234741.jsonl",
      "E:/ACData/external-capture/sessions/session-261004-233656/input_log.jsonl"),
-    ("152319_w54096", "C:/Users/袜子/Desktop/Aiming-cookie/.zcode/verify-152319/cut-run54096-1791185181694/target_poll_out_1005_152319",
+    ("152319_w54096", "C:/Users/Wazi/Desktop/Aiming-cookie/.zcode/verify-152319/cut-run54096-1791185181694/target_poll_out_1005_152319",
      "E:/ACData/external-capture/sessions/session-261005-140049/camera_probe_out_1005_152317.jsonl",
      "E:/ACData/external-capture/sessions/session-261005-140049/input_log.jsonl"),
-    ("152319_w54097", "C:/Users/袜子/Desktop/Aiming-cookie/.zcode/verify-152319/cut-run54097-1791185286697/target_poll_out_1005_152319",
+    ("152319_w54097", "C:/Users/Wazi/Desktop/Aiming-cookie/.zcode/verify-152319/cut-run54097-1791185286697/target_poll_out_1005_152319",
      "E:/ACData/external-capture/sessions/session-261005-140049/camera_probe_out_1005_152317.jsonl",
      "E:/ACData/external-capture/sessions/session-261005-140049/input_log.jsonl"),
-    ("152319_w54098", "C:/Users/袜子/Desktop/Aiming-cookie/.zcode/verify-152319/cut-run54098-1791185370494/target_poll_out_1005_152319",
+    ("152319_w54098", "C:/Users/Wazi/Desktop/Aiming-cookie/.zcode/verify-152319/cut-run54098-1791185370494/target_poll_out_1005_152319",
      "E:/ACData/external-capture/sessions/session-261005-140049/camera_probe_out_1005_152317.jsonl",
      "E:/ACData/external-capture/sessions/session-261005-140049/input_log.jsonl"),
-    ("152319_w54099", "C:/Users/袜子/Desktop/Aiming-cookie/.zcode/verify-152319/cut-run54099-1791185444939/target_poll_out_1005_152319",
+    ("152319_w54099", "C:/Users/Wazi/Desktop/Aiming-cookie/.zcode/verify-152319/cut-run54099-1791185444939/target_poll_out_1005_152319",
      "E:/ACData/external-capture/sessions/session-261005-140049/camera_probe_out_1005_152317.jsonl",
      "E:/ACData/external-capture/sessions/session-261005-140049/input_log.jsonl"),
-    ("152319_w54100", "C:/Users/袜子/Desktop/Aiming-cookie/.zcode/verify-152319/cut-run54100-1791185538499/target_poll_out_1005_152319",
+    ("152319_w54100", "C:/Users/Wazi/Desktop/Aiming-cookie/.zcode/verify-152319/cut-run54100-1791185538499/target_poll_out_1005_152319",
      "E:/ACData/external-capture/sessions/session-261005-140049/camera_probe_out_1005_152317.jsonl",
      "E:/ACData/external-capture/sessions/session-261005-140049/input_log.jsonl"),
-    ("152319_w54101", "C:/Users/袜子/Desktop/Aiming-cookie/.zcode/verify-152319/cut-run54101-1791185634444/target_poll_out_1005_152319",
+    ("152319_w54101", "C:/Users/Wazi/Desktop/Aiming-cookie/.zcode/verify-152319/cut-run54101-1791185634444/target_poll_out_1005_152319",
      "E:/ACData/external-capture/sessions/session-261005-140049/camera_probe_out_1005_152317.jsonl",
      "E:/ACData/external-capture/sessions/session-261005-140049/input_log.jsonl"),
-    ("152319_w54102", "C:/Users/袜子/Desktop/Aiming-cookie/.zcode/verify-152319/cut-run54102-1791185706895/target_poll_out_1005_152319",
+    ("152319_w54102", "C:/Users/Wazi/Desktop/Aiming-cookie/.zcode/verify-152319/cut-run54102-1791185706895/target_poll_out_1005_152319",
      "E:/ACData/external-capture/sessions/session-261005-140049/camera_probe_out_1005_152317.jsonl",
      "E:/ACData/external-capture/sessions/session-261005-140049/input_log.jsonl"),
 ]
 
 
 def load_rounds_and_files(round_dir):
-    """rounds_index 条目 + 各轮 pos_by_addr（与 merge_channels 取数一致）。"""
+    """rounds_index entry + per-round pos_by_addr (same data selection as merge_channels)."""
     idx_path = None
     for cand in (os.path.join(round_dir, "rounds_index.json"),
                  os.path.join(os.path.dirname(round_dir), "rounds_index.json")):
@@ -90,7 +90,7 @@ def load_rounds_and_files(round_dir):
             entry = src
             break
     if entry is None:
-        raise SystemExit("!! source 条目未匹配: %s" % round_dir)
+        raise SystemExit("!! source entry not matched: %s" % round_dir)
     rounds = sorted(entry.get("rounds", []), key=lambda r: r["t_start"])
     per_round_pos = {}
     for r in rounds:
@@ -119,7 +119,7 @@ def load_rounds_and_files(round_dir):
 
 
 def angle_deg(pos, rot, xyz):
-    """merge_channels 同公式：世界系 准星→目标 夹角。"""
+    """Same formula as merge_channels: world-space crosshair→target angle."""
     dx, dy, dz = xyz[0] - pos[0], xyz[1] - pos[1], xyz[2] - pos[2]
     yaw_t = math.degrees(math.atan2(dy, dx))
     pitch_t = math.degrees(math.atan2(dz, math.hypot(dx, dy)))
@@ -128,11 +128,11 @@ def angle_deg(pos, rot, xyz):
 
 
 def collect_lives(entry, rounds, per_round_pos, cam, inp, s):
-    """逐 life 采样点：t_end / 采样停更 / 值冻结(窗内位移速度) / 位置样本 / 点击配对。
+    """Per-life sample points: t_end / sampling stalled / value frozen (in-window displacement speed) / position samples / click pairing.
 
-    伪影机制是「位置值冻结」：死亡动画期检测器每帧重复吐同一坐标，采样间隔照常，
-    采样级 staleness 检测不到——必须量窗内位移速度（cleaner ambient_static_speed
-    =50 cm/s 同源阈值）。"""
+    The artifact mechanism is 'position value freeze': during the death animation the detector repeats the same coordinate every frame while the sampling interval stays normal,
+    so sample-level staleness detection can't catch it — the in-window displacement speed must be measured (same-source threshold as cleaner ambient_static_speed
+    =50 cm/s)."""
     click_epochs = sorted(t + inp["delta"] for t in inp["clicks_perf"])
     clicks_src = [e - s for e in click_epochs]
     lives = []
@@ -149,7 +149,7 @@ def collect_lives(entry, rounds, per_round_pos, cam, inp, s):
                 if k < 0:
                     continue
                 staleness = t_end - pt_ts[k]
-                # 值冻结：[t_end-0.3, t_end] 窗内位置最大位移 → 速度
+                # Value freeze: max position displacement within the [t_end-0.3, t_end] window → speed
                 w_lo = bisect.bisect_left(pt_ts, t_end - 0.3)
                 seg = pts[w_lo:k + 1]
                 move = 0.0
@@ -176,7 +176,7 @@ def collect_lives(entry, rounds, per_round_pos, cam, inp, s):
 
 
 def min_angle_deathwin(cam, cam_ts_shift, life):
-    """现役口径：死亡前 200ms 窗最小夹角（相机时间轴按 shift 偏移）。"""
+    """Current-production metric: minimum angle within the 200ms window before death (camera timeline offset by shift)."""
     t_end = life["t_end"]
     lo = bisect.bisect_left(cam_ts_shift, t_end - WIN_S)
     hi = bisect.bisect_right(cam_ts_shift, t_end)
@@ -189,7 +189,7 @@ def min_angle_deathwin(cam, cam_ts_shift, life):
 
 
 def angle_at_click(cam, cam_ts_shift, life, use_pos_at_click):
-    """候选 a/a2：点击锚。相机帧取点击时刻最近帧；位置按变体选样。"""
+    """Candidates a/a2: click anchor. Camera frame = the frame nearest the click time; position sampled per variant."""
     ct = life["click_t"]
     if ct is None:
         return None
@@ -218,7 +218,7 @@ def agg(vals):
 
 
 def grade_of(a):
-    """现役分级门（n/share/median 5/7）应用到任一口径的聚合结果。"""
+    """Apply the current grading gate (n/share/median 5/7) to aggregated results of any metric definition."""
     if a["n"] < AIM_CHECK_MIN_N or a["median_deg"] is None or a["share_lt_10deg"] < AIM_SHARE10_MIN:
         return "fail"
     if a["median_deg"] <= AIM_MEDIAN_MAX_DEG:
@@ -231,19 +231,19 @@ def grade_of(a):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--staleness", type=float, default=0.3)
-    ap.add_argument("--sweep", action="store_true", help="停更阈值敏感性扫描")
+    ap.add_argument("--sweep", action="store_true", help="staleness threshold sensitivity sweep")
     args = ap.parse_args()
     T = args.staleness
 
     out = {"staleness_T": T, "washes": {}}
     for label, round_dir, cam_path, inp_path in WASHES:
         if not os.path.isdir(round_dir):
-            print("[skip] %s 轮目录缺失" % label)
+            print("[skip] %s round directory missing" % label)
             continue
         _ip, entry, rounds, per_round_pos = load_rounds_and_files(round_dir)
         s = entry.get("t0_epoch")
         if s is None:
-            print("[skip] %s 无 t0_epoch（旧 index）" % label)
+            print("[skip] %s has no t0_epoch (old index)" % label)
             continue
         cam = load_camera(cam_path)
         inp = load_input_maps_clicks(inp_path)
@@ -254,7 +254,7 @@ def main():
                "n_rounds": len(rounds), "n_lives": len(lives), "shifts": {}}
         stal_all = [l["staleness"] for l in lives]
         spd = [l["win_speed_cms"] for l in lives if l["win_speed_cms"] is not None]
-        frozen_thr = 50.0  # cleaner ambient_static_speed 同源
+        frozen_thr = 50.0  # same source as cleaner ambient_static_speed
         rec["staleness_s"] = {
             "p50": round(statistics.median(stal_all), 3) if stal_all else None,
             "max": round(max(stal_all), 3) if stal_all else None,

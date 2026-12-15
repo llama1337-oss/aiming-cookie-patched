@@ -518,8 +518,8 @@ def run_report(
 ) -> dict:
     """Build the deterministic local report without invoking a Provider.
 
-    ``scenario_reading``（读图语境描述符）驱动 advice 判读档分支（施工单⑤）；
-    ``install_dir`` 供标准答案锚点三路接力探测本机已装状态（施工单⑥）。
+    ``scenario_reading`` (scenario-reading context descriptor) drives the advice reading-tier branch (work order ⑤);
+    ``install_dir`` lets the standard-answer anchor's three-way relay probe detect local install state (work order ⑥).
     """
     from dataclasses import asdict, is_dataclass
     from kovaak_tracker.coach.report import build_report
@@ -916,7 +916,7 @@ def _native_diagnosis(
 
 
 def _job_locale(job: Mapping[str, object]) -> str:
-    """B3 i18n：job 落盘 locale（queue.enqueue 写入；旧 job 缺字段回落 zh-CN）。"""
+    """B3 i18n: locale written to disk with the job (written by queue.enqueue; old jobs missing the field fall back to zh-CN)."""
     locale = job.get("locale")
     return locale if locale in ("zh-CN", "en-US") else "zh-CN"
 
@@ -1133,15 +1133,15 @@ def _native_artifact_manifest_v2(
 
 
 def _execution_input_mode(mode: object, *, default: str) -> str:
-    """telemetry_multimodal 的执行语义与 multimodal 完全等价（同一条 family
-    分发）；producer 选择只看快照的 external_telemetry 源是否可用，与档位名
-    解耦。"""
+    """telemetry_multimodal has execution semantics fully equivalent to multimodal (same family
+    dispatch); producer selection only checks whether the snapshot's external_telemetry source is available, decoupled
+    from the tier name."""
     mode = mode or default
     return "multimodal" if mode == "telemetry_multimodal" else mode
 
 
 def _external_telemetry_source(job: dict) -> dict | None:
-    """快照里可用的外部遥测源；缺失/不可用返回 None（行为与无遥测一致）。"""
+    """External telemetry source available in the snapshot; returns None if missing/unavailable (behaves the same as no telemetry)."""
     snapshot = job.get("input_snapshot") or {}
     source = (snapshot.get("sources") or {}).get("external_telemetry")
     if isinstance(source, dict) and source.get("availability") == "available":
@@ -1156,12 +1156,12 @@ def _ensure_round_bb_for_external_run(
     round_number: int,
     meta: dict,
 ) -> None:
-    """分析前懒生成旁车 bb.json（内置半径表 → 本机 .sce，见 kovaak_tracker.bb_fill）。
+    """Lazily generate the sidecar bb.json before analysis (built-in radius table → local .sce, see kovaak_tracker.bb_fill).
 
-    缺 bb 时现场生成并缓存进旁车目录，让几何指标用真值半径；失败（表与
-    .sce 双 miss、无安装、写盘失败等）只记日志，保持现行诚实降级行为
-    （几何指标 unavailable），绝不阻塞分析主流程。已有 bb.json（含研究期
-    验证产物）绝不覆盖。
+    When bb is missing, generate it on the spot and cache it in the sidecar directory so geometry metrics use true radii; failures (both table and
+    .sce miss, no install, disk write failure, etc.) are only logged, keeping the current honest degrade behavior
+    (geometry metrics unavailable), and never block the main analysis flow. An existing bb.json (including research-phase
+    validation artifacts) is never overwritten.
     """
     from .config import resolve_kovaak_install_dir
     from kovaak_tracker import bb_fill
@@ -1175,7 +1175,7 @@ def _ensure_round_bb_for_external_run(
             round_number=round_number,
             window_t=(time_meta.get("t_start"), time_meta.get("t_end")),
         )
-    except Exception:  # noqa: BLE001 - bb 懒生成绝不阻塞分析
+    except Exception:  # noqa: BLE001 - bb lazy generation must never block analysis
         log.warning(
             "external bb lazy fill crashed external=%s", external_id, exc_info=True,
         )
@@ -1202,9 +1202,9 @@ def _ensure_round_bb_for_external_run(
 def _build_external_telemetry_visual_result(job: dict) -> dict:
     """Project frozen telemetry into a visual_result bound to analysis:{job_id}.
 
-    canonical_time_window 原样取快照窗口（family adapter 与证据提交都按它
-    校验绑定）；对齐回执 merge_manifest.alignment.accepted != True 时
-    fail-closed 拒绝遥测路径。
+    canonical_time_window is taken verbatim from the snapshot window (both the family adapter and evidence submission
+    validate the binding against it); when the alignment receipt merge_manifest.alignment.accepted != True,
+    the telemetry path is rejected fail-closed.
     """
     from . import external_telemetry_store as telemetry_store
 
@@ -1307,7 +1307,7 @@ def _build_external_telemetry_visual_result(job: dict) -> dict:
 async def _external_telemetry_visual_or_none(
     job: dict,
 ) -> tuple[dict | None, str | None]:
-    """遥测源可用时跑 producer；任何失败返回 (None, code) 供回退观测。"""
+    """Run the producer when a telemetry source is available; any failure returns (None, code) for fallback observability."""
     if _external_telemetry_source(job) is None:
         return None, None
     started = time.monotonic()
@@ -1326,11 +1326,11 @@ async def _external_telemetry_visual_or_none(
 async def _visual_result_with_telemetry_preference(
     job: dict,
 ) -> tuple[dict, str | None]:
-    """family 分支共用的 visual_result 取数点：只走遥测投影。
+    """Shared visual_result fetch point for family branches: telemetry projection only.
 
-    CV 视频管线已退役（2026-10-24，PRD §14）：visual_result 为空一律抛
-    TelemetryPipelineError 让 family 分支落 outcome_only——无遥测源时用
-    稳定 code "telemetry_source_unavailable"，producer 失败时透传其 code。
+    The CV video pipeline is retired (2026-10-24, PRD §14): an empty visual_result always raises
+    TelemetryPipelineError so the family branch falls to outcome_only - with no telemetry source it uses
+    the stable code "telemetry_source_unavailable"; on producer failure its code is passed through.
     """
     visual_result, code = await _external_telemetry_visual_or_none(job)
     if visual_result is None:
@@ -1345,7 +1345,7 @@ async def _visual_result_with_telemetry_preference(
 
 
 def _mark_telemetry_fallback(result: dict, code: str) -> dict:
-    """producer 失败后的结果层来源降级标记（history/前端可区分遥测回退）。"""
+    """Result-level source degrade marker after producer failure (lets history/frontend distinguish telemetry fallback)."""
     limitation = f"external_telemetry_unavailable:{code}"
     warnings = [
         item
@@ -1367,14 +1367,14 @@ def _mark_telemetry_fallback(result: dict, code: str) -> dict:
 
 
 def _mark_knowledge_fallback(result: dict) -> dict:
-    """分析侧知识库回退可观测（kb-sdk 规划 C3）：激活包加载失败或 active
-    指针失效回退官方档时，在结果 warnings 里如实带出原因。官方档是正常态，
-    不加警告；探测本身失败不得影响已完成的分析。"""
+    """Analysis-side knowledge base fallback observability (kb-sdk plan C3): when the active pack fails to load or the active
+    pointer is invalid and falls back to the official tier, report the reason truthfully in result warnings. The official tier is the normal state,
+    so no warning is added; a failure of the probe itself must not affect a completed analysis."""
     from kovaak_tracker.coach import knowledge_active
 
     try:
         knowledge_active.load_active_registry()
-    except Exception:  # noqa: BLE001 - official registry 自身不可用属全局故障
+    except Exception:  # noqa: BLE001 - official registry itself being unavailable is a global failure
         return result
     reason = knowledge_active.last_fallback_reason()
     if not reason:
@@ -2138,12 +2138,12 @@ def _disclose_replay_availability(job: dict, result: dict, replay_expected: bool
 
 
 async def _execute_claimed_job(job: dict, sid: int) -> None:
-    """执行已 claim 的单个 job：分析、落盘、终态标记与心跳清理。
+    """Execute a single claimed job: analysis, write to disk, terminal-state marking and heartbeat cleanup.
 
-    [fix 2026-10-04] 原 process_one claim 之后的 try 块整体提取为独立协程：
-    心跳只证消费循环活着、不证任务在前进，单个挂死的分析协程会被心跳持续
-    续租（lease 永不过期、作业永不终态）还占死串行消费循环。提取后由
-    process_one 限定总时长，取消后在 finally 中清理心跳。
+    [fix 2026-10-04] The try block after the claim in the original process_one is extracted whole into a standalone coroutine:
+    the heartbeat only proves the consumer loop is alive, not that the task is progressing; a single hung analysis coroutine would keep
+    getting its lease renewed by the heartbeat (lease never expires, job never reaches a terminal state) while hogging the serial consumer loop. After extraction,
+    process_one caps the total duration, and the heartbeat is cleaned up in finally after cancellation.
     """
     raw_input_mode = job.get("input_mode") or "video_fallback"
     input_mode = _execution_input_mode(raw_input_mode, default="video_fallback")
@@ -2878,7 +2878,7 @@ async def _execute_claimed_job(job: dict, sid: int) -> None:
         error_v1 = build_error_v1(
             category="input_validation",
             code="source_unavailable",
-            message="分析输入源已不可用或已变更，请重新提交分析。",
+            message="The analysis input source is no longer available or has changed. Please submit the analysis again.",
             retryable=False,
             trace_id=None,
         )
@@ -2887,11 +2887,11 @@ async def _execute_claimed_job(job: dict, sid: int) -> None:
             log.warning("lost lease session=%s worker=%s", sid, WORKER_ID)
     except Exception:
         trace_id = str(uuid.uuid4())
-        log.exception("分析失败 session=%s trace_id=%s", sid, trace_id)
+        log.exception("Analysis failed session=%s trace_id=%s", sid, trace_id)
         error_v1 = build_error_v1(
             category="internal_unknown",
             code="analysis_failed",
-            message="分析失败，请重试；若持续失败请联系维护者。",
+            message="Analysis failed. Please retry; if it keeps failing, contact the maintainer.",
             retryable=True,
             trace_id=trace_id,
         )
@@ -2908,7 +2908,7 @@ async def _execute_claimed_job(job: dict, sid: int) -> None:
 
 
 async def process_one() -> bool:
-    """处理一个 job。True=处理了(无论成败),False=队列空。"""
+    """Process one job. True=processed (success or failure), False=queue empty."""
     job = await queue.claim_next(WORKER_ID)
     if job is None:
         return False
@@ -2928,7 +2928,7 @@ async def process_one() -> bool:
         error_v1 = build_error_v1(
             category="local_cv_runtime",
             code="analysis_deadline_exceeded",
-            message="分析超过总时限未完成，已停止本次执行，可点击重试。",
+            message="Analysis exceeded the total time limit without finishing; this run was stopped. Click to retry.",
             retryable=True,
             trace_id=trace_id,
         )
@@ -2941,13 +2941,13 @@ async def process_one() -> bool:
 
 
 async def _run_loop_async() -> None:
-    """单 event loop 跑消费循环(db._conn 不跨 loop)。"""
+    """Run the consume loop on a single event loop (db._conn does not cross loops)."""
     last_recover: float | None = None
     while True:
         try:
             handled = await process_one()
         except Exception:
-            log.exception("process_one 异常")
+            log.exception("process_one exception")
             handled = False
         if not handled:
             now = asyncio.get_running_loop().time()
@@ -2956,7 +2956,7 @@ async def _run_loop_async() -> None:
                 try:
                     await queue.recover_stale_jobs()
                 except Exception:
-                    log.exception("idle recover_stale_jobs 失败")
+                    log.exception("idle recover_stale_jobs failed")
             await asyncio.sleep(2)
 
 
@@ -2973,11 +2973,11 @@ _analysis_code_fingerprint_cache: tuple[str, list[str]] | None = None
 def analysis_code_fingerprint(
     entries: Iterable[tuple[str, Path | str]],
 ) -> tuple[str, list[str]]:
-    """对 (name, path) 列表计算 (mtime, size) 代码指纹。
+    """Compute a (mtime, size) code fingerprint for a list of (name, path).
 
-    返回 (digest, manifest)：digest 为各文件 ``name:mtime:size`` 拼接后
-    sha256 前 12 位；manifest 为同样的原始条目列表，便于人工比对。
-    文件缺失（stat 失败）时跳过该文件不报错，指纹只覆盖存在的文件。
+    Returns (digest, manifest): digest is the first 12 chars of the sha256 of the joined
+    ``name:mtime:size`` of each file; manifest is the same list of raw entries, for manual comparison.
+    Missing files (stat fails) are skipped without error; the fingerprint only covers existing files.
     """
     parts: list[str] = []
     for name, path in entries:
@@ -2991,10 +2991,10 @@ def analysis_code_fingerprint(
 
 
 def _analysis_code_fingerprint() -> tuple[str, list[str]]:
-    """当前进程的分析代码指纹，进程生命周期内缓存一次。
+    """Analysis code fingerprint of the current process, cached once per process lifetime.
 
-    启动时取一次（对应进程实际加载的代码版本），之后 job 完成日志
-    复用同值：同 hash 即同代码，跨结果对账才有意义。
+    Taken once at startup (matching the code version the process actually loaded); later job completion logs
+    reuse the same value: same hash means same code, so cross-result reconciliation is meaningful.
     """
     global _analysis_code_fingerprint_cache
     if _analysis_code_fingerprint_cache is None:
@@ -3006,7 +3006,7 @@ def _analysis_code_fingerprint() -> tuple[str, list[str]]:
 
 
 def run_loop() -> None:
-    """阻塞消费循环入口(worker 进程 main)。"""
+    """Blocking consume loop entry point (worker process main)."""
     fingerprint, manifest = _analysis_code_fingerprint()
     log.info(
         "[code-fingerprint] worker starting, analysis-code fingerprint=%s files=%s",
@@ -3020,5 +3020,5 @@ if __name__ == "__main__":
     logging.basicConfig(
         level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s"
     )
-    log.info("Aiming Cookie worker 启动")
+    log.info("Aiming Cookie worker starting")
     run_loop()

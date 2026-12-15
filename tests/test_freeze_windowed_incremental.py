@@ -1,18 +1,18 @@
 # -*- coding: utf-8 -*-
-"""_freeze_windowed_jsonl 增量读等价性验收（[perf C] 2026-10-06）。
+"""_freeze_windowed_jsonl incremental-read equivalence acceptance check ([perf C] 2026-10-06).
 
-红线：切窗产物与现有全量读法字节级等价、遥测零丢失、任何回退可观测。
+Red line: window-cut artifacts must be byte-identical to the existing full-read method, zero telemetry loss, and every fallback must be observable.
 
-两层：
-a. 特征化测试：锁现全量扫描行为快照——锚取文件首部、clock_map 行无条件全写、
-   完整坏行 break（其后永不可达）、撕裂尾行丢弃、窗口过滤、target/camera/input
-   三通道差异、坏行/非 dict/缺字段行的跳过语义。
-b. 等价性测试：合成 JSONL + 随机化切窗序列（相邻局、乱序局、同窗重切、撕裂
-   尾行补全、完整坏行、多 clock_map、模拟服务重启清状态），断言增量输出与
-   全量参考实现（现算法逐字拷贝）输出 sha256 相等；fallback 计数在乱序/坏行
-   场景正确递增、在良好顺序切窗下零误报。
+Two layers:
+a. Characterization tests: lock a snapshot of current full-scan behavior -- anchor taken from file head, clock_map lines always written unconditionally,
+   break on a complete bad line (everything after is never reachable), torn trailing line dropped, window filtering, target/camera/input
+   differences across the three channels, skip semantics for bad lines / non-dict lines / lines missing fields.
+b. Equivalence tests: synthetic JSONL + randomized window-cut sequences (adjacent rounds, out-of-order rounds, re-cutting the same window, torn
+   trailing line completed, complete bad lines, multiple clock_maps, simulated service restart clearing state), asserting incremental output and
+   full reference implementation (verbatim copy of current algorithm) output have equal sha256; fallback count increments correctly in out-of-order/bad-line
+   scenarios and has zero false positives under well-ordered window cuts.
 
-参考实现 ``_reference_full_scan`` 是改造前全量算法的逐字拷贝，禁止改动。
+The reference implementation ``_reference_full_scan`` is a verbatim copy of the pre-refactor full algorithm; do not modify it.
 """
 import hashlib
 import json
@@ -27,7 +27,7 @@ CHANNELS = ("target", "camera", "input")
 
 
 def _reset_state():
-    """模拟服务重启（清进程级切窗记账）；旧版实现无状态时为 no-op。"""
+    """Simulate a service restart (clear process-level window-cut bookkeeping); no-op for the old stateless implementation."""
     state = getattr(tcs, "_FREEZE_STATE", None)
     if state is not None:
         state.clear()
@@ -39,7 +39,7 @@ def _fallbacks():
 
 
 def _reference_full_scan(src, dst, channel, lo_epoch_s, hi_epoch_s):
-    """现全量实现的逐字拷贝（2026-10-06 增量改造前）。"""
+    """Verbatim copy of the current full implementation (before the 2026-10-06 incremental refactor)."""
     kept = 0
     anchor: float | None = None
     first_delta: float | None = None
@@ -104,7 +104,7 @@ def _freeze(src, dst, channel, lo, hi):
 
 
 def _write_lines(path: Path, lines, torn_last=False):
-    """追加写入；torn_last 时最后一行不带换行（模拟采集进程写一半）。"""
+    """Append lines; when torn_last is set, the last line has no newline (simulates the capture process being mid-write)."""
     with open(path, "a", encoding="utf-8", newline="") as f:
         for i, line in enumerate(lines):
             if torn_last and i == len(lines) - 1:
@@ -114,7 +114,7 @@ def _write_lines(path: Path, lines, torn_last=False):
 
 
 def _complete_torn(path: Path, line: str):
-    """把上一轮的撕裂尾行补全（追加剩余半行 + 换行），模拟写入完成。"""
+    """Complete the torn tail line from the previous round (append the remaining half line + newline), simulating the write finishing."""
     half = len(line) // 2
     with open(path, "a", encoding="utf-8", newline="") as f:
         f.write(line[half:] + "\n")
@@ -261,7 +261,7 @@ def _clock_map_input(t_rel, drift_us):
 
 
 def _run_lines(rng, run_start_rel, run_end_rel, with_bad_line):
-    """生成一局的（target, camera, input）原始行。时间相对 T0 单调递增。"""
+    """Generate the raw (target, camera, input) lines for one round. Timestamps increase monotonically relative to T0."""
     target, camera, inputs = [], [], []
     t = run_start_rel
     while t < run_end_rel:
@@ -303,8 +303,8 @@ def _gen_runs(rng):
 
 
 def _gen_events(rng, runs):
-    """生成 (kind, *args) 事件序列：按局生成+切，含撕裂尾行（切→补全→再切）、
-    同窗重切、乱序局、服务重启。"""
+    """Generate a (kind, *args) event sequence: generate + cut per round, including torn tail lines (cut → complete → cut again),
+    same-window re-cuts, out-of-order rounds, and service restarts."""
     events = []
     for i in range(len(runs)):
         torn = rng.random() < 0.3
@@ -325,7 +325,7 @@ def _gen_events(rng, runs):
 
 
 def _seed_initial_clock_maps(trees):
-    """每棵树播种首行 clock_map（附着即写，锚行）。"""
+    """Seed each tree with a first-line clock_map (written on attach, anchor line)."""
     for ch in CHANNELS:
         ref, incr = trees[ch]
         if ch == "input":
@@ -351,10 +351,10 @@ def _assert_cut_equal(tmp_path, trees, channel, run):
     sha_ref = _sha256(dst_ref)
     sha_incr = _sha256(dst_incr)
     assert sha_ref == sha_incr, (
-        f"{channel} 切窗 [{lo},{hi}] 增量输出与全量参考不等\n"
+        f"{channel} window cut [{lo},{hi}] incremental output differs from full reference\n"
         f"ref  ({dst_ref.stat().st_size}B): {sha_ref}\n"
         f"incr ({dst_incr.stat().st_size}B): {sha_incr}")
-    assert kept_incr == kept_ref, f"{channel} kept 不等: {kept_incr} != {kept_ref}"
+    assert kept_incr == kept_ref, f"{channel} kept mismatch: {kept_incr} != {kept_ref}"
 
 
 def _run_scenario(tmp_path, seed, with_bad_line):

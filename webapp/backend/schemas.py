@@ -47,16 +47,16 @@ class KovaaKAnalysisRequest(BaseModel):
     """Create an Analysis from a persisted local Run."""
 
     allow_parallel: bool = False
-    # [fix 2026-10-04] 场景类型修正后的显式重跑：跳过 done 复用门产出新分析。
+    # [fix 2026-10-04] Explicit rerun after a scenario type correction: skip the done-reuse gate and produce a new analysis.
     force: bool = False
     video_path: Optional[str] = None
     cm_per_360: Optional[float] = None
     fov: Optional[float] = None
     profile_default: Optional[CalibrationValues] = None
     manual_override: Optional[CalibrationValues] = None
-    # [2026-10-04] Coach 判断制第二段：Coach 对本局的显式场景家族判断
-    #（四家族白名单，后端校验）；classification_basis 是 Coach 给出的
-    # 人读依据（可选，随 resolution 固化）。
+    # [2026-10-04] Coach judgment system, part 2: the Coach's explicit scenario family judgment for this round
+    # (four-family whitelist, validated by the backend); classification_basis is the Coach's
+    # human-readable rationale (optional, frozen together with the resolution).
     aim_family: Optional[str] = None
     classification_basis: Optional[str] = None
 
@@ -73,8 +73,8 @@ class StorageCategoryTotals(BaseModel):
     run_video_bytes: int = 0
     run_raw_bytes: int = 0
     incomplete_recovery_bytes: int = 0
-    # runs/orphans/ 的隔离产物：不属于任何 run，也不能从"未完成采集"列表
-    # 删除，所以单列一类，避免分类数字与明细/删除入口对不上。
+    # Quarantined artifacts under runs/orphans/: they belong to no run and cannot be deleted from the 'incomplete capture' list,
+    # so they get their own category, keeping category totals consistent with the details/delete entry points.
     orphan_quarantine_bytes: int = 0
 
 
@@ -85,18 +85,18 @@ class StorageResponse(BaseModel):
 
 
 class AnalysisCleanupSettingsUpdate(BaseModel):
-    """[ac P0-5 2026-10-11] 分析产物总量上限清理设置（PUT 请求体）。"""
+    """[ac P0-5 2026-10-11] Settings for cleanup by total analysis artifact size limit (PUT request body)."""
 
     enabled: bool
     limit_bytes: int
 
 
 class AnalysisCleanupSettingsResponse(BaseModel):
-    """分析产物总量上限清理设置 + 最近一次自动清理留痕（GET/PUT 响应）。
+    """Settings for cleanup by total analysis artifact size limit + audit trail of the latest automatic cleanup (GET/PUT response).
 
-    last_run 为 analysis_cleanup_run.v1 快照（removed 明细含 session_id/orphan/
-    bytes）；null = 从未触发。current_bytes 不在本响应（前端与 /api/storage 同
-    页读取 analysis_artifacts_bytes，不做重复全量扫描）。
+    last_run is an analysis_cleanup_run.v1 snapshot (removed details include session_id/orphan/
+    bytes); null = never triggered. current_bytes is not in this response (the frontend reads analysis_artifacts_bytes
+    from /api/storage on the same page, avoiding a duplicate full scan).
     """
 
     schema_version: Literal["analysis_cleanup_settings.v1"]
@@ -258,9 +258,9 @@ class CaptureStatusResponse(BaseModel):
     pause_fail_closed: bool
     runs: list[CaptureRunAttachment] = Field(default_factory=list)
     error: Optional[dict] = None
-    # 遥测整理（run cut）服务摘要，additive 可选字段；null = 服务未初始化或
-    # 读取失败。只含聚合计数，不含 session 等敏感明细（脱敏口径同
-    # telemetry_capture_service._persist_diagnostics 的「会话名不入诊断」）。
+    # Telemetry organization (run cut) service summary, additive optional field; null = service not initialized or
+    # read failed. Contains only aggregate counts, no sensitive details such as session (same redaction policy as
+    # telemetry_capture_service._persist_diagnostics's 'session names stay out of diagnostics').
     telemetry_capture: Optional[dict] = None
 
 
@@ -334,21 +334,21 @@ class KovaaKRunListItem(BaseModel):
     id: int
     run_ref: str
     source_key: Optional[str] = None
-    # 对局时间：从 source_key 文件名词干解析（本地时间转 UTC）；无法解析为
-    # None（调用方回退 created_at=批次发现时间，仅作兜底）。
+    # Match time: parsed from the source_key filename stem (local time converted to UTC); None if unparseable
+    # (caller falls back to created_at = batch discovery time, as a fallback only).
     training_at: Optional[str] = None
     scenario: Optional[str] = None
-    # 单局 Challenge 分数（KovaaK Stats summary 块 Score）；缺失/不可解析为 None。
+    # Single-round Challenge score (Score from the KovaaK Stats summary block); None if missing/unparseable.
     score: Optional[float] = None
     source_availability: dict[str, str] = Field(default_factory=dict)
     trace_quality: TraceQualityOut
     trace_state: str = "none"
     trace_error: Optional[str] = None
-    # 增量字段：视频失败码（受控枚举、无路径），设置页最近采集事件消费。
+    # Incremental field: video failure code (controlled enum, no path), consumed by the settings page's recent capture events.
     video_error: Optional[str] = None
     video_artifact_ref: Optional[str] = None
-    # 增量字段：attached 产物的当前 size 与文件名（无路径；不可得为 None）。
-    # 设置页「数据与存储」清理行内联展示大小/文件名，前端不渲染 None。
+    # Incremental field: current size and filename of the attached artifact (no path; None if unavailable).
+    # The settings page 'Data & Storage' cleanup rows show size/filename inline; the frontend does not render None.
     video_size_bytes: Optional[int] = None
     video_name: Optional[str] = None
     raw_size_bytes: Optional[int] = None
@@ -499,7 +499,7 @@ class KovaaKLocalDirectoriesResponse(BaseModel):
     stats: KovaaKLocalDirectoryStatus
     performance: KovaaKLocalDirectoryStatus
     activation: Literal["not_requested", "activated", "runtime_unavailable", "failed"]
-    # 桌面 watcher 健康的粗粒度投影；null/缺省表示当前无法判定（如 runtime 不可用）。
+    # Coarse-grained projection of desktop watcher health; null/absent means it cannot currently be determined (e.g. runtime unavailable).
     watcher_status: Optional[KovaaKWatcherStatus] = None
 
 
@@ -615,7 +615,7 @@ class IncompleteCaptureRemovalResponse(BaseModel):
 
 
 class StorageRevealRequest(BaseModel):
-    """打开文件位置请求：前端只发条目 id/kind，绝不携带或回显本地路径。"""
+    """Open-file-location request: the frontend only sends the entry id/kind and never carries or echoes back a local path."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -771,7 +771,7 @@ class CurrentTrainingItem(BaseModel):
     scenario_profile_ref: Optional[str] = None
     scenario_availability: Literal["available", "unavailable"]
     # True/False when the local KovaaK scenario list is readable; None when the
-    # install could not be detected (never claim "未装" on a detection failure).
+    # install could not be detected (never claim "not installed" on a detection failure).
     local_match: Optional[bool] = None
     status: Literal["planned", "active", "completed", "cancelled"]
     practice_condition: Optional[str] = None
@@ -804,8 +804,8 @@ class ExternalTelemetryConfigResponse(BaseModel):
     source: Literal["unset", "confirmed", "automatic"]
     run_count: int
     activation: Literal["not_requested", "activated", "runtime_unavailable", "failed"] = "not_requested"
-    # external watcher 健康投影；null/缺省表示 runtime 不可用。与主 KovaaK
-    # watcher 的诊断字典互相独立（两者任一失败不影响另一条摄取链）。
+    # external watcher health projection; null/absent means the runtime is unavailable. Independent of the main KovaaK
+    # watcher's diagnosis dict (a failure in either does not affect the other ingestion chain).
     watcher: Optional[dict] = None
 
 
@@ -840,8 +840,8 @@ class ExternalRunDetailResponse(BaseModel):
     run: dict
 
 
-# 知识包管理（kb-sdk plan C6；WP-10）。官方档置顶语义由前端处理，
-# 列表只含已安装的第三方包。
+# Knowledge pack management (kb-sdk plan C6; WP-10). Pinning of the official tier is handled by the frontend;
+# the list contains only installed third-party packs.
 
 class KnowledgePackImportRequest(BaseModel):
     """Frontend native picker hands over a local pack directory or zip."""

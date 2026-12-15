@@ -38,14 +38,14 @@ def get_request_user_id(request: Request) -> str:
     if _trust_proxy_enabled():
         user_id = _proxy_user_from_headers(request)
         if not user_id:
-            # B1 错误码化：code 供前端字典映射，message 保留 zh 原文兜底（同 routes._ERROR_TEXT 口径）。
+            # B1 error-code-ification: code is for frontend dictionary mapping, message keeps the original zh text as fallback (same convention as routes._ERROR_TEXT).
             raise HTTPException(
                 401,
                 {
                     "code": "auth.proxy_user_missing",
                     "message": (
-                        "未认证：预览/生产环境需由 VPN/SSO 反代注入用户头"
-                        "（X-Forwarded-User 或 Remote-User）"
+                        "Unauthenticated: preview/production requires a VPN/SSO reverse "
+                        "proxy to inject the user header (X-Forwarded-User or Remote-User)"
                     ),
                 },
             )
@@ -55,7 +55,7 @@ def get_request_user_id(request: Request) -> str:
     if not _USER_ID_RE.match(user_id):
         raise HTTPException(
             400,
-            {"code": "auth.user_id_invalid", "message": "用户标识含非法字符(只允许字母数字_-)"},
+            {"code": "auth.user_id_invalid", "message": "User id contains invalid characters (letters, digits, _ and - only)"},
         )
 
     return user_id
@@ -68,5 +68,5 @@ def require_desktop_token(request: Request) -> None:
     if not expected or not hmac.compare_digest(provided, expected):
         raise HTTPException(
             401,
-            {"code": "auth.desktop_token_invalid", "message": "桌面运行时令牌无效或缺失"},
+            {"code": "auth.desktop_token_invalid", "message": "The desktop runtime token is invalid or missing"},
         )

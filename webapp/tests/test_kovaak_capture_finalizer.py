@@ -1559,10 +1559,10 @@ async def test_finalizing_session_flushes_snapshot_and_attaches_trace_without_re
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """收尾局：游戏退出、phase 进入 finalizing 时仍要取回覆盖回执并立即附加 trace。
+    """Finalizing round: when the game exits and phase enters finalizing, we must still retrieve the coverage receipt and attach the trace immediately.
 
-    修复前该路径不会请求 flush（只认 capturing/degraded），导致收尾局在 10 分钟
-    保留期内反复 trace_pending，直到保留期结束才判 stale。
+    Before the fix, this path never requested a flush (it only recognized capturing/degraded), so finalizing rounds stayed trace_pending repeatedly during the 10-minute
+    retention period and were only marked stale once retention ended.
     """
     _configure_parsers(monkeypatch, time_limit=1.0)
     monkeypatch.setattr(kovaak_run_store, "_now_ms", lambda: 2_001)
@@ -1597,7 +1597,7 @@ async def test_finalizing_session_without_coverage_still_waits_for_snapshot(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """收尾局 flush 也必须服从覆盖门：覆盖没到窗口末仍保持 trace_pending，不放弃。"""
+    """The finalizing round's flush must also obey the coverage gate: if coverage hasn't reached the window end, keep trace_pending and don't give up."""
     _configure_parsers(monkeypatch, time_limit=1.0)
     monkeypatch.setattr(kovaak_run_store, "_now_ms", lambda: 2_001)
     stats = tmp_path / "Scenario Stats.csv"
@@ -1634,8 +1634,8 @@ async def test_zero_point_finalize_echo_carries_window_margin_histogram(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """切窗 0 点的 finalize 路径把窗前后 5s 直方图透传进 run meta：
-    500 在窗前 5s 内、窗内与窗后 5s 均无点，尾部未覆盖维持 pending。"""
+    """The finalize path for a 0-point window cut passes the 5s before/after-window histogram through into run meta:
+    500 falls within 5s before the window, no points in the window or 5s after it, and the uncovered tail stays pending."""
     _configure_parsers(monkeypatch, time_limit=1.0)
     monkeypatch.setattr(kovaak_run_store, "_now_ms", lambda: 2_001)
     stats = tmp_path / "Scenario Stats.csv"
@@ -1669,7 +1669,7 @@ async def test_zero_point_finalize_echo_carries_window_margin_histogram(
 async def test_finalize_fires_telemetry_cut_hook_with_challenge_window(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """挑战窗有效即触发按局增量遥测切窗钩子（fire-and-forget、异常不扩散）。"""
+    """A valid challenge window triggers the per-round incremental telemetry window-cut hook (fire-and-forget, exceptions do not propagate)."""
     _configure_parsers(monkeypatch, start_epoch_ms=1_000)
     stats = tmp_path / "Scenario Stats.csv"
     performance = tmp_path / "Scenario Performance.perf"
@@ -1760,8 +1760,8 @@ async def test_stale_window_replay_rebuild_skips_export_and_trace(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """[fix 2026-10-07 W7] 窗口终点早于 replay 覆盖下界（重启后全量补跑旧局）
-    直接终态新 cause 码：不发起 export、不触发切窗、不进 trace 重试循环。"""
+    """[fix 2026-10-07 W7] Window end is earlier than the replay coverage lower bound (full re-run of old rounds after restart)
+    goes directly to a terminal state with a new cause code: no export, no window cut, no entry into the trace retry loop."""
     stale_start = int(time.time() * 1000) - 600_000
     _configure_parsers(monkeypatch, start_epoch_ms=stale_start, time_limit=60.0)
     stats = tmp_path / "Scenario Stats.csv"
@@ -1826,13 +1826,13 @@ async def test_stale_rebuild_reenqueue_keeps_attached_trace(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """[fix 2026-10-09] 重启补跑重遇已 finalize 且 trace 已 attach 的局，
-    不得把 Raw 轨迹清成 unavailable。
+    """[fix 2026-10-09] When a restart backfill re-encounters a round that is already finalized with its trace attached,
+    it must not clear the Raw trajectory to unavailable.
 
-    v1.4.5~v1.4.9 的补跑预判无条件翻转 trace——每次重启都把近期局已采集
-    好的 Raw 证据清掉，用户更新重启后历史局全部「Raw 来源不可用」（10-09
-    报障实锤）。视频侧 mark_run_video_unavailable 自带 attached 保护，所以
-    症状恰好是「有视频没轨迹」。"""
+    In v1.4.5~v1.4.9 the backfill pre-check unconditionally flipped the trace -- every restart wiped the already-captured
+    Raw evidence of recent rounds, so after a user updated and restarted, all historical rounds showed 'Raw source unavailable' (confirmed by the 10-09
+    bug report). The video side's mark_run_video_unavailable has built-in attached protection, so
+    the symptom was exactly 'video present but no trajectory'."""
     fresh_start = int(time.time() * 1000) - 60_000
     _configure_parsers(monkeypatch, start_epoch_ms=fresh_start, time_limit=60.0)
     stats = tmp_path / "Scenario Stats.csv"
@@ -1943,11 +1943,11 @@ async def test_settled_run_skips_reingest_on_restart(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """重启补跑不再重走已终态且源未变的局。
+    """A catch-up run after restart no longer re-processes rounds already in a terminal state whose source is unchanged.
 
-    watcher 的已发射集合只在内存，重启会把最近 50 个/目录重发一遍；这些局
-    每次都要重新解析 CSV + 哈希 + 写 meta，启动期串行占满事件循环（实测
-    100 局 ~130s，期间 API 不响应）。早退后 ingest 一次都不该发生。
+    The watcher's emitted set lives only in memory, so a restart re-emits the latest 50 per directory; these rounds
+    would each re-parse CSV + hash + write meta, serially saturating the event loop at startup (measured
+    100 rounds ~130s, API unresponsive meanwhile). After the early exit, ingest should not happen even once.
     """
     start = int(time.time() * 1000) - 60_000
     _configure_parsers(monkeypatch, start_epoch_ms=start, time_limit=60.0)
@@ -1990,8 +1990,8 @@ async def test_stale_rebuild_heals_clobbered_trace_from_disk_artifact(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """[fix 2026-10-09] 已被历史版本清掉 trace 的局，补跑重遇时从磁盘上的
-    窗口切片文件回挂自愈，恢复 Raw 证据。"""
+    """[fix 2026-10-09] For rounds whose trace was cleared by an older version, when the backfill run encounters them again, re-attach and self-heal from the
+    window-slice file on disk, restoring the Raw evidence."""
     from webapp.backend import config
 
     fresh_start = int(time.time() * 1000) - 60_000
@@ -2021,7 +2021,7 @@ async def test_stale_rebuild_heals_clobbered_trace_from_disk_artifact(
     artifacts = list(
         (config.DATA_ROOT / "runs" / str(run["id"])).glob("trace-*.bin")
     )
-    assert artifacts, "首次 attach 落盘的窗口切片文件应仍在磁盘上"
+    assert artifacts, "window slice files written to disk on the first attach should still be on disk"
 
     stale_start = fresh_start - 24 * 60 * 60 * 1000
     _configure_parsers(monkeypatch, start_epoch_ms=stale_start, time_limit=60.0)
@@ -2043,9 +2043,9 @@ async def test_stale_rebuild_heals_trace_quarantined_to_orphans(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """[fix 2026-10-09] 被清局的原地切片若已被 reconcile 孤儿清扫收走
-    （runs/orphans/ 平铺、无局归属），补跑按局窗口时间唯一回配认领，
-    拷回本局目录后 attach 恢复 Raw 证据。"""
+    """[fix 2026-10-09] If the in-place slice of a cleared round was already swept up by the reconcile orphan sweep
+    (flattened into runs/orphans/, no round ownership), the rerun uniquely re-matches and claims it by the round's window time,
+    copies it back into this round's directory, then attach restores the Raw evidence."""
     from types import SimpleNamespace
 
     from webapp.backend import config
@@ -2100,7 +2100,7 @@ async def test_stale_rebuild_heals_trace_quarantined_to_orphans(
     assert rerun["trace_error"] is None
     healed_path = Path(rerun["mouse_trace_path"])
     assert healed_path.is_file()
-    assert orphans not in healed_path.parents, "认领件应拷回本局目录，不留在孤儿仓"
+    assert orphans not in healed_path.parents, "claimed artifact should be copied back to this round's directory, not left in the orphan store"
 
 
 @pytest.mark.asyncio
@@ -2108,8 +2108,8 @@ async def test_stale_rebuild_preserves_fine_trace_verdict(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """补跑预判 sweep 只补粗判词：已有细分终态（trace_no_points_in_window）
-    不被 trace_snapshot_out_of_coverage 覆盖；video_replay_expired 照常落盘。"""
+    """The rerun pre-check sweep only fills in coarse verdicts: an existing fine-grained terminal state (trace_no_points_in_window)
+    is not overwritten by trace_snapshot_out_of_coverage; video_replay_expired is written to disk as usual."""
     stale_start = int(time.time() * 1000) - 600_000
     _configure_parsers(monkeypatch, start_epoch_ms=stale_start, time_limit=60.0)
     stats = tmp_path / "Scenario Stats.csv"
@@ -2141,9 +2141,9 @@ async def test_stale_rebuild_preserves_fine_trace_verdict(
 
 
 def test_capture_window_invalid_maps_to_replay_range_code() -> None:
-    """[fix 2026-10-07 W8] native 的 capture_window_invalid（窗口不在 replay
-    覆盖内，重启补跑旧局的必然形态）与 control_window_invalid（Python 侧窗口
-    合法性）拆码，历史页/诊断可辨认补跑局。"""
+    """[fix 2026-10-07 W8] native's capture_window_invalid (window not within replay
+    coverage, the inevitable form when backfilling an old round after restart) and control_window_invalid (Python-side window
+    validity) get split codes, so the history page/diagnosis can identify backfilled rounds."""
     from webapp.backend.kovaak_capture_finalizer import _TERMINAL_VIDEO_ERRORS
 
     assert (

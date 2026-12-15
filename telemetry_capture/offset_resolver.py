@@ -1,20 +1,20 @@
 # -*- coding: utf-8 -*-
-"""offset_resolver.py — 偏移表四级分辨率链（2026-09-12 自适应层）。
+"""offset_resolver.py — four-level resolution chain for the offset table (2026-09-12 adaptive layer).
 
-解析顺序（tp1.apply_offsets 调用）：
-  1. 包内表 offsets.json（随仓库/打包分发，人工策源）
-  2. 用户缓存 offsets.local.json（自动定位成功后写入；打包版内嵌表只读，
-     缓存必须落用户数据目录——服务经 AIMING_COOKIE_OFFSETS_CACHE 指到 DATA_ROOT）
-  3. 云表（默认开：env 缺省用 DEFAULT_CLOUD_URL=offsets.aimingcookie.com；
-     设 AIMING_COOKIE_OFFSETS_URL=<base> 指向自建，设 "0" 显式关闭。
-     只读公开、人工策源，客户端永不上传）
-  4. 运行时自定位 GUObjectArray（本 POC 实证：主菜单态签名扫描全镜像唯一命中，
-     无需旧 exe、无需进对局，见 RUNBOOK_OFFSETS.md §9）
+Resolution order (called by tp1.apply_offsets):
+  1. Bundled table offsets.json (shipped with the repo/package, manually sourced)
+  2. User cache offsets.local.json (written after successful self-locate; the packaged build's embedded table is read-only,
+     so the cache must be written to the user data directory — the service points AIMING_COOKIE_OFFSETS_CACHE at DATA_ROOT)
+  3. Cloud table (on by default: if env is unset, uses DEFAULT_CLOUD_URL=offsets.aimingcookie.com;
+     set AIMING_COOKIE_OFFSETS_URL=<base> to point at a self-hosted one, set "0" to explicitly disable.
+     Read-only and public, manually sourced; the client never uploads)
+  4. Runtime self-locate of GUObjectArray (proven by this POC: a signature scan in the main-menu state yields a unique hit across the full image,
+     no old exe needed, no need to enter a match; see RUNBOOK_OFFSETS.md §9)
 
-不变量：**绝不静默猜偏移**。第 4 级必须通过验收判据（布局常量 + FName 探针可读率
-≥60%）才算数；全链失败维持原 fail-fast 文案并指向 RUNBOOK。类槽（SlotTarget/
-SlotScene）不在录制主路径上（仅 tp1 v1 诊断校准消费），自动推导表允许缺失，
-缺槽时 tp1.calibrate 报错指回 RUNBOOK。
+Invariant: **never silently guess offsets**. Level 4 only counts if it passes the acceptance criteria (layout constants + FName probe readability rate
+≥60%); if the whole chain fails, keep the original fail-fast message and point to the RUNBOOK. Class slots (SlotTarget/
+SlotScene) are not on the main recording path (consumed only by tp1 v1 diagnosis calibration), so the auto-derived table may omit them;
+when slots are missing, tp1.calibrate errors out and points back to the RUNBOOK.
 """
 import hashlib
 import json
@@ -22,13 +22,13 @@ import os
 import struct
 from typing import NamedTuple
 
-# 每次附着的浅校验上限：云表/缓存条目也要过布局判读才敢用（proc 在场时）
+# Shallow-check limits per attach: cloud table/cache entries must also pass layout reading before use (when proc is present)
 CLOUD_TIMEOUT_SECONDS = 3.0
 FNAME_PROBE_MIN = 0.60
 FNAME_PROBE_MIN_SAMPLES = 20
 SCAN_FALLBACK_LO, SCAN_FALLBACK_HI = 0x3F0E000, 0x5800000
 
-DEFAULT_CLOUD_URL = "https://offsets.aimingcookie.com"   # ac-offsets worker（只读、人工策源）
+DEFAULT_CLOUD_URL = "https://offsets.aimingcookie.com"   # ac-offsets worker (read-only, manually sourced)
 
 
 def sha256_of_file(path, buf=4 * 1024 * 1024):
@@ -65,7 +65,7 @@ def cloud_base_url():
 
 
 def load_table(path):
-    """读一张偏移表，返回 {sha256: entry}；缺失/损坏 → None（让位下一级）。"""
+    """Read one offset table, return {sha256: entry}; missing/corrupt → None (yield to the next tier)."""
     try:
         with open(path, "r", encoding="utf-8") as f:
             table = json.load(f)
@@ -77,7 +77,7 @@ def load_table(path):
 
 
 def entry_structural_ok(entry):
-    """结构校验：rva_guobjectarray 必须是可解析 hex；其余字段可缺。"""
+    """Structural check: rva_guobjectarray must be parseable hex; other fields may be absent."""
     if not isinstance(entry, dict):
         return False
     try:
@@ -95,7 +95,7 @@ def entry_structural_ok(entry):
 
 
 def save_cache_entry(path, digest, entry):
-    """原子写用户缓存表（tmp+replace）。失败只打印，不影响录制。"""
+    """Atomically write the user cache table (tmp+replace). Failures are only printed and do not affect recording."""
     table = load_table(path) or {}
     table = {k: v for k, v in table.items() if entry_structural_ok(v)}
     table[digest] = entry
@@ -105,34 +105,34 @@ def save_cache_entry(path, digest, entry):
             json.dump(table, f, ensure_ascii=False, indent=2)
             f.write("\n")
         os.replace(tmp, path)
-        print("[offsets] 已缓存自适应表项 → %s" % path)
+        print("[offsets] Cached adaptive table entry → %s" % path)
     except OSError as e:
-        print("[offsets] 缓存写入失败（忽略）: %s" % e)
+        print("[offsets] Cache write failed (ignored): %s" % e)
 
 
 def cloud_fetch(digest, base_url):
-    """GET {base}/{sha256} → entry 或 None。任何失败静默让位（离线不阻塞录制）。"""
+    """GET {base}/{sha256} → entry or None. Any failure silently yields (offline does not block recording)."""
     import urllib.request
     req = urllib.request.Request(
         "%s/%s" % (base_url, digest),
-        headers={"User-Agent": "AimingCookie-Telemetry/1.0"},   # CF 1010 拦默认 python UA
+        headers={"User-Agent": "AimingCookie-Telemetry/1.0"},   # CF 1010 blocks the default python UA
     )
     try:
         with urllib.request.urlopen(req, timeout=CLOUD_TIMEOUT_SECONDS) as resp:
             entry = json.loads(resp.read().decode("utf-8"))
     except Exception as e:
-        print("[offsets] 云表不可达（跳过）: %s" % e)
+        print("[offsets] Cloud table unreachable (skipped): %s" % e)
         return None
     if entry_structural_ok(entry):
         return entry
-    print("[offsets] 云表条目结构不合规（跳过）")
+    print("[offsets] Cloud table entry structurally invalid (skipped)")
     return None
 
 
-# ---------------- 第 4 级：运行时自定位 ----------------
+# ---------------- Tier 4: runtime self-locate ----------------
 
 def _scan_range_from_pe(exe_path):
-    """从 PE 节表推扫描窗：最低数据节 VA → SizeOfImage；解析失败用兜底常量。"""
+    """Derive the scan window from the PE section table: lowest data section VA → SizeOfImage; on parse failure use fallback constants."""
     try:
         with open(exe_path, "rb") as f:
             head = f.read(4096)
@@ -158,21 +158,21 @@ def _scan_range_from_pe(exe_path):
 
 
 def locate_guoa(p, exe_path):
-    """运行时定位 GUObjectArray RVA。返回 entry dict 或 None（不达标绝不猜）。
+    """Self-locate the GUObjectArray RVA at runtime. Returns an entry dict or None (never guesses if criteria aren't met).
 
-    签名（FixedUObjectArray @ S，8 字节对齐）：u64(S)=chunkptr 可读模块外堆指针、
-    i32(S+0x10)==0x1000000、i32(S+0x14) in (0,maxe]、i32(S+0x18)==0x100、
-    i32(S+0x1C) in (0,maxc]。签名命中 MaxElements @ S+0x10；
-    GUOA 表键 = S-0x10，即命中 RVA 减 0x20。
-    验收：parse 同布局 + FName 探针可读率 ≥60%（≥20 样本）。
+    Signature (FixedUObjectArray @ S, 8-byte aligned): u64(S)=chunkptr, a readable heap pointer outside the module, 
+    i32(S+0x10)==0x1000000, i32(S+0x14) in (0,maxe], i32(S+0x18)==0x100, 
+    i32(S+0x1C) in (0,maxc]. The signature hits MaxElements @ S+0x10;
+    GUOA table key = S-0x10, i.e. the hit RVA minus 0x20.
+    Acceptance check: parse with the same layout + FName probe readability ≥60% (≥20 samples).
     """
     import numpy as np
-    import names as nm   # 懒加载：names→tp1，模块级会成环
+    import names as nm   # lazy import: names→tp1, a module-level import would be circular
 
     lo, hi = _scan_range_from_pe(exe_path)
     blocks = nm.find_blocks(p)
     if not blocks:
-        print("[offsets] 自定位前提缺失：FNamePool 自扫描未命中（引擎级变化）")
+        print("[offsets] Self-locate prerequisite missing: FNamePool self-scan found no hit (engine-level change)")
         return None
     blocks_rt = p.base + blocks[0][0]
 
@@ -196,7 +196,7 @@ def locate_guoa(p, exe_path):
             off = start + int(i) * 4
             if off % 8 == 0:
                 hits.append(off)
-    print("[offsets] 自定位：布局签名命中 %d 处" % len(hits))
+    print("[offsets] Self-locate: layout signature hit at %d locations" % len(hits))
 
     for max_elements_rva in hits:
         chunkptr = p.u64(p.base + max_elements_rva - 0x10)
@@ -206,12 +206,12 @@ def locate_guoa(p, exe_path):
             continue
         guoa_rva = max_elements_rva - 0x20
         if _guoa_probe_ok(p, p.base + guoa_rva, blocks_rt, nm):
-            print("[offsets] 自定位成功：GUObjectArray=0x%x（探针验收通过）" % guoa_rva)
-            return {"label": "自动定位 %s" % time_str(),
+            print("[offsets] Self-locate succeeded: GUObjectArray=0x%x (probe acceptance check passed)" % guoa_rva)
+            return {"label": "Auto-located %s" % time_str(),
                     "rva_guobjectarray": "0x%X" % guoa_rva,
                     "rva_slot_target": None, "rva_slot_scene": None,
                     "rva_blocks_expect": "0x%X" % blocks[0][0]}
-    print("[offsets] 自定位失败：无候选通过验收（fail-fast，按 RUNBOOK_OFFSETS.md §3 人工重取）")
+    print("[offsets] Self-locate failed: no candidate passed acceptance (fail-fast; re-acquire manually per RUNBOOK_OFFSETS.md §3)")
     return None
 
 
@@ -234,7 +234,7 @@ class ObjectArrayLayout(NamedTuple):
             chunk = p.u64(self.chunks + first // self.per_chunk * 8)
             data = p.read(chunk, take * self.stride) if chunk else None
             if data is None or len(data) != take * self.stride:
-                raise ObjectArrayLayoutError("GUObjectArray 对象块读取失败")
+                raise ObjectArrayLayoutError("Failed to read GUObjectArray object chunk")
             for i in range(take):
                 yield struct.unpack_from("<Q", data, i * self.stride)[0]
 
@@ -271,7 +271,7 @@ def detect_object_array(p, guoa):
                     if ratio == 1:
                         return best
     if best is None:
-        raise ObjectArrayLayoutError("GUObjectArray 布局未匹配")
+        raise ObjectArrayLayoutError("GUObjectArray layout mismatch")
     return best
 
 
@@ -312,12 +312,12 @@ def time_str():
     return time.strftime("%Y-%m-%d %H:%M")
 
 
-# ---------------- 分辨率链入口 ----------------
+# ---------------- Resolution chain entry ----------------
 
 def resolve(exe_path, digest=None, proc=None, *, rescan=False):
-    """按四级链解析偏移表项。成功返回 (digest, entry, source)；全败 raise RuntimeError。
+    """Resolve the offset table entry via a four-level chain. On success returns (digest, entry, source); if all fail, raise RuntimeError.
 
-    source ∈ {"bundled", "cache", "cloud", "auto"}。proc 在场时也验证已有条目的实际布局。
+    source ∈ {"bundled", "cache", "cloud", "auto"}. When proc is present, also verifies the actual layout of existing entries.
     """
     if digest is None:
         digest = sha256_of_file(exe_path)
@@ -331,7 +331,7 @@ def resolve(exe_path, digest=None, proc=None, *, rescan=False):
         if ent is not None:
             if _entry_usable(ent, proc, check_names=source == "cache"):
                 return digest, ent, source
-            print("[offsets] %s 表含坏条目（跳过）: %s" % (source, path))
+            print("[offsets] %s table contains bad entry (skipped): %s" % (source, path))
 
     base = cloud_base_url()
     if base and not rescan:
@@ -339,7 +339,7 @@ def resolve(exe_path, digest=None, proc=None, *, rescan=False):
         if ent is not None:
             if _entry_usable(ent, proc, check_names=True):
                 return digest, ent, "cloud"
-            print("[offsets] 云表布局校验失败，继续自定位")
+            print("[offsets] Cloud table layout check failed, continuing with self-locate")
 
     if proc is not None:
         ent = locate_guoa(proc, exe_path)
@@ -351,6 +351,6 @@ def resolve(exe_path, digest=None, proc=None, *, rescan=False):
     labels = "; ".join((v.get("label", k[:16]) if isinstance(v, dict) else k)
                        for k, v in known.items())
     raise RuntimeError(
-        "不支持的 exe 版本 sha256=%s…（已知: %s）。"
-        "自适应定位失败或不可用（需游戏运行中），请按 RUNBOOK_OFFSETS.md 重取偏移并加入 offsets.json"
+        "Unsupported exe version sha256=%s… (known: %s). "
+        "adaptive locate failed or unavailable (requires the game to be running); re-obtain offsets per RUNBOOK_OFFSETS.md and add them to offsets.json"
         % (digest[:16], labels))

@@ -97,7 +97,7 @@ def test_partial_evidence_cannot_receive_default_fluid_profile():
 def test_secondary_tags_collect_other_hits():
     findings = [_f("decel_frac high"), _f("sparc low")]
     d = build_diagnosis(findings, {}, None, {})
-    assert "减速抖动型" in d.profile.secondary_tags
+    assert "Deceleration-jitter profile" in d.profile.secondary_tags
 
 
 def test_root_cause_chain_three_layers():
@@ -126,39 +126,39 @@ def test_issue_exposes_explanation_and_training_verification_contract():
     finding = Finding(
         signal="sparc low",
         severity="info",
-        diagnosis="减速速度轮廓含较多高频变化",
+        diagnosis="Deceleration speed profile contains many high-frequency variations",
         prescriptions=[
             Prescription(
                 scenario="pasu",
-                reason="练习连续减速",
-                cue="接近目标时让速度连续下降，不要硬停",
-                purpose="减少减速末段的速度波动",
+                reason="Practice continuous deceleration",
+                cue="When approaching the target, let speed drop continuously; don't stop abruptly",
+                purpose="Reduce speed fluctuations at the end of deceleration",
                 target_metrics=["sparc", "reverse_ratio"],
                 expected_direction=["sparc ↑", "reverse_ratio ↓"],
-                retest_after="同场景完成一组后复测",
-                stop_or_adjust_rule="若准确率明显下降，降低速度或放大目标",
+                retest_after="Retest after completing one set in the same scenario",
+                stop_or_adjust_rule="If accuracy drops noticeably, reduce speed or enlarge the target",
                 source_level="community_consensus",
             )
         ],
         claim_level="experimental",
         metric_refs=["sparc", "reverse_ratio"],
         limitations=["threshold_requires_product_calibration"],
-        plain_language_meaning="你的减速过程不够连续",
-        expected_result="减速更连续，反向修正减少",
+        plain_language_meaning="Your deceleration is not continuous enough",
+        expected_result="Smoother deceleration, fewer reverse corrections",
         verification={
             "success_signals": ["sparc ↑", "reverse_ratio ↓"],
-            "insufficient_evidence_behavior": "没有足够样本时只记录，不判停滞",
+            "insufficient_evidence_behavior": "With insufficient samples, only record; do not judge as stagnation",
         },
     )
     diagnosis = build_diagnosis([finding], {}, None, {})
     issue = diagnosis.issues[0]
 
     assert issue.claim_level == "experimental"
-    assert issue.priority_reason == "本次优先观察项"
+    assert issue.priority_reason == "Priority watch item for this run"
     assert "experimental" not in issue.priority_reason
     assert issue.metric_refs == ["sparc", "reverse_ratio"]
-    assert issue.plain_language_meaning == "你的减速过程不够连续"
-    assert issue.expected_result == "减速更连续，反向修正减少"
+    assert issue.plain_language_meaning == "Your deceleration is not continuous enough"
+    assert issue.expected_result == "Smoother deceleration, fewer reverse corrections"
     assert issue.verification["success_signals"] == ["sparc ↑", "reverse_ratio ↓"]
     prescription = issue.prescriptions[0]
     assert prescription.target_metrics == ["sparc", "reverse_ratio"]
@@ -170,15 +170,15 @@ def test_profile_and_root_cause_labels_stay_observational():
     finding = Finding(
         signal="peak_speed below reference",
         severity="info",
-        diagnosis="峰值速度低于可比参考，身体原因未被输入数据直接测量",
+        diagnosis="Peak speed is below the comparable reference; physical causes are not directly measured by the input data",
         claim_level="experimental",
     )
 
     diagnosis = build_diagnosis([finding], {}, None, {})
 
-    assert diagnosis.profile.label == "参考速度效率偏低型"
-    assert "发力不足" not in str(diagnosis.issues[0].root_causes)
-    assert "未被输入数据直接测量" in diagnosis.issues[0].root_causes[1].text
+    assert diagnosis.profile.label == "Below-reference speed-efficiency profile"
+    assert "Insufficient force output" not in str(diagnosis.issues[0].root_causes)
+    assert "not directly measured by the input data" in diagnosis.issues[0].root_causes[1].text
 
 
 def test_candidate_knowledge_refs_only_annotate_an_existing_analyzer_fact():
@@ -213,8 +213,8 @@ def test_static_registry_backed_issue_carries_exact_observation_and_knowledge_re
     issue = diagnosis.issues[0]
     assert issue.observation_ref == "metric.terminal_control"
     assert issue.knowledge_registry_version == "2026-10-07.v15"
-    # 09-10 撤销冻结期前缀过滤后恢复匹配器 top-3：terminal-control 之外
-    # 带上冲过头触发与控制平滑度两条对症条目。
+    # 09-10: after the freeze-period prefix filter was removed, the matcher's top-3 is restored: besides terminal-control,
+    # it brings two targeted entries: overshoot trigger and control smoothness.
     assert issue.knowledge_entry_refs == [
         "knowledge:static.flicking-terminal-control@3",
         "knowledge:community.overshoot-sensitivity-trigger@2",
@@ -251,15 +251,15 @@ def test_static_clicking_copy_separates_observation_boundary_and_training_direct
     issues = {issue.signal: issue for issue in diagnosis.issues}
 
     assert {issue.claim_level for issue in issues.values()} == {"experimental"}
-    assert all(issue.priority_reason == "本次优先观察项" for issue in issues.values())
+    assert all(issue.priority_reason == "Priority watch item for this run" for issue in issues.values())
 
-    assert issues["reverse_ratio high"].plain_language_meaning == "移动收尾时出现了较多反向修正"
+    assert issues["reverse_ratio high"].plain_language_meaning == "Many reverse corrections appear at the end of the movement"
     reverse = issues["reverse_ratio high"].root_causes
-    assert reverse[0].text == "减速段反复修正"
-    assert reverse[1].text == "证据只能说明反向修正偏多"
-    assert reverse[2].text == "把修正并入减速过程，避免停住后再二次修正"
+    assert reverse[0].text == "Repeated corrections in the deceleration phase"
+    assert reverse[1].text == "The evidence only shows many reverse corrections"
+    assert reverse[2].text == "Fold corrections into the deceleration instead of stopping and re-correcting"
 
     two_stage = issues["submovement two-stage"].root_causes
-    assert two_stage[0].text == "主要移动和后续修正呈较分离的两个阶段"
-    assert two_stage[1].text == "证据只能说明主要移动和后续修正较分离"
-    assert two_stage[2].text == "尝试让主要移动和收尾修正保持衔接，减少停住后再单独修正"
+    assert two_stage[0].text == "The primary movement and the following correction form two fairly separated stages"
+    assert two_stage[1].text == "The evidence only shows the primary movement and correction are fairly separated"
+    assert two_stage[2].text == "Keep the primary movement and the finishing correction connected instead of pausing between them"

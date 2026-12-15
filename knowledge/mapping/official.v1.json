@@ -4,8 +4,8 @@
     {
       "signal": "decel_frac high",
       "severity": "fix",
-      "text": "减速段占整个 flick 的 {decel_frac_pct:.0f}%——速度峰值后用了较长时间完成减速；该阈值仍需真实产品数据校准。",
-      "plain_language_meaning": "速度峰值后用了较长时间完成减速",
+      "text": "Deceleration takes {decel_frac_pct:.0f}% of the whole flick — a long time is spent decelerating after the peak speed; the threshold still needs calibration with real product data.",
+      "plain_language_meaning": "Deceleration takes a long time after the peak speed",
       "expected_result": "decel_frac toward individually calibrated target",
       "claim_level": "deterministic_rule",
       "metric_refs": ["decel_frac"],
@@ -16,13 +16,13 @@
       "prescriptions": [
         {
           "scenario": "static_positioning",
-          "reason": "练完整的加速→减速，接近目标时果断完成制动",
+          "reason": "Practice the full accelerate→decelerate arc and commit to the brake near the target",
           "target_metrics": [],
           "expected_direction": []
         },
         {
           "scenario": "static_positioning",
-          "reason": "保持 90%+ 准确率，练完整 flick 的加减速",
+          "reason": "Hold 90%+ accuracy and complete each flick's acceleration and deceleration",
           "target_metrics": [],
           "expected_direction": []
         }
@@ -31,8 +31,8 @@
     {
       "signal": "decel_frac low",
       "severity": "watch",
-      "text": "减速段只占 {decel_frac_pct:.0f}%，连续减速时间较短；是否属于制动问题仍需结合 settle/reverse 和个体历史验证。",
-      "plain_language_meaning": "速度峰值后留给连续减速的时间较短",
+      "text": "Deceleration takes only {decel_frac_pct:.0f}% and the continuous deceleration time is short; whether this is a braking issue still needs settle/reverse and individual history to verify.",
+      "plain_language_meaning": "Little time is left for continuous deceleration after the peak speed",
       "expected_result": "decel_frac toward individually calibrated target",
       "claim_level": "deterministic_rule",
       "metric_refs": ["decel_frac"],
@@ -43,7 +43,7 @@
       "prescriptions": [
         {
           "scenario": "static_positioning",
-          "reason": "练匀减速，把减速段当一次独立动作",
+          "reason": "Practice even deceleration and treat the braking phase as its own action",
           "target_metrics": [],
           "expected_direction": []
         }
@@ -52,8 +52,8 @@
     {
       "signal": "linearity high",
       "severity": "fix",
-      "text": "减速段速度曲线偏离匀减速直线 {linearity_med:.2f}——速度下降节奏不够均匀。注：这度量的是制动节奏，不是抖动；抖动看 SPARC。",
-      "plain_language_meaning": "减速阶段的速度下降节奏不够均匀",
+      "text": "The deceleration-phase speed curve deviates {linearity_med:.2f} from a constant-deceleration line — the speed decline is not evenly paced. Note: this measures braking rhythm, not jitter; for jitter see SPARC.",
+      "plain_language_meaning": "The deceleration-phase speed decline is not evenly paced",
       "expected_result": "linearity ↓",
       "claim_level": "deterministic_rule",
       "metric_refs": ["linearity"],
@@ -64,13 +64,13 @@
       "prescriptions": [
         {
           "scenario": "static_positioning",
-          "reason": "把减速段练成干净、连贯的制动",
+          "reason": "Drill the deceleration phase into a clean, continuous brake",
           "target_metrics": [],
           "expected_direction": []
         },
         {
           "scenario": "micro_adjust",
-          "reason": "减速段精度专项",
+          "reason": "Deceleration-phase precision work",
           "target_metrics": [],
           "expected_direction": []
         }
@@ -79,8 +79,8 @@
     {
       "signal": "sparc low",
       "severity": "fix",
-      "text": "减速段平滑度 SPARC={sparc_med:.1f}——速度轮廓中的快速波动较多。SPARC 描述运动轮廓，不直接测量握持张力；绝对阈值仍需产品校准。",
-      "plain_language_meaning": "减速阶段的速度轮廓含较多快速波动",
+      "text": "Deceleration smoothness SPARC={sparc_med:.1f} — the speed profile contains many fast fluctuations. SPARC describes the movement profile and does not directly measure grip tension; the absolute threshold still needs product calibration.",
+      "plain_language_meaning": "The deceleration-phase speed profile contains many fast fluctuations",
       "expected_result": "sparc ↑",
       "claim_level": "deterministic_rule",
       "metric_refs": ["sparc"],
@@ -101,13 +101,13 @@
       "prescriptions": [
         {
           "scenario": "static_positioning",
-          "reason": "clean lines，让减速速度连续下降，避免突然硬停",
+          "reason": "clean lines — let deceleration speed fall continuously instead of hard-stopping",
           "target_metrics": [],
           "expected_direction": []
         },
         {
           "scenario": "micro_adjust",
-          "reason": "减速段精度专项",
+          "reason": "Deceleration-phase precision work",
           "target_metrics": [],
           "expected_direction": []
         }
@@ -116,8 +116,8 @@
     {
       "signal": "reverse_ratio high",
       "severity": "fix",
-      "text": "减速段有 {reverse_ratio_pct:.0f}% 的帧在反向加速，表现为反复修正。",
-      "plain_language_meaning": "移动收尾时出现了较多反向修正",
+      "text": "{reverse_ratio_pct:.0f}% of deceleration-phase frames re-accelerate in the opposite direction, showing as repeated corrections.",
+      "plain_language_meaning": "Many reverse corrections appear at the end of the movement",
       "expected_result": "reverse_ratio ↓",
       "claim_level": "deterministic_rule",
       "metric_refs": ["reverse_ratio"],
@@ -129,13 +129,13 @@
       "prescriptions": [
         {
           "scenario": "static_positioning",
-          "reason": "把修正并入减速过程，避免停住后再二次修正",
+          "reason": "Fold corrections into the deceleration instead of stopping and re-correcting",
           "target_metrics": [],
           "expected_direction": []
         },
         {
           "scenario": "micro_adjust",
-          "reason": "落点精度，减少二次修正",
+          "reason": "Landing precision with fewer second corrections",
           "target_metrics": [],
           "expected_direction": []
         }
@@ -144,8 +144,8 @@
     {
       "signal": "submovement two-stage",
       "severity": "watch",
-      "text": "主要移动和后续修正呈较分离的两个阶段。",
-      "plain_language_meaning": "主要移动与后续修正更像两个分离动作",
+      "text": "The primary movement and the following correction appear as two fairly separated stages.",
+      "plain_language_meaning": "The primary movement and the following correction look like two separate actions",
       "expected_result": "submovement_overlap toward chosen technique",
       "claim_level": "deterministic_rule",
       "metric_refs": ["submovement_overlap"],
@@ -157,13 +157,13 @@
       "prescriptions": [
         {
           "scenario": "static_positioning",
-          "reason": "尝试让主要移动和收尾修正保持衔接，减少停住后再单独修正",
+          "reason": "Keep the primary movement and the finishing correction connected instead of pausing between them",
           "target_metrics": [],
           "expected_direction": []
         },
         {
           "scenario": "micro_adjust",
-          "reason": "落点精度，减少二次修正",
+          "reason": "Landing precision with fewer second corrections",
           "target_metrics": [],
           "expected_direction": []
         }
@@ -172,8 +172,8 @@
     {
       "signal": "peak_position low",
       "severity": "watch",
-      "text": "峰位 {peak_position_pct:.0f}%（偏前），速度峰值较早出现；具体动作原因未被输入数据直接测量。",
-      "plain_language_meaning": "速度峰值出现得较早",
+      "text": "Peak position {peak_position_pct:.0f}% (early) — the peak speed occurs early; the specific movement cause is not directly measured by the input data.",
+      "plain_language_meaning": "The peak speed occurs early in the movement",
       "expected_result": "peak_position_pct toward individual baseline",
       "claim_level": "deterministic_rule",
       "metric_refs": ["peak_position_pct"],
@@ -189,7 +189,7 @@
       "prescriptions": [
         {
           "scenario": "static_positioning",
-          "reason": "平衡加减速，把峰往中段靠",
+          "reason": "Balance acceleration and deceleration and move the peak toward the middle",
           "target_metrics": [],
           "expected_direction": []
         }
@@ -198,8 +198,8 @@
     {
       "signal": "peak_position high",
       "severity": "watch",
-      "text": "峰位 {peak_position_pct:.0f}%（偏后），速度峰值较晚出现；具体动作原因未被输入数据直接测量。",
-      "plain_language_meaning": "速度峰值出现得较晚",
+      "text": "Peak position {peak_position_pct:.0f}% (late) — the peak speed occurs late; the specific movement cause is not directly measured by the input data.",
+      "plain_language_meaning": "The peak speed occurs late in the movement",
       "expected_result": "peak_position_pct toward individual baseline",
       "claim_level": "deterministic_rule",
       "metric_refs": ["peak_position_pct"],
@@ -215,7 +215,7 @@
       "prescriptions": [
         {
           "scenario": "static_positioning",
-          "reason": "练果断加速、提速",
+          "reason": "Practice committing to acceleration and building speed",
           "target_metrics": [],
           "expected_direction": []
         }
@@ -224,8 +224,8 @@
     {
       "signal": "path_efficiency low",
       "severity": "fix",
-      "text": "flick 路径直线效率 {path_efficiency:.2f}，实际路径相对终点直线距离更绕；绝对阈值仍需产品校准。",
-      "plain_language_meaning": "实际移动路径比起终点直线距离更绕",
+      "text": "Flick path linearity {path_efficiency:.2f} — the actual path is noticeably less direct than the start-to-end straight line; the absolute threshold still needs product calibration.",
+      "plain_language_meaning": "The actual path is noticeably less direct than the start-to-end straight line",
       "expected_result": "path_efficiency ↑",
       "claim_level": "deterministic_rule",
       "metric_refs": ["path_efficiency"],
@@ -236,13 +236,13 @@
       "prescriptions": [
         {
           "scenario": "static_positioning",
-          "reason": "练直线 flick，走最短路径",
+          "reason": "Practice straight flicks along the shortest path",
           "target_metrics": [],
           "expected_direction": []
         },
         {
           "scenario": "static_positioning",
-          "reason": "意识：flick 走直线，不画弧",
+          "reason": "Intent: the flick travels a straight line, not an arc",
           "target_metrics": [],
           "expected_direction": []
         }
@@ -251,8 +251,8 @@
     {
       "signal": "peak_speed below reference",
       "severity": "fix",
-      "text": "甩枪角速度 {self_peak:.0f}°/s 只有参考的 {ratio_pct:.0f}%（{ref_peak:.0f}°/s）；峰值速度低于当前参考，身体原因未被输入数据直接测量。",
-      "plain_language_meaning": "峰值速度低于当前比较参考",
+      "text": "Flick angular speed {self_peak:.0f}°/s is only {ratio_pct:.0f}% of the reference ({ref_peak:.0f}°/s); peak speed is below the current reference, and the physical cause is not directly measured by the input data.",
+      "plain_language_meaning": "Peak speed is below the current comparison reference",
       "expected_result": "peak_speed_deg ↑ against comparable baseline",
       "claim_level": "deterministic_rule",
       "metric_refs": ["peak_speed_deg"],
@@ -268,13 +268,13 @@
       "prescriptions": [
         {
           "scenario": "static_positioning",
-          "reason": "在可控精度下逐步提高动态速度",
+          "reason": "Raise dynamic speed step by step under controllable accuracy",
           "target_metrics": [],
           "expected_direction": []
         },
         {
           "scenario": "static_positioning",
-          "reason": "大胆加速，先求速度再收精度",
+          "reason": "Accelerate boldly — chase speed first, then reclaim accuracy",
           "target_metrics": [],
           "expected_direction": []
         }
@@ -283,8 +283,8 @@
     {
       "signal": "throughput below reference",
       "severity": "fix",
-      "text": "Fitts throughput {self_throughput:.1f} bits/s 只有参考的 {throughput_ratio_pct:.0f}%（{ref_throughput:.1f}）；速度-精度综合效率低于当前参考，身体原因未被输入数据直接测量（throughput 已按目标距离/宽度归一化，§6.3）。",
-      "plain_language_meaning": "速度与精度综合效率低于当前比较参考",
+      "text": "Fitts throughput {self_throughput:.1f} bits/s is only {throughput_ratio_pct:.0f}% of the reference ({ref_throughput:.1f}); combined speed-and-accuracy efficiency is below the current reference, and the physical cause is not directly measured by the input data (throughput is normalized by target distance/width, §6.3).",
+      "plain_language_meaning": "Combined speed-and-accuracy efficiency is below the current comparison reference",
       "expected_result": "throughput ↑ against comparable baseline",
       "claim_level": "deterministic_rule",
       "metric_refs": ["throughput"],
@@ -300,13 +300,13 @@
       "prescriptions": [
         {
           "scenario": "static_positioning",
-          "reason": "在可控精度下逐步提高动态速度",
+          "reason": "Raise dynamic speed step by step under controllable accuracy",
           "target_metrics": [],
           "expected_direction": []
         },
         {
           "scenario": "static_positioning",
-          "reason": "先求速度再收精度",
+          "reason": "Chase speed first, then reclaim accuracy",
           "target_metrics": [],
           "expected_direction": []
         }
@@ -315,8 +315,8 @@
     {
       "signal": "sensitivity high",
       "severity": "watch",
-      "text": "当前灵敏度为 {cm_per_360:.1f} cm/360。较小 cm/360 可能放大控制输入，但不能单凭设置值判定动作问题，只能作为受控实验假设。",
-      "plain_language_meaning": "当前 cm/360 较小，是否影响控制仍需实验验证",
+      "text": "Current sensitivity is {cm_per_360:.1f} cm/360. A smaller cm/360 may amplify control input, but a setting value alone cannot establish a movement problem; treat it only as a controlled-experiment hypothesis.",
+      "plain_language_meaning": "The current cm/360 is small; whether it affects control still needs an experiment",
       "expected_result": "linearity/reverse_ratio improve after controlled setting experiment",
       "claim_level": "deterministic_rule",
       "metric_refs": ["cm_per_360"],
@@ -326,8 +326,8 @@
       ],
       "prescriptions": [
         {
-          "scenario": "降 sens 5-10%（cm/360 ↑）",
-          "reason": "制动辅助实验；复测 linearity/reverse 是否下降，没降就调回",
+          "scenario": "lower sens 5-10% (cm/360 ↑)",
+          "reason": "Braking-assist experiment; re-test whether linearity/reverse drop, and revert if not",
           "target_metrics": [],
           "expected_direction": []
         }
@@ -493,90 +493,90 @@
   "archetypes": [
     {
       "id": "long_decel",
-      "label": "急加速-长减速型",
+      "label": "Hard-accel / long-decel profile",
       "conditions": {"decel_frac high": 1.0, "peak_position low": 0.5},
       "positive": false
     },
     {
       "id": "decel_jitter",
-      "label": "减速抖动型",
+      "label": "Deceleration-jitter profile",
       "conditions": {"sparc low": 1.0, "reverse_ratio high": 0.7},
       "positive": false
     },
     {
       "id": "two_stage",
-      "label": "两段式型",
+      "label": "Two-stage profile",
       "conditions": {"submovement two-stage": 1.0},
       "positive": false
     },
     {
       "id": "underpowered",
-      "label": "参考速度效率偏低型",
+      "label": "Below-reference speed-efficiency profile",
       "conditions": {"peak_speed below reference": 1.0, "throughput below reference": 1.0},
       "positive": false
     },
     {
       "id": "inefficient_path",
-      "label": "路径低效型",
+      "label": "Inefficient-path profile",
       "conditions": {"path_efficiency low": 1.0},
       "positive": false
     },
     {
       "id": "fluid_precise",
-      "label": "流体精度型",
+      "label": "Fluid-precision profile",
       "conditions": {},
       "positive": true
     },
     {
       "id": "tension_locked",
-      "label": "高 PTC 观察型",
+      "label": "High-PTC watch profile",
       "conditions": {"ptc high": 1.0, "accuracy low": 0.5},
       "positive": false
     },
     {
       "id": "reactive_loser",
-      "label": "反应滞后型",
+      "label": "Reactive-lag profile",
       "conditions": {"loss count high": 1.0, "off target long": 0.7},
       "positive": false
     },
     {
       "id": "precision_borderline",
-      "label": "临界精度型",
+      "label": "Borderline-precision profile",
       "conditions": {"avg error high": 1.0},
       "positive": false
     },
     {
       "id": "speed_overmatched",
-      "label": "速度超纲型",
+      "label": "Speed-overmatched profile",
       "conditions": {"speed mismatch high": 1.0, "accel mismatch high": 0.7},
       "positive": false
     },
     {
       "id": "fluid_tracker",
-      "label": "流体追踪型",
+      "label": "Fluid-tracking profile",
       "conditions": {},
       "positive": true
     }
   ],
   "root_causes": {
-    "decel_frac high": ["减速阶段偏长", "证据只能说明减速阶段偏长", "练完整加减速，在接近目标时果断完成制动"],
-    "decel_frac low": ["减速段占比过低，撞墙式制动", "输入数据能观察到减速段被压缩，但不能单独证明减速不足或制动粗暴", "练匀减速，把减速段当独立动作"],
-    "sparc low": ["减速速度轮廓有较多快速波动", "输入数据支持减速轮廓不够连续，但不能单独证明握持张力或其他身体原因", "减速段控制稳定性"],
-    "reverse_ratio high": ["减速段反复修正", "证据只能说明反向修正偏多", "把修正并入减速过程，避免停住后再二次修正"],
-    "submovement two-stage": ["主要移动和后续修正呈较分离的两个阶段", "证据只能说明主要移动和后续修正较分离", "尝试让主要移动和收尾修正保持衔接，减少停住后再单独修正"],
-    "peak_speed below reference": ["峰值速度低于当前参考", "具体动作原因未被输入数据直接测量", "在可控精度下逐步提高速度"],
-    "throughput below reference": ["速度-精度综合效率低于当前参考", "输入数据能观察到参考效率偏低，但不能单独证明具体动作原因", "在可比场景中练速度-精度转换"],
-    "linearity high": ["制动不匀", "输入数据能观察到减速节奏不匀，但不能单独证明具体的身体控制原因", "匀速制动练习"],
-    "path_efficiency low": ["flick 路径绕", "输入数据能观察到 flick 路径效率偏低，但不能单独证明动作不直的身体原因", "linetrace 直线练习"],
-    "peak_position low": ["峰值位置偏前", "输入数据能观察到速度峰值出现较早，但不能单独证明加速过猛或减速段拖沓", "平衡加减速"],
-    "peak_position high": ["峰值位置偏后", "输入数据能观察到速度峰值出现较晚，但不能单独证明加速不足或启动拖沓", "果断加速"],
-    "sensitivity high": ["当前 cm/360 较小", "输入数据能记录当前灵敏度，但不能单独证明它是否造成控制问题", "只做可撤销的 sens 实验并复测"],
-    "accuracy low": ["命中率低", "输入数据能观察到命中率偏低，但不能单独证明是速度匹配或微调精度的哪一项造成", "pasu + VT Multiclick 落点"],
-    "loss count high": ["频繁脱靶", "输入数据能观察到脱靶次数偏多，但不能单独证明是目标变向读取或速度匹配造成", "VT reactive tracking"],
-    "off target long": ["脱靶后回位慢", "输入数据能观察到脱靶持续时间偏长，但不能单独证明是视觉重新锁定延迟", "VT evasive + Clover Raw Control"],
-    "avg error high": ["误差大", "输入数据能观察到平均误差偏大，但不能单独证明具体的准星控制原因", "VT precise tracking + crosshair gap 意识"],
-    "speed mismatch high": ["高速段失手", "输入数据能观察到高速段误差增加，但不能单独证明 speed matching 的身体或视觉原因", "VT control tracking"],
-    "accel mismatch high": ["变向段失手", "输入数据能观察到加速度变化段误差增加，但不能单独证明 reactive tracking 的具体原因", "VT reactive tracking"],
-    "ptc high": ["可能张力偏大", "输入数据只能显示 PTC 偏高；发力密集或张力偏大是未被 EMG 验证的假设", "暴露疗法 + 侧向挤压"]
+    "decel_frac high": ["The deceleration phase is fairly long", "The evidence only shows the deceleration phase is fairly long", "Practice the full accelerate-decelerate arc and commit to the brake near the target"],
+    "decel_frac low": ["The deceleration share is low, with wall-hitting braking", "The input data shows a compressed deceleration phase but cannot alone establish insufficient or rough braking", "Practice even deceleration and treat the braking phase as its own action"],
+    "sparc low": ["The deceleration speed profile has many fast fluctuations", "The input data supports a non-continuous deceleration profile but cannot alone establish grip tension or other physical causes", "Deceleration-phase control stability"],
+    "reverse_ratio high": ["Repeated corrections in the deceleration phase", "The evidence only shows many reverse corrections", "Fold corrections into the deceleration instead of stopping and re-correcting"],
+    "submovement two-stage": ["The primary movement and the following correction form two fairly separated stages", "The evidence only shows the primary movement and correction are fairly separated", "Keep the primary movement and the finishing correction connected instead of pausing between them"],
+    "peak_speed below reference": ["Peak speed is below the current reference", "The specific movement cause is not directly measured by the input data", "Raise speed step by step under controllable accuracy"],
+    "throughput below reference": ["Combined speed-accuracy efficiency is below the current reference", "The input data shows below-reference efficiency but cannot alone establish a specific movement cause", "Practice speed-accuracy conversion in comparable scenarios"],
+    "linearity high": ["Uneven braking", "The input data shows uneven deceleration pacing but cannot alone establish a specific physical-control cause", "Even-paced braking practice"],
+    "path_efficiency low": ["The flick path wanders", "The input data shows low flick path efficiency but cannot alone establish a physical cause for the non-straight movement", "linetrace straight-line practice"],
+    "peak_position low": ["Peak position is early", "The input data shows the peak occurring early but cannot alone establish overly aggressive acceleration or a drawn-out deceleration", "Balance acceleration and deceleration"],
+    "peak_position high": ["Peak position is late", "The input data shows the peak occurring late but cannot alone establish insufficient acceleration or a slow start", "Commit to acceleration"],
+    "sensitivity high": ["The current cm/360 is small", "The input data records the current sensitivity but cannot alone establish it as the cause of a control problem", "Run only reversible sens experiments and retest"],
+    "accuracy low": ["Low hit rate", "The input data shows a low hit rate but cannot alone establish speed matching or fine-aim precision as the cause", "pasu + VT Multiclick landing work"],
+    "loss count high": ["Frequent off-target", "The input data shows many off-target events but cannot alone establish target-change reading or speed matching as the cause", "VT reactive tracking"],
+    "off target long": ["Slow return after going off target", "The input data shows long off-target durations but cannot alone establish delayed visual re-lock", "VT evasive + Clover Raw Control"],
+    "avg error high": ["Large error", "The input data shows a large average error but cannot alone establish a specific crosshair-control cause", "VT precise tracking + crosshair-gap awareness"],
+    "speed mismatch high": ["Misses on high-speed segments", "The input data shows rising error on high-speed segments but cannot alone establish a physical or visual cause of speed matching", "VT control tracking"],
+    "accel mismatch high": ["Misses on direction-change segments", "The input data shows rising error during acceleration changes but cannot alone establish a specific reactive-tracking cause", "VT reactive tracking"],
+    "ptc high": ["Possibly elevated tension", "The input data only shows elevated PTC; force density or tension is an unverified hypothesis without EMG", "Exposure therapy + lateral squeeze"]
   }
 }

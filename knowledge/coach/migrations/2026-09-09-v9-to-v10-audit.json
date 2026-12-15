@@ -122,9 +122,9 @@
     }
   ],
   "approval": {
-    "approved_by": "点点",
+    "approved_by": "Diandian",
     "approved_at": "2026-09-10",
-    "scope": "8 条新增条目 + hypothesis.tension-management 升 @5，追认 09-09 生成的整组 v10 变更",
-    "note": "仓库内无 09-09 当日的逐条批准记录，本字段为 09-10 事后追认留痕（09-10 工作区审计 P1-2 的闭环动作）"
+    "scope": "8 new entries + hypothesis.tension-management bumped to @5, retroactively approving the entire v10 change set generated on 09-09",
+    "note": "There is no per-entry approval record for 09-09 in the repository; this field is the audit trail of the retroactive approval on 09-10 (the closing action for P1-2 of the 09-10 workspace audit)"
   }
 }

@@ -108,8 +108,8 @@ def test_overview_anchor_respects_visible_half_open_window(event_ms, expected):
 
 
 def test_overview_exposes_video_evidence_unavailability_reason():
-    # Coach 读 overview.json：录制失败原因必须在这里可见，
-    # 否则只能按“用户没录视频”自顾自降级讲解。
+    # Coach reads overview.json: the recording failure reason must be visible here,
+    # otherwise it can only assume "the user didn't record video" and degrade its explanation on its own.
     unavailable = _result_with_timeline([], [])
     unavailable["input_snapshot"]["sources"] = {
         "video": {
@@ -125,14 +125,14 @@ def test_overview_exposes_video_evidence_unavailability_reason():
         "reason": "video_coverage_gap",
     }
 
-    # 无视频源或 legacy 结果不输出该键。
+    # No video source or legacy result → this key is not output.
     assert "video_evidence" not in _build_overview(
         9, _result_with_timeline([], []),
     )
 
 
 def test_metrics_and_summary_carry_the_generic_knowledge_refs():
-    """generic 视觉指标的知识桥必须透传到 metrics.json 和 overview 摘要。"""
+    """The knowledge bridge of generic visual metrics must be passed through to metrics.json and the overview summary."""
     from webapp.backend.analysis_output import _build_metrics
 
     result = _result_with_timeline([], []).copy()
@@ -152,7 +152,7 @@ def test_metrics_and_summary_carry_the_generic_knowledge_refs():
     assert metrics["tracking.generic.error_median_deg"]["knowledge_refs"] == [
         "metric:tracking_error",
     ]
-    # 不带桥的指标保持原形态。
+    # Metrics without a bridge keep their original shape.
     assert "knowledge_refs" not in metrics["path_length"]
 
     overview = _build_overview(9, result)
@@ -164,9 +164,9 @@ def test_metrics_and_summary_carry_the_generic_knowledge_refs():
 def test_overview_passes_through_data_quality_signals(
     monkeypatch: pytest.MonkeyPatch, tmp_path,
 ) -> None:
-    """[lives 2026-10-05d] data_quality 透传：外部遥测源 known_issues + 结果层/
-    指标层 limitations（事实信号字段原样透传，Coach 据此说"这局数字别当真"）；
-    无遥测源/无 limitations 时退化为空列表，绝不抛错。"""
+    """[lives 2026-10-05d] data_quality pass-through: external telemetry source known_issues + result-level/
+    metric-level limitations (factual signal fields passed through as-is; Coach uses them to say "don't trust this round's numbers");
+    with no telemetry source/no limitations it degrades to empty lists, never raises."""
     from webapp.backend import config, external_telemetry_store as telemetry_store
 
     monkeypatch.setattr(config, "DATA_ROOT", tmp_path)
@@ -191,18 +191,18 @@ def test_overview_passes_through_data_quality_signals(
 
     data_quality = _build_overview(9, result)["data_quality"]
     assert data_quality["known_issues"] == ["cleaner_short_respawn_merge"]
-    # 去重并保持首次出现顺序
+    # Deduplicated, preserving first-occurrence order
     assert data_quality["limitations"] == [
         "mouse_trajectory_from_external_telemetry", "alignment_partial",
     ]
 
-    # 无外部遥测源、无 limitations → 空列表（确定性形状，不抛错）
+    # No external telemetry source, no limitations → empty lists (deterministic shape, no raise)
     bare = _build_overview(9, _result_with_timeline([], []))
     assert bare["data_quality"] == {"known_issues": [], "limitations": []}
 
 
 # ---------------------------------------------------------------------------
-# 施工单④：诊断读图语境摘要进 overview 主读取面 + 详单文件按需展开
+# Work order ④: diagnosis scenario-reading context summary goes into the overview main read surface + detail file expanded on demand
 # ---------------------------------------------------------------------------
 
 _AVAILABLE_DESCRIPTOR = {
@@ -237,7 +237,7 @@ def test_overview_carries_scenario_reading_summary():
     assert reading["economy"]["scoring_camp"] == "kill"
     assert reading["detail_file"] == "scenario_reading.json"
     assert 3 <= len(reading["lines"]) <= 5
-    # 全量描述符不内嵌进 overview（摘要面保持精炼）
+    # The full descriptor is not embedded in overview (the summary surface stays concise)
     assert "parameter_facts" not in reading
 
 

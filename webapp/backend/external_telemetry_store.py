@@ -122,8 +122,8 @@ def sidecar_path(external_run_id: str, name: str) -> str:
 def sidecar_source_name(key: str, round_file: str) -> str | None:
     """Original file name of one sidecar key (SIDECARS.md §0).
 
-    与 ingest._sidecar_names 是同一命名合同（views/inputs 按轮号 NN 对应
-    round_NN.jsonl，bb/merge_manifest 固定名）；分析快照侧按它定位冻结副本。
+    Same naming contract as ingest._sidecar_names (views/inputs map to round_NN.jsonl by round number NN,
+    bb/merge_manifest use fixed names); the analysis-snapshot side uses it to locate frozen copies.
     """
     round_no = ""
     if round_file.startswith("round_") and round_file.endswith(".jsonl"):
@@ -140,8 +140,8 @@ def sidecar_source_name(key: str, round_file: str) -> str | None:
 def write_frozen_sidecar(external_run_id: str, name: str, payload: bytes) -> None:
     """Freeze a copy of one sidecar file under DATA_ROOT (atomic tmp+replace).
 
-    旁车合同（FPSAimTrainer analysis/external/SIDECARS.md v1）：views/inputs/
-    bb/merge_manifest 与 round.jsonl 同目录原样冻结，供分析侧消费。
+    Sidecar contract (FPSAimTrainer analysis/external/SIDECARS.md v1): views/inputs/
+    bb/merge_manifest are frozen as-is in the same directory as round.jsonl, for consumption by the analysis side.
     """
     path = file_store._data_root() / sidecar_path(external_run_id, name)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -173,14 +173,14 @@ def list_external_runs(limit: int = 200) -> list[dict]:
     return items[: max(1, min(limit, 500))]
 
 
-# ---- matched-run 反向索引（分析快照路径用） ----
+# ---- matched-run reverse index (used by the analysis snapshot path) ----
 
-# pairing.matched_run_id -> [external_run_id] 的轻量反向索引：分析快照每次都
-# 要按 KovaaK run 找配对的遥测轮，全量重扫 meta 是 O(外部轮数×分析次数)。
-# 这里惰性构建一次，并按台账 (path, mtime_ns, size) 失效——导入、修订、
-# proposal 补丁与旁车补齐都会写台账，是外部库变化的充分信号。取舍：台账
-# 之外手改 meta 不会触发重建（本地单用户场景可接受）；索引只存 id，命中时
-# 再读 meta，保证拿到的是最新内容。
+# Lightweight reverse index of pairing.matched_run_id -> [external_run_id]: every analysis snapshot
+# must find the paired telemetry rounds for a KovaaK run, and a full rescan of meta is O(external rounds × analysis count).
+# Here it is built lazily once and invalidated by the ledger (path, mtime_ns, size) - imports, revisions,
+# proposal patches and sidecar backfills all write the ledger, a sufficient signal of external store changes. Trade-off: hand-editing
+# meta outside the ledger won't trigger a rebuild (acceptable for the local single-user scenario); the index stores only ids, and on a hit
+# meta is read again, guaranteeing the latest content.
 _MATCHED_INDEX_LOCK = threading.Lock()
 _MATCHED_INDEX: dict[str, object] = {"signature": None, "by_run_id": {}}
 

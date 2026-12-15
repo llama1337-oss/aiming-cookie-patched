@@ -1,10 +1,10 @@
 """Adapter-level fusion wiring tests (worker_family_analysis).
 
-覆盖融合接线（不重复 tests/test_input_fusion.py 的模块级用例）：
-- ``_switching_press_fusion_inputs``：trace 缺席返回 ``{}``；trace + 遥测
-  shot 沿组装出融合沿与交叉验证摘要。
-- ``_apply_fused_alignment_metric``：kill < 2 不动指标；齐备时替换
-  alignment 记录并同步 evidence_extension。
+Covers fusion wiring (without duplicating the module-level cases in tests/test_input_fusion.py):
+- ``_switching_press_fusion_inputs``: returns ``{}`` when trace is absent; trace + telemetry
+  shot edges assemble the fused edges and a cross-validation summary.
+- ``_apply_fused_alignment_metric``: kill < 2 leaves metrics untouched; when complete, replaces the
+  alignment record and syncs evidence_extension.
 """
 
 from __future__ import annotations
@@ -37,9 +37,9 @@ def _frozen_trace(path: Path) -> dict:
 
 
 def _trace_points_button_taps(edge_times, end_ms):
-    # 写入侧 canonicalize 会丢弃全零位移点，窗内先放一个 buttons=0 的运动
-    # 点，保证首个按压沿之前存在"未按压"状态（left_press_edges 沿既有
-    # "窗首状态未知不构成沿"口径）。
+    # Write-side canonicalize discards all-zero displacement points, so first place a buttons=0 motion
+    # point in the window to guarantee an "unpressed" state exists before the first press edge (left_press_edges follows the existing
+    # "unknown state at window start does not constitute an edge" convention).
     points = [{
         "timestamp_ms": 1_000_000, "dx": 1, "dy": 0, "buttons": 0,
     }]
@@ -98,7 +98,7 @@ def test_switching_press_fusion_inputs_fuses_trace_and_shot_events(tmp_path):
     })}
     fused = wfa._switching_press_fusion_inputs(job, visual_result, window)
     edges = fused["press_edges"]
-    # 遥测 32/78 与 trace 30/80 配对（残差 ±2，取遥测时刻）；trace 150 回填。
+    # Telemetry 32/78 pairs with trace 30/80 (residual ±2, telemetry timestamp taken); trace 150 is backfilled.
     assert [edge["time_ms"] for edge in edges] == [1_000_032, 1_000_078, 1_000_150]
     assert [edge["source"] for edge in edges] == [
         "telemetry", "telemetry", "trace",
@@ -169,7 +169,7 @@ def test_alignment_fusion_keeps_descriptor_without_two_kills(tmp_path, monkeypat
 
 def test_alignment_fusion_replaces_metric_and_syncs_extension(tmp_path, monkeypatch):
     trace_path = tmp_path / "trace.bin"
-    # leave=50ms 后从 60ms 起向右 10 counts/ms。
+    # After leave=50ms, moving right at 10 counts/ms starting from 60ms.
     points = [
         {"timestamp_ms": 1_000_000 + t, "dx": 0, "dy": 0, "buttons": 0}
         for t in range(0, 60)
@@ -229,7 +229,7 @@ def test_alignment_fusion_replaces_metric_and_syncs_extension(tmp_path, monkeypa
     )
     metric = result["metrics"]["continuous_tracking.alignment_latency_ms"]
     assert metric["availability"] == "available"
-    # anchor = max(50, 52) = 52；首个 >= 阈值且朝目标的桶在 60ms → 8ms。
+    # anchor = max(50, 52) = 52; the first bucket >= threshold and moving toward the target is at 60ms → 8ms.
     assert metric["value"] == 8.0
     assert "alignment_latency_from_fused_movement_onset" in metric["limitations"]
     assert "alignment_anchor_authoritative_kill_to_next_birth" in metric["limitations"]

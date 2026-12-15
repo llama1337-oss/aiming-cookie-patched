@@ -126,7 +126,7 @@ def test_signals_cover_analyzer_and_registry_domains():
     doc = _load_doc()
     signals = set(doc["signals"])
 
-    # B3 i18n：advice_tracking 的 signal→白话表迁入 coach/labels（TRACKING_*）。
+    # B3 i18n: advice_tracking's signal→plain-language table moved into coach/labels (TRACKING_*).
     expected = set(advice._SIGNAL_METRICS) | set(zh_labels.TRACKING_PLAIN_MEANINGS)
     for archetype in profiles.ARCHETYPES:
         expected.update(archetype["conditions"])

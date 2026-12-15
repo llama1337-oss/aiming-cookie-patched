@@ -48,12 +48,12 @@ def test_uncalibrated_threshold_finding_is_not_formal_severity():
     assert findings[0].severity == "info"
     assert findings[0].claim_level == "experimental"
     assert "threshold_requires_product_calibration" in findings[0].limitations
-    assert "张力释放抖动" not in findings[0].diagnosis
-    assert "不直接测量握持张力" in findings[0].diagnosis
+    assert "tension-release jitter" not in findings[0].diagnosis
+    assert "does not directly measure grip tension" in findings[0].diagnosis
     assert findings[0].verification["comparable_requirements"] == [
-        "相同场景",
-        "相同设置",
-        "相同证据质量",
+        "same scenario",
+        "same settings",
+        "same evidence quality",
     ]
 
 
@@ -72,12 +72,12 @@ def test_static_clicking_prescriptions_keep_the_training_direction_without_facti
     ]
 
     assert all(finding.claim_level == "experimental" for finding in findings)
-    assert all("流体派" not in reason for reason in reasons)
+    assert all("fluid school" not in reason for reason in reasons)
     assert all("overlapping submovements" not in reason for reason in reasons)
-    assert "练完整的加速→减速，接近目标时果断完成制动" in reasons
-    assert "把修正并入减速过程，避免停住后再二次修正" in reasons
-    assert "尝试让主要移动和收尾修正保持衔接，减少停住后再单独修正" in reasons
-    assert all("可比条件下复测" not in reason for reason in reasons)
+    assert "Practice the full accelerate→decelerate arc and commit to the brake near the target" in reasons
+    assert "Fold corrections into the deceleration instead of stopping and re-correcting" in reasons
+    assert "Keep the primary movement and the finishing correction connected instead of pausing between them" in reasons
+    assert all("retest under comparable conditions" not in reason for reason in reasons)
 
 
 def test_reference_comparison_does_not_claim_measured_physical_cause():
@@ -100,15 +100,15 @@ def test_reference_comparison_does_not_claim_measured_physical_cause():
         "throughput below reference",
     }
     assert all(finding.claim_level == "experimental" for finding in findings)
-    assert all("发力不足" not in finding.diagnosis for finding in findings)
-    assert all("身体原因" in finding.diagnosis for finding in findings)
+    assert all("Insufficient force output" not in finding.diagnosis for finding in findings)
+    assert all("physical cause" in finding.diagnosis for finding in findings)
 
 
 def test_compare_table_decel_frac_pathological_not_better():
-    """decel_frac 病态值（self=0.30 刹车太急）不该被判 better。
+    """A pathological decel_frac value (self=0.30, braking too abruptly) must not be judged better.
 
-    回归保护：decel_frac 是带状指标（健康 [0.40, 0.65]），compare_table
-    标 info 让 advise() 的带状判定主导，而非把病态值误判为进步。
+    Regression guard: decel_frac is a band metric (healthy [0.40, 0.65]); compare_table
+    marks it info so advise()'s band judgment dominates, rather than misjudging a pathological value as improvement.
     """
     from kovaak_tracker.advice import compare_table
     self_sum = {"decel_frac": {"med": 0.30}}   # < 0.40 pathological brake-slam
@@ -125,4 +125,4 @@ def test_build_report_survives_visualization_import_failure(monkeypatch):
     r = build_report(_summary(), None, {"cm_per_360": 48.0})
     assert r.diagnosis is not None
     assert r.figures == {}
-    assert any("图表不可用" in n for n in r.notes)
+    assert any("Chart unavailable" in n for n in r.notes)

@@ -1,8 +1,8 @@
-"""外部遥测源注入分析输入快照（telemetry_multimodal 切片）。
+"""External telemetry source injected into the analysis input snapshot (telemetry_multimodal slice).
 
-覆盖：配对轮 → external_telemetry 源可用且 tier 选 telemetry_multimodal；
-无配对 → 不可用 + 原因，tier 落回 input_native（CV 档已退役，2026-10-24）；
-导入清单与冻结侧不符 → sidecars_stale。producer 本切片不接。
+Covers: paired round → external_telemetry source available and tier selects telemetry_multimodal;
+no pairing → unavailable + reason, tier falls back to input_native (CV tier retired, 2026-10-24);
+import manifest mismatches frozen side → sidecars_stale. Producer is not wired in this slice.
 """
 
 from __future__ import annotations
@@ -26,7 +26,7 @@ def _sha256(payload: bytes) -> str:
 
 
 async def _attach_run_video(run: dict, *, contents: bytes = b"run-owned-mp4") -> None:
-    """给 run 冻结一份可用视频（走真实 begin/attach 收据校验路径）。"""
+    """Freeze a usable video for the run (via the real begin/attach receipt validation path)."""
     data_root = file_store._data_root()
     video = data_root / "runs" / str(run["id"]) / "video-request-1.mp4"
     _write_capture_video_bundle(video, run_id=run["id"], contents=contents)
@@ -109,11 +109,11 @@ def _write_paired_external_run(
     matched_run_ids: list[int] | None = None,
     perf_official: dict | None = None,
 ) -> dict:
-    """写一个配对到指定 KovaaK run 的 ExternalTelemetryRun（meta + 冻结件）。
+    """Write an ExternalTelemetryRun paired to the given KovaaK run (meta + frozen artifacts).
 
-    epoch_start_est 给出时写入 time.epoch_anchor，使选轮逻辑可用绝对纪元窗
-    做挑战窗贴合度比较；matched_run_ids/perf_official 默认照旧（单匹配、
-    无主指认）。
+    When epoch_start_est is given, it is written to time.epoch_anchor so the round-selection logic can use an absolute epoch window
+    to compare challenge-window fit; matched_run_ids/perf_official default to the old behavior (single match,
+    no primary designation).
     """
     frames = b'{"ev":"frame","t":0.0}\n{"ev":"frame","t":0.031}\n'
     sidecar_sources = {
@@ -296,10 +296,10 @@ async def test_newest_paired_external_run_wins(tmp_path: Path):
 
 @pytest.mark.asyncio
 async def test_multiple_matched_rounds_pick_best_window_fit(tmp_path: Path):
-    """多 ext 轮匹配同一 run：按挑战窗覆盖度选优，不按最新导入。
+    """Multiple ext rounds match the same run: pick the best by challenge-window coverage, not by latest import.
 
-    回归 0901 真机 54044：相邻轮窗交叠使粗配对同时命中 round 2/round 3，
-    旧逻辑按 imported_at 取 latest 错选 round 2（1wall6 的靶子数据）。
+    Regression for 0901 real-device 54044: overlapping adjacent round windows made the coarse pairing hit both round 2/round 3,
+    and the old logic took the latest by imported_at, wrongly picking round 2 (1wall6 target data).
     """
     run, _, _, _ = await _complete_multimodal_run(
         tmp_path, user_id="u1", source_key="multi-match-telemetry-run",
@@ -322,7 +322,7 @@ async def test_multiple_matched_rounds_pick_best_window_fit(tmp_path: Path):
 
 @pytest.mark.asyncio
 async def test_window_tie_prefers_run_unique_primary_match(tmp_path: Path):
-    """覆盖率平手：优先“该 run 是其唯一/主要匹配”的 ext，而非最新导入。"""
+    """Coverage tie: prefer the ext for which "this run is its unique/primary match", not the latest import."""
     run, _, _, _ = await _complete_multimodal_run(
         tmp_path, user_id="u1", source_key="tie-telemetry-run",
     )
@@ -346,7 +346,7 @@ async def test_window_tie_prefers_run_unique_primary_match(tmp_path: Path):
 
 @pytest.mark.asyncio
 async def test_single_and_no_match_selection_unchanged(tmp_path: Path):
-    """单匹配照选唯一轮；无匹配照旧 unavailable + telemetry_not_paired。"""
+    """Single match still picks the only round; no match still yields unavailable + telemetry_not_paired."""
     run, _, _, _ = await _complete_multimodal_run(
         tmp_path, user_id="u1", source_key="single-match-telemetry-run",
     )
@@ -368,7 +368,7 @@ async def test_single_and_no_match_selection_unchanged(tmp_path: Path):
 
 
 async def _stats_only_run(tmp_path: Path, *, user_id: str, source_key: str) -> dict:
-    """stats+performance 就绪、无 trace、无视频的 run（遥测档的目标形态）。"""
+    """A run with stats+performance ready, no trace, no video (the target shape for the telemetry tier)."""
     stats = tmp_path / f"{source_key}-Stats.csv"
     performance = tmp_path / f"{source_key}-Performance.perf"
     stats.write_bytes(b"stats")
@@ -410,8 +410,8 @@ async def _stats_only_run(tmp_path: Path, *, user_id: str, source_key: str) -> d
 
 @pytest.mark.asyncio
 async def test_create_analysis_passes_with_telemetry_and_stats_only(tmp_path: Path):
-    """回归 0901 真机 54052-54055：遥测+stats、无视频/raw 的 run 创建分析
-    不再被源门以 raw_input_missing/video_missing 拦截，入队 telemetry_multimodal。"""
+    """Regression for 0901 real-machine 54052-54055: creating an analysis for a run with telemetry+stats but no video/raw
+    is no longer blocked by the source gate with raw_input_missing/video_missing; it is enqueued as telemetry_multimodal."""
     from webapp.backend import analysis_service, queue
 
     run = await _stats_only_run(
@@ -436,7 +436,7 @@ async def test_create_analysis_passes_with_telemetry_and_stats_only(tmp_path: Pa
 @pytest.mark.asyncio
 @pytest.mark.parametrize("has_replay", [False, True])
 async def test_create_analysis_stays_fail_closed_without_telemetry(tmp_path: Path, has_replay):
-    """stats 有、遥测无、无视频/raw：无可用档，源门保持 fail-closed。"""
+    """Stats present, no telemetry, no video/raw: no usable tier, so the source gate stays fail-closed."""
     from webapp.backend import analysis_service
 
     run = await _stats_only_run(
@@ -572,10 +572,10 @@ async def test_new_analysis_excludes_run_sources_with_mismatched_capture_window(
 
 @pytest.mark.asyncio
 async def test_create_analysis_input_native_links_run_video_for_replay(tmp_path: Path):
-    """input_native 也要冻结视频别名：回放与档位解耦（PRD §14）。
+    """input_native must also freeze the video alias: replay is decoupled from tier (PRD §14).
 
-    档位收敛后 input_native 接手"有视频但无遥测"的局，视频不再参与分析，
-    但必须能给人看——session 工作区要有 run 视频的硬链接。
+    After tier convergence, input_native takes over rounds with "video but no telemetry"; the video no longer takes part in analysis,
+    but it must still be viewable by humans: the session workspace must contain a hard link to the run video.
     """
     from webapp.backend import analysis_service, queue
     from webapp.backend.workspace import session_dir
@@ -803,7 +803,7 @@ async def test_wait_for_in_flight_telemetry_cut_no_pending_is_free(
     )
     started = _time.monotonic()
     await analysis_service._wait_for_in_flight_telemetry_cut(1, "u1")
-    assert _time.monotonic() - started < 1.0, "无在途切窗必须零等待直过"
+    assert _time.monotonic() - started < 1.0, "with no in-flight window cut, must pass straight through with zero wait"
     assert probes == []
 
 
@@ -871,7 +871,7 @@ async def test_wait_for_in_flight_telemetry_cut_times_out_cleanly(
     )
     started = _time.monotonic()
     await analysis_service._wait_for_in_flight_telemetry_cut(777, "u1")
-    assert _time.monotonic() - started < 2.0, "超时必须放行而不是死等"
+    assert _time.monotonic() - started < 2.0, "timeout must let it through instead of waiting forever"
 
     with telemetry_capture_service._RUN_CUT_LOCK:
         telemetry_capture_service._RUN_CUT_EVENTS.pop(777, None)
@@ -882,8 +882,8 @@ async def test_wait_for_in_flight_telemetry_cut_times_out_cleanly(
 async def test_readiness_poll_reuses_fingerprint_cache(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ):
-    """就绪轮询反复全量哈希冻结旁车 → (size, mtime_ns) 指纹未变即零哈希复用；
-    冻结侧被改写（stat 漂移）→ 重哈希一次并按合同 fail-closed。"""
+    """Readiness polling repeatedly full-hashes the frozen sidecar → if the (size, mtime_ns) fingerprint is unchanged, reuse with zero hashing;
+    frozen side rewritten (stat drift) → rehash once and fail-closed per the contract."""
     run, _, _, _ = await _complete_multimodal_run(
         tmp_path, user_id="u1", source_key="fp-cache-run",
     )

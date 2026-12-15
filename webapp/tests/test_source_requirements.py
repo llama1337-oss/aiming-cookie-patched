@@ -50,7 +50,7 @@ def _complete_snapshot() -> dict:
 
 
 def test_csv_only_bundle_without_performance_still_reaches_native_tiers():
-    """CSV-only run（无 .perf）：stats+raw_input+时间窗即可选到 input_native。"""
+    """CSV-only run (no .perf): stats+raw_input+time window is enough to select input_native."""
     snapshot = {
         "schema_version": "analysis_input_snapshot.v3",
         "sources": {"stats": _source(kind="stats")},
@@ -70,7 +70,7 @@ def test_csv_only_bundle_without_performance_still_reaches_native_tiers():
 
 
 def test_video_only_run_selects_no_tier_and_stays_not_ready():
-    """CV 退役（2026-10-24）：仅 Stats+MP4（旧 video_fallback 形态）选不到任何档。"""
+    """CV retired (2026-10-24): Stats+MP4 only (the old video_fallback shape) selects no tier."""
     snapshot = {
         "schema_version": "analysis_input_snapshot.v3",
         "sources": {
@@ -233,7 +233,7 @@ def test_external_telemetry_takes_priority_over_the_native_tier():
 
     result = validate_source_requirements(snapshot)
 
-    # 外部遥测是首选数据源；CV 视频档已退役，余下两档。
+    # External telemetry is the preferred data source; the CV video tier is retired, leaving two tiers.
     assert result["supported_modes"] == ["telemetry_multimodal", "input_native"]
     assert result["selected_mode"] == "telemetry_multimodal"
     assert result["missing"] == []
@@ -255,10 +255,10 @@ def test_unavailable_external_telemetry_falls_back_to_the_native_tier():
 
 
 def test_telemetry_tier_is_selectable_without_raw_input_or_video():
-    """遥测 + KovaaK stats 即可选 telemetry_multimodal：无 trace/视频不拦门。
+    """Telemetry + KovaaK stats is enough to select telemetry_multimodal: missing trace/video does not block the gate.
 
-    回归 0901 真机 54052-54055（dev 应用离线期间只有 stats + 外部遥测的
-    run 被旧五源定义卡成 raw_input_missing, video_missing）。
+    Regression for 0901 real-machine runs 54052-54055 (while the dev app was offline, runs with only stats + external telemetry
+    were stuck as raw_input_missing, video_missing by the old five-source definition).
     """
     snapshot = {
         "schema_version": "analysis_input_snapshot.v3",
@@ -279,13 +279,13 @@ def test_telemetry_tier_is_selectable_without_raw_input_or_video():
     assert result["ready"] is True
     assert result["supported_modes"] == ["telemetry_multimodal"]
     assert result["selected_mode"] == "telemetry_multimodal"
-    # raw/video 缺失事实仍逐项可观测，但不再阻断 ready。
+    # Missing raw/video facts remain individually observable, but no longer block ready.
     assert MISSING_RAW_INPUT in result["missing"]
     assert MISSING_VIDEO in result["missing"]
 
 
 def test_stats_run_without_telemetry_or_visual_sources_stays_fail_closed():
-    """stats 有、遥测无、无 video/raw：无任何可选档，fail-closed 不变。"""
+    """Stats present, no telemetry, no video/raw: no selectable tier, fail-closed unchanged."""
     snapshot = {
         "schema_version": "analysis_input_snapshot.v3",
         "sources": {

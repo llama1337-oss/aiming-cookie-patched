@@ -86,14 +86,14 @@ def _entry_explanation() -> dict:
         "family_scope": ["static_clicking"],
         "observation_refs": [],
         "quality_prerequisites": [],
-        "definition": _section(entry_id, "definition", "官方口径之外的补充解释。"),
-        "scope": _section(entry_id, "scope", "仅适用于本包声明的范围。"),
+        "definition": _section(entry_id, "definition", "Supplementary explanation beyond the official definition."),
+        "scope": _section(entry_id, "scope", "Applies only to the scope declared by this pack."),
         "expected_direction": _section(entry_id, "expected-direction", "higher_better"),
-        "mechanisms": [_section(entry_id, "mechanism.example", "示例机制说明。")],
-        "alternative_explanations": ["其他解释仍以官方知识库为准。"],
-        "forbidden_inferences": ["不得据此推断设备或设置的优劣。"],
-        "limitations": ["仅为本机示例数据。"],
-        "counterevidence": ["暂无对照实验支持。"],
+        "mechanisms": [_section(entry_id, "mechanism.example", "Example mechanism description.")],
+        "alternative_explanations": ["Other explanations still defer to the official knowledge base."],
+        "forbidden_inferences": ["Must not be used to infer the merits of hardware or settings."],
+        "limitations": ["Local example data only."],
+        "counterevidence": ["No controlled experiment support yet."],
         "sources": [SOURCE_REF],
         "supported_uses": ["explanation_only"],
     }
@@ -111,19 +111,19 @@ def _entry_prescription(scenario_ref: str = OFFICIAL_SCENARIO_REF) -> dict:
         "family_scope": ["static_clicking"],
         "observation_refs": ["metric.terminal_control"],
         "quality_prerequisites": ["pack.quality-prereq"],
-        "definition": _section(PRESCRIPTION_ENTRY_ID, "definition", "处方条目的定义。"),
-        "scope": _section(PRESCRIPTION_ENTRY_ID, "scope", "处方条目的适用范围。"),
+        "definition": _section(PRESCRIPTION_ENTRY_ID, "definition", "Definition of the prescription entry."),
+        "scope": _section(PRESCRIPTION_ENTRY_ID, "scope", "Applicable scope of the prescription entry."),
         "expected_direction": _section(PRESCRIPTION_ENTRY_ID, "expected-direction", "lower_better"),
-        "mechanisms": [_section(PRESCRIPTION_ENTRY_ID, "mechanism.example", "处方机制说明。")],
-        "alternative_explanations": ["仍需排除设置与设备因素。"],
-        "forbidden_inferences": ["不得据此断言因果关系。"],
-        "limitations": ["阈值为社区经验。"],
-        "counterevidence": ["个体差异可能显著。"],
-        "cue": _section(PRESCRIPTION_ENTRY_ID, "cue", "减速段当作独立动作完成。"),
-        "dose_guardrail": [_section(PRESCRIPTION_ENTRY_ID, "dose-guardrail.main", "单次练习不超过二十分钟。")],
-        "matched_retest": _section(PRESCRIPTION_ENTRY_ID, "matched-retest", "同场景同设置复测。"),
-        "near_transfer_retest": _section(PRESCRIPTION_ENTRY_ID, "near-transfer-retest", "近似场景复测一次。"),
-        "stop_adjust_rule": [_section(PRESCRIPTION_ENTRY_ID, "stop-adjust-rule.main", "指标未改善即停止。")],
+        "mechanisms": [_section(PRESCRIPTION_ENTRY_ID, "mechanism.example", "Prescription mechanism description.")],
+        "alternative_explanations": ["Settings and hardware factors still need to be ruled out."],
+        "forbidden_inferences": ["Must not be used to assert causation."],
+        "limitations": ["Thresholds are based on community experience."],
+        "counterevidence": ["Individual differences may be significant."],
+        "cue": _section(PRESCRIPTION_ENTRY_ID, "cue", "Perform the deceleration phase as a separate movement."),
+        "dose_guardrail": [_section(PRESCRIPTION_ENTRY_ID, "dose-guardrail.main", "No more than twenty minutes per practice session.")],
+        "matched_retest": _section(PRESCRIPTION_ENTRY_ID, "matched-retest", "Retest in the same scenario with the same settings."),
+        "near_transfer_retest": _section(PRESCRIPTION_ENTRY_ID, "near-transfer-retest", "Retest once in a similar scenario."),
+        "stop_adjust_rule": [_section(PRESCRIPTION_ENTRY_ID, "stop-adjust-rule.main", "Stop if the metric does not improve.")],
         "sources": [SOURCE_REF],
         "supported_uses": [
             "explanation_only", "diagnosis_support", "candidate_experiment",
@@ -131,7 +131,7 @@ def _entry_prescription(scenario_ref: str = OFFICIAL_SCENARIO_REF) -> dict:
         ],
         "scenario_prescription": {
             "scenario_profile_ref": scenario_ref,
-            "practice_condition": "在同等灵敏度与场景下练习。",
+            "practice_condition": "Practice at the same sensitivity and scenario.",
             "review_after": "next matched retest",
             "source_refs": [SOURCE_REF],
             "claim_level": "community_practice",
@@ -163,7 +163,7 @@ def _manifest(
     return {
         "schema_version": "coach_knowledge_pack.v1",
         "pack_id": pack_id,
-        "display_name": "示例知识包",
+        "display_name": "Example knowledge pack",
         "author": "Example author",
         "homepage": "https://example.com/pack",
         "pack_version": pack_version,
@@ -182,7 +182,7 @@ def _mapping(expected_entry_ref: str = f"knowledge:{PRESCRIPTION_ENTRY_ID}@1") -
             {
                 "signal": "sparc low",
                 "severity": "fix",
-                "text": "减速段平滑度偏低：速度轮廓快速波动较多。",
+                "text": "Low smoothness in the deceleration phase: the speed profile fluctuates rapidly and often.",
                 "claim_level": "experimental",
                 "metric_refs": ["sparc"],
                 "observation_ref": "metric.terminal_control",
@@ -192,9 +192,9 @@ def _mapping(expected_entry_ref: str = f"knowledge:{PRESCRIPTION_ENTRY_ID}@1") -
                 "prescriptions": [
                     {
                         "scenario": "1wall6targets_small",
-                        "reason": "练习小目标快速定位与减速。",
+                        "reason": "Practice fast acquisition and deceleration on small targets.",
                         "target_metrics": ["sparc"],
-                        "expected_direction": ["sparc 提高"],
+                        "expected_direction": ["sparc increases"],
                     }
                 ],
             }
@@ -244,7 +244,7 @@ def _write_pack(
             json.dumps(mapping, ensure_ascii=False), encoding="utf-8"
         )
     if readme:
-        (pack_dir / "README.md").write_text("# 示例包\n", encoding="utf-8")
+        (pack_dir / "README.md").write_text("# Sample pack\n", encoding="utf-8")
     return pack_dir
 
 
@@ -477,11 +477,11 @@ def _v1_registry(registry_version: str = f"{PACK_ID}@{PACK_VERSION}") -> dict:
             "topics": ["pack.topic"],
             "signals": ["sparc low"],
             "metric_refs": ["sparc"],
-            "text": "v1 形状条目：无顶层 sources，条目内联 source_level。",
+            "text": "v1-shaped entry: no top-level sources, entry inlines source_level.",
             "sources": [{"source_ref": SOURCE_REF, "source_level": "product_contract"}],
             "max_claim_level": "community_consensus",
-            "limitations": ["示例限制。"],
-            "counterevidence": ["示例反证。"],
+            "limitations": ["Example limitation."],
+            "counterevidence": ["Example counterevidence."],
             "supported_uses": ["definition"],
         }],
     }

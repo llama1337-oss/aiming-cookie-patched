@@ -1,28 +1,28 @@
 """Telemetry-only input adaptation: frozen inputs sidecar -> raw-trace points.
 
-遥测-only 运行（无 raw input trace、无视频，如 dev 应用停机期间打的局）在
-native 分析器处原本硬性缺轨迹输入；本模块把配对 ExternalTelemetryRun 冻结的
-``inputs_NN.jsonl`` 旁车（RE 输入记录器：~1kHz 鼠标 dx/dy raw counts 增量 +
-``L_down``/``L_up`` 按钮沿，t 域与 views/round 旁车一致）合成为 native 分析器
-消费的等价点列 ``{timestamp_ms, dx, dy, buttons}``——时间戳为纪元毫秒、
-单调不减、dx/dy 为原始计数、buttons 为位掩码（bit0=左键），与
-``kovaak_snapshot_codec`` 解码出的 Raw Input trace 结构逐字段同形。
+Telemetry-only runs (no raw input trace, no video, e.g. rounds played while the dev app was down) previously had
+a hard missing-trajectory input at the native analyzer; this module takes the ``inputs_NN.jsonl`` sidecar frozen by the paired ExternalTelemetryRun
+(RE input recorder: ~1kHz mouse dx/dy raw-count increments +
+``L_down``/``L_up`` button edges, t domain consistent with the views/round sidecars) and synthesizes the native-analyzer
+equivalent point list ``{timestamp_ms, dx, dy, buttons}``: timestamps are epoch milliseconds,
+monotonically non-decreasing, dx/dy are raw counts, buttons is a bitmask (bit0=left button), matching
+the Raw Input trace structure decoded by ``kovaak_snapshot_codec`` field for field.
 
-时间基（对齐锚）：merge_manifest.alignment.accepted=true 时以
-``s_epoch_of_t0`` 为权威锚（manifest t_domain_note：``epoch = s_epoch_of_t0 + t``；
-该锚经 xcorr 校验，接受规则要求 |xcorr.s - index_s| <= 0.250s）。锚缺失时回退
-round 相对映射（与 telemetry_signals producer 同口径：``t_origin =
-meta.time.t_start`` 映射到 canonical window_start），保证与遥测视觉束不相互错位。
+Time base (alignment anchor): when merge_manifest.alignment.accepted=true,
+``s_epoch_of_t0`` is the authoritative anchor (manifest t_domain_note: ``epoch = s_epoch_of_t0 + t``;
+this anchor is xcorr-verified; the acceptance rule requires |xcorr.s - index_s| <= 0.250s). If the anchor is missing, fall back to
+round-relative mapping (same convention as the telemetry_signals producer: ``t_origin =
+meta.time.t_start`` mapped to the canonical window_start), ensuring no misalignment with the telemetry visual bundle.
 
-单位语义：dx/dy 与 Raw Input trace 同为鼠标 raw counts，量纲一致；但采集
-路径与采样不同（RE 记录器 vs Raw Input 事件流），合成轨迹必须携带
-``mouse_trajectory_from_external_telemetry`` limitation 标注来源，绝不与原生
-轨迹无声混同。
+Unit semantics: dx/dy are mouse raw counts just like the Raw Input trace, so dimensions match; but the capture
+path and sampling differ (RE recorder vs Raw Input event stream), so the synthesized trajectory must carry the
+``mouse_trajectory_from_external_telemetry`` limitation marking its source, and must never be silently mixed with native
+trajectories.
 
-失败语义：本模块对"旁车缺失/指纹不符/对齐未接受/锚不可用"一律返回
-(None, [mouse_trajectory_telemetry_inputs_unavailable])，不抛异常——调用方
-（worker 装配点）据此走受控降级（unavailable + limitation），绝不让整场
-分析 crash。
+Failure semantics: for 'sidecar missing / fingerprint mismatch / alignment not accepted / anchor unusable' this module always returns
+(None, [mouse_trajectory_telemetry_inputs_unavailable]) without raising; the caller
+(worker assembly point) uses this to take a controlled degrade (unavailable + limitation), never letting the whole
+analysis crash.
 """
 
 from __future__ import annotations
@@ -36,15 +36,15 @@ from . import external_telemetry_store as telemetry_store
 from . import file_store
 from .kovaak_snapshot_codec import MAX_SNAPSHOT_POINTS
 
-# 合成轨迹的来源标注：出现在 result/metric limitations 里，区分遥测合成轨迹
-# 与原生 Raw Input 轨迹。
+# Source marker for synthesized trajectories: appears in result/metric limitations, distinguishing telemetry-synthesized trajectories
+# from native Raw Input trajectories.
 MOUSE_TRAJECTORY_FROM_EXTERNAL_TELEMETRY = "mouse_trajectory_from_external_telemetry"
-# 轨迹通道不可用的统一降级码（旁车缺失/指纹不符/对齐未接受/锚不可用/无记录）。
+# Unified degrade code for an unavailable trajectory channel (sidecar missing / fingerprint mismatch / alignment not accepted / anchor unusable / no records).
 MOUSE_TRAJECTORY_TELEMETRY_INPUTS_UNAVAILABLE = "mouse_trajectory_telemetry_inputs_unavailable"
-# 个别坏行/乱序记录被跳过时的可观测标注（不否定整条通道）。
+# Observable marker when individual bad lines/out-of-order records are skipped (does not invalidate the whole channel).
 MOUSE_TRAJECTORY_TELEMETRY_RECORDS_SKIPPED = "mouse_trajectory_telemetry_records_skipped"
 
-# inputs 记录 btn token -> Raw Input buttons 位掩码（bit0=左, bit1=右, bit2=中）。
+# inputs record btn token -> Raw Input buttons bitmask (bit0=left, bit1=right, bit2=middle).
 _BUTTON_BITS = {
     "L_down": (1, True),
     "L_up": (1, False),
@@ -92,8 +92,8 @@ def _to_ms_converter(
         and math.isfinite(float(anchor))
     ):
         return lambda source_t: round((float(anchor) + source_t) * 1000.0)
-    # 锚缺失的回退：round 相对映射（producer 同口径）。t_origin 取导入时登记的
-    # 该轮 t_start（与 rounds_index 条目同源）；canonical 窗起点来自快照。
+    # Fallback when the anchor is missing: round-relative mapping (same convention as producer). t_origin uses the
+    # round's t_start registered at import (same source as the rounds_index entry); the canonical window start comes from the snapshot.
     time_meta = meta.get("time") if isinstance(meta.get("time"), Mapping) else {}
     t_origin = time_meta.get("t_start")
     window = snapshot.get("canonical_time_window")
@@ -116,9 +116,9 @@ def telemetry_mouse_trace_points(
 ) -> tuple[list[dict[str, int]] | None, list[str]]:
     """Synthesize raw-trace-equivalent points from the frozen inputs sidecar.
 
-    Returns ``(points, limitations)``。points 为 None 表示轨迹通道不可用
-    （limitations 说明原因）；成功时 limitations 至少含
-    ``mouse_trajectory_from_external_telemetry`` 来源标注。不抛异常。
+    Returns ``(points, limitations)``. points being None means the trajectory channel is unavailable
+    (limitations explains why); on success, limitations contains at least the
+    ``mouse_trajectory_from_external_telemetry`` source annotation. Never raises.
     """
     source = _telemetry_source(snapshot)
     if source is None:
@@ -145,9 +145,9 @@ def telemetry_mouse_trace_points(
     sidecars = source.get("sidecars") if isinstance(source.get("sidecars"), Mapping) else {}
     fingerprint = sidecars.get("inputs") if isinstance(sidecars.get("inputs"), Mapping) else None
     if isinstance(fingerprint, Mapping) and fingerprint.get("present") is True:
-        # 冻结副本必须与导入清单指纹一致（sha256+size）；不符即不可用
-        # （与 _external_telemetry_source 的 sidecars_stale 同一 fail-closed 语义，
-        # 但这里按轨迹通道降级处理，不升级成整场失败）。
+        # The frozen copy must match the import manifest fingerprint (sha256+size); if it doesn't, it's unavailable
+        # (same fail-closed semantics as sidecars_stale in _external_telemetry_source,
+        # but here it degrades per trajectory channel rather than escalating to a whole-match failure).
         if (
             hashlib.sha256(payload).hexdigest() != fingerprint.get("sha256")
             or len(payload) != fingerprint.get("size")
@@ -161,7 +161,7 @@ def telemetry_mouse_trace_points(
         manifest = None
     to_ms = _to_ms_converter(manifest, meta, snapshot)
     if to_ms is None:
-        # 对齐回执不达标或锚不可换算：与遥测视觉 producer 同一 fail-closed 门。
+        # Alignment receipt below threshold or anchor not convertible: same fail-closed gate as the telemetry visual producer.
         return _unavailable()
 
     points: list[dict[str, int]] = []

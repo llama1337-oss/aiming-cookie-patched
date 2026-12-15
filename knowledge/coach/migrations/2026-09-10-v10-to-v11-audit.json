@@ -211,9 +211,9 @@
     }
   ],
   "approval": {
-    "approved_by": "点点",
+    "approved_by": "Diandian",
     "approved_at": "2026-09-10",
-    "scope": "v11 缺口赎回批 + 日期回填：6 条新增、2 条升级（tension@6 / overshoot@2）、27 个 v10 来源 published_at 回填、17 个新来源注册",
-    "note": "提交前终审"
+    "scope": "v11 gap-redemption batch + date backfill: 6 new entries, 2 upgrades (tension@6 / overshoot@2), published_at backfilled for 27 v10 sources, 17 new sources registered",
+    "note": "Final review before commit"
   }
 }

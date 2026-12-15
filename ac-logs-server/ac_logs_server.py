@@ -1,19 +1,19 @@
 #!/usr/bin/env python3
-"""Aiming Cookie 诊断日志接收服务（部署在洛杉矶机 /opt/ac-logs）。
+"""Aiming Cookie diagnostic log receiving service (deployed on the Los Angeles machine at /opt/ac-logs).
 
-只监听 127.0.0.1:8787，公网入口是 Cloudflare Tunnel（logs.aimingcookie.com）。
-零第三方依赖（Python 3.12 stdlib），由 systemd 单元 ac-logs.service 常驻。
+Listens only on 127.0.0.1:8787; the public entry point is Cloudflare Tunnel (logs.aimingcookie.com).
+Zero third-party dependencies (Python 3.12 stdlib); kept resident by the systemd unit ac-logs.service.
 
-防滥用四层（2026-09-13 点点拍板补齐；数字对真实用量留 >=100x 余量）：
-  1. 幂等去重：同字节内容 sha256 命中近 1000 条 → 返回原编号，不重复落盘；
-  2. 单 IP 限频：滑动窗口 10 次/小时（CF-Connecting-IP），超出 429 + Retry-After；
-  3. 全局日额度：北京时间单日 200MB，超出 503 次日自恢复；incoming 总量 1GB 熔断；
-     14 天前的旧包自动清理（启动时 + 每天一次）；
-  4. CF 边缘限速（另一层，在 Cloudflare 控制台/API 配置，不在本文件）。
+Four layers of anti-abuse (completed 2026-09-13, Diandian's call; numbers leave >=100x headroom over real usage):
+  1. Idempotent dedup: if the sha256 of identical byte content hits one of the last 1000 entries → return the original ID, no duplicate write to disk;
+  2. Per-IP rate limit: sliding window of 10 requests/hour (CF-Connecting-IP); excess gets 429 + Retry-After;
+  3. Global daily quota: 200MB per day (Beijing time); excess gets 503, auto-recovers next day; circuit breaker at 1GB total in incoming;
+     old packages older than 14 days are auto-cleaned (at startup + once a day);
+  4. CF edge rate limiting (a separate layer, configured in the Cloudflare dashboard/API, not in this file).
 
-环境变量（/opt/ac-logs/ac-logs.env）：
-  AC_LOGS_TOKEN          上传令牌，客户端请求头 X-AC-Token 必须匹配（必填）
-  AC_LOGS_NOTIFY_WEBHOOK 通知钩子（预留，默认空）。非空时每收到一包 POST 一份 JSON 摘要。
+Environment variables (/opt/ac-logs/ac-logs.env):
+  AC_LOGS_TOKEN          Upload token; the client request header X-AC-Token must match (required)
+  AC_LOGS_NOTIFY_WEBHOOK Notification hook (reserved, empty by default). When non-empty, POSTs a JSON summary for each package received.
 """
 
 import hashlib
@@ -87,7 +87,7 @@ def prune_loop() -> None:
 
 
 def rate_limit_hit(ip: str) -> bool:
-    """True = 本次被限频。滑动窗口计数，超窗口的旧时间戳顺手清掉。"""
+    """True = this request is rate-limited. Sliding-window counter; stale timestamps outside the window are cleared along the way."""
     now = time.monotonic()
     hits = _ip_hits.setdefault(ip, deque())
     while hits and now - hits[0] >= RATE_WINDOW:
@@ -99,7 +99,7 @@ def rate_limit_hit(ip: str) -> bool:
 
 
 def notify_async(summary: dict) -> None:
-    """预留的通知钩子：webhook 非空则线程里 POST 摘要，失败只记日志不影响上传。"""
+    """Reserved notification hook: if the webhook is set, POST the summary in a thread; failures are only logged and do not affect the upload."""
     if not NOTIFY_WEBHOOK_URL:
         return
 

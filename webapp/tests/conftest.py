@@ -6,12 +6,12 @@ import sys
 import tempfile
 from pathlib import Path
 
-# 让 `import webapp` 可被测试发现(项目根加入 sys.path)
+# Make `import webapp` discoverable by tests (add project root to sys.path)
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
 import pytest_asyncio
 
-# 测试数据根(隔离)—— 必须在 import webapp 模块前覆盖外部环境。
+# Test data root (isolated) -- must override the external environment before importing webapp modules.
 TEST_DATA_ROOT = Path(tempfile.mkdtemp(prefix="aiming_cookie_test_")).resolve()
 os.environ["VIDEO_TMP_DIR"] = str(TEST_DATA_ROOT)
 os.environ["DATA_ROOT"] = str(TEST_DATA_ROOT)
@@ -34,19 +34,19 @@ def _clean_test_data_root() -> None:
 
 @pytest_asyncio.fixture(autouse=True)
 async def isolated_db():
-    """每个测试前后重置专用测试数据目录(文件存储无 DB)。"""
+    """Reset the dedicated test data directory before and after each test (file storage, no DB)."""
     from webapp.backend import config
 
     if Path(config.DATA_ROOT).resolve() != TEST_DATA_ROOT:
         raise RuntimeError("test data root was not isolated before backend import")
     _clean_test_data_root()
     TEST_DATA_ROOT.mkdir(parents=True)
-    # queue 的 session 缓存靠 stat 指纹自愈，但每个测试用全新 DATA_ROOT，
-    # 先清空避免上个测试的残留条目参与断言（也让缓存计数类断言确定）。
+    # The queue's session cache self-heals via stat fingerprints, but each test uses a fresh DATA_ROOT,
+    # so clear it first to keep leftover entries from the previous test out of assertions (also makes cache-count assertions deterministic).
     from webapp.backend import queue as _queue
     _queue._SESSION_CACHE.clear()
-    # kovaak_run_store 的 meta/轻缓存与存储台账校验表、workspace 工作区记账
-    # 同理：进程级派生缓存，测试间必须清空保证断言确定。
+    # kovaak_run_store's meta/light caches and storage ledger validation table, plus workspace accounting,
+    # likewise: process-level derived caches that must be cleared between tests for deterministic assertions.
     from webapp.backend import kovaak_run_store as _runs
     from webapp.backend import workspace as _workspace
     _runs._RUN_META_CACHE.clear()

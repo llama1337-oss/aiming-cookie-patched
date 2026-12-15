@@ -1,16 +1,16 @@
-"""聚焦测试：dynamic clicking 遥测来源标注（mouse_trajectory_*）跨层传递。
+"""Focused test: cross-layer propagation of dynamic clicking telemetry provenance tags (mouse_trajectory_*).
 
-无原生 Raw trace 时 dynamic 路径用遥测 inputs 合成等价点击输入并获得来源
-标注；本文件用真实链路（temp DATA_ROOT 冻结 inputs/meta/manifest，无
-adapter/analyzer/投影 stub）验证该标注经 family → worker 投影（含
-overview）保留：
+Without a native Raw trace, the dynamic path synthesizes equivalent click inputs from telemetry inputs and gets a provenance
+tag; this file uses the real pipeline (temp DATA_ROOT with frozen inputs/meta/manifest, no
+adapter/analyzer/projection stubs) to verify the tag is preserved through the family → worker projection (including
+overview):
 
-① 遥测 inputs 合成轨迹 → 每条 metric 与 deterministic/scenario/overview
-   各承载面均带来源标注，且既有 quality limitation 不被覆盖；
-② 冻结旁车内坏行/回跳记录被跳过 → 除来源标注外，坏行 skip 标注同样跨层保留；
-③ 原生 raw trace 在场 → 走 trace 分支（点列来自 trace），不加任何遥测标注。
+① Trajectory synthesized from telemetry inputs → every metric and every deterministic/scenario/overview
+   surface carries the provenance tag, and existing quality limitations are not overwritten;
+② Bad lines/backward-jump records in the frozen sidecar are skipped → besides the provenance tag, the bad-line skip tag is also preserved across layers;
+③ Native raw trace present → takes the trace branch (points come from the trace), with no telemetry tags added.
 
-fixture 复用 test_telemetry_input_adapter 的冻结 ext 目录。
+The fixture reuses the frozen ext directory from test_telemetry_input_adapter.
 """
 
 from __future__ import annotations
@@ -37,8 +37,8 @@ from webapp.tests.test_telemetry_input_adapter import (
 ANALYSIS_ID = 4242
 ANALYSIS_REF = f"analysis:{ANALYSIS_ID}"
 
-# 遥测旁车 L_down 沿落在窗口起点 +650ms（test_telemetry_input_adapter 的
-# _input_records 口径）；原生 trace 用例改用 +700ms 以区分点列来源。
+# The telemetry sidecar L_down edge lands at window start +650ms (per test_telemetry_input_adapter's
+# _input_records convention); native trace cases use +700ms instead to distinguish the point-list source.
 TELEMETRY_CLICK_MS = START_MS + 650
 RAW_TRACE_CLICK_MS = START_MS + 700
 
@@ -75,7 +75,7 @@ _RESOLUTION = {
 
 
 def _dynamic_job(ext_dir) -> dict:
-    """telemetry-only 作业：无 raw trace、有可用外部遥测源 + dynamic 分辨率。"""
+    """Telemetry-only job: no raw trace, a usable external telemetry source + dynamic resolution."""
     snapshot = _snapshot(ext_dir)
     snapshot["scenario_resolution"] = dict(_RESOLUTION)
     return {
@@ -89,7 +89,7 @@ def _dynamic_job(ext_dir) -> dict:
 
 
 def _visual() -> dict:
-    """固定准星 + 单目标轨道（+500/+650/+800ms 采样，准星在目标圆内）。"""
+    """Fixed crosshair + single-target track (sampled at +500/+650/+800ms, crosshair inside the target circle)."""
     crosshair = [
         {"canonical_time_ms": time_ms, "x": 960.0, "y": 540.0, "confidence": 1.0}
         for time_ms in (START_MS + 500, START_MS + 650, START_MS + 800)
@@ -110,8 +110,8 @@ def _visual() -> dict:
         "quality": {
             "status": "accepted",
             "enabled_metric_families": ["dynamic_clicking"],
-            # 生产者既有 quality limitation（bb 缺失兜底半径）：合并来源标注
-            # 时不得覆盖/替换它。
+            # Producer's existing quality limitation (fallback radius for missing bb): merging provenance markers
+            # must not overwrite/replace it.
             "limitations": ["bb_missing_default_radius"],
         },
         "local_samples": {
@@ -126,7 +126,7 @@ def _visual() -> dict:
 
 
 def _run_real_chain(job: dict, visual: dict) -> tuple[dict, dict]:
-    """真实 family 适配（含真实 adapter/analyzer）+ 真实 worker 结果投影。"""
+    """Real family adaptation (incl. real adapter/analyzer) + real worker result projection."""
     family_result = worker_family_analysis.run_dynamic_clicking_analysis(
         job, visual, None,
     )
@@ -141,7 +141,7 @@ def _run_real_chain(job: dict, visual: dict) -> tuple[dict, dict]:
 
 
 def _limitation_surfaces(family_result: dict, result: dict) -> dict[str, set]:
-    """非指标级 limitations 承载面（含 overview）。"""
+    """Surfaces carrying non-metric-level limitations (incl. overview)."""
     overview = _build_overview(ANALYSIS_ID, result)
     return {
         "family": set(family_result["limitations"]),
@@ -153,7 +153,7 @@ def _limitation_surfaces(family_result: dict, result: dict) -> dict[str, set]:
 
 
 def _assert_marker_everywhere(family_result: dict, result: dict, marker: str) -> None:
-    """marker 必须出现在每个承载面，且每条 metric 各自携带（非并集漏检）。"""
+    """marker must appear on every carrying surface, and each metric must carry it individually (no union-based missed detection)."""
     for name, limitations in _limitation_surfaces(family_result, result).items():
         assert marker in limitations, name
     assert family_result["metrics"], "expected family metric records"
@@ -164,7 +164,7 @@ def _assert_marker_everywhere(family_result: dict, result: dict, marker: str) ->
 
 
 def _assert_no_telemetry_marker(family_result: dict, result: dict) -> None:
-    """任何承载面、任何 metric 都不得出现 mouse_trajectory_* 标注。"""
+    """No mouse_trajectory_* marker may appear on any carrying surface or any metric."""
     def offending(limitations) -> list[str]:
         return [
             item for item in (limitations or [])
@@ -179,7 +179,7 @@ def _assert_no_telemetry_marker(family_result: dict, result: dict) -> None:
         assert not offending(metric.get("limitations")), f"deterministic metric {key}"
 
 
-# ---------------------------------------------------------------- ① 来源标注
+# ---------------------------------------------------------------- ① Provenance marker
 
 
 def test_telemetry_provenance_marker_survives_to_result_and_overview():
@@ -189,7 +189,7 @@ def test_telemetry_provenance_marker_survives_to_result_and_overview():
 
     family_result, result = _run_real_chain(job, visual)
 
-    # 真实链路锚：adapter 合成点击（+650ms）→ 分析器产出可算行。
+    # Real-chain anchor: adapter synthesizes a click (+650ms) → analyzer produces a computable row.
     assert family_result["analysis_version"] == "dynamic_clicking.v1"
     assert family_result["support_status"] == "supported"
     row = family_result["processed_rows"][0]
@@ -199,19 +199,19 @@ def test_telemetry_provenance_marker_survives_to_result_and_overview():
     _assert_marker_everywhere(
         family_result, result, MOUSE_TRAJECTORY_FROM_EXTERNAL_TELEMETRY,
     )
-    # 合并是追加而非覆盖：生产者既有 quality limitation 原样保留。
+    # Merging appends rather than overwrites: producer's existing quality limitation is preserved as-is.
     assert "bb_missing_default_radius" in family_result["limitations"]
     assert "bb_missing_default_radius" in result["deterministic"]["limitations"]
 
 
-# ---------------------------------------------------------------- ② 坏行 skip
+# ---------------------------------------------------------------- ② Bad-row skip
 
 
 def test_bad_row_skip_annotation_survives_to_result():
     ext_dir = _write_frozen_external_run()
     inputs_path = ext_dir / "inputs_01.jsonl"
     lines = inputs_path.read_text(encoding="utf-8").splitlines()
-    # 旁车包含坏 JSON 与时间回跳记录；本用例只验证跳过标注的传播。
+    # Sidecar contains bad JSON and a time-rewind record; this case only verifies propagation of the skip annotation.
     lines.append("{not-json")
     lines.append(json.dumps({"t": 1.0, "dx": 9, "dy": 9, "btn": []}))
     inputs_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
@@ -230,7 +230,7 @@ def test_bad_row_skip_annotation_survives_to_result():
     )
 
 
-# ---------------------------------------------------------------- ③ 原生 raw
+# ---------------------------------------------------------------- ③ Native raw
 
 
 def test_native_raw_trace_path_carries_no_telemetry_marker(tmp_path):
@@ -263,6 +263,6 @@ def test_native_raw_trace_path_carries_no_telemetry_marker(tmp_path):
 
     family_result, result = _run_real_chain(job, visual)
 
-    # 点列来自 trace（点击 +700ms），而非遥测旁车（+650ms）。
+    # The point series comes from the trace (click +700ms), not the telemetry sidecar (+650ms).
     assert family_result["processed_rows"][0]["click_time_ms"] == RAW_TRACE_CLICK_MS
     _assert_no_telemetry_marker(family_result, result)

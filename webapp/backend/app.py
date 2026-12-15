@@ -17,9 +17,9 @@ from .routes import router
 
 log = logging.getLogger(__name__)
 
-# B0 locale 管道：请求级 X-Locale 头（与 X-User-Id 惯例同构），中间件解析后
-# 存入 request.state.locale，投影层（read_models/contracts/queue）后续按需读取。
-# 默认恒 zh-CN；非法值回落（与前端 lib/i18n normalizeLocale 同一口径）。
+# B0 locale pipeline: per-request X-Locale header (same convention as X-User-Id); the middleware parses it and
+# stores it in request.state.locale, for the projection layers (read_models/contracts/queue) to read later as needed.
+# Always defaults to zh-CN; invalid values fall back (same rule as frontend lib/i18n normalizeLocale).
 SUPPORTED_LOCALES = ("zh-CN", "en-US")
 DEFAULT_LOCALE = "zh-CN"
 
@@ -30,9 +30,9 @@ def normalize_locale_header(value: str | None) -> str:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """启动时执行 reconciliation（DB schema 初始化已移除）。"""
-    # 存储迁移后的旧根绝对路径一次性重写（db 列 + sessions/*.json 字段，
-    # 各自独立标志）。必须在对外服务前完成；fail-soft，结果只进日志。
+    """Run reconciliation at startup (DB schema initialization has been removed)."""
+    # One-time rewrite of old-root absolute paths after storage migration (db columns + sessions/*.json fields,
+    # each with its own flag). Must finish before serving; fail-soft, results only go to the log.
     rewrite_status = await asyncio.to_thread(
         storage_path_rewrite.run_startup_path_rewrite
     )
@@ -58,8 +58,8 @@ async def lifespan(app: FastAPI):
         stale_uploads["cleaned"],
         stale_uploads["failed"],
     )
-    # [ac P0-5 2026-10-11] 分析产物总量上限清理（默认 10GB，设置可调可关）：
-    # 启动即对账一次；fail-soft——清理失败只进日志，绝不阻断对外服务。
+    # [ac P0-5 2026-10-11] Total-size cap cleanup for analysis artifacts (default 10GB, adjustable/disableable in settings):
+    # reconcile once at startup; fail-soft - cleanup failures only go to the log and never block serving.
     from . import analysis_artifacts_cleaner
 
     try:
@@ -82,7 +82,7 @@ app = FastAPI(title="Aiming Cookie API", lifespan=lifespan)
 
 @app.middleware("http")
 async def store_request_locale(request: Request, call_next):
-    """B0 纯管道：只存不消费（默认 zh-CN，行为不变）。"""
+    """B0 pure pipeline: store only, no consumption (defaults to zh-CN, behavior unchanged)."""
     request.state.locale = normalize_locale_header(request.headers.get("x-locale"))
     return await call_next(request)
 
@@ -102,8 +102,8 @@ async def require_desktop_api_token(request: Request, call_next):
     return await call_next(request)
 
 
-# CORS：Next.js dev (3000) → FastAPI (8000) 跨端口必须开。
-# 生产用 CORS_ORIGINS env 限制具体域名（逗号分隔）。
+# CORS: Next.js dev (3000) → FastAPI (8000) is cross-port, so it must be enabled.
+# In production, restrict to specific domains via the CORS_ORIGINS env (comma-separated).
 _origins = os.environ.get("CORS_ORIGINS", "http://localhost:3000").split(",")
 app.add_middleware(
     CORSMiddleware,

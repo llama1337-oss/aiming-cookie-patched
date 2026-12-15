@@ -1,9 +1,9 @@
-"""file_store.write_json 原子写行为测试（系统评审 2026-10-16 #1）。
+"""Tests for file_store.write_json atomic write behavior (system review 2026-10-16 #1).
 
-评审实证：所有写方共用固定名 ``.{name}.tmp``，切窗线程与事件循环并发写同一
-run meta 时 120 次受控并发出现 46 次文件占用/权限异常。本文件锁两个行为：
-并发写同一目标互不踩踏、replace 失败不留 tmp 残留。DATA_ROOT 由 conftest
-隔离；所有路径都是相对 DATA_ROOT 的相对路径。
+Review evidence: all writers shared the fixed name ``.{name}.tmp``; when the window-cut thread and the event loop concurrently wrote the same
+run meta, 120 controlled concurrent runs produced 46 file-in-use/permission errors. This file locks in two behaviors:
+concurrent writes to the same target do not clobber each other, and a failed replace leaves no tmp residue. DATA_ROOT is
+isolated by conftest; all paths are relative to DATA_ROOT.
 """
 
 from __future__ import annotations
@@ -22,21 +22,21 @@ def _abs(rel: str) -> Path:
 
 
 def test_write_json_roundtrip_and_no_tmp_residue() -> None:
-    file_store.write_json("probe/shared.json", {"n": 1, "text": "中文"})
-    assert file_store.read_json("probe/shared.json") == {"n": 1, "text": "中文"}
+    file_store.write_json("probe/shared.json", {"n": 1, "text": "caf\u00e9 \u2192 \u2713"})
+    assert file_store.read_json("probe/shared.json") == {"n": 1, "text": "caf\u00e9 \u2192 \u2713"}
     assert list(_abs("probe").glob(".*.tmp")) == []
 
 
 def test_write_json_concurrent_writers_to_one_path_do_not_collide(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """两线程并发写同一目标：共享 tmp 的写/replace 重叠必踩踏，唯一 tmp 不受影响。
+    """Two threads concurrently write the same target: overlapping write/replace on a shared tmp must collide; unique tmps are unaffected.
 
-    真实竞争形态（评审 120 次并发 46 次文件占用/权限异常）：线程 A 还握着共享
-    tmp 的写句柄时，线程 B 已经走到 os.replace。测试用角色门把线程 1 钉在
-    write_text 句柄内、线程 2 钉在 os.replace 处，强制两者重叠——旧实现共用
-    同一个 ``.{name}.tmp`` 必然抛共享冲突/找不到文件；新实现各自持有唯一
-    tmp，双双成功且零残留。
+    Real race shape (review: 46 file-in-use/permission errors in 120 concurrent runs): while thread A still holds the write handle of the shared
+    tmp, thread B has already reached os.replace. The test uses role gates to pin thread 1 inside
+    the write_text handle and thread 2 at os.replace, forcing them to overlap. The old implementation, sharing
+    the same ``.{name}.tmp``, inevitably raises a sharing violation/file not found; the new implementation gives each its own unique
+    tmp, so both succeed with zero residue.
     """
     rel = "probe/shared.json"
     target = _abs(rel)
@@ -48,7 +48,7 @@ def test_write_json_concurrent_writers_to_one_path_do_not_collide(
     t1_in_gate = threading.Event()
 
     def holding_write_text(self, data, *args, **kwargs):
-        # 角色 1（旧写路径 Path.write_text）：握着本方 tmp 的打开句柄停在屏障处。
+        # Role 1 (old write path Path.write_text): holds its own tmp's open handle and waits at the barrier.
         if (str(self).endswith(".tmp") and target.name in self.name
                 and threading.get_ident() == t1_ident.get("id")):
             t1_in_gate.set()
@@ -56,8 +56,8 @@ def test_write_json_concurrent_writers_to_one_path_do_not_collide(
         return real_write_text(self, data, *args, **kwargs)
 
     def holding_fdopen(fd, *args, **kwargs):
-        # 角色 1（mkstemp 写路径 os.fdopen）：句柄已打开、写入前停在屏障处。
-        # 本测试窗口内只有 write_json 用 fdopen，按线程身份即可钉住角色 1。
+        # Role 1 (mkstemp write path os.fdopen): handle already open, waits at the barrier before writing.
+        # Within this test window only write_json uses fdopen, so thread identity suffices to pin role 1.
         stream = real_fdopen(fd, *args, **kwargs)
         if ("id" in t1_ident
                 and threading.get_ident() == t1_ident["id"]):
@@ -66,7 +66,7 @@ def test_write_json_concurrent_writers_to_one_path_do_not_collide(
         return stream
 
     def gated_replace(src, dst, *args, **kwargs):
-        # 角色 2：替换方停在屏障处，与角色 1 的写句柄重叠。
+        # Role 2: the replacer waits at the barrier, overlapping with role 1's write handle.
         src_path = Path(src)
         if (str(src_path).endswith(".tmp") and target.name in src_path.name
                 and threading.get_ident() != t1_ident.get("id")
@@ -85,12 +85,12 @@ def test_write_json_concurrent_writers_to_one_path_do_not_collide(
             if index == 0:
                 t1_ident["id"] = threading.get_ident()
             file_store.write_json(rel, {"writer": index})
-        except BaseException as error:  # noqa: BLE001 - 收集后统一断言
+        except BaseException as error:  # noqa: BLE001 - collect, then assert together
             errors.append(error)
 
     thread1 = threading.Thread(target=writer, args=(0,), daemon=True)
     thread1.start()
-    assert t1_in_gate.wait(timeout=5.0), "角色 1 必须先进入写门"
+    assert t1_in_gate.wait(timeout=5.0), "Role 1 must enter the write gate first"
     thread2 = threading.Thread(target=writer, args=(1,), daemon=True)
     thread2.start()
 
@@ -98,7 +98,7 @@ def test_write_json_concurrent_writers_to_one_path_do_not_collide(
         thread.join(timeout=10.0)
         assert not thread.is_alive()
 
-    assert errors == [], f"并发写出现异常：{errors!r}"
+    assert errors == [], f"Concurrent writes raised errors: {errors!r}"
     final = file_store.read_json(rel)
     assert final in ({"writer": 0}, {"writer": 1})
     assert list(target.parent.glob(".*.tmp")) == []
@@ -107,7 +107,7 @@ def test_write_json_concurrent_writers_to_one_path_do_not_collide(
 def test_write_json_cleans_up_tmp_when_replace_fails(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """replace 失败必须清掉本次 tmp，既不留残留也不破坏旧目标文件。"""
+    """A failed replace must remove this write's tmp, leaving no residue and not corrupting the old target file."""
     rel = "probe/replace-fail.json"
     target = _abs(rel)
     file_store.write_json(rel, {"generation": "old"})
@@ -124,5 +124,5 @@ def test_write_json_cleans_up_tmp_when_replace_fails(
     with pytest.raises(OSError):
         file_store.write_json(rel, {"generation": "new"})
 
-    assert list(target.parent.glob(".*.tmp")) == [], "失败的 tmp 必须被清理"
+    assert list(target.parent.glob(".*.tmp")) == [], "The failed tmp must be cleaned up"
     assert file_store.read_json(rel) == {"generation": "old"}

@@ -547,12 +547,12 @@ def test_orphan_round_files_import_with_missing_index_issue(
 def test_orphan_rescan_does_not_duplicate_content_already_imported_via_index(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
 ) -> None:
-    """覆写式 rounds_index 让已导入轮变孤儿后，同内容跨 key 不得二次导入。
+    """After an overwriting rounds_index orphans already-imported rounds, the same content must not be imported twice under a different key.
 
-    触发链：会话 A finalize 写 index(A) → 其轮以完整 targets 元数据导入；会话 B
-    finalize 覆写共享根 index 只含 B → A 的轮失去覆盖、也未被 fail-closed 挡住，
-    于是走 orphan 路径（dedup key 与索引路径不同）。回归断言：该轮应按同内容
-    skip 处理，而不是以 targets 空的贫瘠 meta 再导入一条身份。
+    Trigger chain: session A finalize writes index(A) → its rounds are imported with full targets metadata; session B
+    finalize overwrites the shared root index to contain only B → A's rounds lose coverage and are not blocked by fail-closed either,
+    so they go down the orphan path (dedup key differs from the index path). Regression assertion: the round should be handled as same-content
+    skip, rather than re-importing another identity with impoverished meta that has empty targets.
     """
     monkeypatch.setattr(config, "DATA_ROOT", tmp_path / "data")
     root = tmp_path / "cleaned"
@@ -566,7 +566,7 @@ def test_orphan_rescan_does_not_duplicate_content_already_imported_via_index(
     assert first["imported"] == 1 and first["skipped"] == 0
     assert len(_ledger_runs()) == 1
     index_meta = _meta_for("target_poll_out_0101_010203.jsonl|1|batch")
-    assert index_meta["targets"], "index 路径必须带完整 target 元数据"
+    assert index_meta["targets"], "index path must carry full target metadata"
 
     (root / "batch" / "rounds_index.json").unlink()
     second = watcher.scan_once()
@@ -574,14 +574,14 @@ def test_orphan_rescan_does_not_duplicate_content_already_imported_via_index(
     assert second["imported"] == 0
     assert second["skipped"] == 1
     runs = _ledger_runs()
-    assert len(runs) == 1, "同一轮文件内容不得产生第二条身份"
+    assert len(runs) == 1, "the same round file content must not produce a second identity"
     assert next(iter(runs.values()))["external_run_id"] == index_meta["external_run_id"]
 
 
 
 def _write_reorg_index(index_path: Path, reorg_audit: object,
                        survivor_check: object = None) -> None:
-    """带源级 reorg_audit 字段的 index（cleaner [lives 2026-10-05d] 产出）。"""
+    """Index with a source-level reorg_audit field (produced by cleaner [lives 2026-10-05d])."""
     index_path.parent.mkdir(parents=True, exist_ok=True)
     source = {
         "source": "target_poll_out_0103_040506.jsonl",
@@ -619,10 +619,10 @@ def _reorg_tree(tmp_path: Path, reorg_audit: object,
 def test_short_respawn_merge_issue_follows_reorg_audit(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
 ) -> None:
-    """[lives 2026-10-05d] known_issues 两态：flag 数据且死亡账本重组成功
-    （reorg_audit.ok：碎段全部并回 + 无未配对局内死亡）→ 不再挂
-    cleaner_short_respawn_merge；审计违例或旧 cleaner index（缺字段）→
-    保留该 issue（fail-closed）。"""
+    """[lives 2026-10-05d] known_issues has two states: flag data with successful death-ledger reorg
+    (reorg_audit.ok: all fragments merged back + no unpaired in-round deaths) → no longer attaches
+    cleaner_short_respawn_merge; audit violation or legacy cleaner index (missing field) →
+    keep the issue (fail-closed)."""
     key = "target_poll_out_0103_040506.jsonl|1|reorg"
 
     monkeypatch.setattr(config, "DATA_ROOT", tmp_path / "data_ok")
@@ -647,7 +647,7 @@ def test_capture_blind_window_issue_passthrough(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
 ) -> None:
     """[fix 2026-10-09] survivor_check.cause=capture_blind_window → known_issues
-    挂新枚举值 + quality.survivor_check 透传；无该键的旧 index 不挂也不写。"""
+    attaches the new enum value + quality.survivor_check passthrough; legacy index without the key neither attaches nor writes."""
     key = "target_poll_out_0103_040506.jsonl|1|reorg"
 
     monkeypatch.setattr(config, "DATA_ROOT", tmp_path / "data_blind")
@@ -780,7 +780,7 @@ _ABSENT_SIDECAR = {"present": False, "sha256": None, "size": None}
 
 
 def _sidecar_payloads(round_number: int = 1) -> dict[str, bytes]:
-    """Contract-shaped minimal sidecar bytes (SIDECARS.md §0 件清单)。"""
+    """Contract-shaped minimal sidecar bytes (SIDECARS.md §0 artifact list)."""
     nn = f"{round_number:02d}"
     views = "\n".join(
         json.dumps({"t": 900.0 + i * 0.031, "pos": [1.0, 2.0, 3.0],
@@ -809,7 +809,7 @@ def _sidecar_payloads(round_number: int = 1) -> dict[str, bytes]:
 
 
 def make_sidecar_tree(tmp_path: Path, *, with_sidecars: bool = True) -> Path:
-    """两轮 index 目录：round_01 全套旁车；round_02 只有共享件（无 views/inputs）。"""
+    """Two-round index directory: round_01 has the full set of sidecars; round_02 has only shared files (no views/inputs)."""
     root = tmp_path / "cleaned"
     source_dir = root / "batch" / "target_poll_out_0101_010203"
     source_dir.mkdir(parents=True)
@@ -917,9 +917,9 @@ def test_sidecar_rescan_is_idempotent(
 def test_sidecar_freeze_write_failure_is_isolated_and_retried(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
 ) -> None:
-    """P2-4：冻结副本写失败（如 Windows 杀软锁目标文件触发 PermissionError）
-    不中止 scan——其余旁车与轮次照常导入、failed 可观测、哈希缓存不滞留旧
-    stat（快路径不得沿用旧指纹），写恢复后下轮 scan 成功补齐副本。"""
+    """P2-4: a frozen-copy write failure (e.g. Windows antivirus locking the target file, triggering PermissionError)
+    does not abort the scan -- other sidecars and rounds still import normally, failed is observable, and the hash cache does not retain the stale
+    stat (the fast path must not reuse the old fingerprint); once writes recover, the next scan successfully backfills the copy."""
     monkeypatch.setattr(config, "DATA_ROOT", tmp_path / "data")
     root = make_sidecar_tree(tmp_path)
     watcher = _watcher(root)

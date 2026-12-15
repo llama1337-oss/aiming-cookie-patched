@@ -535,7 +535,7 @@ async def test_mark_failed_writes_error_v1_without_exception_details():
     err = build_error_v1(
         category="internal_unknown",
         code="analysis_failed",
-        message="分析失败，请重试；若持续失败请联系维护者。",
+        message="Analysis failed. Please retry; if it keeps failing, contact the maintainer.",
         retryable=False,
         trace_id="550e8400-e29b-41d4-a716-446655440000",
     )
@@ -547,7 +547,7 @@ async def test_mark_failed_writes_error_v1_without_exception_details():
     assert parsed["schema_version"] == ERROR_SCHEMA_VERSION
     assert parsed["code"] == "analysis_failed"
     s = await queue.get_session(sid)
-    assert s["error"]["message"] == "分析失败，请重试；若持续失败请联系维护者。"
+    assert s["error"]["message"] == "Analysis failed. Please retry; if it keeps failing, contact the maintainer."
 
 
 @pytest.mark.asyncio
@@ -657,7 +657,7 @@ async def test_requeue_failed_session_for_retry(tmp_path):
         build_error_v1(
             category="internal_unknown",
             code="analysis_failed",
-            message="分析失败，请重试；若持续失败请联系维护者。",
+            message="Analysis failed. Please retry; if it keeps failing, contact the maintainer.",
             retryable=False,
             trace_id=None,
         ),
@@ -683,11 +683,11 @@ async def test_requeue_failed_session_for_retry(tmp_path):
     assert ei2.value.code == "missing_video"
 @pytest.mark.asyncio
 async def test_retry_preserves_input_native_video_alias():
-    """input_native 的重试也要带上回放视频。
+    """Retries of input_native must also carry the replay video.
 
-    回放与档位解耦后 input_native 的 session 有 video.mp4 别名；重试若沿用
-    旧集合（只 copy video_fallback/multimodal/telemetry_multimodal），重试
-    产物会丢掉回放。
+    After decoupling replay from tier, input_native sessions have a video.mp4 alias; if a retry kept
+    the old set (only copying video_fallback/multimodal/telemetry_multimodal), the retry
+    artifact would lose the replay.
     """
     sid = await queue.enqueue(
         "u1", "", "",
@@ -706,7 +706,7 @@ async def test_retry_preserves_input_native_video_alias():
         build_error_v1(
             category="internal_unknown",
             code="analysis_failed",
-            message="分析失败，请重试；若持续失败请联系维护者。",
+            message="Analysis failed. Please retry; if it keeps failing, contact the maintainer.",
             retryable=False,
             trace_id=None,
         ),
@@ -1370,7 +1370,7 @@ async def test_product_state_run_summary_failure_leaves_a_log_trail(
 async def test_all_sessions_cache_skips_rereading_unchanged_files(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """指纹未变的文件不得重复解析：这是 2s 空闲扫描降本的整条合同。"""
+    """Files with an unchanged fingerprint must not be re-parsed: this is the entire contract for cutting the cost of the 2s idle scan."""
     await queue.enqueue("cache-owner", "v.mp4", "s.csv")
     await queue.enqueue("cache-owner", "v2.mp4", "s2.csv")
 
@@ -1384,7 +1384,7 @@ async def test_all_sessions_cache_skips_rereading_unchanged_files(
     monkeypatch.setattr(file_store, "read_json", counting_read_json)
 
     def scan_reads() -> int:
-        """_all_sessions 一次扫描触发的 read_json 次数（差值，不受助手函数干扰）。"""
+        """Number of read_json calls triggered by one _all_sessions scan (as a delta, unaffected by helper functions)."""
         before = calls["read_json"]
         queue._all_sessions("cache-owner")
         return calls["read_json"] - before
@@ -1410,12 +1410,12 @@ async def test_all_sessions_cache_skips_rereading_unchanged_files(
 
 @pytest.mark.asyncio
 async def test_cache_strips_result_but_keeps_derived_fields() -> None:
-    """result 不得驻留内存缓存（可达数百 KB/场）；派生小字段必须等价可用。"""
+    """result must not stay in the in-memory cache (can reach hundreds of KB per session); derived small fields must remain equivalently available."""
     sid = await queue.enqueue("derived-owner", "v.mp4", "s.csv")
     await queue.claim_next(TEST_WORKER)
     await queue.mark_done(
         sid,
-        {"diagnosis": {"profile": {"label": "精准卡壳"}}},
+        {"diagnosis": {"profile": {"label": "Precision Stall"}}},
         0.0,
         worker_id=TEST_WORKER,
     )
@@ -1424,12 +1424,12 @@ async def test_cache_strips_result_but_keeps_derived_fields() -> None:
     assert cached is not None
     entry = cached[1]
     assert "result" not in entry, "result must not be retained in the cache"
-    assert entry["_summary_label"] == "精准卡壳"
+    assert entry["_summary_label"] == "Precision Stall"
 
     sessions = queue._all_sessions("derived-owner")
-    assert sessions[0]["_summary_label"] == "精准卡壳"
+    assert sessions[0]["_summary_label"] == "Precision Stall"
     listed = await queue.list_sessions("derived-owner")
-    assert listed[0]["summary_label"] == "精准卡壳"
+    assert listed[0]["summary_label"] == "Precision Stall"
     assert all(not key.startswith("_") for key in listed[0])
 
 

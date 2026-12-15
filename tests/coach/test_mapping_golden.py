@@ -826,7 +826,7 @@ DYNAMIC_FAMILY_CASES = [
     },
     {
         "name": "empty_knowledge_refs_dropped_since_wp05",
-        "note": "已按拍板统一为 fail-closed（有意变更，2026-09-20）：the frozen "
+        "note": "Unified to fail-closed per sign-off (intentional change, 2026-09-20): the frozen "
                 "built-in dynamic builder KEPT the candidate when the registry "
                 "query returned no entries; the unified engine DROPs it. The "
                 "official registry always matches these signals, so the empty "

@@ -1,8 +1,8 @@
-"""设置页「数据与存储」打磨的后端合同：行内 size/文件名透出 + reveal 端点。
+"""Backend contract for the Settings page "Data & Storage" polish: inline size/filename exposure + reveal endpoint.
 
-- run 列表投影增量字段：attached 产物的当前 size 与文件名（无路径）。
-- POST /api/storage/reveal：输入条目 id/kind，后端解析本地路径并调起
-  Windows Shell 选择目标文件；文件路径绝不出现在请求或响应里（path-free 合同）。
+- Run list projection incremental fields: current size and filename (no path) of attached artifacts.
+- POST /api/storage/reveal: takes entry id/kind; the backend resolves the local path and invokes
+  Windows Shell to select the target file; file paths never appear in the request or response (path-free contract).
 """
 from __future__ import annotations
 
@@ -221,7 +221,7 @@ def test_reveal_in_explorer_selects_files_with_commas(
 
 @pytest.mark.asyncio
 async def test_reveal_path_resolution_helper_contract(monkeypatch) -> None:
-    """store 层合同：未 attached / 未知 kind / 缺 run_id 分别失败。"""
+    """Store-layer contract: not attached / unknown kind / missing run_id each fail."""
     run = await _seed_run_with_evidence(owner_id=config.DESKTOP_LOCAL_PROFILE)
 
     with pytest.raises(ValueError):

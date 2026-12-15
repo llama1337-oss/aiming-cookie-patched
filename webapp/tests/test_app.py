@@ -117,7 +117,7 @@ async def test_lifespan_reaches_ready_without_spawning_science_prewarm(
     monkeypatch,
     caplog,
 ):
-    """lifespan 不 spawn 子进程、不运行科学栈即可到达 ready。"""
+    """lifespan reaches ready without spawning a child process or running the science stack."""
     events: list[str] = []
 
     async def fake_reconcile_analysis_deletions() -> dict[str, int]:
@@ -139,7 +139,7 @@ async def test_lifespan_reaches_ready_without_spawning_science_prewarm(
 
     def forbidden_popen(*args, **kwargs):
         popen_calls.append(args)
-        raise AssertionError("lifespan 不得 spawn 科学栈预热子进程")
+        raise AssertionError("lifespan must not spawn a science-stack prewarm child process")
 
     monkeypatch.setattr(subprocess, "Popen", forbidden_popen)
 

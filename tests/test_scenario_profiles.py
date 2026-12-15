@@ -79,9 +79,9 @@ def test_active_scenario_profile_refs_intersect_active_registry_and_manifest():
 
 
 def test_retired_whj_leaves_active_refs_and_resolves_via_name_layer():
-    # [2026-10-05] WHJ 判型锚点退役钉住：活跃 ref 集不含 WHJ；其 hash+名字
-    # 解析走名字层（name_heuristic / continuous_tracking / ref=None）；
-    # retired 条目的 launch manifest 校验通过（registry 侧语义）。
+    # [2026-10-05] Pin the retirement of the WHJ type-classification anchor: the active ref set excludes WHJ; its hash+name
+    # resolution goes through the name layer (name_heuristic / continuous_tracking / ref=None);
+    # the launch manifest check for retired entries passes (registry-side semantics).
     active_refs = scenario_profiles.active_scenario_profile_refs()
     assert active_refs == {
         "scenario:static.1wall_6targets_small@1",
@@ -122,9 +122,9 @@ def test_retired_whj_leaves_active_refs_and_resolves_via_name_layer():
 
 
 def test_packaged_scenario_assets_validate_and_route_through_the_name_layer():
-    # [2026-10-04] reviewed 精选档案层退役：exact reviewed hash 不再返回精确
-    # 档案身份；registry/manifest 仍是校验资产与「名字→家族」知识源。
-    # [2026-10-05] WHJ 判型锚点退役：其条目双 retired，解析落名字层。
+    # [2026-10-04] Reviewed curated-profile layer retired: exact reviewed hash no longer returns an exact
+    # profile identity; registry/manifest remain the validation assets and the "name → family" knowledge source.
+    # [2026-10-05] WHJ type-classification anchor retired: its entries are double-retired, resolution falls to the name layer.
     registry = scenario_profiles.load_registry()
     manifest = scenario_profiles.load_launch_manifest()
 
@@ -295,8 +295,8 @@ def test_packaged_scenario_assets_validate_and_route_through_the_name_layer():
 
 
 def test_beants_larger_resolves_through_the_name_layer_after_review_layer_retirement():
-    # [2026-10-04] reviewed 精选档案层退役后，switching 既有 hash 也走名字层；
-    # [2026-10-05] target_switching 获完整分析器（遥测真值动作层）。
+    # [2026-10-04] After the reviewed curated-profile layer was retired, switching scenarios go through the name layer even when they have a hash;
+    # [2026-10-05] target_switching gets a full analyzer (telemetry ground-truth action layer).
     resolution = scenario_profiles.resolve_scenario_profile(
         "3b42bdfd38a6b194737d650f3f53e8c1",
         display_name="beanTS Larger",
@@ -400,8 +400,8 @@ def test_beants_larger_name_only_routes_a_switching_family_candidate():
     assert resolution["classification_source"] == "name_heuristic"
     assert resolution["classification_confidence"] == "candidate"
     assert resolution["aim_family"] == "target_switching"
-    # [2026-10-05] switching 授予完整分析器（遥测真值动作层）；分发层仍要求
-    # 作业声明可用遥测源（worker._scenario_dispatch），无源局保持 baseline。
+    # [2026-10-05] switching is granted the full analyzer (telemetry ground-truth action layer); the dispatch layer still requires
+    # the job to declare an available telemetry source (worker._scenario_dispatch); rounds without a source stay on baseline.
     assert resolution["allowed_analyzers"] == [
         "target_switching.baseline.v1", "target_switching.v1",
     ]
@@ -420,8 +420,8 @@ def test_beants_larger_name_only_routes_a_switching_family_candidate():
 
 
 def test_exact_reviewed_hash_no_longer_shortcuts_the_general_waterfall():
-    # [2026-10-04] reviewed 精选档案层退役：即使 hash 命中注册表里的精确档案，
-    # 也不再返回 reviewed 身份；支持 registry/manifest 只作版本与名字层来源。
+    # [2026-10-04] reviewed curated profile layer retired: even if the hash hits an exact profile in the registry,
+    # a reviewed identity is no longer returned; the supporting registry/manifest serves only as a version and name-layer source.
     profile = _profile()
     resolution = scenario_profiles.resolve_scenario_profile(
         profile["scenario_hash"],
@@ -628,7 +628,7 @@ def test_local_scenario_definition_is_not_a_name_fallback_or_path_leak():
         ("Bounceshot Switch", "target_switching"),
         ("1wall5targets_pasu", "dynamic_clicking"),
         ("pasu small reload", "dynamic_clicking"),
-        # reload 是空枪换弹惩罚而非移动靶标记（点点社群校订 2026-08-16）
+        # reload is an empty-gun reload penalty, not a moving-target marker (Diandian's community revision 2026-08-16)
         ("1w2ts reload", "static_clicking"),
         ("1wall 6targets reload", "static_clicking"),
         ("1wall 6targets small", "static_clicking"),
@@ -642,9 +642,9 @@ def test_name_keywords_route_unreviewed_scenarios_to_family_candidates(display_n
     assert resolution["classification_source"] == "name_heuristic"
     assert resolution["classification_confidence"] == "candidate"
     assert resolution["aim_family"] == aim_family
-    # 1002 拍板：支持名单退役——tracking/dynamic 未复核身份也授予完整家族
-    # 分析器；[2026-10-05] switching 加入（遥测真值动作层，分发层另要求
-    # 可用遥测源）；static 的 native 档与 baseline 同层，不授予。
+    # 1002 sign-off: support list retired -- tracking/dynamic unreviewed identities also get the full family
+    # analyzer; [2026-10-05] switching added (telemetry ground-truth action layer; the dispatch layer additionally requires
+    # an available telemetry source); static's native tier is on the same layer as baseline, so it is not granted.
     expected_analyzers = [f"{aim_family}.baseline.v1"]
     if aim_family in {
         "continuous_tracking", "dynamic_clicking", "target_switching",
@@ -685,8 +685,8 @@ def _shape(kills: int, duration_ms: int, button_samples_held: int | None = None)
 
 
 def test_challenge_shape_classifier_reads_fire_mode_from_button_samples():
-    # 实测 6 局真实数据：点射类每杀 16/27 个按住采样，持续开火追踪 426/445，
-    # 零杀纯追踪 12013/17273。量级差 20 倍以上，判据用开火模式而非击杀密度。
+    # Measured on 6 real rounds: tap-fire types have 16/27 held samples per kill, sustained-fire tracking 426/445,
+    # zero-kill pure tracking 12013/17273. Magnitudes differ by over 20x, so the criterion uses fire mode rather than kill density.
     assert scenario_profiles.classify_challenge_shape_v1(103, 60_000, 1641) == {
         "shape_class": "clicking_candidate", "basis": "fire_mode_tap",
         "kills": 103, "duration_ms": 60_000,
@@ -694,24 +694,24 @@ def test_challenge_shape_classifier_reads_fire_mode_from_button_samples():
     }
     assert scenario_profiles.classify_challenge_shape_v1(74, 60_000, 2004)[
         "shape_class"
-    ] == "clicking_candidate"  # Pasu SuperbAim 每杀 27
+    ] == "clicking_candidate"  # Pasu SuperbAim 27 per kill
     assert scenario_profiles.classify_challenge_shape_v1(39, 90_000, 16594)[
         "shape_class"
-    ] == "tracking_candidate"  # AscendedTracking90 每杀 426
+    ] == "tracking_candidate"  # AscendedTracking90 426 per kill
     assert scenario_profiles.classify_challenge_shape_v1(34, 60_000, 15153)[
         "shape_class"
-    ] == "tracking_candidate"  # AscendedTracking v3 每杀 445
+    ] == "tracking_candidate"  # AscendedTracking v3 445 per kill
     zero_kill = scenario_profiles.classify_challenge_shape_v1(0, 60_000, 12013)
     assert zero_kill["shape_class"] == "tracking_candidate"
     assert zero_kill["basis"] == "zero_kill_sustained_fire"
-    assert zero_kill["button_samples_per_kill"] is None  # VertSmoothness 0 杀
+    assert zero_kill["button_samples_per_kill"] is None  # VertSmoothness 0 kills
     assert scenario_profiles.classify_challenge_shape_v1(0, 60_000, 17273)[
         "shape_class"
-    ] == "tracking_candidate"  # AirAngelic 0 杀 17273 采样
+    ] == "tracking_candidate"  # AirAngelic 0 kills 17273 samples
     assert scenario_profiles.classify_challenge_shape_v1(0, 60_000, 100) is None
-    # 按住转火实测（2026-08-16）：patCircleSwitch 226 采样/杀但 53 杀/分钟、
-    # Target Switching 360 Static 128/杀 65 杀/分钟——按住节奏落在追踪带，
-    # 但击杀节奏证明是点击类挑战，护栏判回 clicking。
+    # Held-fire target switch measurements (2026-08-16): patCircleSwitch 226 samples/kill but 53 kills/min,
+    # Target Switching 360 Static 128/kill 65 kills/min - hold rhythm falls in the tracking band,
+    # but kill rhythm proves a clicking challenge, so the guardrail routes it back to clicking.
     assert scenario_profiles.classify_challenge_shape_v1(53, 60_000, 12_010)[
         "shape_class"
     ] == "clicking_candidate"
@@ -724,7 +724,7 @@ def test_challenge_shape_classifier_reads_fire_mode_from_button_samples():
 
 
 def test_challenge_shape_fire_mode_keeps_the_undecided_band():
-    # 边界：每杀恰 100 / 恰 50 / 带内 75 均不判定；带外判定；短局不判定。
+    # Boundaries: exactly 100 / exactly 50 / in-band 75 per kill are all undecided; out-of-band decides; short rounds undecided.
     assert scenario_profiles.classify_challenge_shape_v1(2, 20_000, 200) is None
     assert scenario_profiles.classify_challenge_shape_v1(2, 20_000, 100) is None
     assert scenario_profiles.classify_challenge_shape_v1(2, 20_000, 150) is None
@@ -738,8 +738,8 @@ def test_challenge_shape_fire_mode_keeps_the_undecided_band():
 
 
 def test_challenge_shape_without_raw_keeps_only_the_pure_tracking_corner():
-    # 击杀密度已被实测推翻（34-39 杀的追踪图与 43 杀的点击图重叠）；
-    # 无 raw 时仅 ≤6 杀的纯追踪可判，其余诚实不判定。
+    # Kill density has been overturned by measurements (34-39-kill tracking scenarios overlap 43-kill clicking scenarios);
+    # without raw, only pure tracking with ≤6 kills is decidable; the rest is honestly undecided.
     assert scenario_profiles.classify_challenge_shape_v1(6, 15_000)["basis"] == (
         "kill_density_fallback"
     )
@@ -761,7 +761,7 @@ def test_challenge_shape_fire_mode_routes_zero_kill_tracking_without_name_keywor
     assert resolution["classification_source"] == "challenge_shape"
     assert resolution["classification_confidence"] == "candidate"
     assert resolution["aim_family"] == "continuous_tracking"
-    # 1002 拍板：支持名单退役——challenge_shape 候选同样授予完整家族分析器。
+    # 1002 sign-off: support list retired - challenge_shape candidates also get the full family analyzers.
     assert resolution["allowed_analyzers"] == [
         "continuous_tracking.baseline.v1", "continuous_tracking.v1",
     ]
@@ -777,7 +777,7 @@ def test_challenge_shape_fire_mode_routes_zero_kill_tracking_without_name_keywor
 
 
 def test_challenge_shape_fire_mode_separates_high_kill_tracking_from_clicking():
-    # 39 杀的追踪图（旧密度判据会误判/不判）按持续开火正确进入 tracking。
+    # A 39-kill tracking scenario (misjudged/undecided by the old density criterion) correctly enters tracking via sustained fire.
     resolution = scenario_profiles.resolve_scenario_profile(
         "unreviewed-hash",
         display_name="Air Angelic 4 Voltaic Easy",
@@ -834,7 +834,7 @@ def test_challenge_shape_undecided_fire_mode_falls_back_to_the_name_layer():
 
 
 def test_challenge_shape_kill_density_fallback_still_routes_pure_tracking():
-    # 无 raw 的历史局：0-6 杀仍按弱判据进 tracking，依据摘要如实标注 fallback。
+    # Historical rounds without raw: 0-6 kills still route to tracking via the weak criterion, and the rationale summary honestly labels it as fallback.
     resolution = scenario_profiles.resolve_scenario_profile(
         "unreviewed-hash",
         display_name="Air Angelic 4 Voltaic Easy",
@@ -874,8 +874,8 @@ def test_challenge_shape_stays_below_the_local_scenario_definition_layer():
 
 
 def test_same_display_name_with_different_hashes_resolves_identically_by_name_layer():
-    # [2026-10-04] 身份不再由 hash 分辨：精选层退役后同名场景共享名字层结果，
-    # 两个 hash 得到同一候选家族与同一（无）档案引用。
+    # [2026-10-04] Identity is no longer distinguished by hash: after the curated layer was retired, same-named scenarios share the name-layer result,
+    # so both hashes get the same candidate family and the same (empty) profile reference.
     first = _profile()
     second = _profile(
         entry_id="static.other",
@@ -911,8 +911,8 @@ def test_same_display_name_with_different_hashes_resolves_identically_by_name_la
 
 @pytest.mark.parametrize("status", ["pending_gate", "retired"])
 def test_non_active_manifest_status_entries_validate_and_resolve_via_name_layer(status):
-    # [2026-10-05] manifest 状态只约束资产合法性（retired 条目可与 retired
-    # 档案并存——WHJ 退役同款）；解析不再读取 manifest 状态做身份判断。
+    # [2026-10-05] manifest status only constrains asset validity (retired entries may coexist with retired
+    # profiles - same as the WHJ retirement); resolution no longer reads manifest status for identity decisions.
     profile = _profile(status="retired" if status == "retired" else "active")
     manifest = _manifest(profile, status=status)
     scenario_profiles.validate_launch_manifest(
@@ -966,8 +966,8 @@ def test_registry_rejects_cross_entry_hash_and_multiple_active_versions():
 
 
 def test_supersession_chain_rules_still_validate_while_resolution_stays_name_layer():
-    # [2026-10-04] 解析层不再回放历史身份；supersedes 链的合法性与 registry
-    # 校验规则保持不变（旧版本引用必须指向同 hash 的更早版本）。
+    # [2026-10-04] The resolution layer no longer replays historical identities; the validity of supersedes chains and the registry
+    # validation rules stay unchanged (old-version references must point to an earlier version with the same hash).
     previous = _profile(status="superseded")
     current = _profile(entry_version=2)
     current["supersedes"] = ["scenario:static.example@1"]
@@ -987,8 +987,8 @@ def test_supersession_chain_rules_still_validate_while_resolution_stays_name_lay
 
 
 def test_resolution_is_provenance_free_and_supersession_updates_do_not_rewrite_it():
-    # [2026-10-04] 精选层退役：resolution 不再携带 reviewed_at/source_refs 等
-    # 审核溯源字段；更换场景档案也不会改写既有解析结果（无身份可言）。
+    # [2026-10-04] Curated layer retired: resolution no longer carries review-provenance fields such as reviewed_at/source_refs;
+    # replacing a scenario profile also does not rewrite existing resolution results (there is no identity to speak of).
     previous = _profile()
     frozen = scenario_profiles.resolve_scenario_profile(
         previous["scenario_hash"],

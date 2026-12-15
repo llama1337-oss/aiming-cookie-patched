@@ -1,9 +1,9 @@
-"""诊断读图语境层的快照挂钩测试。
+"""Snapshot hook tests for the diagnosis scenario-reading context layer.
 
-覆盖两处挂钩：
-- kovaak_run_store._local_scenario_reading：本机 .sce 解析（本地优先/workshop/
-  未装 KovaaK fail-open），独立新键、不参与判型；
-- kovaak_run_projection.public_analysis_input_snapshot：新键随快照透出。
+Covers two hooks:
+- kovaak_run_store._local_scenario_reading: local .sce parsing (local-first/workshop/
+  fail-open when KovaaK is not installed), an independent new key that does not take part in type classification;
+- kovaak_run_projection.public_analysis_input_snapshot: the new key is exposed along with the snapshot.
 """
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from webapp.backend import kovaak_run_store  # noqa: F401 - 先导入以解循环引用
+from webapp.backend import kovaak_run_store  # noqa: F401 - import first to break the circular import
 from webapp.backend import kovaak_run_projection
 from kovaak_tracker.sce_reading import SCENARIO_READING_DESCRIPTOR_SCHEMA_VERSION
 
@@ -73,7 +73,7 @@ def test_local_scenario_reading_reads_local_sce(tmp_path, monkeypatch):
     reading = kovaak_run_store._local_scenario_reading("Store Synth")
     assert reading["availability"] == "available"
     assert reading["schema_version"] == SCENARIO_READING_DESCRIPTOR_SCHEMA_VERSION
-    # 语义折算：MaxSpeed=0 + 击杀计分 → 静态点击（换位式）
+    # Semantic mapping: MaxSpeed=0 + kill-based scoring → static clicking (reposition style)
     assert reading["training"]["semantics"] == "static_clicking"
     assert reading["training"]["semantics_basis"] == "reposition_style"
     assert reading["source"]["origin"] == "local_scenarios"
@@ -89,7 +89,7 @@ def test_local_scenario_reading_fail_open_when_install_missing(monkeypatch):
 
 
 def test_local_scenario_reading_fail_open_without_install(monkeypatch):
-    # 直接短路安装目录发现：返回 None 模拟"没装 KovaaK / 探测不到"
+    # Short-circuit install dir discovery directly: returning None simulates "KovaaK not installed / not detected"
     monkeypatch.setattr(
         "webapp.backend.config.resolve_kovaak_install_dir", lambda: None,
     )
@@ -130,7 +130,7 @@ def test_public_snapshot_omits_absent_reading_descriptor():
 
 
 # ---------------------------------------------------------------------------
-# 端到端：build_analysis_input_snapshot 落盘新键（v1 判型输入保持原样）
+# End-to-end: build_analysis_input_snapshot writes the new key to disk (v1 type-classification input stays unchanged)
 # ---------------------------------------------------------------------------
 
 @pytest.mark.asyncio
@@ -173,10 +173,10 @@ async def test_analysis_input_snapshot_carries_reading_descriptor(
     reading = snapshot["scenario_reading_descriptor"]
     assert reading["availability"] == "available"
     assert reading["training"]["semantics"] == "static_clicking"
-    # v1 判型输入与语境层并列且互不影响
+    # v1 type-classification input and the context layer sit side by side without affecting each other
     assert "scenario_behavior_descriptor" in snapshot
     assert "scenario_resolution" in snapshot
-    # 公共投影透出新键
+    # Public projection exposes the new key
     public = kovaak_run_projection.public_analysis_input_snapshot(snapshot)
     assert public["scenario_reading_descriptor"]["availability"] == "available"
 
@@ -222,6 +222,6 @@ async def test_analysis_input_snapshot_reading_descriptor_unavailable_without_sc
     )
     snapshot = await kovaak_run_store.build_analysis_input_snapshot(run["id"], "u1")
     reading = snapshot["scenario_reading_descriptor"]
-    # fail-open：没这张图的 .sce 也不阻塞快照，unavailable 事实入盘
+    # fail-open: a missing .sce for this scenario doesn't block the snapshot; the unavailable fact is written to disk
     assert reading["availability"] == "unavailable"
     assert reading["reason"] == "sce_not_found"

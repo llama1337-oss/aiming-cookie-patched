@@ -562,10 +562,10 @@ def test_multi_target_aggregate_requires_two_bound_entries():
 
 
 def _fused_motion_payload(*, motion_lag_ms: int = 0, radius: float = 100.0) -> dict:
-    """钉死视口中心准星 + fused 运动样本（真实 tracking 遥测形态）。
+    """Crosshair pinned to the viewport center + fused motion samples (real tracking telemetry shape).
 
-    目标 1Hz 正弦（40px），运动样本按 motion_lag_ms 滞后跟随；准星样本
-    全部钉在 (0, 0)（unavailable_fixed_viewport_center 语义）。
+    Target is a 1Hz sine (40px); motion samples follow with a motion_lag_ms lag; crosshair samples
+    are all pinned at (0, 0) (unavailable_fixed_viewport_center semantics).
     """
     payload = _periodic_payload(lag_ms=0, gain=1.0)
     payload["player_motion_status"] = "unavailable_fixed_viewport_center"
@@ -763,11 +763,11 @@ _GATED_MOTION_KINEMATIC_KEYS = (
 
 
 def _fused_motion_multi_target_entries():
-    """2 轨各带 player_motion_samples 的多目标聚合入口。
+    """Multi-target aggregation entry with 2 tracks, each carrying player_motion_samples.
 
-    两轨共用 analysis_ref 与 canonical window；跟随滞后不同（100ms vs 0ms），
-    第二轨目标在末段驻留一个样本（该样本 lag 不可判定），保证自由合并项的
-    "仅 available 轨计入" 语义有真实分轨差异。
+    Both tracks share analysis_ref and the canonical window; follow lag differs (100ms vs 0ms),
+    and the second track's target dwells for one sample at the end (that sample's lag is undeterminable), ensuring the free merge term's
+    "only available tracks count" semantics has a real per-track difference.
     """
     entries = []
     for track_id, motion_lag_ms in (("1", 100), ("2", 0)):
@@ -788,7 +788,7 @@ def _fused_motion_multi_target_entries():
 
 
 def _linear_motion_track_payload(track_id: str, *, offset_px: float, hold_last: bool) -> dict:
-    """线性目标 + 同步运动样本的钉死准星 payload（lag 可手算：t + offset/slope）。"""
+    """Pinned-crosshair payload with a linear target + synchronized motion samples (lag computable by hand: t + offset/slope)."""
     payload = _payload(radius=200.0)
     payload["analysis_ref"] = "analysis:multi:linear:1"
     payload["player_motion_status"] = "unavailable_fixed_viewport_center"

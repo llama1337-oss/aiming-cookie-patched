@@ -17,7 +17,7 @@ def _diag():
         prescriptions=[], priority=1, priority_reason="[fix]",
     )
     return CoachDiagnosis(
-        profile=ProfileMatch("decel_jitter", "减速抖动型", 1.0, ["发力不足"]),
+        profile=ProfileMatch("decel_jitter", "Deceleration-jitter profile", 1.0, ["Insufficient force output"]),
         issues=[issue], summary=summary, comparison=comparison, meta={},
     )
 

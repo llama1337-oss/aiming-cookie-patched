@@ -54,7 +54,7 @@ _LOSS_COUNT_TRIGGERED = {
 
 @pytest.fixture(autouse=True)
 def _pin_knowledge_registry_v12(monkeypatch):
-    """Pin every registry load to ``2026-09-12.v12`` (same钉子 as the golden
+    """Pin every registry load to ``2026-09-12.v12`` (same pin as the golden
     harness: v12 ships permanently with the product)."""
     original_load_registry = knowledge_registry.load_registry
 

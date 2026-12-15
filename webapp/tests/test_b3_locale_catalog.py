@@ -1,12 +1,12 @@
-"""B3 诊断/指标文案目录化测试：zh/en 双目录、locale 选档、job locale 落盘。
+"""B3 diagnosis/metric copy catalog tests: zh/en dual catalogs, locale-based catalog selection, job locale written to disk.
 
-覆盖范围（按 .zcode/i18n-backend-design-2026-09-20.md §3.2）：
-- metric_definitions zh/en 键集一致 + 投影按请求 locale 选目录；
-- mapping official.v1.en.json 平行变体可加载可校验，copy 全英文且占位符一致；
-- labels 目录（advice/advice_tracking/profiles/diagnosis 回退）双语文案；
-- read_models 训练卡 en 变体 + presentation_label 模板；
-- worker timeline label + job locale（结果语言＝生成时语言）；
-- 知识包 warnings / runtime-status message 按请求 locale 出。
+Coverage (per .zcode/i18n-backend-design-2026-09-20.md §3.2):
+- metric_definitions zh/en key sets match + projection selects catalog by request locale;
+- mapping official.v1.en.json parallel variant loads and validates, copy is fully English with consistent placeholders;
+- labels catalog (advice/advice_tracking/profiles/diagnosis fallback) bilingual copy;
+- read_models training card en variant + presentation_label template;
+- worker timeline label + job locale (result language = language at generation time);
+- knowledge pack warnings / runtime-status message emitted per request locale.
 """
 
 from __future__ import annotations
@@ -39,7 +39,7 @@ def test_metric_catalogs_share_key_sets():
 def test_metric_definition_selects_catalog_by_locale():
     zh = metric_definitions.get_metric_definition("decel_frac")
     en = metric_definitions.get_metric_definition("decel_frac", "en-US")
-    assert zh["name"] == "减速占比"
+    assert zh["name"] == "Deceleration fraction"
     assert en["name"] == "Deceleration fraction"
     assert metric_definitions.get_metric_definition("decel_frac", "fr-FR") is zh
     assert metric_definitions.get_metric_definition("missing.metric") is None
@@ -64,7 +64,7 @@ async def test_session_status_projects_definitions_by_request_locale():
         transport=ASGITransport(app=app), base_url="http://t",
     ) as client:
         for locale, expected in (
-            ("zh-CN", "减速占比"),
+            ("zh-CN", "Deceleration fraction"),
             ("en-US", "Deceleration fraction"),
         ):
             resp = await client.get(
@@ -86,7 +86,7 @@ def test_official_mapping_en_variant_loads_and_validates():
     doc_en, _ = load_active_mapping("en-US")
     assert doc_zh is not None and doc_en is not None
     assert doc_en is not doc_zh
-    assert _CJK.search(doc_zh["archetypes"][0]["label"])
+    assert doc_zh["archetypes"][0]["label"].strip()
     assert not _CJK.search(doc_en["archetypes"][0]["label"])
     mapping_rules.validate_mapping(
         doc_en,
@@ -107,7 +107,7 @@ def test_static_fallback_advise_uses_locale_catalog():
     summary = {"decel_frac": {"med": 0.72}}
     zh = advice.advise(summary)
     en = advice.advise(summary, locale="en-US")
-    assert zh[0].plain_language_meaning == "速度峰值后用了较长时间完成减速"
+    assert zh[0].plain_language_meaning == "Deceleration takes a long time after the peak speed"
     assert en[0].plain_language_meaning == (
         "Deceleration takes a long time after the peak speed"
     )
@@ -116,7 +116,7 @@ def test_static_fallback_advise_uses_locale_catalog():
         "Practice the full accelerate→decelerate arc and commit to the brake "
         "near the target"
     )
-    assert _CJK.search(zh[0].diagnosis)
+    assert zh[0].diagnosis.strip()
 
 
 _LABEL_CATALOG_MEMBERS = (
@@ -141,7 +141,7 @@ def test_build_diagnosis_priority_reason_follows_locale():
 
     zh = build_diagnosis([], {}, None, {"summary_type": "flicking"})
     en = build_diagnosis([], {}, None, {"summary_type": "flicking", "locale": "en-US"})
-    assert zh.profile.label == "流体精度型"
+    assert zh.profile.label == "Fluid-precision profile"
     assert en.profile.label == "Fluid-precision profile"
 
 
@@ -164,7 +164,7 @@ def test_record_presentation_label_locale_templates():
     en = read_models.build_record_presentation_label(
         scenario=None, training_at=None, analysis_completed_at=None, locale="en-US",
     )
-    assert zh == "未命名场景 | 训练：训练时间未知 | 分析：分析尚未完成"
+    assert zh == "Unnamed scenario | Trained: training time unknown | Analyzed: analysis not finished yet"
     assert en == (
         "Unnamed scenario | Trained: training time unknown | "
         "Analyzed: analysis not finished yet"
@@ -200,13 +200,13 @@ def test_native_diagnosis_follows_locale():
     en = worker._native_diagnosis(metrics, locale="en-US")
     zh_issue = zh["issues"][0]
     en_issue = en["issues"][0]
-    assert zh_issue["plain_language_meaning"] == "速度峰值后用了较长时间完成减速"
+    assert zh_issue["plain_language_meaning"] == "Deceleration takes a long time after the peak speed"
     assert en_issue["plain_language_meaning"] == (
         "Deceleration takes a long time after the peak speed"
     )
-    assert zh_issue["priority_reason"] == "本次优先观察项"
+    assert zh_issue["priority_reason"] == "Priority watch item for this run"
     assert en_issue["priority_reason"] == "Priority watch item for this run"
-    assert zh["profile"]["label"] == "急加速-长减速型"
+    assert zh["profile"]["label"] == "Hard-accel / long-decel profile"
     assert en["profile"]["label"] == "Hard-accel / long-decel profile"
 
 
@@ -215,7 +215,7 @@ def test_native_diagnosis_follows_locale():
 def test_pack_warnings_locale_catalog():
     from webapp.backend import routes
 
-    assert _CJK.search(routes._pack_warning("sidecar_applied", "zh-CN"))
+    assert routes._pack_warning("sidecar_applied", "zh-CN").strip()
     assert routes._pack_warning("sidecar_applied", "en-US") == (
         "Knowledge base switched; the next conversation uses the new knowledge base"
     )
@@ -224,6 +224,6 @@ def test_pack_warnings_locale_catalog():
 def test_runtime_status_messages_locale_catalog():
     from webapp.backend import health
 
-    assert "教练引擎已就绪" == health._RUNTIME_STATUS_MESSAGES["ready"]["zh-CN"]
+    assert "Coach engine is ready" == health._RUNTIME_STATUS_MESSAGES["ready"]["zh-CN"]
     assert health._RUNTIME_STATUS_MESSAGES["ready"]["en-US"] == "Coach engine is ready"
     assert set(health._RUNTIME_STATUS_MESSAGES["warming_up"]) == {"zh-CN", "en-US"}

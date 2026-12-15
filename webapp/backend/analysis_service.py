@@ -40,7 +40,7 @@ _TELEMETRY_CUT_POLL_SECONDS = 0.4
 
 
 async def _wait_for_in_flight_telemetry_cut(run_id: int, owner_id: str) -> None:
-    """切窗在途才等；等待 = 切窗事件 + 导入配对就绪，超时放行走旧回退路径。"""
+    """Wait only if a window cut is in flight; wait = window-cut event + import pairing ready; on timeout, let it through via the old fallback path."""
     from . import telemetry_capture_service
 
     if not telemetry_capture_service.run_cut_pending(run_id):
@@ -132,8 +132,8 @@ async def get_run(owner_id: str, run_id: int) -> dict[str, Any]:
     if run is None:
         any_owner = await kovaak_run_store.get_kovaak_run_any_owner(run_id)
         if any_owner is not None:
-            raise ProductCommandError("forbidden", "无权访问此 Run")
-        raise ProductCommandError("not_found", "KovaaK run 不存在", kind="unavailable")
+            raise ProductCommandError("forbidden", "You don't have access to this Run")
+        raise ProductCommandError("not_found", "KovaaK run not found", kind="unavailable")
     return _public_run_projection(run, owner_id)
 
 
@@ -159,9 +159,9 @@ async def history_trend(owner_id: str, metric_key: str) -> dict[str, Any]:
 async def get_analysis(owner_id: str, analysis_id: int) -> dict[str, Any]:
     session = await queue.get_session(analysis_id)
     if session is None:
-        raise ProductCommandError("not_found", "Analysis 不存在", kind="unavailable")
+        raise ProductCommandError("not_found", "Analysis does not exist", kind="unavailable")
     if session.get("user_id") != owner_id:
-        raise ProductCommandError("forbidden", "无权访问此 Analysis")
+        raise ProductCommandError("forbidden", "No permission to access this Analysis")
     return _safe_analysis(session)
 
 
@@ -234,60 +234,60 @@ SCENARIO_EVIDENCE_SCHEMA_VERSION = "scenario_evidence.v1"
 
 SCENARIO_EVIDENCE_FIELD_LEGEND = {
     "name_evidence": (
-        "场景名关键词线索：matched_keywords 是命中的家族关键词"
-        "（strafe/track→continuous_tracking，switch→target_switching，"
-        "pasu→dynamic_clicking）；candidate_family=null 表示名字无任何家族线索"
-        "（与「默认落 static_clicking」严格区分，null 不构成投票）；"
-        "unique_reviewed_name_match=true 表示官方注册表存在唯一同名场景，"
-        "此时 candidate_family 来自该场景的登记家族，可信度最高。"
+        "Scenario-name keyword clues: matched_keywords are the matched family keywords "
+        "(strafe/track→continuous_tracking, switch→target_switching, "
+        "pasu→dynamic_clicking); candidate_family=null means the name has no family clue at all "
+        "(strictly distinct from 'defaults to static_clicking'; null does not count as a vote); "
+        "unique_reviewed_name_match=true means the official registry has exactly one scenario with the same name; "
+        "in that case candidate_family comes from that scenario's registered family and is the most reliable."
     ),
     "telemetry_evidence": (
-        "冻结遥测的操作特征（null=本局无该层数据，跳过该层且不对用户解释）。"
-        "features 数字：hold_frac=开火键按住时间占比（接近 1=持续按住连发，"
-        "指向 continuous_tracking；很低=点射，指向点击类）；clicks_per_min="
-        "每分钟点击数（高=点击类）；clicks_per_kill=每杀点击数；mean_hold_ms="
-        "平均单次按住毫秒；err_p10/err_at_click_p50=准星误差分位数（小=准星"
-        "长时间贴住目标，跟踪特征）；err_spike_rate_per_s=误差尖峰频率"
-        "（高=频繁大幅修正）；dir_flips_per_s=方向翻转频率（高=往返跟踪）；"
-        "omega_p99/omega_frac_20_200=角速度分布（大幅甩动/跟踪占比）；"
-        "alive_mean=平均同时存活目标数（>1=并发目标）；"
-        "bearing_delta_at_kill_med=击杀时目标方位角（大=多目标间转火）；"
-        "ang_radius_med/dist_med=目标角半径/距离中位；moving_time_share="
-        "目标运动时间占比；target_speed_p50=目标速度中位（高=移动目标）。"
-        "tree_candidate/tree_basis=规则判别树的家族候选与依据（统计性参考）。"
-        "official_kills/official_kill_rate_per_s=官方窗击杀数与每秒杀率"
-        "（高杀率+低按住=点击；极低杀率+高按住=纯跟踪）。"
+        "Operational features from frozen telemetry (null = no data for this layer this round; skip the layer and do not explain it to the user). "
+        "features numbers: hold_frac = share of time the fire button is held (near 1 = held for continuous fire, "
+        "points to continuous_tracking; very low = tap firing, points to clicking types); clicks_per_min="
+        "clicks per minute (high = clicking type); clicks_per_kill = clicks per kill; mean_hold_ms="
+        "average single hold in ms; err_p10/err_at_click_p50 = crosshair error percentiles (small = crosshair "
+        "stays on target for long periods, a tracking trait); err_spike_rate_per_s = error spike frequency "
+        "(high = frequent large corrections); dir_flips_per_s = direction flip frequency (high = back-and-forth tracking); "
+        "omega_p99/omega_frac_20_200 = angular velocity distribution (share of large flicks/tracking); "
+        "alive_mean = average number of simultaneously alive targets (>1 = concurrent targets); "
+        "bearing_delta_at_kill_med = target bearing at kill (large = target switches between multiple targets); "
+        "ang_radius_med/dist_med = median target angular radius/distance; moving_time_share="
+        "share of time targets are moving; target_speed_p50 = median target speed (high = moving targets). "
+        "tree_candidate/tree_basis = family candidate and basis from the rule decision tree (statistical reference). "
+        "official_kills/official_kill_rate_per_s = official-window kill count and kills per second "
+        "(high kill rate + low hold = clicking; very low kill rate + high hold = pure tracking)."
     ),
     "shape_evidence": (
-        "Stats/Raw 挑战形状粗分类（null=无法计算）：button_samples_held=挑战窗"
-        "内开火键按住的毫秒采样数；button_samples_per_kill=每次击杀的按住采样数"
-        "（>100=持续按住，指向 tracking；<50=点射，指向 clicking；50-100 为判别"
-        "带，shape_class=null 不构成投票）；shape_class=tracking_candidate/"
-        "clicking_candidate；basis=判定依据（fire_mode_hold/fire_mode_tap/"
-        "zero_kill_sustained_fire/kill_density_fallback）。"
+        "Coarse Stats/Raw challenge-shape classification (null = cannot compute): button_samples_held = number of "
+        "millisecond samples with the fire button held within the challenge window; button_samples_per_kill = held samples per kill "
+        "(>100 = sustained hold, points to tracking; <50 = tap firing, points to clicking; 50-100 is the ambiguous "
+        "band, shape_class=null does not count as a vote); shape_class=tracking_candidate/"
+        "clicking_candidate; basis = basis of the verdict (fire_mode_hold/fire_mode_tap/"
+        "zero_kill_sustained_fire/kill_density_fallback)."
     ),
     "memory": (
-        "既往记忆（null=该图从未判过）：confirmed_by=user 表示用户亲自确认过"
-        "家族（最高优先，不要覆盖或改判）；confirmed_by=coach 表示 Coach 此前"
-        "判定并记住过——同图再次分析直接沿用 current_resolution 的家族，"
-        "不重复判断。"
+        "Prior memory (null = this scenario has never been judged): confirmed_by=user means the user personally confirmed "
+        "the family (highest priority; do not override or re-judge); confirmed_by=coach means the Coach previously "
+        "judged and remembered it - re-analysis of the same scenario directly reuses the family in current_resolution, "
+        "without judging again."
     ),
     "current_resolution": (
-        "当前记忆+瀑布应用后的场景解析：classification_source 说明结论来自"
-        "哪层（scenario_override=用户确认 > coach_judged=Coach 历史判定 > "
+        "Scenario resolution after applying memory + waterfall: classification_source indicates which layer the conclusion "
+        "came from (scenario_override = user-confirmed > coach_judged = Coach historical verdict > "
         "local_scenario_definition > telemetry_observed/challenge_shape/"
-        "name_heuristic/family_default=自动兜底）。memory 存在时 aim_family "
-        "已按记忆固化，直接采用即可。"
+        "name_heuristic/family_default = automatic fallback). When memory exists, aim_family "
+        "is already fixed per memory; just use it directly."
     ),
     "how_to_judge": (
-        "判断指引：各层证据独立投票，冲突时按证据强度排序（遥测特征与形状 "
-        "> 名字关键词；互斥时择强）。判断后：1) 用 analysis.create_from_run "
-        "传 aim_family（四家族之一）与 classification_basis（一句话依据）发起"
-        "分析；2) 用 scenario_memory.set 传 scenario_hash 与 aim_family、"
-        "confirmed_by=\"coach\" 记住该图，下次同图不再重复判断。四家族："
-        "static_clicking=静态目标点击；dynamic_clicking=移动目标点击（pasu 等）；"
-        "continuous_tracking=持续跟踪（tracking/strafe 类）；target_switching="
-        "多目标间快速切换。"
+        "Judging guidance: each evidence layer votes independently; on conflict rank by evidence strength (telemetry features and shape "
+        "> name keywords; when mutually exclusive pick the stronger). After judging: 1) call analysis.create_from_run "
+        "with aim_family (one of the four families) and classification_basis (a one-sentence rationale) to start "
+        "the analysis; 2) call scenario_memory.set with scenario_hash, aim_family, "
+        "confirmed_by=\"coach\" to remember this scenario so it is not re-judged next time. The four families: "
+        "static_clicking = clicking static targets; dynamic_clicking = clicking moving targets (pasu etc.); "
+        "continuous_tracking = continuous tracking (tracking/strafe types); target_switching="
+        "rapid switching between multiple targets."
     ),
 }
 
@@ -307,7 +307,7 @@ def _scenario_evidence_name_layer(snapshot: Mapping[str, Any]) -> dict[str, Any]
 def _scenario_evidence_telemetry_layer(
     snapshot: Mapping[str, Any],
 ) -> dict[str, Any] | None:
-    """冻结旁车遥测证据：features 全量数字 + 判别树原始结论；无源返回 None。"""
+    """Frozen sidecar telemetry evidence: full features numbers + raw decision-tree verdict; returns None if no source."""
     try:
         profile = _observed_profile_for_snapshot(snapshot)
     except (OSError, ValueError):
@@ -392,7 +392,7 @@ def _build_scenario_evidence_payload(
     run: Mapping[str, Any],
     snapshot: dict[str, Any],
 ) -> dict[str, Any]:
-    """组装只读证据包：各层证据互相独立，允许同时冲突（Coach 仲裁）。"""
+    """Assemble a read-only evidence pack: evidence layers are independent of each other and may conflict simultaneously (Coach arbitrates)."""
     resolution = snapshot.get("scenario_resolution")
     return {
         "schema_version": SCENARIO_EVIDENCE_SCHEMA_VERSION,
@@ -414,13 +414,13 @@ def _build_scenario_evidence_payload(
 
 
 async def build_scenario_evidence(run_id: int, owner_id: str) -> dict[str, Any]:
-    """第一段只读端点：对指定 run 组装分类证据包，不入队不开跑。"""
+    """Phase-one read-only endpoint: assemble the classification evidence pack for the given run, without enqueuing or starting a run."""
     run = await kovaak_run_store.get_kovaak_run(run_id, owner_id)
     if run is None:
         any_owner = await kovaak_run_store.get_kovaak_run_any_owner(run_id)
         if any_owner is not None:
-            raise ProductCommandError("forbidden", "无权访问此 Run")
-        raise ProductCommandError("not_found", "KovaaK run 不存在", kind="unavailable")
+            raise ProductCommandError("forbidden", "You don't have access to this Run")
+        raise ProductCommandError("not_found", "KovaaK run not found", kind="unavailable")
     try:
         snapshot = await kovaak_run_store.build_analysis_input_snapshot(run_id, owner_id)
     except (LookupError, ValueError) as exc:
@@ -499,9 +499,9 @@ def _persist_scenario_override(
 ) -> None:
     """Upsert one scenario family memory into config/scenario-overrides.json.
 
-    Coach 显式判型（aim_family 随分析创建传入）的落盘点：判一次记住。
-    原子写（临时文件+替换）；IO/格式失败只记日志——持久化从不影响已创建
-    的分析。条目上限与 _load_scenario_overrides 的校验口径一致。
+    Write-to-disk point for the Coach's explicit type classification (aim_family passed in at analysis creation): classify once, remember it.
+    Atomic write (temp file + replace); IO/format failures are only logged -- persistence never affects an already-created
+    analysis. The entry cap matches the validation criteria of _load_scenario_overrides.
     """
     import logging
     import tempfile
@@ -543,10 +543,10 @@ def _persist_scenario_override(
 def _apply_scenario_override_resolution(snapshot: dict[str, Any]) -> dict[str, Any]:
     """Apply the scenario family memory above the heuristic chain.
 
-    [2026-10-04] 读侧层序：用户确认（confirmed_by="user"，scenario_override）
-    > Coach 判定（confirmed_by="coach"，coach_judged）> 自动瀑布。一个 hash
-    只有一条记忆，写入侧已保证用户确认不被 Coach 覆盖。记忆路由该家族的
-    baseline 管线且永不建立场景身份或视觉声明。
+    [2026-10-04] Read-side layer order: user confirmation (confirmed_by="user", scenario_override)
+    > Coach judgment (confirmed_by="coach", coach_judged) > automatic waterfall. Each hash
+    has only one memory entry; the write side already guarantees user confirmations are not overwritten by the Coach. The memory routes to that family's
+    baseline pipeline and never establishes scenario identity or visual claims.
     """
     resolution = snapshot.get("scenario_resolution")
     if not isinstance(resolution, Mapping):
@@ -627,12 +627,12 @@ def _apply_challenge_shape_resolution(
 
 
 def _observed_profile_for_snapshot(snapshot: Mapping[str, Any]) -> dict[str, Any] | None:
-    """冻结旁车 -> scenario_observed_profile.v1（worker 遥测同款访问方式）。
+    """Frozen sidecar -> scenario_observed_profile.v1 (same access pattern as worker telemetry).
 
-    与 worker._build_external_telemetry_visual_result 同缝：external_telemetry
-    源可用 + merge_manifest.alignment.accepted 才计算；判定窗用快照的
-    canonical_time_window（官方挑战窗）经 s_epoch_of_t0 映射；official kills
-    只取 meta.pairing.perf_official.kills。任何缺失返回 None（层让位）。
+    Same seam as worker._build_external_telemetry_visual_result: computed only when external_telemetry
+    source is available + merge_manifest.alignment.accepted; the judgment window uses the snapshot's
+    canonical_time_window (official challenge window) mapped via s_epoch_of_t0; official kills
+    are taken only from meta.pairing.perf_official.kills. Any missing piece returns None (layer yields).
     """
     source = (snapshot.get("sources") or {}).get("external_telemetry")
     if not isinstance(source, Mapping) or source.get("availability") != "available":
@@ -710,10 +710,10 @@ def _observed_profile_for_snapshot(snapshot: Mapping[str, Any]) -> dict[str, Any
 def _apply_telemetry_observed_resolution(snapshot: dict[str, Any]) -> dict[str, Any]:
     """Let the frozen-sidecar feature tree refine name/default identifications.
 
-    层序：用户确认/Coach 判定记忆在顶层（override 已先行替换），本地 .sce
-    保持优先；本层只替换 name_heuristic/family_default，且在 challenge
-    shape 之前应用（观测特征是 button_samples 的严格超集）。任何旁车/特征
-    异常都静默让位——分类层绝不阻断分析。返回新快照，不就地修改。
+    Layer order: user-confirmed/Coach verdict memory sits at the top (override has already replaced it), local .sce
+    keeps priority; this layer only replaces name_heuristic/family_default, and is applied before challenge
+    shape (observed features are a strict superset of button_samples). Any sidecar/feature
+    exception silently yields - the classification layer never blocks analysis. Returns a new snapshot; does not modify in place.
     """
     resolution = snapshot.get("scenario_resolution")
     if (
@@ -726,7 +726,7 @@ def _apply_telemetry_observed_resolution(snapshot: dict[str, Any]) -> dict[str, 
         profile = _observed_profile_for_snapshot(snapshot)
     except (OSError, ValueError):
         return snapshot
-    except Exception:  # noqa: BLE001 - [2026-10-05] 特征计算其余异常同样让位，但
+    except Exception:  # noqa: BLE001 - [2026-10-05] other feature-computation exceptions also yield, but
         log.exception("scenario observed profile computation failed")
         return snapshot
     if profile is None:
@@ -917,16 +917,16 @@ async def create_analysis_from_run(
     New Run Analysis never trusts it: the frozen snapshot is the sole source
     of the selected tier.
 
-    [fix 2026-10-04] ``force`` 跳过 done 复用门（场景类型修正后的重跑必须
-    产出新分析，不能返回缓存旧结果）；run_active 复用门保留——已有在途
-    分析时不叠加第二个。
+    [fix 2026-10-04] ``force`` skips the done reuse gate (a rerun after a scenario-type correction must
+    produce a new analysis, not return the stale cached result); the run_active reuse gate is kept: when an analysis
+    is already in flight, a second one is not stacked.
 
-    [2026-10-04] Coach 判断制第二段：``aim_family`` 是 Coach 对本局的显式
-    家族判断（四家族白名单）。指定时输入快照的 scenario_resolution 按该
-    家族固化（classification_source="coach_specified"、confidence=
-    "confirmed"，basis 记录 Coach 给出的依据可选）；用户确认记忆
-    （scenario_override）保持最高优先，Coach 指定不覆盖它。未指定时保持
-    现状瀑布（名字/遥测线索的既有自动逻辑）作为兜底。
+    [2026-10-04] Coach judgment system, part 2: ``aim_family`` is the Coach's explicit
+    family judgment for this round (four-family whitelist). When specified, the input snapshot's scenario_resolution is frozen to that
+    family (classification_source="coach_specified", confidence=
+    "confirmed", basis optionally records the Coach's stated rationale); the user-confirmed memory
+    (scenario_override) keeps top priority, and a Coach specification does not override it. When unspecified, the
+    existing waterfall (the established automatic logic from name/telemetry cues) remains as the fallback.
     """
     if aim_family is not None and aim_family not in _SCENARIO_OVERRIDE_FAMILIES:
         raise ProductCommandError(
@@ -978,7 +978,7 @@ async def create_analysis_from_run(
     if active is not None and not allow_parallel:
         raise ProductCommandError(
             "active_analysis",
-            "已有 Analysis 正在进行",
+            "An Analysis is already in progress",
             kind="unavailable",
             result_ref=f"analysis:{active['id']}",
         )
@@ -986,8 +986,8 @@ async def create_analysis_from_run(
     if run is None:
         any_owner = await kovaak_run_store.get_kovaak_run_any_owner(run_id)
         if any_owner is not None:
-            raise ProductCommandError("forbidden", "无权访问此 Run")
-        raise ProductCommandError("not_found", "KovaaK run 不存在", kind="unavailable")
+            raise ProductCommandError("forbidden", "You don't have access to this Run")
+        raise ProductCommandError("not_found", "KovaaK run not found", kind="unavailable")
     await _wait_for_in_flight_telemetry_cut(run_id, owner_id)
     try:
         snapshot = await kovaak_run_store.build_analysis_input_snapshot(run_id, owner_id)
@@ -1132,7 +1132,7 @@ async def create_analysis_from_run(
         active = await queue.get_active_session(owner_id)
         raise ProductCommandError(
             "active_analysis",
-            "已有 Analysis 正在进行",
+            "An Analysis is already in progress",
             kind="unavailable",
             result_ref=f"analysis:{active['id']}" if active is not None else None,
         ) from exc
@@ -1146,7 +1146,7 @@ async def create_analysis_from_run(
         )
         if isinstance(scenario_hash, str) and _SCENARIO_OVERRIDE_HASH_RE.fullmatch(scenario_hash):
             note = (
-                f"{display_name} Coach 判定为{aim_family}"
+                f"{display_name} classified by Coach as {aim_family}"
                 if isinstance(display_name, str) and display_name
                 else None
             )
@@ -1252,7 +1252,7 @@ async def create_analysis_from_run(
             managed_csv = str(stats_destination)
         await queue.set_session_input_paths(session_id, owner_id, managed_video, managed_csv)
         if not await queue.finish_upload(session_id):
-            raise ProductCommandError("upload_state_lost", "分析输入状态已失效，请重新提交", kind="unavailable")
+            raise ProductCommandError("upload_state_lost", "The analysis input state is no longer valid. Please submit again.", kind="unavailable")
     except ProductCommandError:
         try:
             remove_session_workspace(session_id)
@@ -1267,7 +1267,7 @@ async def create_analysis_from_run(
         log.exception("input snapshot setup failed run_id=%s session_id=%s", run_id, session_id)
         raise ProductCommandError(
             "input_setup_failed",
-            "无法建立分析输入快照",
+            "Couldn't set up the analysis input snapshot",
         ) from exc
     return {
         "session_id": session_id,
@@ -1286,7 +1286,7 @@ async def retry_analysis(owner_id: str, analysis_id: int) -> dict[str, Any]:
     if active is not None and int(active["id"]) != analysis_id:
         raise ProductCommandError(
             "active_analysis",
-            "已有其它 Analysis 正在进行",
+            "Another Analysis is already in progress",
             kind="unavailable",
             result_ref=f"analysis:{active['id']}",
         )

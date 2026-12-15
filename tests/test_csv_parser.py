@@ -1,9 +1,9 @@
 """Tests for csv_parser cm/360 calculation (per-game yaw table).
 
-验证 cm/360 = 914.4 / (yaw × Horiz_Sens × DPI) 在各 game yaw 下算对,
-以及未知 game / 缺字段 / "cm/360" scale 的 fallback 行为。
+Verify cm/360 = 914.4 / (yaw × Horiz_Sens × DPI) is computed correctly for each game yaw,
+as well as the fallback behavior for unknown game / missing fields / "cm/360" scale.
 
-信源:Gemini grounding search 2026-07-05(Valorant yaw=0.07 经用户真实 CSV 验证 51.03)。
+Source: Gemini grounding search 2026-07-05 (Valorant yaw=0.07 verified as 51.03 against a real user CSV).
 """
 from __future__ import annotations
 
@@ -99,9 +99,9 @@ def test_stats_preserve_millisecond_start_unwrap_midnight_and_parse_weapon_aggre
 
 
 def test_cm_per_360_valorant():
-    """Valorant yaw=0.07: DPI 1600 × Horiz 0.16 → 51.03 cm/360。
+    """Valorant yaw=0.07: DPI 1600 × Horiz 0.16 → 51.03 cm/360.
 
-    用户真实 CSV 验证(memory user-aim-config 已更新 51)。
+    Verified with the user's real CSV (memory user-aim-config updated to 51).
     """
     s = _make_stats({"Sens Scale": "Valorant", "DPI": "1600", "Horiz Sens": "0.16"})
     assert s.sens_scale == "Valorant"
@@ -110,9 +110,9 @@ def test_cm_per_360_valorant():
 
 
 def test_cm_per_360_source_engine():
-    """CSGO/Source yaw=0.022: DPI 800 × Horiz 1.0 → 51.95 cm/360。
+    """CSGO/Source yaw=0.022: DPI 800 × Horiz 1.0 → 51.95 cm/360.
 
-    社区共识:CSGO 1.0 sens @ 800 DPI ≈ 52 cm/360。
+    Community consensus: CSGO 1.0 sens @ 800 DPI ≈ 52 cm/360.
     """
     s = _make_stats({"Sens Scale": "Source", "DPI": "800", "Horiz Sens": "1.0"})
     assert s.yaw == 0.022
@@ -120,7 +120,7 @@ def test_cm_per_360_source_engine():
 
 
 def test_cm_per_360_overwatch():
-    """Overwatch yaw=0.0066: 不同 game 不同 yaw(验证 yaw 表区分 game)。"""
+    """Overwatch yaw=0.0066: different games have different yaw (verifies the yaw table distinguishes games)."""
     s = _make_stats({"Sens Scale": "Overwatch", "DPI": "1600", "Horiz Sens": "5.0"})
     assert s.yaw == 0.0066
     assert abs(s.cm_per_360 - 17.32) < 0.01
@@ -129,9 +129,9 @@ def test_cm_per_360_overwatch():
 
 
 def test_cm_per_360_unknown_game_returns_none():
-    """未知 game(如 R6 XFactorAiming)→ yaw=None, cm/360=None(用户需手填)。
+    """Unknown game (e.g. R6 XFactorAiming) → yaw=None, cm/360=None (user must fill in manually).
 
-    保守策略:不用错公式猜,让用户填。
+    Conservative strategy: don't guess with a wrong formula; let the user fill it in.
     """
     s = _make_stats({"Sens Scale": "Rainbow Six Siege", "DPI": "1600", "Horiz Sens": "0.16"})
     assert s.yaw is None
@@ -139,28 +139,28 @@ def test_cm_per_360_unknown_game_returns_none():
 
 
 def test_cm_per_360_scale_is_cm360_uses_horiz_directly():
-    """KovaaK's 'cm/360' scale: Horiz Sens 直接是 cm/360 物理值(最可靠来源)。
+    """KovaaK's 'cm/360' scale: Horiz Sens is directly the physical cm/360 value (most reliable source).
 
-    用户在 KovaaK's 选 'cm/360' scale 时,Horiz Sens 就是实测 cm/360。
+    When the user selects the 'cm/360' scale in KovaaK's, Horiz Sens is the measured cm/360.
     """
     s = _make_stats({"Sens Scale": "cm/360", "Horiz Sens": "48.0"})
     assert s.cm_per_360 == 48.0
 
 
 def test_cm_per_360_missing_dpi_returns_none():
-    """缺 DPI 字段 → 无法算 → None(不崩)。"""
+    """Missing DPI field → cannot compute → None (no crash)."""
     s = _make_stats({"Sens Scale": "Valorant", "Horiz Sens": "0.16"})
     assert s.cm_per_360 is None
 
 
 def test_cm_per_360_missing_horiz_sens_returns_none():
-    """缺 Horiz Sens → 无法算 → None(不崩)。"""
+    """Missing Horiz Sens → cannot compute → None (no crash)."""
     s = _make_stats({"Sens Scale": "Valorant", "DPI": "1600"})
     assert s.cm_per_360 is None
 
 
 def test_cm_per_360_empty_config_returns_none():
-    """空 config → sens_scale='' 不在表里 → None(不崩)。"""
+    """Empty config → sens_scale='' not in table → None (no crash)."""
     s = _make_stats({})
     assert s.sens_scale == ""
     assert s.yaw is None
@@ -189,8 +189,8 @@ def _valid_csv_bytes(summary_lines: list[str]) -> bytes:
 
 
 def test_truncated_summary_raises_value_error_not_keyerror():
-    """磁盘满/同步中断截掉 summary 块：裸 KeyError 会被 worker 按
-    internal_unknown/retryable 错分类，合同是坏 CSV → ValueError。"""
+    """A full disk / interrupted sync truncates the summary block: a bare KeyError would be misclassified by the worker as
+    internal_unknown/retryable; the contract is bad CSV → ValueError."""
     data = _valid_csv_bytes(["Kills:,1", "TTK:,0.5"])
     with pytest.raises(ValueError, match="Challenge Start"):
         parse_stats_bytes(data, file_name="truncated.csv")

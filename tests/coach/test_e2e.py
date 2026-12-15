@@ -22,4 +22,4 @@ def test_e2e_real_user_data_matches_known_profile():
     # the user's known data (PROGRESS baseline) decel_frac 0.75 + reverse 0.23 + sparc low
     r = build_report(_summary(), None, {})
     labels = r.diagnosis.profile.label
-    assert "长减速" in labels or "抖动" in labels  # hits long_decel or decel_jitter
+    assert "long deceleration" in labels or "jitter" in labels  # hits long_decel or decel_jitter

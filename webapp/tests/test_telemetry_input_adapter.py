@@ -1,15 +1,15 @@
-"""遥测输入适配（telemetry_input_adapter）的合同测试。
+"""Contract tests for the telemetry input adapter (telemetry_input_adapter).
 
-覆盖今晚定位的缺口：遥测-only 运行（无 raw input trace、无视频）在 native
-分析器处的崩溃。旁车数据为手工构造的最小 fixture（不依赖真实大文件与
-cv2）；真实数据链路由 dev 数据根副本的现场验证覆盖。
+Covers the gap located tonight: telemetry-only runs (no raw input trace, no video) crashing in the native
+analyzer. Sidecar data is a hand-built minimal fixture (no dependency on real large files or
+cv2); the real data pipeline is covered by on-site verification against a copy of the dev data root.
 
-① 遥测-only：冻结 inputs 旁车 → 合成等价轨迹点列（结构/时间基/按钮沿），
-   run_native_analysis 完成且轨迹通道带 mouse_trajectory_from_external_telemetry
-   来源标注；
-② 旁车不可用（缺文件/指纹不符/对齐未接受/无遥测源/坏行）→ (None, unavailable)
-   受控降级，run_native_analysis 落 unavailable + limitation，绝不抛异常；
-③ 有 raw trace 的既有路径行为不变（回归：点列来自 trace、无遥测标注）。
+① Telemetry-only: frozen inputs sidecar → synthesize an equivalent trajectory point list (structure/timebase/button edges),
+   run_native_analysis completes and the trajectory channel carries the mouse_trajectory_from_external_telemetry
+   source annotation;
+② Sidecar unavailable (missing file/fingerprint mismatch/alignment not accepted/no telemetry source/bad rows) → (None, unavailable)
+   controlled degradation; run_native_analysis records unavailable + limitation and never raises;
+③ Existing path with a raw trace behaves unchanged (regression: points come from the trace, no telemetry annotation).
 """
 
 from __future__ import annotations
@@ -31,7 +31,7 @@ from webapp.backend.telemetry_input_adapter import (
 
 
 def _data_root() -> Path:
-    """conftest 的隔离测试数据根（每测重置）。"""
+    """Isolated test data root from conftest (reset per test)."""
     return file_store._data_root()
 
 
@@ -39,11 +39,11 @@ def _sha256(payload: bytes) -> str:
     return hashlib.sha256(payload).hexdigest()
 
 
-# 真机同量级的对齐锚与 canonical 窗（epoch ms）。
+# Alignment anchor and canonical window at real-machine magnitudes (epoch ms).
 ANCHOR_EPOCH_S = 1_788_536_697.7387
 START_MS = 1_788_537_436_285
 END_MS = START_MS + 30_048
-# sidecar t 域里 canonical 窗起点对应的 t（epoch = s_epoch_of_t0 + t）。
+# t in the sidecar t-domain corresponding to the canonical window start (epoch = s_epoch_of_t0 + t).
 T0_S = START_MS / 1000.0 - ANCHOR_EPOCH_S
 
 CANONICAL_WINDOW = {
@@ -65,7 +65,7 @@ EXTERNAL_RUN_ID = "ext-inputadapter01"
 
 
 def _input_records() -> list[dict]:
-    """(t 偏移秒 相对 canonical 窗起点, dx, dy, btn) —— 覆盖窗外/窗内/按钮沿。"""
+    """(t offset in seconds relative to the canonical window start, dx, dy, btn) -- covers outside-window/inside-window/button edges."""
     return [
         (-10.0, 1, 0, []),
         (-0.5, 0, 0, []),
@@ -96,8 +96,8 @@ def _write_frozen_external_run(
     manifest_anchor: float | None = ANCHOR_EPOCH_S,
     t_start: float | None = None,
 ) -> Path:
-    """在 DATA_ROOT 落一个最小冻结 ext 目录（views/round/bb 按
-    test_worker_telemetry 口径，inputs 可携带 dx/dy 轨迹）。"""
+    """Write a minimal frozen ext directory under DATA_ROOT (views/round/bb follow
+    the test_worker_telemetry conventions; inputs may carry a dx/dy trajectory)."""
     ext_dir = _data_root() / "external" / EXTERNAL_RUN_ID
     ext_dir.mkdir(parents=True)
     views = b"".join(
@@ -207,7 +207,7 @@ def _telemetry_source(ext_dir: Path, *, inputs_sha: str | None = None) -> dict:
 
 
 def _snapshot(ext_dir: Path | None) -> dict:
-    """stats/performance 齐备 + 可选遥测源 + 绝无 raw trace 的快照。"""
+    """Snapshot with complete stats/performance + optional telemetry source + absolutely no raw trace."""
     sources: dict = {
         "stats": {
             "artifact_ref": "run:42:stats",
@@ -233,12 +233,12 @@ def _snapshot(ext_dir: Path | None) -> dict:
     }
 
 
-# ---------------------------------------------------------------- ① 合成路径
+# ---------------------------------------------------------------- ① Synthesis path
 
 
 def test_synthesizes_points_with_manifest_epoch_anchor():
-    """merge_manifest 对齐锚（s_epoch_of_t0）→ epoch ms 点列；按钮沿维护
-    buttons 位掩码；轨迹带来源标注。"""
+    """merge_manifest alignment anchor (s_epoch_of_t0) → epoch ms point list; button edges maintain the
+    buttons bitmask; trajectory carries source annotation."""
     ext_dir = _write_frozen_external_run()
     points, limitations = telemetry_mouse_trace_points(_snapshot(ext_dir))
 
@@ -249,10 +249,10 @@ def test_synthesizes_points_with_manifest_epoch_anchor():
         assert point["timestamp_ms"] == round((T0_S + ANCHOR_EPOCH_S + offset) * 1000.0)
         assert point["timestamp_ms"] == START_MS + int(offset * 1000.0)
         assert point["dx"] == dx and point["dy"] == dy
-    # 按钮沿：L_down 记录置 bit0，L_up 记录清除；后续记录保持状态。
+    # Button edges: L_down record sets bit0, L_up record clears it; subsequent records keep the state.
     buttons = [point["buttons"] for point in points]
     assert buttons == [0, 0, 0, 0, 1, 0, 0]
-    # 时间戳单调不减（同毫秒允许）。
+    # Timestamps are monotonically non-decreasing (same millisecond allowed).
     assert all(
         a["timestamp_ms"] <= b["timestamp_ms"]
         for a, b in zip(points, points[1:])
@@ -260,8 +260,8 @@ def test_synthesizes_points_with_manifest_epoch_anchor():
 
 
 def test_synthesizes_points_with_round_relative_anchor_fallback():
-    """锚缺失（对齐仍 accepted）→ 回退 round 相对映射（与遥测视觉 producer
-    同口径：meta.time.t_start → canonical window_start）。"""
+    """Anchor missing (alignment still accepted) → fall back to round-relative mapping (same convention as the
+    telemetry visual producer: meta.time.t_start → canonical window_start)."""
     ext_dir = _write_frozen_external_run(manifest_anchor=None)
     points, limitations = telemetry_mouse_trace_points(_snapshot(ext_dir))
 
@@ -272,11 +272,11 @@ def test_synthesizes_points_with_round_relative_anchor_fallback():
 
 
 def test_skips_bad_and_non_monotonic_records_observably():
-    """坏行与时间回跳记录被跳过且可观测（skipped limitation），合法记录保留。"""
+    """Bad lines and time-backtrack records are skipped observably (skipped limitation); valid records are kept."""
     ext_dir = _write_frozen_external_run()
     inputs_path = ext_dir / "inputs_01.jsonl"
     lines = inputs_path.read_text(encoding="utf-8").splitlines()
-    # 追加一行坏 JSON 与一行时间回跳（t 远小于锚域）。
+    # Append one bad JSON line and one time-backtrack line (t far below the anchor domain).
     lines.append("{not-json")
     lines.append(json.dumps({"t": 1.0, "dx": 9, "dy": 9, "btn": []}))
     inputs_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
@@ -296,7 +296,7 @@ def test_skips_bad_and_non_monotonic_records_observably():
     ]
 
 
-# ---------------------------------------------------------------- ② 降级路径
+# ---------------------------------------------------------------- ② Degraded path
 
 
 def test_unavailable_without_telemetry_source():
@@ -352,12 +352,12 @@ def test_unavailable_when_meta_missing():
     assert limitations == [MOUSE_TRAJECTORY_TELEMETRY_INPUTS_UNAVAILABLE]
 
 
-# ------------------------------------------------- run_native_analysis 装配
+# ------------------------------------------------- run_native_analysis assembly
 
 
 def _parsed_stats_stub() -> MagicMock:
     stub = MagicMock(cm_per_360=None, fov=None, kills=MagicMock(index=[]))
-    # stats dict 会进 evidence（JSON 持久化）：属性全部换成可序列化值。
+    # stats dict goes into evidence (JSON-persisted): replace all attributes with serializable values.
     stub.summary = {}
     stub.config = {}
     stub.scenario = "Fixture"
@@ -367,7 +367,7 @@ def _parsed_stats_stub() -> MagicMock:
 
 
 def _patch_frozen_sources(mapping: dict[str, bytes]):
-    """按 kind 打桩 worker._read_frozen_source_bytes；未登记 kind 即失败。"""
+    """Stub worker._read_frozen_source_bytes by kind; an unregistered kind fails."""
 
     def _read(kind: str, _source: object) -> bytes:
         assert kind in mapping, f"unexpected frozen source read: {kind}"
@@ -380,8 +380,8 @@ def _patch_frozen_sources(mapping: dict[str, bytes]):
 
 
 def test_run_native_analysis_completes_from_telemetry_inputs_with_marker():
-    """①遥测-only：无 raw trace，轨迹通道来自冻结 inputs 旁车，来源标注进
-    limitations，点击锚产生 flick 事件——不抛异常。"""
+    """① Telemetry-only: no raw trace, the trajectory channel comes from the frozen inputs sidecar, the source marker goes into
+    limitations, click anchors produce flick events - no exception raised."""
     ext_dir = _write_frozen_external_run()
     snapshot = _snapshot(ext_dir)
 
@@ -402,7 +402,7 @@ def test_run_native_analysis_completes_from_telemetry_inputs_with_marker():
     assert trajectory["unit"] == "raw_counts"
     assert trajectory["point_count"] == len(_input_records())
     assert MOUSE_TRAJECTORY_FROM_EXTERNAL_TELEMETRY in result["limitations"]
-    # L_down 沿 → 点击锚 → 有移动的 flick 事件。
+    # L_down edge → click anchor → flick event with movement.
     flicks = [
         item for item in result["deterministic"]["timeline"]
         if item.get("event_type") == "flick"
@@ -412,8 +412,8 @@ def test_run_native_analysis_completes_from_telemetry_inputs_with_marker():
 
 
 def test_run_native_analysis_degrades_when_telemetry_inputs_unusable():
-    """②旁车不可用：受控降级为 unavailable + limitation，绝不抛异常。"""
-    snapshot = _snapshot(None)  # 无遥测源 → 合成不可用
+    """② Sidecar unusable: controlled degrade to unavailable + limitation, never raises."""
+    snapshot = _snapshot(None)  # no telemetry source → synthesis unavailable
     with _patch_frozen_sources({
         "stats": b"stats-bytes",
         "performance": b"perf-bytes",
@@ -435,7 +435,7 @@ def test_run_native_analysis_degrades_when_telemetry_inputs_unusable():
 
 
 def test_run_native_analysis_raw_trace_path_unchanged(tmp_path: Path):
-    """③回归：raw trace 在场时优先消费冻结 trace，行为与标注与改动前一致。"""
+    """③ Regression: when a raw trace is present, the frozen trace is consumed first; behavior and markers match pre-change."""
     from webapp.backend.kovaak_snapshot_codec import write_mouse_snapshot
 
     start = CANONICAL_WINDOW["start_ms"]
@@ -474,7 +474,7 @@ def test_run_native_analysis_raw_trace_path_unchanged(tmp_path: Path):
         result = worker.run_native_analysis(snapshot)
 
     assert result["status"] in {"available", "partial"}
-    # 点列来自 raw trace（写盘时经 canonicalize 的字节原样解码），不是遥测旁车。
+    # The point list comes from the raw trace (bytes canonicalized at write-to-disk time, decoded as-is), not the telemetry sidecar.
     from webapp.backend.kovaak_snapshot_codec import decode_mouse_snapshot_bytes
 
     expected_points = decode_mouse_snapshot_bytes(trace_path.read_bytes())
@@ -484,17 +484,17 @@ def test_run_native_analysis_raw_trace_path_unchanged(tmp_path: Path):
     assert MOUSE_TRAJECTORY_TELEMETRY_INPUTS_UNAVAILABLE not in str(result)
 
 
-# ------------------------------------------------- process_one 会话级（tmp）
+# ------------------------------------------------- process_one session level (tmp)
 
 
 @pytest.mark.asyncio
 async def test_process_one_telemetry_only_session_completes_with_trajectory():
-    """①会话级：遥测-only 作业走真实 run_native_analysis，session 落 done，
-    轨迹通道在场且带来源标注（回归锚：改动前此处 worker.py:842 硬抛 →
-    internal_unknown/analysis_failed）。"""
+    """① Session level: a telemetry-only job goes through the real run_native_analysis, the session lands as done,
+    and the trajectory channel is present with source annotation (regression anchor: before the change, worker.py:842 hard-raised here →
+    internal_unknown/analysis_failed)."""
     from webapp.backend import queue
 
-    # E2E fixture：窗口 [1000, 2000)、t 域 [0, 1)、epoch 锚 1.0s。
+    # E2E fixture: window [1000, 2000), t domain [0, 1), epoch anchor 1.0s.
     ext_dir = _data_root() / "external" / EXTERNAL_RUN_ID
     ext_dir.mkdir(parents=True)
     views = b"".join(
@@ -655,7 +655,7 @@ async def test_process_one_telemetry_only_session_completes_with_trajectory():
         "trace": None,
     }
     sid = await queue.enqueue("u1", "", "", input_mode="telemetry_multimodal")
-    # 真实租约 + session 侧补 kovaak_run_id（persistence 校验的 run_ref 匹配）。
+    # Real lease + backfill kovaak_run_id on the session side (to match the run_ref validated by persistence).
     session_path = file_store._data_root() / "sessions" / f"{sid}.json"
     session = json.loads(session_path.read_text(encoding="utf-8"))
     session["kovaak_run_id"] = 42
@@ -713,7 +713,7 @@ async def test_process_one_telemetry_only_session_completes_with_trajectory():
     result = session["result"]
     deterministic = result["deterministic"]
     assert deterministic["status"] == "available"
-    # mouse 轨迹通道来自遥测 inputs（6 个合成点）且带来源标注。
+    # The mouse trajectory channel comes from telemetry inputs (6 synthetic points) and carries a source annotation.
     assert deterministic["trajectory"]["point_count"] == 6
     assert MOUSE_TRAJECTORY_FROM_EXTERNAL_TELEMETRY in deterministic["limitations"]
     assert deterministic["metrics"]["flick_count"]["value"] == 1.0

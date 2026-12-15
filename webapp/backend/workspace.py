@@ -72,9 +72,9 @@ _WORKSPACE_SIZE_LEDGER: dict[str, tuple[int, int]] = {}
 def _measure_workspace(path: Path) -> int:
     """Pure read/scan: sum managed workspace file sizes.
 
-    多链接文件（nlink>1）不计入：run 视频被硬链接成工作区别名后，字节实际
-    归属 runs/{id}/，两边各算一次会让存储页虚报、并让自动清理按虚高的用量
-    提前触发。共享字节只在归属侧计一次。
+    Multi-link files (nlink>1) are excluded: once a run video is hard-linked as a workspace alias, its bytes actually
+    belong to runs/{id}/; counting them on both sides would over-report the storage page and make auto-cleanup trigger early
+    on inflated usage. Shared bytes are counted only once, on the owning side.
     """
     total = 0
     for root, _, files in os.walk(path):
@@ -92,9 +92,9 @@ def _measure_workspace(path: Path) -> int:
 def workspace_size_bytes(session_id: int | str) -> int:
     """Return managed workspace size; the resolved directory must remain under sessions/.
 
-    记账：以工作区目录 mtime 为变更信号，内容未变时直接复用上次测量值，
-    /api/storage 不再每次 os.walk 全部工作区。目录 mtime 对文件的创建/
-    删除/重命名敏感；上传结束时的 tmp→正式名 replace 会触发重算。
+    Ledger: the workspace directory mtime is the change signal; when content is unchanged, the last measurement is reused,
+    so /api/storage no longer runs os.walk over every workspace each time. Directory mtime is sensitive to file creation/
+    deletion/rename; the tmp→final-name replace at the end of an upload triggers a recompute.
     """
     path = session_dir(session_id)
     if not path.is_dir():

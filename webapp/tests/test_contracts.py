@@ -45,7 +45,7 @@ def test_build_analysis_result_v1_exact_shape():
         "diagnosis": {"summary": {"sparc": {"med": -7.0}}},
         "figures": {"fig1": {"data": []}},
         "notes": ["note-a"],
-        "narration": "讲解文本",
+        "narration": "narration text",
     }
     timeline = [{"frame": 1, "time_s": 0.1, "type": "peak", "label": "p"}]
     manifest = _minimal_manifest()
@@ -70,7 +70,7 @@ def test_build_analysis_result_v1_exact_shape():
     assert result["deterministic"]["timeline"] == timeline
     assert result["narration"] == {
         "status": "available",
-        "text": "讲解文本",
+        "text": "narration text",
         "provider": None,
         "model": None,
         "usage": None,
@@ -120,7 +120,7 @@ def test_legacy_report_is_wrapped_without_db_rewrite():
     legacy = {
         "diagnosis": {"x": 1},
         "figures": {"f": {}},
-        "narration": "旧讲解",
+        "narration": "Legacy narration",
         "notes": ["n1"],
         "timeline": [{"frame": 0, "time_s": 0.0, "type": "kill", "label": "k"}],
     }
@@ -139,13 +139,13 @@ def test_legacy_report_is_wrapped_without_db_rewrite():
     assert wrapped["deterministic"]["diagnosis"] == {"x": 1}
     assert wrapped["deterministic"]["timeline"] == legacy["timeline"]
     assert wrapped["narration"]["status"] == "available"
-    assert wrapped["narration"]["text"] == "旧讲解"
+    assert wrapped["narration"]["text"] == "Legacy narration"
     assert wrapped["artifact_manifest"]["schema_version"] == ARTIFACT_MANIFEST_SCHEMA_VERSION
     assert wrapped["artifact_manifest"]["inputs"] == []
     assert legacy == {
         "diagnosis": {"x": 1},
         "figures": {"f": {}},
-        "narration": "旧讲解",
+        "narration": "Legacy narration",
         "notes": ["n1"],
         "timeline": [{"frame": 0, "time_s": 0.0, "type": "kill", "label": "k"}],
     }
@@ -240,7 +240,7 @@ def test_narration_status_must_match_text():
             completed_at="2026-07-10T12:01:00Z",
         )
     result = build_analysis_result_v1(
-        report={**report, "narration": "有内容"},
+        report={**report, "narration": "has content"},
         timeline=[],
         narration_status="not_requested",
         cm_per_360=None,
@@ -260,7 +260,7 @@ def test_legacy_error_is_wrapped_as_safe_error_v1():
     assert err["schema_version"] == ERROR_SCHEMA_VERSION
     assert err["category"] == "internal_unknown"
     assert err["code"] == "legacy_error"
-    assert err["message"] == "分析失败，请重试；若持续失败请联系维护者。"
+    assert err["message"] == "Analysis failed. Please retry; if it keeps failing, contact the maintainer."
     assert err["retryable"] is False
     assert err["trace_id"] is None
     assert err["details"] is None
@@ -269,7 +269,7 @@ def test_legacy_error_is_wrapped_as_safe_error_v1():
     built = build_error_v1(
         category="internal_unknown",
         code="analysis_failed",
-        message="分析失败，请重试；若持续失败请联系维护者。",
+        message="Analysis failed. Please retry; if it keeps failing, contact the maintainer.",
         retryable=False,
         trace_id="550e8400-e29b-41d4-a716-446655440000",
     )
@@ -545,7 +545,7 @@ def test_contract_allows_name_heuristic_tracking_baseline_candidate():
 
 
 def test_contract_allows_telemetry_observed_baseline_candidate():
-    """telemetry_observed 层：观测特征的 candidate 判别走同一条 baseline 合同。"""
+    """telemetry_observed layer: candidate classification from observed features goes through the same baseline contract."""
     resolution = _unknown_scenario_resolution()
     resolution.update({
         "classification_source": "telemetry_observed",
@@ -585,8 +585,8 @@ def test_contract_allows_family_default_static_baseline_dispatch():
 
 
 def test_contract_allows_switching_full_analyzer_baseline_dispatch():
-    """[2026-10-05] switching 完整分析器（遥测真值动作层）与 baseline 并列
-    授予的 dispatch 形状；纯基线旧快照形状继续接受（下一测试）。"""
+    """[2026-10-05] Dispatch shape where the switching full analyzer (telemetry ground-truth action layer) is granted
+    alongside baseline; the legacy baseline-only snapshot shape is still accepted (next test)."""
     resolution = _unknown_scenario_resolution()
     resolution.update({
         "classification_source": "scenario_override",

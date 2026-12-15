@@ -33,9 +33,9 @@ CAPTURE_EXIT_STATUS_POLL_SECONDS = 0.5
 CAPTURE_EXIT_HARD_GRACE_SECONDS = 30
 PARENT_STDIN_WATCH_ENV = "AIMING_COOKIE_WATCH_PARENT_STDIN"
 PARENT_STDIN_POLL_SECONDS = 0.05
-# winerror 109 (ERROR_BROKEN_PIPE)：父进程已关闭管道写端 = EOF → 请求关停。
+# winerror 109 (ERROR_BROKEN_PIPE): parent process has closed the pipe's write end = EOF → request shutdown.
 ERROR_BROKEN_PIPE = 109
-# 运行期复查 KovaaK 统计导出设置的节流间隔（游戏可能在 AC 启动后才被打开）。
+# Throttle interval for re-checking KovaaK's stats export setting at runtime (the game may be opened only after AC starts).
 KOVAAK_EXPORT_RECHECK_SECONDS = 45.0
 log = logging.getLogger(__name__)
 
@@ -209,7 +209,7 @@ def acquire_runtime_lock(data_root: Path) -> bool:
         with contextlib.suppress(OSError):
             handle.close()
         return False
-    # 故意不 close：锁必须活到进程结束（进程退出时内核自动释放句柄与锁）。
+    # Intentionally not closed: the lock must live until the process ends (the kernel automatically releases the handle and lock on process exit).
     _RUNTIME_LOCK_HANDLES.append(handle)
     return True
 
@@ -241,8 +241,8 @@ def configure_file_logging() -> None:
         handler.setFormatter(
             logging.Formatter("%(asctime)s %(levelname)s %(name)s %(message)s")
         )
-        # delay 模式下文件要到首条日志才创建；这里主动 touch 保持
-        # 「启动即有 backend.log」的可诊断性（logHealth / 用户找文件）。
+        # In delay mode the file isn't created until the first log record; touch it here proactively to keep
+        # the "backend.log exists right at startup" diagnosability (logHealth / users locating the file).
         (log_dir / "backend.log").touch()
         root = logging.getLogger()
         if any(
@@ -427,9 +427,9 @@ def create_kovaak_ingestion_service(
 ) -> kovaak_ingest.KovaaKIngestionService:
     """Create the Desktop-only watcher bridge without changing Web runtime behavior."""
     finalizer_lock = asyncio.Lock()
-    # 整理管线耗时埋点（纯日志，零行为变化）：pending_finalizations 计已进入
-    # finalize_one、尚未收尾完的协程数；拿锁瞬间减去自身即当时排队等待的局数
-    # （不含已入队但尚未被事件循环调度到的 discovery）。
+    # Timing instrumentation for the finalize pipeline (logging only, zero behavior change): pending_finalizations counts coroutines that have entered
+    # finalize_one but not yet finished finalizing; at lock acquisition, subtracting self gives the number of rounds queued and waiting at that moment
+    # (excluding discoveries already enqueued but not yet scheduled by the event loop).
     pending_finalizations = 0
 
     def _discovery_log_stem(discovery: kovaak_ingest.KovaaKFileDiscovery) -> str:
@@ -448,9 +448,9 @@ def create_kovaak_ingestion_service(
         pending_finalizations += 1
         try:
             async with finalizer_lock:
-                # 不带 KovaaK 前缀：test_ingestion_service_treats_waiting_for_
-                # sources_as_expected 按 "KovaaK" 子串计数收尾结果行（==1），
-                # 本行是埋点诊断行，不应计入。
+                # No KovaaK prefix: test_ingestion_service_treats_waiting_for_
+                # sources_as_expected counts finalize result lines by the "KovaaK" substring (==1);
+                # this line is an instrumentation diagnostic line and must not be counted.
                 log.info(
                     "finalizer lock acquired stem=%s queue_wait_ms=%.0f "
                     "queue_depth=%s",
@@ -517,7 +517,7 @@ def attempt_kovaak_watcher_self_heal(
     stats_dirs, performance_dirs = config.resolve_kovaak_data_dir_candidates()
     if not stats_dirs and not performance_dirs:
         return False
-    # source 与启动路径的 automatic 语义保持一致。
+    # source stays consistent with the startup path's automatic semantics.
     ingestion_service.reconfigure(
         stats_dirs, performance_dirs, source="automatic",
     )
@@ -532,15 +532,15 @@ async def monitor_kovaak_ingestion_diagnostics(
     ingestion_service: kovaak_ingest.KovaaKIngestionService,
     stop_event: asyncio.Event,
 ) -> None:
-    # 僵尸兜底清扫按小时节流即可；启动时的一次性清扫在桌面启动序列里做。
+    # Zombie fallback sweep only needs hourly throttling; the one-time sweep at startup is done in the desktop startup sequence.
     next_expire_monotonic = time.monotonic() + 3600.0
-    # [fix 2026-10-04] 阶段僵尸清扫按 60s 节流：挂死的分析协程会被心跳续租，
-    # recover_stale_jobs 的 lease 判据永不命中；回收放在 runtime 侧而不是
-    # worker idle 循环——worker 被僵尸占死时 idle 分支同样不可达。
+    # [fix 2026-10-04] Stage zombie sweep is throttled to 60s: a hung analysis coroutine keeps renewing its lease via heartbeat,
+    # so recover_stale_jobs' lease criterion never triggers; reclamation lives on the runtime side rather than
+    # the worker idle loop -- when the worker is stuck on a zombie, the idle branch is equally unreachable.
     next_stalled_sweep_monotonic = 0.0
-    # 运行期复查统计导出设置按 KOVAAK_EXPORT_RECHECK_SECONDS 节流（启动时已查过，
-    # 这里首次顺延一个周期，避免和启动检查重复）。确保函数自带硬重启 + 退避，
-    # 且整体 fail-soft：任何异常只进日志，不影响诊断监控循环。
+    # Runtime recheck of stats export settings is throttled by KOVAAK_EXPORT_RECHECK_SECONDS (already checked at startup,
+    # so the first run is deferred by one period to avoid duplicating the startup check). The ensure function has its own hard restart + backoff,
+    # and is fail-soft overall: any exception only goes to the log and does not affect the diagnostics monitor loop.
     next_export_recheck_monotonic = time.monotonic() + KOVAAK_EXPORT_RECHECK_SECONDS
     while not stop_event.is_set():
         try:
@@ -564,7 +564,7 @@ async def monitor_kovaak_ingestion_diagnostics(
                 time.monotonic() + KOVAAK_EXPORT_RECHECK_SECONDS
             )
             try:
-                # 进程检测/写盘/拉起都是阻塞调用，放线程避免卡住事件循环。
+                # Process detection/disk writes/launching are all blocking calls; run in a thread to avoid stalling the event loop.
                 await asyncio.to_thread(
                     kovaak_stats_export_setup.ensure_kovaak_stats_export,
                     config.resolve_kovaak_install_dir(),
@@ -572,12 +572,12 @@ async def monitor_kovaak_ingestion_diagnostics(
             except Exception:
                 log.exception("Periodic KovaaK stats export recheck failed")
             if ingestion_service.watcher_count == 0:
-                # 启动时目录解析可能因环境原因短暂失败（如 Steam 更新中），
-                # zero watchers 后不会自愈；这里按同一节流周期重试解析，
-                # 恢复后重建 watcher。幂等：watcher 已 >0 时只空转本次检查。
-                # fail-soft：失败只记日志，下个周期再试，不中断周期任务。
+                # Directory resolution at startup may fail transiently for environmental reasons (e.g. Steam updating),
+                # and zero watchers won't self-heal; retry resolution here on the same throttle period,
+                # rebuilding watchers once recovered. Idempotent: when watchers are already >0 this check is a no-op.
+                # fail-soft: failures are only logged and retried next period, without interrupting the periodic task.
                 try:
-                    # 目录解析与 reconfigure 都是阻塞调用，放线程避免卡住事件循环。
+                    # Directory resolution and reconfigure are both blocking calls; run in a thread to avoid stalling the event loop.
                     await asyncio.to_thread(
                         attempt_kovaak_watcher_self_heal, ingestion_service,
                     )
@@ -632,14 +632,14 @@ async def run_runtime(*, stop_event: asyncio.Event | None = None) -> None:
     capture_exit_task: asyncio.Task[None] | None = None
     startup_task: asyncio.Task[None] | None = None
     ingestion_diagnostics_task: asyncio.Task[None] | None = None
-    # 采集工具随产品分发（2026-09-06 拍板）：先保证 watch 根自动指向托管
-    # cleaned 根（已配置则不动），再创建采集服务——run 收尾的按局增量切窗
-    # 钩子要从它取（构造顺序在 finalizer 之前）。
+    # Capture tools ship with the product (2026-09-06 sign-off): first ensure the watch root auto-points to the managed
+    # cleaned root (left untouched if already configured), then create the capture service; the per-round incremental window-cut hook for run finalize
+    # is taken from it (constructed before the finalizer).
     telemetry_capture_service.ensure_managed_watch_root()
     capture_service = telemetry_capture_service.create_telemetry_capture_service()
     if capture_service is not None:
-        # [fix 2026-10-17 评审#1] 切窗回执落 run meta 收敛到本事件循环：
-        # 切窗线程不再整份读改写，与 loop 上的其余 run meta 写方串行。
+        # [fix 2026-10-17 review#1] Writing window-cut receipts into run meta is consolidated onto this event loop:
+        # the window-cut thread no longer does a whole-file read-modify-write; it is serialized with the other run meta writers on the loop.
         capture_service.set_receipt_loop(asyncio.get_running_loop())
     app.state.telemetry_capture_service = capture_service
     finalizer = create_kovaak_capture_finalizer(
@@ -675,15 +675,15 @@ async def run_runtime(*, stop_event: asyncio.Event | None = None) -> None:
                 "KovaaK video reconciliation completed: %s",
                 video_reconciliation,
             )
-        # 启动即保底开启 KovaaK 统计导出（SaveStatistics + Challenge Completion），
-        # 保证每局落盘 stats CSV + .perf（History 数据源）。幂等且 fail-soft：
-        # 结果与失败原因由包装层写入 backend.log，任何失败都不阻塞桌面启动。
+        # On startup, always ensure KovaaK stats export is enabled (SaveStatistics + Challenge Completion),
+        # guaranteeing each round writes the stats CSV + .perf to disk (History data source). Idempotent and fail-soft:
+        # results and failure reasons are written to backend.log by the wrapper; no failure blocks desktop startup.
         await finish_startup_io(
             kovaak_stats_export_setup.ensure_kovaak_stats_export,
             await asyncio.to_thread(config.resolve_kovaak_install_dir),
         )
-        # 启动清扫一次超龄僵尸条目（升级自愈：老版本留下的 pending 永久等待
-        # 在这里就地终态）；此后由诊断监控循环按小时节流补扫。fail-soft。
+        # Sweep overage zombie entries once on startup (upgrade self-healing: pending entries left waiting forever by old versions
+        # are finalized in place here); afterwards the diagnosis monitor loop does hourly-throttled follow-up sweeps. Fail-soft.
         try:
             await kovaak_run_store.expire_stale_pending_runs(config.DESKTOP_LOCAL_PROFILE)
         except Exception:
@@ -761,7 +761,7 @@ async def run_runtime(*, stop_event: asyncio.Event | None = None) -> None:
             persist_kovaak_ingestion_diagnostics(ingestion_service)
         app.state.kovaak_ingestion_service = None
         if capture_service is not None:
-            # 终止采集伴生进程；有未收尾的原始件则留给下次启动扫尾。
+            # Terminate the companion capture process; any unfinalized raw artifacts are left for cleanup on next startup.
             with contextlib.suppress(Exception):
                 await asyncio.to_thread(capture_service.stop)
         worker_stop.set()
@@ -782,8 +782,8 @@ async def run_runtime(*, stop_event: asyncio.Event | None = None) -> None:
 
 
 def force_utf8_stdio() -> None:
-    """把 stdout/stderr 强制为 utf-8（冻结 bootloader 按系统 locale 初始化 stdio
-    且无视 PYTHONIOENCODING，见 1013 巴西报障分诊）。失败只跳过，绝不阻断启动。
+    """Force stdout/stderr to utf-8 (the frozen bootloader initializes stdio from the system locale
+    and ignores PYTHONIOENCODING; see the 1013 Brazil bug-report triage). On failure just skip; never block startup.
     """
     for stream in (sys.stdout, sys.stderr):
         if stream is not None:
@@ -798,8 +798,8 @@ def force_utf8_stdio() -> None:
 def main() -> None:
     force_utf8_stdio()
     configure_file_logging()
-    # 远程排障锚点（0912 日志覆盖审计 P1）：backend.log 首行固定打启动环境，
-    # 否则远程看到日志无法确认对应哪次安装/哪份数据根。
+    # Remote troubleshooting anchor (0912 log coverage audit P1): the first line of backend.log always records the startup environment,
+    # otherwise remotely viewed logs cannot be matched to a specific install/data root.
     log.info(
         "Aiming Cookie backend runtime starting: data_root=%s executable=%s python=%s",
         config.DATA_ROOT,

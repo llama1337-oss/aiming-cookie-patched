@@ -1,16 +1,16 @@
 # -*- coding: utf-8 -*-
-"""tp1.Proc OpenProcess 权限收窄与结构化 cause 码验收（病灶 B1）。
+"""Acceptance check for tp1.Proc OpenProcess access narrowing and structured cause codes (root issue B1).
 
-野外报障根因：Proc 用 PROCESS_ALL_ACCESS 打开游戏进程，权限过大被杀软/受限
-令牌拒绝（err=5 Access Denied）→ target/camera 轨迹全空。红线：
-a. 默认掩码 = ACCESS_RO（QUERY_INFORMATION|VM_READ，与 reoffset.py 只读先例
-   一致；_module_base 依赖 EnumProcessModulesEx/GetModuleFileNameExW，文档要求
-   完整 QUERY_INFORMATION，不能用 QUERY_LIMITED_INFORMATION）；
-b. err=5 → 异常文本含稳定 token ``cause=open_process_denied``（诊断包可机读）；
-c. 其他 err → ``cause=open_process_failed``；
-d. 原 ``OpenProcess(pid) failed err=N`` 前缀格式不变（既有日志/解析依赖）。
+Root cause of field reports: Proc opened the game process with PROCESS_ALL_ACCESS; the excessive rights were rejected by antivirus/restricted
+tokens (err=5 Access Denied) → target/camera trajectories entirely empty. Red lines:
+a. Default mask = ACCESS_RO (QUERY_INFORMATION|VM_READ, consistent with the read-only precedent
+   in reoffset.py; _module_base depends on EnumProcessModulesEx/GetModuleFileNameExW, whose docs require
+   full QUERY_INFORMATION, so QUERY_LIMITED_INFORMATION cannot be used);
+b. err=5 → exception text contains the stable token ``cause=open_process_denied`` (machine-readable by the diagnosis bundle);
+c. Other err → ``cause=open_process_failed``;
+d. The original ``OpenProcess(pid) failed err=N`` prefix format is unchanged (existing logs/parsers depend on it).
 
-测试只替换 tp1.k32.OpenProcess（不建真句柄），err 经 ctypes.set_last_error 注入。
+Tests only replace tp1.k32.OpenProcess (no real handle is created); err is injected via ctypes.set_last_error.
 """
 import ctypes
 import os
@@ -29,7 +29,7 @@ import tp1  # noqa: E402
 
 
 def _install_fake_open(monkeypatch: pytest.MonkeyPatch, err: int):
-    """替换 tp1.k32.OpenProcess：记录入参、注入 last_error、返回空句柄（失败）。"""
+    """Replace tp1.k32.OpenProcess: record arguments, inject last_error, return a null handle (failure)."""
     calls: list[tuple[int, bool, int]] = []
 
     def fake_open(access_mask: int, inherit: bool, pid: int) -> int:
@@ -45,10 +45,10 @@ def test_default_access_mask_is_read_only(monkeypatch: pytest.MonkeyPatch) -> No
     calls = _install_fake_open(monkeypatch, err=5)
     with pytest.raises(OSError):
         tp1.Proc(1234)
-    assert calls, "OpenProcess 应被调用一次"
+    assert calls, "OpenProcess should be called once"
     assert calls[0][0] == (0x0400 | 0x0010), (
-        "默认掩码必须是 ACCESS_RO（QUERY_INFORMATION|VM_READ），"
-        f"实际 0x{calls[0][0]:x}"
+        "Default mask must be ACCESS_RO (QUERY_INFORMATION|VM_READ), "
+        f"actual 0x{calls[0][0]:x}"
     )
 
 

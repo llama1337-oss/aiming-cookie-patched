@@ -1,7 +1,7 @@
-"""僵尸条目兜底：pending + waiting_for_sources 超龄 run 终态标记为 source_unavailable。
+"""Zombie entry fallback: overage pending + waiting_for_sources runs are terminally marked source_unavailable.
 
-20260914 远程诊断包实证（新用户首场 10 条 pending 永久等待）：waiting_for_sources
-等的 KovaaK 侧文件在采集会话结束后不可能再出现，历史页却永远显示采集等待。
+Evidence from the 20260914 remote diagnosis bundle (new user's first session had 10 pending entries waiting forever): waiting_for_sources
+waits for KovaaK-side files that can never appear after the capture session ends, yet the history page shows capture waiting forever.
 """
 
 from datetime import datetime, timedelta, timezone
@@ -44,7 +44,7 @@ async def test_stale_pending_run_expires_to_source_unavailable():
     stored = await kovaak_run_store.get_kovaak_run(run["id"], _USER)
     assert stored is not None
     assert stored["finalization_state"] == "source_unavailable"
-    # 错误码原样保留供排查。
+    # Error code kept as-is for troubleshooting.
     assert stored["finalization_error"] == "waiting_for_sources"
 
 

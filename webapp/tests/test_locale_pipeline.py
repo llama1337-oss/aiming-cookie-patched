@@ -1,6 +1,6 @@
-"""B0 locale 管道测试：X-Locale 头 → request.state.locale（默认 zh-CN）。
+"""B0 locale pipeline tests: X-Locale header → request.state.locale (default zh-CN).
 
-B1 错误码化的关键接口断言也在此补充（detail.code 结构）。
+Key endpoint assertions for B1 error-code conversion are also added here (detail.code structure).
 """
 
 from __future__ import annotations
@@ -26,8 +26,8 @@ from webapp.backend.app import (
         ("zh-CN", "zh-CN"),
         (None, DEFAULT_LOCALE),
         ("", DEFAULT_LOCALE),
-        ("fr-FR", DEFAULT_LOCALE),  # 非法值回落，与前端 normalizeLocale 同口径
-        ("en-us", DEFAULT_LOCALE),  # 大小写敏感（与前端 === 严格匹配一致）
+        ("fr-FR", DEFAULT_LOCALE),  # invalid value falls back, same convention as frontend normalizeLocale
+        ("en-us", DEFAULT_LOCALE),  # case-sensitive (consistent with frontend === strict match)
     ],
 )
 def test_normalize_locale_header(raw, expected):
@@ -45,7 +45,7 @@ def _http_scope(headers: list[tuple[bytes, bytes]]) -> dict:
 
 
 async def _run_locale_middleware(headers: list[tuple[bytes, bytes]]) -> str | None:
-    """直接执行中间件函数，返回 call_next 看到的 request.state.locale。"""
+    """Run the middleware function directly; return the request.state.locale seen by call_next."""
     seen: dict[str, str | None] = {}
 
     async def call_next(request: Request):
@@ -74,7 +74,7 @@ async def test_locale_middleware_falls_back_on_invalid_header():
 
 @pytest.mark.asyncio
 async def test_requests_with_locale_header_still_serve_normally():
-    """端到端冒烟：带/不带 X-Locale 都不影响现有路由（纯管道零行为变化）。"""
+    """End-to-end smoke test: with/without X-Locale, existing routes are unaffected (pure pipeline, zero behavior change)."""
     async with AsyncClient(
         transport=ASGITransport(app=app),
         base_url="http://test",
@@ -87,7 +87,7 @@ async def test_requests_with_locale_header_still_serve_normally():
 
 @pytest.mark.asyncio
 async def test_coded_error_detail_shape_on_unknown_session():
-    """B1：detail 是 {code, message} 结构，message 保留 zh 原文兜底。"""
+    """B1: detail has a {code, message} structure; message keeps the original zh text as fallback."""
     async with AsyncClient(
         transport=ASGITransport(app=app),
         base_url="http://test",
@@ -97,6 +97,6 @@ async def test_coded_error_detail_shape_on_unknown_session():
     assert resp.status_code == 404
     detail = resp.json()["detail"]
     assert detail["code"] == "session.not_found"
-    assert detail["message"] == "session 不存在"
+    assert detail["message"] == "Session not found"
 
 

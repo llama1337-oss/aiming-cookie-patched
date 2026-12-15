@@ -75,7 +75,7 @@ def test_sqlite_run_timestamps_are_explicit_utc_on_public_projection():
 
 
 def test_training_at_parsed_from_kovaak_source_key_stem():
-    """对局时间来自文件名词干（本地时间），不是批次发现时间（0911 审计 §12.6）。"""
+    """Round time comes from the filename stem (local time), not the batch discovery time (0911 audit §12.6)."""
     from datetime import datetime, timezone
 
     from webapp.backend.kovaak_run_projection import _training_at_from_source_key
@@ -94,7 +94,7 @@ def test_training_at_parsed_from_kovaak_source_key_stem():
 
 
 def test_run_score_projected_from_stats_summary_and_missing_tolerated():
-    """单局分数来自 Stats summary 块的 Score 键；缺失/不可解析为 None，不硬造。"""
+    """Per-round score comes from the Score key of the Stats summary block; missing/unparseable yields None, never fabricated."""
     from webapp.backend.kovaak_run_projection import _run_score, public_kovaak_run
 
     assert _run_score({"stats_summary": {"summary": {"Score": "1074.049561"}}}) == 1074.049561
@@ -1701,7 +1701,7 @@ def test_acri_v1_reader_rejects_invalid_resource_and_event_semantics(tmp_path: P
 
 
 def test_snapshot_span_tolerates_stamping_transition_within_5s(tmp_path: Path):
-    """盖章切换过渡容差：跨度超旧上限但在 5s 容差内照常解码；超容差 1ms 拒。"""
+    """Stamping-transition tolerance: a span exceeding the old upper limit but within the 5s tolerance still decodes normally; 1ms beyond the tolerance is rejected."""
     def snapshot(points: list[tuple[int, int, int, int]]) -> bytes:
         payload = bytearray(b"ACRI\x02\x00\x00\x00")
         payload.extend(struct.pack("<I", len(points)))
@@ -1882,8 +1882,8 @@ async def test_reconcile_quarantines_unreferenced_managed_trace(tmp_path: Path):
 async def test_reconcile_recovers_attached_trace_missing_evidence_from_orphan(
     tmp_path: Path,
 ):
-    """[fix 2026-10-09] 僵尸 attached 守卫：证据文件不在场但孤儿仓有窗口唯一
-    匹配的切片 → 认领拷回恢复，不降级（storage 迁移丢指针的形态）。"""
+    """[fix 2026-10-09] Zombie attached guard: the evidence file is absent but the orphan store has a slice uniquely
+    matching the window → claim it, copy it back and recover, no degrade (the pattern where a storage migration loses the pointer)."""
     data_root = tmp_path / "data"
     run = await kovaak_run_store.upsert_kovaak_run(
         user_id="u1", source_key="zombie-recover",
@@ -1924,8 +1924,8 @@ async def test_reconcile_recovers_attached_trace_missing_evidence_from_orphan(
 async def test_reconcile_demotes_attached_trace_missing_evidence_without_claim(
     tmp_path: Path,
 ):
-    """[fix 2026-10-09] 僵尸 attached 守卫：无孤儿可认领时诚实降级带
-    cause 码，不让假 attached 冒充可用数据。"""
+    """[fix 2026-10-09] Zombie attached guard: when there is no orphan to claim, honestly degrade with a
+    cause code, so a fake attached state cannot pass itself off as usable data."""
     data_root = tmp_path / "data"
     run = await kovaak_run_store.upsert_kovaak_run(
         user_id="u1", source_key="zombie-demote",
@@ -1954,8 +1954,8 @@ async def test_reconcile_demotes_attached_trace_missing_evidence_without_claim(
 
 @pytest.mark.asyncio
 async def test_reconcile_demotes_attached_video_missing_evidence(tmp_path: Path):
-    """[fix 2026-10-09] 僵尸 attached 守卫（video 侧）：文件不在场的
-    attached 视频诚实降级；在场的不受影响。"""
+    """[fix 2026-10-09] Zombie attached guard (video side): attached videos whose files are absent
+    are honestly degraded; present ones are unaffected."""
     data_root = tmp_path / "data"
 
     healthy = await kovaak_run_store.upsert_kovaak_run(
@@ -2282,7 +2282,7 @@ def _write_frozen_observed_sidecar(
     window_s: tuple[float, float] = (3.0, 19.0),
     official_kills: int | None = 60,
 ) -> dict:
-    """DATA_ROOT 里写一份最小冻结旁车：6 个静止并发目标 → 并发格 static_clicking。"""
+    """Write a minimal frozen sidecar into DATA_ROOT: 6 stationary concurrent targets → concurrent cell static_clicking."""
     import math
 
     from webapp.backend import external_telemetry_store, file_store
@@ -2614,7 +2614,7 @@ def _mark_session_done(session_id: int, result: dict | None = None) -> None:
 async def test_create_from_run_enqueues_the_override_family(
     monkeypatch, tmp_path: Path,
 ):
-    """先写 override 再 create_from_run：入队 snapshot 的 resolution 用 override family。"""
+    """Write the override first, then create_from_run: the enqueued snapshot's resolution uses the override family."""
     from webapp.backend import analysis_service, config, queue
 
     monkeypatch.setattr(config, "DATA_ROOT", tmp_path / "managed")
@@ -2648,7 +2648,7 @@ async def test_create_from_run_enqueues_the_override_family(
 async def test_reclassified_done_analysis_creates_a_new_session(
     monkeypatch, tmp_path: Path,
 ):
-    """类型被 override 改变的 done Run：create_from_run 新建新 session 而非复用旧的。"""
+    """Done Run whose type was changed by an override: create_from_run creates a new session instead of reusing the old one."""
     from webapp.backend import analysis_service, config, queue
 
     monkeypatch.setattr(config, "DATA_ROOT", tmp_path / "managed")
@@ -2684,7 +2684,7 @@ async def test_reclassified_done_analysis_creates_a_new_session(
 async def test_override_matching_the_done_family_keeps_the_reuse(
     monkeypatch, tmp_path: Path,
 ):
-    """override 命中但 family 与 done 分析一致：仍复用，不产生重复分析。"""
+    """override hits but family matches the done analysis: still reuse it, no duplicate analysis is produced."""
     from webapp.backend import analysis_service, config, queue
 
     monkeypatch.setattr(config, "DATA_ROOT", tmp_path / "managed")
@@ -2713,10 +2713,10 @@ async def test_override_matching_the_done_family_keeps_the_reuse(
 
 @pytest.mark.asyncio
 async def test_force_rerun_bypasses_done_reuse_gate(monkeypatch, tmp_path: Path):
-    """[fix 2026-10-04] done + force=True 产出新 session；无 force 仍走复用快路径。
+    """[fix 2026-10-04] done + force=True produces a new session; without force it still takes the reuse fast path.
 
-    场景：用户纠正场景类型后显式重跑——不能返回缓存的旧结果，但日常重复
-    调用的纯复用快路径必须原样保留。
+    Scenario: the user explicitly reruns after correcting the scenario type - must not return the cached old result, but the pure-reuse fast path
+    for routine repeated calls must be preserved as-is.
     """
     from webapp.backend import analysis_service, config, queue
 
@@ -2749,10 +2749,10 @@ async def test_force_rerun_bypasses_done_reuse_gate(monkeypatch, tmp_path: Path)
 
 @pytest.mark.asyncio
 async def test_force_rerun_skips_same_family_override_reuse(monkeypatch, tmp_path: Path):
-    """[fix 2026-10-04] override 与 done 同族：无 force 仍复用，带 force 即使类型一致也新建。
+    """[fix 2026-10-04] override and done in the same family: without force it is still reused; with force a new one is created even if the types match.
 
-    钉住 reclassified 分支的 ``not force`` 门：显式重跑即使解析后类型与
-    done 分析一致，也不能返回旧结果。
+    Pins the ``not force`` gate of the reclassified branch: an explicit rerun must not return the old result,
+    even if the resolved type matches the done analysis.
     """
     from webapp.backend import analysis_service, config, queue
 
@@ -2788,8 +2788,8 @@ async def test_force_rerun_skips_same_family_override_reuse(monkeypatch, tmp_pat
 
 @pytest.mark.asyncio
 async def test_coach_specified_aim_family_freezes_resolution(monkeypatch, tmp_path: Path):
-    """第二段带 aim_family：快照 resolution 固化 coach_specified/confirmed，
-    basis 记录 Coach 依据，worker 分发按该家族走。"""
+    """Second stage with aim_family: the snapshot resolution freezes coach_specified/confirmed,
+    basis records the Coach's rationale, and worker dispatch follows that family."""
     from webapp.backend import analysis_service, config, queue
 
     monkeypatch.setattr(config, "DATA_ROOT", tmp_path / "managed")
@@ -2803,21 +2803,21 @@ async def test_coach_specified_aim_family_freezes_resolution(monkeypatch, tmp_pa
         run["id"],
         managed_video_source=video,
         aim_family="continuous_tracking",
-        classification_basis="hold_frac 0.98 且官方杀率 1.41/s",
+        classification_basis="hold_frac 0.98 and official kill rate 1.41/s",
     )
 
     session = await queue.get_session(created["session_id"])
     resolution = session["input_snapshot"]["scenario_resolution"]
     assert resolution["classification_source"] == "coach_specified"
     assert resolution["classification_confidence"] == "confirmed"
-    assert resolution["classification_basis"] == "hold_frac 0.98 且官方杀率 1.41/s"
+    assert resolution["classification_basis"] == "hold_frac 0.98 and official kill rate 1.41/s"
     assert resolution["aim_family"] == "continuous_tracking"
     assert session["analysis_type"] == "continuous_tracking"
 
 
 @pytest.mark.asyncio
 async def test_coach_specified_aim_family_rejects_unknown_family(monkeypatch, tmp_path: Path):
-    """aim_family 白名单校验：发明第五类被拒绝且不入队。"""
+    """aim_family whitelist check: an invented fifth family is rejected and not enqueued."""
     from webapp.backend import analysis_service, config
 
     monkeypatch.setattr(config, "DATA_ROOT", tmp_path / "managed")
@@ -2833,10 +2833,10 @@ async def test_coach_specified_aim_family_rejects_unknown_family(monkeypatch, tm
 
 @pytest.mark.asyncio
 async def test_coach_memory_judged_layer_and_user_priority(monkeypatch, tmp_path: Path):
-    """读侧层序：用户确认（scenario_override）> Coach 判定（coach_judged）。
+    """Read-side layer order: user confirmation (scenario_override) > Coach judgment (coach_judged).
 
-    confirmed_by=coach 的记忆以 coach_judged 固化；同 hash 换成 user 记忆后
-    顶层回到 scenario_override。
+    Memory with confirmed_by=coach is frozen as coach_judged; after swapping to user memory for the same hash,
+    the top layer goes back to scenario_override.
     """
     from webapp.backend import analysis_service, config, queue
     from webapp.backend.contracts import validate_scenario_resolution_v1
@@ -2846,7 +2846,7 @@ async def test_coach_memory_judged_layer_and_user_priority(monkeypatch, tmp_path
         _OVERRIDE_HASH: {
             "aim_family": "target_switching",
             "confirmed_by": "coach",
-            "note": "hold_frac 0.98 且官方杀率 1.41/s",
+            "note": "hold_frac 0.98 and official kill rate 1.41/s",
             "updated_at": "2026-10-04T00:00:00Z",
         },
     })
@@ -2862,7 +2862,7 @@ async def test_coach_memory_judged_layer_and_user_priority(monkeypatch, tmp_path
     resolution = session["input_snapshot"]["scenario_resolution"]
     assert resolution["classification_source"] == "coach_judged"
     assert resolution["aim_family"] == "target_switching"
-    assert resolution["classification_basis"] == "hold_frac 0.98 且官方杀率 1.41/s"
+    assert resolution["classification_basis"] == "hold_frac 0.98 and official kill rate 1.41/s"
     validate_scenario_resolution_v1(resolution)
     assert session["analysis_type"] == "target_switching"
     _mark_session_done(created["session_id"])
@@ -2882,7 +2882,7 @@ async def test_coach_memory_judged_layer_and_user_priority(monkeypatch, tmp_path
 
 @pytest.mark.asyncio
 async def test_scenario_evidence_first_stage_does_not_enqueue(monkeypatch, tmp_path: Path):
-    """第一段只读证据包：组装名字/形状/记忆/图例与当前 resolution，不入队。"""
+    """First stage is a read-only evidence pack: assembles name/shape/memory/legend and the current resolution, without enqueuing."""
     from webapp.backend import analysis_service, config, queue
 
     monkeypatch.setattr(config, "DATA_ROOT", tmp_path / "managed")
@@ -2924,7 +2924,7 @@ async def test_scenario_evidence_first_stage_does_not_enqueue(monkeypatch, tmp_p
 async def test_repeat_create_without_override_reuses_without_freezing(
     monkeypatch, tmp_path: Path,
 ):
-    """无 override 的普通重复调用：走快速复用，不重建输入快照（零冻结开销）。"""
+    """Plain repeat call without override: takes the fast reuse path and does not rebuild the input snapshot (zero freeze overhead)."""
     from webapp.backend import analysis_service, config, queue
 
     monkeypatch.setattr(config, "DATA_ROOT", tmp_path / "managed")
@@ -2955,7 +2955,7 @@ async def test_repeat_create_without_override_reuses_without_freezing(
 async def test_outcome_only_done_analysis_rebuilds_instead_of_reusing(
     monkeypatch, tmp_path: Path,
 ):
-    """done 但版本是 outcome_only 降级的旧分析（老包残留）：重建而非复用空结果。"""
+    """Old analysis that is done but whose version is the degraded outcome_only one (leftover from an old package): rebuild instead of reusing the empty result."""
     from webapp.backend import analysis_service, config, queue
 
     monkeypatch.setattr(config, "DATA_ROOT", tmp_path / "managed")
@@ -2989,8 +2989,8 @@ async def test_outcome_only_done_analysis_rebuilds_instead_of_reusing(
 async def test_stale_tracking_generic_v1_done_analysis_rebuilds(
     monkeypatch, tmp_path: Path,
 ):
-    """done 但版本是 tracking.generic_visual.v1 的旧跟枪分析（虚高算法
-    产物）：重析必须重建拿到 v2 数字，而不是静默复用旧结果。"""
+    """An old tracking analysis that is done but versioned tracking.generic_visual.v1 (output of the inflated
+    algorithm): reanalysis must rebuild to get v2 numbers instead of silently reusing the old result."""
     from webapp.backend import analysis_service, config
 
     monkeypatch.setattr(config, "DATA_ROOT", tmp_path / "managed")
@@ -3276,7 +3276,7 @@ async def _attach_with_geometry_events(
 async def test_video_receipt_accepts_geometry_events_as_optional_additive_field(
     tmp_path: Path,
 ):
-    """(b)(c) geometryEvents 是可选加性字段：带与不带都通过，replay/root 两处都收。"""
+    """(b)(c) geometryEvents is an optional additive field: passes both with and without it, accepted in both replay and root locations."""
     with_events = await _attach_with_geometry_events(
         tmp_path / "in-replay",
         geometry_events=[_GEOMETRY_EVENT_FIXTURE],
@@ -3311,7 +3311,7 @@ async def test_video_receipt_accepts_geometry_events_as_optional_additive_field(
 
 @pytest.mark.asyncio
 async def test_video_receipt_geometry_events_are_not_deep_validated(tmp_path: Path):
-    """(d) 白名单只到顶层键：条目缺合同字段不做深度校验，原样落库。"""
+    """(d) The whitelist only applies to top-level keys: entries missing contract fields are not deep-validated and are stored as-is."""
     malformed_entries = [{"canonicalMs": None}, {"note": "not a geometry event"}]
     attached = await _attach_with_geometry_events(
         tmp_path / "malformed",
@@ -3953,10 +3953,10 @@ async def test_public_run_read_models_project_video_error_code_for_capture_event
     monkeypatch,
     tmp_path: Path,
 ):
-    """设置页「最近采集事件」的增量合同：公共 Run 投影带 video_error 码。
+    """Incremental contract for the settings page's 'Recent capture events': the public Run projection carries the video_error code.
 
-    错误码是无路径的受控枚举（与 trace_error 同级清洗）；列表与详情都必须
-    原样透传给前端的人话映射层，缺失时为 None。
+    The error code is a path-free controlled enum (cleaned at the same level as trace_error); both list and detail must
+    pass it through as-is to the frontend's human-readable mapping layer, and it is None when missing.
     """
     from httpx import ASGITransport, AsyncClient
     from webapp.backend import config
@@ -4026,8 +4026,8 @@ async def test_delete_run_removes_directory_evidence_and_suppresses_reimport(
 async def test_delete_run_rejects_missing_owner_and_active_analysis(
     tmp_path: Path,
 ) -> None:
-    """[ac P0-5 2026-10-11] 级联语义后的拒绝面：缺记录/非属主照旧；有分析不再
-    拒绝（改为级联），只有**进行中**的分析仍拒绝（级联不打断在途工作）。"""
+    """[ac P0-5 2026-10-11] Rejection surface after cascade semantics: missing record / non-owner unchanged; having analyses no longer
+    rejects (now cascades), only **in-progress** analyses still reject (cascade does not interrupt in-flight work)."""
     data_root, run, *_ = await _seed_removable_run(tmp_path)
 
     with pytest.raises(LookupError):
@@ -4041,7 +4041,7 @@ async def test_delete_run_rejects_missing_owner_and_active_analysis(
     active_id = await analysis_queue.enqueue(
         "u1", "", "", status="queued", kovaak_run_id=run["id"],
     )
-    with pytest.raises(analysis_queue.SessionNotDeletable, match="进行中的分析"):
+    with pytest.raises(analysis_queue.SessionNotDeletable, match="analyses in progress"):
         await kovaak_run_store.delete_kovaak_run(run["id"], "u1", data_root)
     persisted = await kovaak_run_store.get_kovaak_run(run["id"], "u1")
     assert persisted is not None
@@ -4056,8 +4056,8 @@ async def test_delete_run_rejects_missing_owner_and_active_analysis(
 async def test_delete_run_cascades_all_run_products(
     tmp_path: Path,
 ) -> None:
-    """级联删除完整性（[ac P0-5 2026-10-11] 层 1）：删训练记录后四类产物全
-    消失——Run 录像 MP4、Raw trace、关联 Analysis 工作区、孤立分析工作区。"""
+    """Cascade delete completeness ([ac P0-5 2026-10-11] layer 1): after deleting the training record, all four artifact types
+    are gone: Run recording MP4, Raw trace, linked Analysis workspace, orphaned analysis workspace."""
     data_root, run, stats, performance, trace, receipt = await _seed_removable_run(
         tmp_path,
     )
@@ -4217,8 +4217,8 @@ async def test_raw_snapshot_receipt_clock_source_three_state_gate(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ):
-    """盖章切换三态合同：旧串（混合核机器已知系统性失谐）只回既有 legacy
-    cause，不判质量不足；新串照走全部质量检查并可正常 attach。"""
+    """Stamp-switch three-state contract: old strings (known systematic detuning on hybrid-core machines) only return the existing legacy
+    cause and are not judged as insufficient quality; new strings go through all quality checks as usual and can attach normally."""
     from webapp.backend import config
 
     raw_snapshot = tmp_path / "raw.bin"
@@ -4274,8 +4274,8 @@ async def test_trace_extract_structural_error_surfaces_codec_message_in_echo(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ):
-    """跨度超容差的坏快照在切窗时抛 codec ValueError：等待侧不静默，
-    pending echo 带回 codec 消息（截断、不含路径），供支持侧判别坏文件。"""
+    """A bad snapshot whose span exceeds tolerance raises a codec ValueError during the window cut: the waiting side does not fail silently,
+    and the pending echo carries back the codec message (truncated, without paths) so the support side can identify bad files."""
     from webapp.backend import config
 
     performance = tmp_path / "Scenario Performance.perf"
@@ -4322,8 +4322,8 @@ async def test_trace_extract_structural_error_surfaces_codec_message_in_echo(
 
 @pytest.mark.asyncio
 async def test_mark_mouse_trace_unavailable_preserve_fine_verdict(tmp_path: Path):
-    """preserve_fine_verdict：已有细分终态判词不被粗判词覆盖；
-    pending 标记照常覆盖（补跑预判 sweep 语义）。"""
+    """preserve_fine_verdict: an existing fine-grained terminal verdict is not overwritten by a coarse verdict;
+    pending markers are still overwritten as usual (backfill pre-verdict sweep semantics)."""
     run = await kovaak_run_store.upsert_kovaak_run(
         user_id="u1", source_key="preserve-verdict",
     )
@@ -4403,9 +4403,9 @@ async def test_stats_only_ingest_resolves_csv_only_alignment_window(
 
 @pytest.mark.asyncio
 async def test_stats_only_reingest_reuses_persisted_mapping_from_existing_run():
-    """CSV-only 重分析确定性：已 resolved run 存有上次的实际 mapping，重导入时
-    注入复用，窗口不随分析机器本机时区漂移（stats_local_to_utc.v1 既有合同，
-    与 perf 路径 _stats_time_mapping_for_performance 同一字段名）。
+    """CSV-only re-analysis determinism: an already-resolved run stores the actual mapping from last time; on re-import it is
+    injected and reused, so the window does not drift with the analyzing machine's local timezone (existing stats_local_to_utc.v1 contract,
+    same field name as the perf path _stats_time_mapping_for_performance).
     """
     from datetime import datetime, timedelta, timezone
 
@@ -4453,7 +4453,7 @@ async def test_stats_only_reingest_reuses_persisted_mapping_from_existing_run():
 async def test_stats_only_ingest_pause_run_fails_closed_csv_only(
     tmp_path: Path, monkeypatch,
 ):
-    """CSV-only 暂停局沿用 v1 pause fail-closed（对账证明公式不可恢复）。"""
+    """CSV-only paused rounds keep the v1 pause fail-closed behavior (reconciliation proved the formula is unrecoverable)."""
     from types import SimpleNamespace
 
     import pandas as pd
@@ -4493,12 +4493,12 @@ async def test_stats_only_ingest_pause_run_fails_closed_csv_only(
 async def test_public_run_projection_reports_telemetry_tier_when_paired(
     tmp_path: Path, monkeypatch,
 ):
-    """配对遥测的 Run 必须在投影里报出 telemetry_multimodal。
+    """A Run paired with telemetry must report telemetry_multimodal in its projection.
 
-    1026 回归锁：`_run_evidence_view` 构造 source gate 时漏掉
-    external_telemetry 一项，gate 恒判遥测档不可用——列表与 Coach 把遥测局
-    显示成 input_native，而实际分析走的是遥测档。该缺口自遥测档落地即存在，
-    被 multimodal/video_fallback 两档遮住，档位收敛后暴露。
+    1026 regression lock: when `_run_evidence_view` built the source gate it omitted
+    the external_telemetry entry, so the gate always judged the telemetry tier unavailable; the list and Coach showed telemetry rounds
+    as input_native, while the actual analysis used the telemetry tier. This gap existed ever since the telemetry tier landed,
+    masked by the multimodal/video_fallback tiers, and surfaced once the tiers were consolidated.
     """
     from webapp.backend import config
 
@@ -4526,7 +4526,7 @@ async def test_public_run_projection_reports_telemetry_tier_when_paired(
 async def test_public_run_projection_without_telemetry_falls_back_to_input_native(
     tmp_path: Path, monkeypatch,
 ):
-    """无配对遥测时投影退回 input_native，且 external_telemetry 诚实标 missing。"""
+    """Without paired telemetry, the projection falls back to input_native, and external_telemetry is honestly marked missing."""
     from webapp.backend import config
 
     monkeypatch.setattr(config, "DATA_ROOT", tmp_path / "managed")
@@ -4542,10 +4542,10 @@ async def test_public_run_projection_without_telemetry_falls_back_to_input_nativ
 async def test_public_run_projection_telemetry_probe_uses_run_window(
     tmp_path: Path, monkeypatch,
 ):
-    """投影选轮必须传挑战窗：多轮匹配时按贴合度选，与分析快照同口径。
+    """Projection round selection must pass the challenge window: with multiple matching rounds, pick by fit, same criteria as the analysis snapshot.
 
-    1026 架构复核风险点：不传窗会退回“最新导入优先”，选中与分析时不同的
-    一轮；两轮新鲜度不同时，列表说遥测可用、分析时却不可用。
+    1026 architecture review risk: without the window it falls back to "latest import first", picking a different
+    round than analysis did; when the two rounds differ in freshness, the list says telemetry is available but analysis finds it unavailable.
     """
     from webapp.backend import config
 

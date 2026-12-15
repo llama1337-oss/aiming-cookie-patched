@@ -20,8 +20,8 @@ def _data_root() -> Path:
     return Path(config.DATA_ROOT)
 
 
-# [边界收紧 2026-10-11] 公有名：跨模块消费走 data_root()（同一函数对象），
-# 不再 import 私有 _data_root。
+# [Boundary tightening 2026-10-11] Public name: cross-module consumers use data_root() (same function object),
+# instead of importing the private _data_root.
 data_root = _data_root
 
 
@@ -46,8 +46,8 @@ def read_json(relative_path: str) -> dict | list | None:
 def stat_json(relative_path: str) -> tuple[int, int] | None:
     """Return (mtime_ns, size) for a data-root file, or None if missing.
 
-    Queue 的 session 缓存用它做变更检测：stat 比 parse 便宜两个数量级，
-    指纹不变即可信任缓存条目，无需重新解析 JSON。
+    The Queue's session cache uses this for change detection: stat is two orders of magnitude cheaper than parse;
+    if the fingerprint is unchanged the cache entry can be trusted without re-parsing the JSON.
     """
     path = _data_root() / relative_path
     try:
@@ -78,10 +78,10 @@ def write_json(relative_path: str, data) -> None:
     Write to a unique sibling ``.tmp`` file first, then ``os.replace`` it over
     the target so a crash mid-write never leaves a truncated JSON file behind.
     The tmp name is unique per call (``tempfile.mkstemp``), so two threads
-    writing the same target never contend on a shared tmp file (系统评审
-    2026-10-16 #1：固定 ``.{name}.tmp`` 在切窗线程与事件循环并发写 run meta
-    时 120 次出现 46 次文件占用/权限异常)；写或 replace 失败时清掉本次 tmp，
-    不留残留。与分析侧 ``analysis_service.mkstemp`` 原子写先例同款。
+    writing the same target never contend on a shared tmp file (system review
+    2026-10-16 #1: with a fixed ``.{name}.tmp``, concurrent run meta writes from the window-cut thread and the event loop
+    hit file-in-use/permission errors 46 times out of 120); if the write or replace fails, this call's tmp is cleaned up,
+    leaving no residue. Same pattern as the analysis-side ``analysis_service.mkstemp`` atomic-write precedent.
     """
     path = _data_root() / relative_path
     path.parent.mkdir(parents=True, exist_ok=True)

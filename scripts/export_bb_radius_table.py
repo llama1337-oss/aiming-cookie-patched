@@ -42,12 +42,12 @@ if str(REPO_ROOT) not in sys.path:
 from kovaak_tracker import sce_reading  # noqa: E402
 from kovaak_tracker.bb_fill import BB_RADIUS_TABLE_SCHEMA_VERSION  # noqa: E402
 
-# 研究工作区本地场景池（read-only 参考；存在才收）。
+# Research workspace local scenario pool (read-only reference; included only if it exists).
 _RESEARCH_SCENARIO_DIR = (
-    Path(r"C:\Users\袜子\Desktop\FPSAimTrainer")
+    Path(r"C:\Users\Wazi\Desktop\FPSAimTrainer")
     / "FPSAimTrainer" / "Saved" / "SaveGames" / "Scenarios"
 )
-# 研究版 scenario_meta.DEFAULT_STEAM_ROOTS 同款候选（存在的才收）。
+# Same candidates as the research version's scenario_meta.DEFAULT_STEAM_ROOTS (only existing ones are included).
 _STEAM_ROOT_CANDIDATES = (
     Path(r"E:\SteamLibrary"),
     Path(r"C:\Program Files (x86)\Steam"),
@@ -59,12 +59,12 @@ MAX_ENTRIES = 5000
 
 
 def normalize_name(value: str) -> str:
-    """与 sce_reading._norm_name 同规：大小写/空白不敏感的场景名规范化键。"""
+    """Same rule as sce_reading._norm_name: case/whitespace-insensitive normalized scenario name key."""
     return " ".join(value.split()).casefold()
 
 
 def discover_pools() -> list[tuple[str, Path]]:
-    """优先级有序的 (pool tag, 目录) 列表；目录不存在的不收。"""
+    """Priority-ordered list of (pool tag, directory); nonexistent directories are skipped."""
     pools: list[tuple[str, Path]] = []
     env_dir = os.environ.get("KOVAAK_INSTALL_DIR", "").strip()
     if env_dir:
@@ -74,7 +74,7 @@ def discover_pools() -> list[tuple[str, Path]]:
             from webapp.backend.config import resolve_kovaak_install_dir
 
             install = resolve_kovaak_install_dir()
-        except Exception:  # noqa: BLE001 - 脚本容错：装不上 KovaaK 也不崩
+        except Exception:  # noqa: BLE001 - script tolerance: don't crash even if KovaaK isn't installed
             install = None
     if install is not None:
         pools.append((
@@ -94,8 +94,8 @@ def discover_pools() -> list[tuple[str, Path]]:
         if not workshop.is_dir() or key in seen:
             continue
         seen.add(key)
-        # workshop 布局：content/824270/<item>/<name>.sce（与 sce_reading 的
-        # 候选布局同规：逐 item 目录，排序，上限 2000）。
+        # workshop layout: content/824270/<item>/<name>.sce (same rule as sce_reading's
+        # candidate layout: per item directory, sorted, capped at 2000).
         try:
             children = sorted(child for child in workshop.iterdir() if child.is_dir())
         except OSError:
@@ -106,7 +106,7 @@ def discover_pools() -> list[tuple[str, Path]]:
 
 
 def build_table() -> dict[str, Any]:
-    """扫描全部场景池 → round_bb 半径表文档（确定性输出）。"""
+    """Scan all scenario pools → round_bb radius table document (deterministic output)."""
     entries: dict[str, dict[str, Any]] = {}
     stats = {"files": 0, "parsed": 0, "with_radius": 0}
     for tag, pdir in discover_pools():

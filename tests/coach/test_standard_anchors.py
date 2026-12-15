@@ -1,11 +1,11 @@
-"""施工单⑥：能力域→标准答案锚点表与三路接力。
+"""Work order ⑥: capability domain → standard answer anchor table and three-way relay.
 
-契约：
-- 表覆盖九域、每域 1-3 张；每张带 domain/scenario/why/source/origin；
-- 初版整体标 draft_pending_review（待点点审，选图可换）；
-- 接力：本机已装 local_installed → 未装 workshop 登记的 needs_subscription →
-  install_dir 缺失 unverified → 域内无锚 custom_fallback 提示；
-- expand_prescriptions 只扩能力域 id 处方，非域动作（降 sens）原样透传。
+Contract:
+- The table covers nine domains, 1-3 per domain; each carries domain/scenario/why/source/origin;
+- The initial version is marked draft_pending_review as a whole (pending Diandian's review, scenario picks may change);
+- Relay: installed locally local_installed → not installed but registered on workshop needs_subscription →
+  install_dir missing unverified → no anchor in domain gives a custom_fallback hint;
+- expand_prescriptions only expands capability domain id prescriptions; non-domain actions (lower sens) pass through unchanged.
 """
 from __future__ import annotations
 
@@ -42,7 +42,7 @@ def test_anchor_table_covers_all_nine_domains_with_one_to_three_each():
 def test_anchor_table_marks_draft_review_status():
     assert ANCHOR_TABLE_REVIEW_STATUS == "draft_pending_review"
     assert ANCHOR_TABLE_VERSION == "standard_anchors.v0.1"
-    # 状态标注可随解析结果带出（待点点审的提示不丢失）。
+    # The status label can be carried out with the resolution result (the pending-Diandian's-review hint is not lost).
     resolved = resolve_domain_anchors("pressure_pacing", install_dir=None)
     assert resolved
     assert all(r["review_status"] == "draft_pending_review" for r in resolved)
@@ -59,7 +59,7 @@ def test_relay_local_install_wins(tmp_path):
     resolved = resolve_domain_anchors("pressure_pacing", install_dir=tmp_path)
     by_name = {r["scenario"]: r for r in resolved}
     assert by_name["Tile Frenzy"]["status"] == "local_installed"
-    assert by_name["Tile Frenzy"]["status_note"] == "本机已装"
+    assert by_name["Tile Frenzy"]["status_note"] == "installed locally"
 
 
 def test_relay_workshop_entry_needs_subscription(tmp_path):
@@ -70,7 +70,7 @@ def test_relay_workshop_entry_needs_subscription(tmp_path):
     assert anchor_status("Tile Frenzy", empty) == "needs_subscription"
     resolved = resolve_domain_anchors("pressure_pacing", install_dir=empty)
     assert resolved[0]["status"] == "needs_subscription"
-    assert resolved[0]["status_note"] == "需订阅创意工坊"
+    assert resolved[0]["status_note"] == "workshop subscription required"
     assert resolved[0]["workshop_id"] == "1352676992"
 
 
@@ -78,45 +78,45 @@ def test_relay_unverified_when_install_dir_missing():
     assert anchor_status("Tile Frenzy", None) == "unverified"
     resolved = resolve_domain_anchors("pressure_pacing", install_dir=None)
     assert resolved[0]["status"] == "unverified"
-    assert resolved[0]["status_note"] == "安装状态未验证"
+    assert resolved[0]["status_note"] == "install status unverified"
 
 
 def test_expand_prescriptions_expands_domains_and_passes_through_actions():
     domain_names = catalog("zh-CN").CAPABILITY_DOMAINS
     prescriptions = [
-        Prescription("pressure_pacing", "节拍配速：按命中率带加减"),
-        Prescription("降 sens 5-10%（cm/360 ↑）", "制动辅助实验"),
+        Prescription("pressure_pacing", "Beat pacing: adjust up/down by hit-rate band"),
+        Prescription("lower sens 5-10% (cm/360 ↑)", "Braking assist experiment"),
     ]
     expanded = expand_prescriptions(prescriptions, domain_names=domain_names)
     assert [p.scenario for p in expanded] == [
         a["scenario"] for a in anchors_for_domain("pressure_pacing")
-    ] + ["降 sens 5-10%（cm/360 ↑）"]
+    ] + ["lower sens 5-10% (cm/360 ↑)"]
     pacing = expanded[0]
-    assert pacing.reason.startswith("节拍配速：按命中率带加减")
-    assert "标准答案" in pacing.reason
-    assert pacing.cue == "节拍配速：按命中率带加减"
+    assert pacing.reason.startswith("Beat pacing: adjust up/down by hit-rate band")
+    assert "standard answer" in pacing.reason
+    assert pacing.cue == "Beat pacing: adjust up/down by hit-rate band"
     assert pacing.source_level == "coach_first_party"
-    assert expanded[-1].source_level == "community_consensus"  # 原样透传
+    assert expanded[-1].source_level == "community_consensus"  # passed through unchanged
 
 
 def test_expand_prescriptions_custom_fallback_when_domain_unanchored():
     domain_names = dict(catalog("zh-CN").CAPABILITY_DOMAINS)
-    # 构造一个表内无锚点的域：临时移除 pressure_pacing 锚点不可行（常量表），
-    # 改用一个只在 domain_names 中登记的假域验证 custom_fallback 分支语义。
-    domain_names["custom_probe_domain"] = "探针域"
+    # Construct a domain with no anchors in the table: temporarily removing pressure_pacing anchors isn't feasible (constant table),
+    # so use a fake domain registered only in domain_names to verify the custom_fallback branch semantics.
+    domain_names["custom_probe_domain"] = "Probe domain"
     expanded = expand_prescriptions(
-        [Prescription("custom_probe_domain", "探针动作")],
+        [Prescription("custom_probe_domain", "Probe action")],
         domain_names=domain_names,
     )
     assert len(expanded) == 1
     assert expanded[0].scenario == "custom_probe_domain"
-    assert "无对症标准答案" in expanded[0].reason
+    assert "no matching standard anchor" in expanded[0].reason
     assert "sce_forge" in expanded[0].reason
-    assert expanded[0].cue == "探针动作"
+    assert expanded[0].cue == "Probe action"
 
 
 def test_advice_findings_carry_domain_level_prescriptions_only():
-    """拆分契约：advice 产出的处方不再含具名场景（锚点扩展前的中间层）。"""
+    """Split contract: prescriptions produced by advice no longer contain named scenarios (intermediate layer before anchor expansion)."""
     from kovaak_tracker.advice import advise
 
     summary = {
@@ -130,5 +130,5 @@ def test_advice_findings_carry_domain_level_prescriptions_only():
     for finding in findings:
         for prescription in finding.prescriptions:
             assert prescription.scenario in (
-                set(catalog("zh-CN").CAPABILITY_DOMAINS) | {"降 sens 5-10%（cm/360 ↑）"}
+                set(catalog("zh-CN").CAPABILITY_DOMAINS) | {"lower sens 5-10% (cm/360 ↑)"}
             ), (finding.signal, asdict(prescription))

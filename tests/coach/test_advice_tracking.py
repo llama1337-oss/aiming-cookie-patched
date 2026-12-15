@@ -362,7 +362,7 @@ def test_ptc_high_fires_at_info_severity_when_threshold_set():
         ptc_f = next(f for f in findings if f.signal == "ptc high")
         assert ptc_f.severity == "info"
         assert ptc_f.claim_level == "experimental"
-        assert "不直接测量肌肉张力" in ptc_f.diagnosis
+        assert "does not directly measure muscle tension" in ptc_f.diagnosis
     finally:
         THRESHOLDS["tracking_ptc_high"] = orig
 
@@ -493,8 +493,8 @@ def test_uncalibrated_tracking_thresholds_never_emit_health_or_formal_severity()
     assert findings
     assert all(finding.severity == "info" for finding in findings)
     assert all(finding.claim_level == "experimental" for finding in findings)
-    assert all("健康" not in finding.diagnosis for finding in findings)
-    assert all("异常" not in finding.diagnosis for finding in findings)
+    assert all("healthy" not in finding.diagnosis for finding in findings)
+    assert all("abnormal" not in finding.diagnosis for finding in findings)
 
 
 def test_tracking_findings_do_not_claim_unmeasured_body_or_visual_causes():
@@ -502,8 +502,8 @@ def test_tracking_findings_do_not_claim_unmeasured_body_or_visual_causes():
         finding.signal: finding
         for finding in advise_tracking(_pathological_tracking_summary())
     }
-    assert "不能单独确定" in findings["loss count high"].diagnosis
-    assert "不能单独证明" in findings["off target long"].diagnosis
+    assert "alone cannot establish" in findings["loss count high"].diagnosis
+    assert "alone cannot establish" in findings["off target long"].diagnosis
 
 
 def test_enabled_experimental_tracking_signals_satisfy_safe_contract():
@@ -533,8 +533,8 @@ def test_enabled_experimental_tracking_signals_satisfy_safe_contract():
         }
         for finding in findings.values():
             _assert_explanation_contract(finding)
-        assert "不能单独确定身体或视觉原因" in findings["speed mismatch high"].diagnosis
-        assert "不能单独确定身体或视觉原因" in findings["accel mismatch high"].diagnosis
-        assert "不直接测量肌肉张力" in findings["ptc high"].diagnosis
+        assert "cannot establish a physical or visual cause" in findings["speed mismatch high"].diagnosis
+        assert "cannot establish a physical or visual cause" in findings["accel mismatch high"].diagnosis
+        assert "does not directly measure muscle tension" in findings["ptc high"].diagnosis
     finally:
         THRESHOLDS.update(originals)

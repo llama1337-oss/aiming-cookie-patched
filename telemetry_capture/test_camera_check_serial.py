@@ -1,18 +1,18 @@
 # -*- coding: utf-8 -*-
-"""test_camera_check_serial.py — camera_probe.check_serial BP 子类校验回归自测（不需要游戏运行）。
+"""test_camera_check_serial.py — regression self-test for camera_probe.check_serial BP subclass validation (no running game required).
 
-背景（FORMAT.md §2.4-1）：本构建的活 PCM 实例常是原生子类（如 MetaGameplayCameraManager，
-SuperStruct(+0x40) 一跳可达原生 PlayerCameraManager）。2026-08-30 前的 check_serial 只比对
-原生 UClass(pcm_cls)——发现成功、逐帧校验恒 False → 全文件 null（实证 0830 文件 7900 null）。
-修复后 check_serial 比对 cal["pcm_set"]（发现逻辑同一套 SuperStruct 链可达类族）。
+Background (FORMAT.md §2.4-1): in this build the live PCM instance is often a native subclass (e.g. MetaGameplayCameraManager,
+which reaches native PlayerCameraManager in one SuperStruct(+0x40) hop). Before 2026-08-30, check_serial only compared against
+the native UClass(pcm_cls) - discovery succeeded, but per-frame validation was always False → entire file null (evidence: 0830 file, 7900 nulls).
+After the fix, check_serial compares against cal["pcm_set"] (the class family reachable via the same SuperStruct chain used in discovery).
 
-本测试用最小 mock 进程（只实现 check_serial 用到的 u64 读）锁住三条语义：
+This test uses a minimal mock process (implementing only the u64 reads check_serial uses) to lock down three semantics:
 
-  ① 子类实例 + pcm_set 含子类 → True（§2.4-1 的失败形态不再复现）
-  ② 异类实例（槽位复用/换场景）→ False（粗防槽位复用的本义仍在）
-  ③ 旧版 cal（无 pcm_set 字段）回退 {pcm_cls} 单类比对（向后兼容语义）
+  ① subclass instance + pcm_set contains subclass → True (the §2.4-1 failure mode no longer recurs)
+  ② foreign instance (slot reuse / scenario change) → False (the original intent of coarse slot-reuse protection still holds)
+  ③ legacy cal (no pcm_set field) falls back to single-class {pcm_cls} comparison (backward-compatible semantics)
 
-用法: python test_camera_check_serial.py
+Usage: python test_camera_check_serial.py
 """
 import os
 import sys
@@ -23,7 +23,7 @@ import camera_probe
 
 
 class _MockProc:
-    """duck-type 进程：对象地址 → ClassPrivate 指针（check_serial 只读 obj+0x10）。"""
+    """Duck-typed process: object address → ClassPrivate pointer (check_serial only reads obj+0x10)."""
 
     def __init__(self, obj_cls_map):
         self._obj_cls = obj_cls_map
@@ -37,32 +37,32 @@ def _cal(pcm_set, insts, pcm_cls=0x1110):
 
 
 def main():
-    native = 0x1110      # 原生 PlayerCameraManager UClass
-    subclass = 0x2220    # BP/引擎子类 UClass（如 MetaGameplayCameraManager）
-    foreign = 0x3330     # 无关类（槽位被其他 actor 复用）
+    native = 0x1110      # native PlayerCameraManager UClass
+    subclass = 0x2220    # BP/engine subclass UClass (e.g. MetaGameplayCameraManager)
+    foreign = 0x3330     # unrelated class (slot reused by another actor)
     inst1, inst2 = 0xAA00, 0xBB00
 
-    # ① 子类实例 + 修复后的 cal（pcm_set 含子类）→ 必须 True
+    # ① subclass instance + fixed cal (pcm_set contains subclass) → must be True
     p = _MockProc({inst1 + 0x10: subclass, inst2 + 0x10: subclass})
     cal = _cal({native, subclass}, [inst1, inst2])
     assert camera_probe.check_serial(p, cal, None) is True, \
-        "§2.4-1 回归：子类实例在 pcm_set 族内必须判 True（修复前恒 False → 全文件 null）"
+        "§2.4-1 regression: subclass instance within the pcm_set family must be True (before the fix it was always False → entire file null)"
 
-    # ② 异类实例 → False（粗防槽位复用语义保留）
+    # ② foreign instance → False (coarse slot-reuse protection semantics retained)
     p = _MockProc({inst1 + 0x10: foreign, inst2 + 0x10: subclass})
     assert camera_probe.check_serial(p, cal, None) is False, \
-        "异类实例必须判 False（防槽位复用）"
+        "foreign instance must be False (slot-reuse protection)"
 
-    # ③ 旧版 cal（无 pcm_set）回退单类比对：原生 True、子类 False
+    # ③ legacy cal (no pcm_set) falls back to single-class comparison: native True, subclass False
     legacy = {"pcm_cls": native, "insts": [inst1]}
     p = _MockProc({inst1 + 0x10: native})
     assert camera_probe.check_serial(p, legacy, None) is True, \
-        "旧版 cal 回退 {pcm_cls}：原生实例判 True"
+        "legacy cal falls back to {pcm_cls}: native instance is True"
     p = _MockProc({inst1 + 0x10: subclass})
     assert camera_probe.check_serial(p, legacy, None) is False, \
-        "旧版 cal 回退 {pcm_cls}：子类实例判 False（回退语义，不伪装成修复）"
+        "legacy cal falls back to {pcm_cls}: subclass instance is False (fallback semantics, not disguised as the fix)"
 
-    print("[ok] check_serial 三条语义全过：①子类族内 True ②异类 False ③旧版 cal 回退单类")
+    print("[ok] check_serial all three semantics pass: ① subclass in family True ② foreign False ③ legacy cal falls back to single class")
 
 
 def test_sampling_timer_release(monkeypatch):

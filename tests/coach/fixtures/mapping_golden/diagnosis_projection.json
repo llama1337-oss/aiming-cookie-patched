@@ -6,36 +6,36 @@
         {
           "signal": "decel_frac high",
           "severity": "info",
-          "diagnosis": "减速段占整个 flick 的 72%——速度峰值后用了较长时间完成减速；该阈值仍需真实产品数据校准。",
+          "diagnosis": "Deceleration takes 72% of the whole flick — a long time is spent decelerating after the peak speed; the threshold still needs calibration with real product data.",
           "prescriptions": [
             {
               "scenario": "static_positioning",
-              "reason": "练完整的加速→减速，接近目标时果断完成制动",
-              "cue": "练完整的加速→减速，接近目标时果断完成制动",
-              "purpose": "速度峰值后用了较长时间完成减速",
+              "reason": "Practice the full accelerate→decelerate arc and commit to the brake near the target",
+              "cue": "Practice the full accelerate→decelerate arc and commit to the brake near the target",
+              "purpose": "Deceleration takes a long time after the peak speed",
               "target_metrics": [
                 "decel_frac"
               ],
               "expected_direction": [
                 "decel_frac toward individually calibrated target"
               ],
-              "retest_after": "在相同场景、设置和证据质量下复测",
-              "stop_or_adjust_rule": "若目标指标未改善或准确率明显恶化，停止调整并恢复原练法",
+              "retest_after": "Retest under the same scenario, settings, and evidence quality",
+              "stop_or_adjust_rule": "If the target metric does not improve or accuracy clearly worsens, stop adjusting and return to the previous practice",
               "source_level": "community_consensus"
             },
             {
               "scenario": "static_positioning",
-              "reason": "保持 90%+ 准确率，练完整 flick 的加减速",
-              "cue": "保持 90%+ 准确率，练完整 flick 的加减速",
-              "purpose": "速度峰值后用了较长时间完成减速",
+              "reason": "Hold 90%+ accuracy and complete each flick's acceleration and deceleration",
+              "cue": "Hold 90%+ accuracy and complete each flick's acceleration and deceleration",
+              "purpose": "Deceleration takes a long time after the peak speed",
               "target_metrics": [
                 "decel_frac"
               ],
               "expected_direction": [
                 "decel_frac toward individually calibrated target"
               ],
-              "retest_after": "在相同场景、设置和证据质量下复测",
-              "stop_or_adjust_rule": "若目标指标未改善或准确率明显恶化，停止调整并恢复原练法",
+              "retest_after": "Retest under the same scenario, settings, and evidence quality",
+              "stop_or_adjust_rule": "If the target metric does not improve or accuracy clearly worsens, stop adjusting and return to the previous practice",
               "source_level": "community_consensus"
             }
           ],
@@ -47,53 +47,53 @@
           "limitations": [
             "threshold_requires_product_calibration"
           ],
-          "plain_language_meaning": "速度峰值后用了较长时间完成减速",
+          "plain_language_meaning": "Deceleration takes a long time after the peak speed",
           "expected_result": "decel_frac toward individually calibrated target",
           "verification": {
             "comparable_requirements": [
-              "相同场景",
-              "相同设置",
-              "相同证据质量"
+              "same scenario",
+              "same settings",
+              "same evidence quality"
             ],
             "success_signals": [
               "decel_frac toward individually calibrated target"
             ],
-            "insufficient_evidence_behavior": "样本或可比条件不足时只记录观察，不判定改善或退步"
+            "insufficient_evidence_behavior": "With insufficient samples or comparability, record the observation only — do not judge improvement or regression"
           }
         },
         {
           "signal": "linearity high",
           "severity": "info",
-          "diagnosis": "减速段速度曲线偏离匀减速直线 0.20——速度下降节奏不够均匀。注：这度量的是制动节奏，不是抖动；抖动看 SPARC。",
+          "diagnosis": "The deceleration-phase speed curve deviates 0.20 from a constant-deceleration line — the speed decline is not evenly paced. Note: this measures braking rhythm, not jitter; for jitter see SPARC.",
           "prescriptions": [
             {
               "scenario": "static_positioning",
-              "reason": "把减速段练成干净、连贯的制动",
-              "cue": "把减速段练成干净、连贯的制动",
-              "purpose": "减速阶段的速度下降节奏不够均匀",
+              "reason": "Drill the deceleration phase into a clean, continuous brake",
+              "cue": "Drill the deceleration phase into a clean, continuous brake",
+              "purpose": "The deceleration-phase speed decline is not evenly paced",
               "target_metrics": [
                 "linearity"
               ],
               "expected_direction": [
                 "linearity ↓"
               ],
-              "retest_after": "在相同场景、设置和证据质量下复测",
-              "stop_or_adjust_rule": "若目标指标未改善或准确率明显恶化，停止调整并恢复原练法",
+              "retest_after": "Retest under the same scenario, settings, and evidence quality",
+              "stop_or_adjust_rule": "If the target metric does not improve or accuracy clearly worsens, stop adjusting and return to the previous practice",
               "source_level": "community_consensus"
             },
             {
               "scenario": "micro_adjust",
-              "reason": "减速段精度专项",
-              "cue": "减速段精度专项",
-              "purpose": "减速阶段的速度下降节奏不够均匀",
+              "reason": "Deceleration-phase precision work",
+              "cue": "Deceleration-phase precision work",
+              "purpose": "The deceleration-phase speed decline is not evenly paced",
               "target_metrics": [
                 "linearity"
               ],
               "expected_direction": [
                 "linearity ↓"
               ],
-              "retest_after": "在相同场景、设置和证据质量下复测",
-              "stop_or_adjust_rule": "若目标指标未改善或准确率明显恶化，停止调整并恢复原练法",
+              "retest_after": "Retest under the same scenario, settings, and evidence quality",
+              "stop_or_adjust_rule": "If the target metric does not improve or accuracy clearly worsens, stop adjusting and return to the previous practice",
               "source_level": "community_consensus"
             }
           ],
@@ -105,53 +105,53 @@
           "limitations": [
             "threshold_requires_product_calibration"
           ],
-          "plain_language_meaning": "减速阶段的速度下降节奏不够均匀",
+          "plain_language_meaning": "The deceleration-phase speed decline is not evenly paced",
           "expected_result": "linearity ↓",
           "verification": {
             "comparable_requirements": [
-              "相同场景",
-              "相同设置",
-              "相同证据质量"
+              "same scenario",
+              "same settings",
+              "same evidence quality"
             ],
             "success_signals": [
               "linearity ↓"
             ],
-            "insufficient_evidence_behavior": "样本或可比条件不足时只记录观察，不判定改善或退步"
+            "insufficient_evidence_behavior": "With insufficient samples or comparability, record the observation only — do not judge improvement or regression"
           }
         },
         {
           "signal": "sparc low",
           "severity": "info",
-          "diagnosis": "减速段平滑度 SPARC=-6.5——速度轮廓中的快速波动较多。SPARC 描述运动轮廓，不直接测量握持张力；绝对阈值仍需产品校准。",
+          "diagnosis": "Deceleration smoothness SPARC=-6.5 — the speed profile contains many fast fluctuations. SPARC describes the movement profile and does not directly measure grip tension; the absolute threshold still needs product calibration.",
           "prescriptions": [
             {
               "scenario": "static_positioning",
-              "reason": "clean lines，让减速速度连续下降，避免突然硬停",
-              "cue": "clean lines，让减速速度连续下降，避免突然硬停",
-              "purpose": "减速阶段的速度轮廓含较多快速波动",
+              "reason": "clean lines — let deceleration speed fall continuously instead of hard-stopping",
+              "cue": "clean lines — let deceleration speed fall continuously instead of hard-stopping",
+              "purpose": "The deceleration-phase speed profile contains many fast fluctuations",
               "target_metrics": [
                 "sparc"
               ],
               "expected_direction": [
                 "sparc ↑"
               ],
-              "retest_after": "在相同场景、设置和证据质量下复测",
-              "stop_or_adjust_rule": "若目标指标未改善或准确率明显恶化，停止调整并恢复原练法",
+              "retest_after": "Retest under the same scenario, settings, and evidence quality",
+              "stop_or_adjust_rule": "If the target metric does not improve or accuracy clearly worsens, stop adjusting and return to the previous practice",
               "source_level": "community_consensus"
             },
             {
               "scenario": "micro_adjust",
-              "reason": "减速段精度专项",
-              "cue": "减速段精度专项",
-              "purpose": "减速阶段的速度轮廓含较多快速波动",
+              "reason": "Deceleration-phase precision work",
+              "cue": "Deceleration-phase precision work",
+              "purpose": "The deceleration-phase speed profile contains many fast fluctuations",
               "target_metrics": [
                 "sparc"
               ],
               "expected_direction": [
                 "sparc ↑"
               ],
-              "retest_after": "在相同场景、设置和证据质量下复测",
-              "stop_or_adjust_rule": "若目标指标未改善或准确率明显恶化，停止调整并恢复原练法",
+              "retest_after": "Retest under the same scenario, settings, and evidence quality",
+              "stop_or_adjust_rule": "If the target metric does not improve or accuracy clearly worsens, stop adjusting and return to the previous practice",
               "source_level": "community_consensus"
             }
           ],
@@ -163,53 +163,53 @@
           "limitations": [
             "threshold_requires_product_calibration"
           ],
-          "plain_language_meaning": "减速阶段的速度轮廓含较多快速波动",
+          "plain_language_meaning": "The deceleration-phase speed profile contains many fast fluctuations",
           "expected_result": "sparc ↑",
           "verification": {
             "comparable_requirements": [
-              "相同场景",
-              "相同设置",
-              "相同证据质量"
+              "same scenario",
+              "same settings",
+              "same evidence quality"
             ],
             "success_signals": [
               "sparc ↑"
             ],
-            "insufficient_evidence_behavior": "样本或可比条件不足时只记录观察，不判定改善或退步"
+            "insufficient_evidence_behavior": "With insufficient samples or comparability, record the observation only — do not judge improvement or regression"
           }
         },
         {
           "signal": "reverse_ratio high",
           "severity": "info",
-          "diagnosis": "减速段有 24% 的帧在反向加速，表现为反复修正。",
+          "diagnosis": "24% of deceleration-phase frames re-accelerate in the opposite direction, showing as repeated corrections.",
           "prescriptions": [
             {
               "scenario": "static_positioning",
-              "reason": "把修正并入减速过程，避免停住后再二次修正",
-              "cue": "把修正并入减速过程，避免停住后再二次修正",
-              "purpose": "移动收尾时出现了较多反向修正",
+              "reason": "Fold corrections into the deceleration instead of stopping and re-correcting",
+              "cue": "Fold corrections into the deceleration instead of stopping and re-correcting",
+              "purpose": "Many reverse corrections appear at the end of the movement",
               "target_metrics": [
                 "reverse_ratio"
               ],
               "expected_direction": [
                 "reverse_ratio ↓"
               ],
-              "retest_after": "在相同场景、设置和证据质量下复测",
-              "stop_or_adjust_rule": "若目标指标未改善或准确率明显恶化，停止调整并恢复原练法",
+              "retest_after": "Retest under the same scenario, settings, and evidence quality",
+              "stop_or_adjust_rule": "If the target metric does not improve or accuracy clearly worsens, stop adjusting and return to the previous practice",
               "source_level": "community_consensus"
             },
             {
               "scenario": "micro_adjust",
-              "reason": "落点精度，减少二次修正",
-              "cue": "落点精度，减少二次修正",
-              "purpose": "移动收尾时出现了较多反向修正",
+              "reason": "Landing precision with fewer second corrections",
+              "cue": "Landing precision with fewer second corrections",
+              "purpose": "Many reverse corrections appear at the end of the movement",
               "target_metrics": [
                 "reverse_ratio"
               ],
               "expected_direction": [
                 "reverse_ratio ↓"
               ],
-              "retest_after": "在相同场景、设置和证据质量下复测",
-              "stop_or_adjust_rule": "若目标指标未改善或准确率明显恶化，停止调整并恢复原练法",
+              "retest_after": "Retest under the same scenario, settings, and evidence quality",
+              "stop_or_adjust_rule": "If the target metric does not improve or accuracy clearly worsens, stop adjusting and return to the previous practice",
               "source_level": "community_consensus"
             }
           ],
@@ -221,53 +221,53 @@
           "limitations": [
             "threshold_requires_product_calibration"
           ],
-          "plain_language_meaning": "移动收尾时出现了较多反向修正",
+          "plain_language_meaning": "Many reverse corrections appear at the end of the movement",
           "expected_result": "reverse_ratio ↓",
           "verification": {
             "comparable_requirements": [
-              "相同场景",
-              "相同设置",
-              "相同证据质量"
+              "same scenario",
+              "same settings",
+              "same evidence quality"
             ],
             "success_signals": [
               "reverse_ratio ↓"
             ],
-            "insufficient_evidence_behavior": "样本或可比条件不足时只记录观察，不判定改善或退步"
+            "insufficient_evidence_behavior": "With insufficient samples or comparability, record the observation only — do not judge improvement or regression"
           }
         },
         {
           "signal": "submovement two-stage",
           "severity": "info",
-          "diagnosis": "主要移动和后续修正呈较分离的两个阶段。",
+          "diagnosis": "The primary movement and the following correction appear as two fairly separated stages.",
           "prescriptions": [
             {
               "scenario": "static_positioning",
-              "reason": "尝试让主要移动和收尾修正保持衔接，减少停住后再单独修正",
-              "cue": "尝试让主要移动和收尾修正保持衔接，减少停住后再单独修正",
-              "purpose": "主要移动与后续修正更像两个分离动作",
+              "reason": "Keep the primary movement and the finishing correction connected instead of pausing between them",
+              "cue": "Keep the primary movement and the finishing correction connected instead of pausing between them",
+              "purpose": "The primary movement and the following correction look like two separate actions",
               "target_metrics": [
                 "submovement_overlap"
               ],
               "expected_direction": [
                 "submovement_overlap toward chosen technique"
               ],
-              "retest_after": "在相同场景、设置和证据质量下复测",
-              "stop_or_adjust_rule": "若目标指标未改善或准确率明显恶化，停止调整并恢复原练法",
+              "retest_after": "Retest under the same scenario, settings, and evidence quality",
+              "stop_or_adjust_rule": "If the target metric does not improve or accuracy clearly worsens, stop adjusting and return to the previous practice",
               "source_level": "community_consensus"
             },
             {
               "scenario": "micro_adjust",
-              "reason": "落点精度，减少二次修正",
-              "cue": "落点精度，减少二次修正",
-              "purpose": "主要移动与后续修正更像两个分离动作",
+              "reason": "Landing precision with fewer second corrections",
+              "cue": "Landing precision with fewer second corrections",
+              "purpose": "The primary movement and the following correction look like two separate actions",
               "target_metrics": [
                 "submovement_overlap"
               ],
               "expected_direction": [
                 "submovement_overlap toward chosen technique"
               ],
-              "retest_after": "在相同场景、设置和证据质量下复测",
-              "stop_or_adjust_rule": "若目标指标未改善或准确率明显恶化，停止调整并恢复原练法",
+              "retest_after": "Retest under the same scenario, settings, and evidence quality",
+              "stop_or_adjust_rule": "If the target metric does not improve or accuracy clearly worsens, stop adjusting and return to the previous practice",
               "source_level": "community_consensus"
             }
           ],
@@ -279,38 +279,38 @@
           "limitations": [
             "threshold_requires_product_calibration"
           ],
-          "plain_language_meaning": "主要移动与后续修正更像两个分离动作",
+          "plain_language_meaning": "The primary movement and the following correction look like two separate actions",
           "expected_result": "submovement_overlap toward chosen technique",
           "verification": {
             "comparable_requirements": [
-              "相同场景",
-              "相同设置",
-              "相同证据质量"
+              "same scenario",
+              "same settings",
+              "same evidence quality"
             ],
             "success_signals": [
               "submovement_overlap toward chosen technique"
             ],
-            "insufficient_evidence_behavior": "样本或可比条件不足时只记录观察，不判定改善或退步"
+            "insufficient_evidence_behavior": "With insufficient samples or comparability, record the observation only — do not judge improvement or regression"
           }
         },
         {
           "signal": "peak_position low",
           "severity": "info",
-          "diagnosis": "峰位 25%（偏前），速度峰值较早出现；具体动作原因未被输入数据直接测量。",
+          "diagnosis": "Peak position 25% (early) — the peak speed occurs early; the specific movement cause is not directly measured by the input data.",
           "prescriptions": [
             {
               "scenario": "static_positioning",
-              "reason": "平衡加减速，把峰往中段靠",
-              "cue": "平衡加减速，把峰往中段靠",
-              "purpose": "速度峰值出现得较早",
+              "reason": "Balance acceleration and deceleration and move the peak toward the middle",
+              "cue": "Balance acceleration and deceleration and move the peak toward the middle",
+              "purpose": "The peak speed occurs early in the movement",
               "target_metrics": [
                 "peak_position_pct"
               ],
               "expected_direction": [
                 "peak_position_pct toward individual baseline"
               ],
-              "retest_after": "在相同场景、设置和证据质量下复测",
-              "stop_or_adjust_rule": "若目标指标未改善或准确率明显恶化，停止调整并恢复原练法",
+              "retest_after": "Retest under the same scenario, settings, and evidence quality",
+              "stop_or_adjust_rule": "If the target metric does not improve or accuracy clearly worsens, stop adjusting and return to the previous practice",
               "source_level": "community_consensus"
             }
           ],
@@ -322,53 +322,53 @@
           "limitations": [
             "threshold_requires_product_calibration"
           ],
-          "plain_language_meaning": "速度峰值出现得较早",
+          "plain_language_meaning": "The peak speed occurs early in the movement",
           "expected_result": "peak_position_pct toward individual baseline",
           "verification": {
             "comparable_requirements": [
-              "相同场景",
-              "相同设置",
-              "相同证据质量"
+              "same scenario",
+              "same settings",
+              "same evidence quality"
             ],
             "success_signals": [
               "peak_position_pct toward individual baseline"
             ],
-            "insufficient_evidence_behavior": "样本或可比条件不足时只记录观察，不判定改善或退步"
+            "insufficient_evidence_behavior": "With insufficient samples or comparability, record the observation only — do not judge improvement or regression"
           }
         },
         {
           "signal": "path_efficiency low",
           "severity": "info",
-          "diagnosis": "flick 路径直线效率 0.80，实际路径相对终点直线距离更绕；绝对阈值仍需产品校准。",
+          "diagnosis": "Flick path linearity 0.80 — the actual path is noticeably less direct than the start-to-end straight line; the absolute threshold still needs product calibration.",
           "prescriptions": [
             {
               "scenario": "static_positioning",
-              "reason": "练直线 flick，走最短路径",
-              "cue": "练直线 flick，走最短路径",
-              "purpose": "实际移动路径比起终点直线距离更绕",
+              "reason": "Practice straight flicks along the shortest path",
+              "cue": "Practice straight flicks along the shortest path",
+              "purpose": "The actual path is noticeably less direct than the start-to-end straight line",
               "target_metrics": [
                 "path_efficiency"
               ],
               "expected_direction": [
                 "path_efficiency ↑"
               ],
-              "retest_after": "在相同场景、设置和证据质量下复测",
-              "stop_or_adjust_rule": "若目标指标未改善或准确率明显恶化，停止调整并恢复原练法",
+              "retest_after": "Retest under the same scenario, settings, and evidence quality",
+              "stop_or_adjust_rule": "If the target metric does not improve or accuracy clearly worsens, stop adjusting and return to the previous practice",
               "source_level": "community_consensus"
             },
             {
               "scenario": "static_positioning",
-              "reason": "意识：flick 走直线，不画弧",
-              "cue": "意识：flick 走直线，不画弧",
-              "purpose": "实际移动路径比起终点直线距离更绕",
+              "reason": "Intent: the flick travels a straight line, not an arc",
+              "cue": "Intent: the flick travels a straight line, not an arc",
+              "purpose": "The actual path is noticeably less direct than the start-to-end straight line",
               "target_metrics": [
                 "path_efficiency"
               ],
               "expected_direction": [
                 "path_efficiency ↑"
               ],
-              "retest_after": "在相同场景、设置和证据质量下复测",
-              "stop_or_adjust_rule": "若目标指标未改善或准确率明显恶化，停止调整并恢复原练法",
+              "retest_after": "Retest under the same scenario, settings, and evidence quality",
+              "stop_or_adjust_rule": "If the target metric does not improve or accuracy clearly worsens, stop adjusting and return to the previous practice",
               "source_level": "community_consensus"
             }
           ],
@@ -380,53 +380,53 @@
           "limitations": [
             "threshold_requires_product_calibration"
           ],
-          "plain_language_meaning": "实际移动路径比起终点直线距离更绕",
+          "plain_language_meaning": "The actual path is noticeably less direct than the start-to-end straight line",
           "expected_result": "path_efficiency ↑",
           "verification": {
             "comparable_requirements": [
-              "相同场景",
-              "相同设置",
-              "相同证据质量"
+              "same scenario",
+              "same settings",
+              "same evidence quality"
             ],
             "success_signals": [
               "path_efficiency ↑"
             ],
-            "insufficient_evidence_behavior": "样本或可比条件不足时只记录观察，不判定改善或退步"
+            "insufficient_evidence_behavior": "With insufficient samples or comparability, record the observation only — do not judge improvement or regression"
           }
         },
         {
           "signal": "peak_speed below reference",
           "severity": "info",
-          "diagnosis": "甩枪角速度 5°/s 只有参考的 50%（10°/s）；峰值速度低于当前参考，身体原因未被输入数据直接测量。",
+          "diagnosis": "Flick angular speed 5°/s is only 50% of the reference (10°/s); peak speed is below the current reference, and the physical cause is not directly measured by the input data.",
           "prescriptions": [
             {
               "scenario": "static_positioning",
-              "reason": "在可控精度下逐步提高动态速度",
-              "cue": "在可控精度下逐步提高动态速度",
-              "purpose": "峰值速度低于当前比较参考",
+              "reason": "Raise dynamic speed step by step under controllable accuracy",
+              "cue": "Raise dynamic speed step by step under controllable accuracy",
+              "purpose": "Peak speed is below the current comparison reference",
               "target_metrics": [
                 "peak_speed_deg"
               ],
               "expected_direction": [
                 "peak_speed_deg ↑ against comparable baseline"
               ],
-              "retest_after": "在相同场景、设置和证据质量下复测",
-              "stop_or_adjust_rule": "若目标指标未改善或准确率明显恶化，停止调整并恢复原练法",
+              "retest_after": "Retest under the same scenario, settings, and evidence quality",
+              "stop_or_adjust_rule": "If the target metric does not improve or accuracy clearly worsens, stop adjusting and return to the previous practice",
               "source_level": "community_consensus"
             },
             {
               "scenario": "static_positioning",
-              "reason": "大胆加速，先求速度再收精度",
-              "cue": "大胆加速，先求速度再收精度",
-              "purpose": "峰值速度低于当前比较参考",
+              "reason": "Accelerate boldly — chase speed first, then reclaim accuracy",
+              "cue": "Accelerate boldly — chase speed first, then reclaim accuracy",
+              "purpose": "Peak speed is below the current comparison reference",
               "target_metrics": [
                 "peak_speed_deg"
               ],
               "expected_direction": [
                 "peak_speed_deg ↑ against comparable baseline"
               ],
-              "retest_after": "在相同场景、设置和证据质量下复测",
-              "stop_or_adjust_rule": "若目标指标未改善或准确率明显恶化，停止调整并恢复原练法",
+              "retest_after": "Retest under the same scenario, settings, and evidence quality",
+              "stop_or_adjust_rule": "If the target metric does not improve or accuracy clearly worsens, stop adjusting and return to the previous practice",
               "source_level": "community_consensus"
             }
           ],
@@ -438,53 +438,53 @@
           "limitations": [
             "threshold_requires_product_calibration"
           ],
-          "plain_language_meaning": "峰值速度低于当前比较参考",
+          "plain_language_meaning": "Peak speed is below the current comparison reference",
           "expected_result": "peak_speed_deg ↑ against comparable baseline",
           "verification": {
             "comparable_requirements": [
-              "相同场景",
-              "相同设置",
-              "相同证据质量"
+              "same scenario",
+              "same settings",
+              "same evidence quality"
             ],
             "success_signals": [
               "peak_speed_deg ↑ against comparable baseline"
             ],
-            "insufficient_evidence_behavior": "样本或可比条件不足时只记录观察，不判定改善或退步"
+            "insufficient_evidence_behavior": "With insufficient samples or comparability, record the observation only — do not judge improvement or regression"
           }
         },
         {
           "signal": "throughput below reference",
           "severity": "info",
-          "diagnosis": "Fitts throughput 5.0 bits/s 只有参考的 50%（10.0）；速度-精度综合效率低于当前参考，身体原因未被输入数据直接测量（throughput 已按目标距离/宽度归一化，§6.3）。",
+          "diagnosis": "Fitts throughput 5.0 bits/s is only 50% of the reference (10.0); combined speed-and-accuracy efficiency is below the current reference, and the physical cause is not directly measured by the input data (throughput is normalized by target distance/width, §6.3).",
           "prescriptions": [
             {
               "scenario": "static_positioning",
-              "reason": "在可控精度下逐步提高动态速度",
-              "cue": "在可控精度下逐步提高动态速度",
-              "purpose": "速度与精度综合效率低于当前比较参考",
+              "reason": "Raise dynamic speed step by step under controllable accuracy",
+              "cue": "Raise dynamic speed step by step under controllable accuracy",
+              "purpose": "Combined speed-and-accuracy efficiency is below the current comparison reference",
               "target_metrics": [
                 "throughput"
               ],
               "expected_direction": [
                 "throughput ↑ against comparable baseline"
               ],
-              "retest_after": "在相同场景、设置和证据质量下复测",
-              "stop_or_adjust_rule": "若目标指标未改善或准确率明显恶化，停止调整并恢复原练法",
+              "retest_after": "Retest under the same scenario, settings, and evidence quality",
+              "stop_or_adjust_rule": "If the target metric does not improve or accuracy clearly worsens, stop adjusting and return to the previous practice",
               "source_level": "community_consensus"
             },
             {
               "scenario": "static_positioning",
-              "reason": "先求速度再收精度",
-              "cue": "先求速度再收精度",
-              "purpose": "速度与精度综合效率低于当前比较参考",
+              "reason": "Chase speed first, then reclaim accuracy",
+              "cue": "Chase speed first, then reclaim accuracy",
+              "purpose": "Combined speed-and-accuracy efficiency is below the current comparison reference",
               "target_metrics": [
                 "throughput"
               ],
               "expected_direction": [
                 "throughput ↑ against comparable baseline"
               ],
-              "retest_after": "在相同场景、设置和证据质量下复测",
-              "stop_or_adjust_rule": "若目标指标未改善或准确率明显恶化，停止调整并恢复原练法",
+              "retest_after": "Retest under the same scenario, settings, and evidence quality",
+              "stop_or_adjust_rule": "If the target metric does not improve or accuracy clearly worsens, stop adjusting and return to the previous practice",
               "source_level": "community_consensus"
             }
           ],
@@ -496,38 +496,38 @@
           "limitations": [
             "threshold_requires_product_calibration"
           ],
-          "plain_language_meaning": "速度与精度综合效率低于当前比较参考",
+          "plain_language_meaning": "Combined speed-and-accuracy efficiency is below the current comparison reference",
           "expected_result": "throughput ↑ against comparable baseline",
           "verification": {
             "comparable_requirements": [
-              "相同场景",
-              "相同设置",
-              "相同证据质量"
+              "same scenario",
+              "same settings",
+              "same evidence quality"
             ],
             "success_signals": [
               "throughput ↑ against comparable baseline"
             ],
-            "insufficient_evidence_behavior": "样本或可比条件不足时只记录观察，不判定改善或退步"
+            "insufficient_evidence_behavior": "With insufficient samples or comparability, record the observation only — do not judge improvement or regression"
           }
         },
         {
           "signal": "sensitivity high",
           "severity": "info",
-          "diagnosis": "当前灵敏度为 22.0 cm/360。较小 cm/360 可能放大控制输入，但不能单凭设置值判定动作问题，只能作为受控实验假设。",
+          "diagnosis": "Current sensitivity is 22.0 cm/360. A smaller cm/360 may amplify control input, but a setting value alone cannot establish a movement problem; treat it only as a controlled-experiment hypothesis.",
           "prescriptions": [
             {
-              "scenario": "降 sens 5-10%（cm/360 ↑）",
-              "reason": "制动辅助实验；复测 linearity/reverse 是否下降，没降就调回",
-              "cue": "制动辅助实验；复测 linearity/reverse 是否下降，没降就调回",
-              "purpose": "当前 cm/360 较小，是否影响控制仍需实验验证",
+              "scenario": "lower sens 5-10% (cm/360 ↑)",
+              "reason": "Braking-assist experiment; re-test whether linearity/reverse drop, and revert if not",
+              "cue": "Braking-assist experiment; re-test whether linearity/reverse drop, and revert if not",
+              "purpose": "The current cm/360 is small; whether it affects control still needs an experiment",
               "target_metrics": [
                 "cm_per_360"
               ],
               "expected_direction": [
                 "linearity/reverse_ratio improve after controlled setting experiment"
               ],
-              "retest_after": "在相同场景、设置和证据质量下复测",
-              "stop_or_adjust_rule": "若目标指标未改善或准确率明显恶化，停止调整并恢复原练法",
+              "retest_after": "Retest under the same scenario, settings, and evidence quality",
+              "stop_or_adjust_rule": "If the target metric does not improve or accuracy clearly worsens, stop adjusting and return to the previous practice",
               "source_level": "community_consensus"
             }
           ],
@@ -539,30 +539,30 @@
           "limitations": [
             "threshold_requires_product_calibration"
           ],
-          "plain_language_meaning": "当前 cm/360 较小，是否影响控制仍需实验验证",
+          "plain_language_meaning": "The current cm/360 is small; whether it affects control still needs an experiment",
           "expected_result": "linearity/reverse_ratio improve after controlled setting experiment",
           "verification": {
             "comparable_requirements": [
-              "相同场景",
-              "相同设置",
-              "相同证据质量"
+              "same scenario",
+              "same settings",
+              "same evidence quality"
             ],
             "success_signals": [
               "linearity/reverse_ratio improve after controlled setting experiment"
             ],
-            "insufficient_evidence_behavior": "样本或可比条件不足时只记录观察，不判定改善或退步"
+            "insufficient_evidence_behavior": "With insufficient samples or comparability, record the observation only — do not judge improvement or regression"
           }
         }
       ],
       "profile": {
         "archetype_id": "long_decel",
-        "label": "急加速-长减速型",
+        "label": "Hard-accel / long-decel profile",
         "confidence": 1.0,
         "secondary_tags": [
-          "减速抖动型",
-          "两段式型",
-          "参考速度效率偏低型",
-          "路径低效型"
+          "Deceleration-jitter profile",
+          "Two-stage profile",
+          "Below-reference speed-efficiency profile",
+          "Inefficient-path profile"
         ]
       },
       "issues": [
@@ -572,52 +572,52 @@
           "root_causes": [
             {
               "level": "symptom",
-              "text": "减速阶段偏长"
+              "text": "The deceleration phase is fairly long"
             },
             {
               "level": "physical",
-              "text": "证据只能说明减速阶段偏长"
+              "text": "The evidence only shows the deceleration phase is fairly long"
             },
             {
               "level": "training",
-              "text": "练完整加减速，在接近目标时果断完成制动"
+              "text": "Practice the full accelerate-decelerate arc and commit to the brake near the target"
             }
           ],
           "prescriptions": [
             {
               "scenario": "static_positioning",
-              "reason": "练完整的加速→减速，接近目标时果断完成制动",
-              "cue": "练完整的加速→减速，接近目标时果断完成制动",
-              "purpose": "速度峰值后用了较长时间完成减速",
+              "reason": "Practice the full accelerate→decelerate arc and commit to the brake near the target",
+              "cue": "Practice the full accelerate→decelerate arc and commit to the brake near the target",
+              "purpose": "Deceleration takes a long time after the peak speed",
               "target_metrics": [
                 "decel_frac"
               ],
               "expected_direction": [
                 "decel_frac toward individually calibrated target"
               ],
-              "retest_after": "在相同场景、设置和证据质量下复测",
-              "stop_or_adjust_rule": "若目标指标未改善或准确率明显恶化，停止调整并恢复原练法",
+              "retest_after": "Retest under the same scenario, settings, and evidence quality",
+              "stop_or_adjust_rule": "If the target metric does not improve or accuracy clearly worsens, stop adjusting and return to the previous practice",
               "source_level": "community_consensus"
             },
             {
               "scenario": "static_positioning",
-              "reason": "保持 90%+ 准确率，练完整 flick 的加减速",
-              "cue": "保持 90%+ 准确率，练完整 flick 的加减速",
-              "purpose": "速度峰值后用了较长时间完成减速",
+              "reason": "Hold 90%+ accuracy and complete each flick's acceleration and deceleration",
+              "cue": "Hold 90%+ accuracy and complete each flick's acceleration and deceleration",
+              "purpose": "Deceleration takes a long time after the peak speed",
               "target_metrics": [
                 "decel_frac"
               ],
               "expected_direction": [
                 "decel_frac toward individually calibrated target"
               ],
-              "retest_after": "在相同场景、设置和证据质量下复测",
-              "stop_or_adjust_rule": "若目标指标未改善或准确率明显恶化，停止调整并恢复原练法",
+              "retest_after": "Retest under the same scenario, settings, and evidence quality",
+              "stop_or_adjust_rule": "If the target metric does not improve or accuracy clearly worsens, stop adjusting and return to the previous practice",
               "source_level": "community_consensus"
             }
           ],
           "priority": 1,
-          "priority_reason": "本次优先观察项",
-          "plain_language_meaning": "速度峰值后用了较长时间完成减速",
+          "priority_reason": "Priority watch item for this run",
+          "plain_language_meaning": "Deceleration takes a long time after the peak speed",
           "claim_level": "experimental",
           "metric_refs": [
             "decel_frac"
@@ -629,14 +629,14 @@
           "expected_result": "decel_frac toward individually calibrated target",
           "verification": {
             "comparable_requirements": [
-              "相同场景",
-              "相同设置",
-              "相同证据质量"
+              "same scenario",
+              "same settings",
+              "same evidence quality"
             ],
             "success_signals": [
               "decel_frac toward individually calibrated target"
             ],
-            "insufficient_evidence_behavior": "样本或可比条件不足时只记录观察，不判定改善或退步"
+            "insufficient_evidence_behavior": "With insufficient samples or comparability, record the observation only — do not judge improvement or regression"
           },
           "primary_evidence_segment_ref": null,
           "supporting_evidence_segment_refs": [],
@@ -650,52 +650,52 @@
           "root_causes": [
             {
               "level": "symptom",
-              "text": "制动不匀"
+              "text": "Uneven braking"
             },
             {
               "level": "physical",
-              "text": "输入数据能观察到减速节奏不匀，但不能单独证明具体的身体控制原因"
+              "text": "The input data shows uneven deceleration pacing but cannot alone establish a specific physical-control cause"
             },
             {
               "level": "training",
-              "text": "匀速制动练习"
+              "text": "Even-paced braking practice"
             }
           ],
           "prescriptions": [
             {
               "scenario": "static_positioning",
-              "reason": "把减速段练成干净、连贯的制动",
-              "cue": "把减速段练成干净、连贯的制动",
-              "purpose": "减速阶段的速度下降节奏不够均匀",
+              "reason": "Drill the deceleration phase into a clean, continuous brake",
+              "cue": "Drill the deceleration phase into a clean, continuous brake",
+              "purpose": "The deceleration-phase speed decline is not evenly paced",
               "target_metrics": [
                 "linearity"
               ],
               "expected_direction": [
                 "linearity ↓"
               ],
-              "retest_after": "在相同场景、设置和证据质量下复测",
-              "stop_or_adjust_rule": "若目标指标未改善或准确率明显恶化，停止调整并恢复原练法",
+              "retest_after": "Retest under the same scenario, settings, and evidence quality",
+              "stop_or_adjust_rule": "If the target metric does not improve or accuracy clearly worsens, stop adjusting and return to the previous practice",
               "source_level": "community_consensus"
             },
             {
               "scenario": "micro_adjust",
-              "reason": "减速段精度专项",
-              "cue": "减速段精度专项",
-              "purpose": "减速阶段的速度下降节奏不够均匀",
+              "reason": "Deceleration-phase precision work",
+              "cue": "Deceleration-phase precision work",
+              "purpose": "The deceleration-phase speed decline is not evenly paced",
               "target_metrics": [
                 "linearity"
               ],
               "expected_direction": [
                 "linearity ↓"
               ],
-              "retest_after": "在相同场景、设置和证据质量下复测",
-              "stop_or_adjust_rule": "若目标指标未改善或准确率明显恶化，停止调整并恢复原练法",
+              "retest_after": "Retest under the same scenario, settings, and evidence quality",
+              "stop_or_adjust_rule": "If the target metric does not improve or accuracy clearly worsens, stop adjusting and return to the previous practice",
               "source_level": "community_consensus"
             }
           ],
           "priority": 2,
-          "priority_reason": "本次优先观察项",
-          "plain_language_meaning": "减速阶段的速度下降节奏不够均匀",
+          "priority_reason": "Priority watch item for this run",
+          "plain_language_meaning": "The deceleration-phase speed decline is not evenly paced",
           "claim_level": "experimental",
           "metric_refs": [
             "linearity"
@@ -707,14 +707,14 @@
           "expected_result": "linearity ↓",
           "verification": {
             "comparable_requirements": [
-              "相同场景",
-              "相同设置",
-              "相同证据质量"
+              "same scenario",
+              "same settings",
+              "same evidence quality"
             ],
             "success_signals": [
               "linearity ↓"
             ],
-            "insufficient_evidence_behavior": "样本或可比条件不足时只记录观察，不判定改善或退步"
+            "insufficient_evidence_behavior": "With insufficient samples or comparability, record the observation only — do not judge improvement or regression"
           },
           "primary_evidence_segment_ref": null,
           "supporting_evidence_segment_refs": [],
@@ -728,52 +728,52 @@
           "root_causes": [
             {
               "level": "symptom",
-              "text": "减速速度轮廓有较多快速波动"
+              "text": "The deceleration speed profile has many fast fluctuations"
             },
             {
               "level": "physical",
-              "text": "输入数据支持减速轮廓不够连续，但不能单独证明握持张力或其他身体原因"
+              "text": "The input data supports a non-continuous deceleration profile but cannot alone establish grip tension or other physical causes"
             },
             {
               "level": "training",
-              "text": "减速段控制稳定性"
+              "text": "Deceleration-phase control stability"
             }
           ],
           "prescriptions": [
             {
               "scenario": "static_positioning",
-              "reason": "clean lines，让减速速度连续下降，避免突然硬停",
-              "cue": "clean lines，让减速速度连续下降，避免突然硬停",
-              "purpose": "减速阶段的速度轮廓含较多快速波动",
+              "reason": "clean lines — let deceleration speed fall continuously instead of hard-stopping",
+              "cue": "clean lines — let deceleration speed fall continuously instead of hard-stopping",
+              "purpose": "The deceleration-phase speed profile contains many fast fluctuations",
               "target_metrics": [
                 "sparc"
               ],
               "expected_direction": [
                 "sparc ↑"
               ],
-              "retest_after": "在相同场景、设置和证据质量下复测",
-              "stop_or_adjust_rule": "若目标指标未改善或准确率明显恶化，停止调整并恢复原练法",
+              "retest_after": "Retest under the same scenario, settings, and evidence quality",
+              "stop_or_adjust_rule": "If the target metric does not improve or accuracy clearly worsens, stop adjusting and return to the previous practice",
               "source_level": "community_consensus"
             },
             {
               "scenario": "micro_adjust",
-              "reason": "减速段精度专项",
-              "cue": "减速段精度专项",
-              "purpose": "减速阶段的速度轮廓含较多快速波动",
+              "reason": "Deceleration-phase precision work",
+              "cue": "Deceleration-phase precision work",
+              "purpose": "The deceleration-phase speed profile contains many fast fluctuations",
               "target_metrics": [
                 "sparc"
               ],
               "expected_direction": [
                 "sparc ↑"
               ],
-              "retest_after": "在相同场景、设置和证据质量下复测",
-              "stop_or_adjust_rule": "若目标指标未改善或准确率明显恶化，停止调整并恢复原练法",
+              "retest_after": "Retest under the same scenario, settings, and evidence quality",
+              "stop_or_adjust_rule": "If the target metric does not improve or accuracy clearly worsens, stop adjusting and return to the previous practice",
               "source_level": "community_consensus"
             }
           ],
           "priority": 3,
-          "priority_reason": "本次优先观察项",
-          "plain_language_meaning": "减速阶段的速度轮廓含较多快速波动",
+          "priority_reason": "Priority watch item for this run",
+          "plain_language_meaning": "The deceleration-phase speed profile contains many fast fluctuations",
           "claim_level": "experimental",
           "metric_refs": [
             "sparc"
@@ -785,14 +785,14 @@
           "expected_result": "sparc ↑",
           "verification": {
             "comparable_requirements": [
-              "相同场景",
-              "相同设置",
-              "相同证据质量"
+              "same scenario",
+              "same settings",
+              "same evidence quality"
             ],
             "success_signals": [
               "sparc ↑"
             ],
-            "insufficient_evidence_behavior": "样本或可比条件不足时只记录观察，不判定改善或退步"
+            "insufficient_evidence_behavior": "With insufficient samples or comparability, record the observation only — do not judge improvement or regression"
           },
           "primary_evidence_segment_ref": null,
           "supporting_evidence_segment_refs": [],
@@ -810,52 +810,52 @@
           "root_causes": [
             {
               "level": "symptom",
-              "text": "减速段反复修正"
+              "text": "Repeated corrections in the deceleration phase"
             },
             {
               "level": "physical",
-              "text": "证据只能说明反向修正偏多"
+              "text": "The evidence only shows many reverse corrections"
             },
             {
               "level": "training",
-              "text": "把修正并入减速过程，避免停住后再二次修正"
+              "text": "Fold corrections into the deceleration instead of stopping and re-correcting"
             }
           ],
           "prescriptions": [
             {
               "scenario": "static_positioning",
-              "reason": "把修正并入减速过程，避免停住后再二次修正",
-              "cue": "把修正并入减速过程，避免停住后再二次修正",
-              "purpose": "移动收尾时出现了较多反向修正",
+              "reason": "Fold corrections into the deceleration instead of stopping and re-correcting",
+              "cue": "Fold corrections into the deceleration instead of stopping and re-correcting",
+              "purpose": "Many reverse corrections appear at the end of the movement",
               "target_metrics": [
                 "reverse_ratio"
               ],
               "expected_direction": [
                 "reverse_ratio ↓"
               ],
-              "retest_after": "在相同场景、设置和证据质量下复测",
-              "stop_or_adjust_rule": "若目标指标未改善或准确率明显恶化，停止调整并恢复原练法",
+              "retest_after": "Retest under the same scenario, settings, and evidence quality",
+              "stop_or_adjust_rule": "If the target metric does not improve or accuracy clearly worsens, stop adjusting and return to the previous practice",
               "source_level": "community_consensus"
             },
             {
               "scenario": "micro_adjust",
-              "reason": "落点精度，减少二次修正",
-              "cue": "落点精度，减少二次修正",
-              "purpose": "移动收尾时出现了较多反向修正",
+              "reason": "Landing precision with fewer second corrections",
+              "cue": "Landing precision with fewer second corrections",
+              "purpose": "Many reverse corrections appear at the end of the movement",
               "target_metrics": [
                 "reverse_ratio"
               ],
               "expected_direction": [
                 "reverse_ratio ↓"
               ],
-              "retest_after": "在相同场景、设置和证据质量下复测",
-              "stop_or_adjust_rule": "若目标指标未改善或准确率明显恶化，停止调整并恢复原练法",
+              "retest_after": "Retest under the same scenario, settings, and evidence quality",
+              "stop_or_adjust_rule": "If the target metric does not improve or accuracy clearly worsens, stop adjusting and return to the previous practice",
               "source_level": "community_consensus"
             }
           ],
           "priority": 4,
-          "priority_reason": "本次优先观察项",
-          "plain_language_meaning": "移动收尾时出现了较多反向修正",
+          "priority_reason": "Priority watch item for this run",
+          "plain_language_meaning": "Many reverse corrections appear at the end of the movement",
           "claim_level": "experimental",
           "metric_refs": [
             "reverse_ratio"
@@ -867,14 +867,14 @@
           "expected_result": "reverse_ratio ↓",
           "verification": {
             "comparable_requirements": [
-              "相同场景",
-              "相同设置",
-              "相同证据质量"
+              "same scenario",
+              "same settings",
+              "same evidence quality"
             ],
             "success_signals": [
               "reverse_ratio ↓"
             ],
-            "insufficient_evidence_behavior": "样本或可比条件不足时只记录观察，不判定改善或退步"
+            "insufficient_evidence_behavior": "With insufficient samples or comparability, record the observation only — do not judge improvement or regression"
           },
           "primary_evidence_segment_ref": null,
           "supporting_evidence_segment_refs": [],
@@ -892,52 +892,52 @@
           "root_causes": [
             {
               "level": "symptom",
-              "text": "主要移动和后续修正呈较分离的两个阶段"
+              "text": "The primary movement and the following correction form two fairly separated stages"
             },
             {
               "level": "physical",
-              "text": "证据只能说明主要移动和后续修正较分离"
+              "text": "The evidence only shows the primary movement and correction are fairly separated"
             },
             {
               "level": "training",
-              "text": "尝试让主要移动和收尾修正保持衔接，减少停住后再单独修正"
+              "text": "Keep the primary movement and the finishing correction connected instead of pausing between them"
             }
           ],
           "prescriptions": [
             {
               "scenario": "static_positioning",
-              "reason": "尝试让主要移动和收尾修正保持衔接，减少停住后再单独修正",
-              "cue": "尝试让主要移动和收尾修正保持衔接，减少停住后再单独修正",
-              "purpose": "主要移动与后续修正更像两个分离动作",
+              "reason": "Keep the primary movement and the finishing correction connected instead of pausing between them",
+              "cue": "Keep the primary movement and the finishing correction connected instead of pausing between them",
+              "purpose": "The primary movement and the following correction look like two separate actions",
               "target_metrics": [
                 "submovement_overlap"
               ],
               "expected_direction": [
                 "submovement_overlap toward chosen technique"
               ],
-              "retest_after": "在相同场景、设置和证据质量下复测",
-              "stop_or_adjust_rule": "若目标指标未改善或准确率明显恶化，停止调整并恢复原练法",
+              "retest_after": "Retest under the same scenario, settings, and evidence quality",
+              "stop_or_adjust_rule": "If the target metric does not improve or accuracy clearly worsens, stop adjusting and return to the previous practice",
               "source_level": "community_consensus"
             },
             {
               "scenario": "micro_adjust",
-              "reason": "落点精度，减少二次修正",
-              "cue": "落点精度，减少二次修正",
-              "purpose": "主要移动与后续修正更像两个分离动作",
+              "reason": "Landing precision with fewer second corrections",
+              "cue": "Landing precision with fewer second corrections",
+              "purpose": "The primary movement and the following correction look like two separate actions",
               "target_metrics": [
                 "submovement_overlap"
               ],
               "expected_direction": [
                 "submovement_overlap toward chosen technique"
               ],
-              "retest_after": "在相同场景、设置和证据质量下复测",
-              "stop_or_adjust_rule": "若目标指标未改善或准确率明显恶化，停止调整并恢复原练法",
+              "retest_after": "Retest under the same scenario, settings, and evidence quality",
+              "stop_or_adjust_rule": "If the target metric does not improve or accuracy clearly worsens, stop adjusting and return to the previous practice",
               "source_level": "community_consensus"
             }
           ],
           "priority": 5,
-          "priority_reason": "本次优先观察项",
-          "plain_language_meaning": "主要移动与后续修正更像两个分离动作",
+          "priority_reason": "Priority watch item for this run",
+          "plain_language_meaning": "The primary movement and the following correction look like two separate actions",
           "claim_level": "experimental",
           "metric_refs": [
             "submovement_overlap"
@@ -949,14 +949,14 @@
           "expected_result": "submovement_overlap toward chosen technique",
           "verification": {
             "comparable_requirements": [
-              "相同场景",
-              "相同设置",
-              "相同证据质量"
+              "same scenario",
+              "same settings",
+              "same evidence quality"
             ],
             "success_signals": [
               "submovement_overlap toward chosen technique"
             ],
-            "insufficient_evidence_behavior": "样本或可比条件不足时只记录观察，不判定改善或退步"
+            "insufficient_evidence_behavior": "With insufficient samples or comparability, record the observation only — do not judge improvement or regression"
           },
           "primary_evidence_segment_ref": null,
           "supporting_evidence_segment_refs": [],
@@ -972,37 +972,37 @@
           "root_causes": [
             {
               "level": "symptom",
-              "text": "峰值位置偏前"
+              "text": "Peak position is early"
             },
             {
               "level": "physical",
-              "text": "输入数据能观察到速度峰值出现较早，但不能单独证明加速过猛或减速段拖沓"
+              "text": "The input data shows the peak occurring early but cannot alone establish overly aggressive acceleration or a drawn-out deceleration"
             },
             {
               "level": "training",
-              "text": "平衡加减速"
+              "text": "Balance acceleration and deceleration"
             }
           ],
           "prescriptions": [
             {
               "scenario": "static_positioning",
-              "reason": "平衡加减速，把峰往中段靠",
-              "cue": "平衡加减速，把峰往中段靠",
-              "purpose": "速度峰值出现得较早",
+              "reason": "Balance acceleration and deceleration and move the peak toward the middle",
+              "cue": "Balance acceleration and deceleration and move the peak toward the middle",
+              "purpose": "The peak speed occurs early in the movement",
               "target_metrics": [
                 "peak_position_pct"
               ],
               "expected_direction": [
                 "peak_position_pct toward individual baseline"
               ],
-              "retest_after": "在相同场景、设置和证据质量下复测",
-              "stop_or_adjust_rule": "若目标指标未改善或准确率明显恶化，停止调整并恢复原练法",
+              "retest_after": "Retest under the same scenario, settings, and evidence quality",
+              "stop_or_adjust_rule": "If the target metric does not improve or accuracy clearly worsens, stop adjusting and return to the previous practice",
               "source_level": "community_consensus"
             }
           ],
           "priority": 6,
-          "priority_reason": "本次优先观察项",
-          "plain_language_meaning": "速度峰值出现得较早",
+          "priority_reason": "Priority watch item for this run",
+          "plain_language_meaning": "The peak speed occurs early in the movement",
           "claim_level": "experimental",
           "metric_refs": [
             "peak_position_pct"
@@ -1014,14 +1014,14 @@
           "expected_result": "peak_position_pct toward individual baseline",
           "verification": {
             "comparable_requirements": [
-              "相同场景",
-              "相同设置",
-              "相同证据质量"
+              "same scenario",
+              "same settings",
+              "same evidence quality"
             ],
             "success_signals": [
               "peak_position_pct toward individual baseline"
             ],
-            "insufficient_evidence_behavior": "样本或可比条件不足时只记录观察，不判定改善或退步"
+            "insufficient_evidence_behavior": "With insufficient samples or comparability, record the observation only — do not judge improvement or regression"
           },
           "primary_evidence_segment_ref": null,
           "supporting_evidence_segment_refs": [],
@@ -1035,52 +1035,52 @@
           "root_causes": [
             {
               "level": "symptom",
-              "text": "flick 路径绕"
+              "text": "The flick path wanders"
             },
             {
               "level": "physical",
-              "text": "输入数据能观察到 flick 路径效率偏低，但不能单独证明动作不直的身体原因"
+              "text": "The input data shows low flick path efficiency but cannot alone establish a physical cause for the non-straight movement"
             },
             {
               "level": "training",
-              "text": "linetrace 直线练习"
+              "text": "linetrace straight-line practice"
             }
           ],
           "prescriptions": [
             {
               "scenario": "static_positioning",
-              "reason": "练直线 flick，走最短路径",
-              "cue": "练直线 flick，走最短路径",
-              "purpose": "实际移动路径比起终点直线距离更绕",
+              "reason": "Practice straight flicks along the shortest path",
+              "cue": "Practice straight flicks along the shortest path",
+              "purpose": "The actual path is noticeably less direct than the start-to-end straight line",
               "target_metrics": [
                 "path_efficiency"
               ],
               "expected_direction": [
                 "path_efficiency ↑"
               ],
-              "retest_after": "在相同场景、设置和证据质量下复测",
-              "stop_or_adjust_rule": "若目标指标未改善或准确率明显恶化，停止调整并恢复原练法",
+              "retest_after": "Retest under the same scenario, settings, and evidence quality",
+              "stop_or_adjust_rule": "If the target metric does not improve or accuracy clearly worsens, stop adjusting and return to the previous practice",
               "source_level": "community_consensus"
             },
             {
               "scenario": "static_positioning",
-              "reason": "意识：flick 走直线，不画弧",
-              "cue": "意识：flick 走直线，不画弧",
-              "purpose": "实际移动路径比起终点直线距离更绕",
+              "reason": "Intent: the flick travels a straight line, not an arc",
+              "cue": "Intent: the flick travels a straight line, not an arc",
+              "purpose": "The actual path is noticeably less direct than the start-to-end straight line",
               "target_metrics": [
                 "path_efficiency"
               ],
               "expected_direction": [
                 "path_efficiency ↑"
               ],
-              "retest_after": "在相同场景、设置和证据质量下复测",
-              "stop_or_adjust_rule": "若目标指标未改善或准确率明显恶化，停止调整并恢复原练法",
+              "retest_after": "Retest under the same scenario, settings, and evidence quality",
+              "stop_or_adjust_rule": "If the target metric does not improve or accuracy clearly worsens, stop adjusting and return to the previous practice",
               "source_level": "community_consensus"
             }
           ],
           "priority": 7,
-          "priority_reason": "本次优先观察项",
-          "plain_language_meaning": "实际移动路径比起终点直线距离更绕",
+          "priority_reason": "Priority watch item for this run",
+          "plain_language_meaning": "The actual path is noticeably less direct than the start-to-end straight line",
           "claim_level": "experimental",
           "metric_refs": [
             "path_efficiency"
@@ -1092,14 +1092,14 @@
           "expected_result": "path_efficiency ↑",
           "verification": {
             "comparable_requirements": [
-              "相同场景",
-              "相同设置",
-              "相同证据质量"
+              "same scenario",
+              "same settings",
+              "same evidence quality"
             ],
             "success_signals": [
               "path_efficiency ↑"
             ],
-            "insufficient_evidence_behavior": "样本或可比条件不足时只记录观察，不判定改善或退步"
+            "insufficient_evidence_behavior": "With insufficient samples or comparability, record the observation only — do not judge improvement or regression"
           },
           "primary_evidence_segment_ref": null,
           "supporting_evidence_segment_refs": [],
@@ -1113,52 +1113,52 @@
           "root_causes": [
             {
               "level": "symptom",
-              "text": "峰值速度低于当前参考"
+              "text": "Peak speed is below the current reference"
             },
             {
               "level": "physical",
-              "text": "具体动作原因未被输入数据直接测量"
+              "text": "The specific movement cause is not directly measured by the input data"
             },
             {
               "level": "training",
-              "text": "在可控精度下逐步提高速度"
+              "text": "Raise speed step by step under controllable accuracy"
             }
           ],
           "prescriptions": [
             {
               "scenario": "static_positioning",
-              "reason": "在可控精度下逐步提高动态速度",
-              "cue": "在可控精度下逐步提高动态速度",
-              "purpose": "峰值速度低于当前比较参考",
+              "reason": "Raise dynamic speed step by step under controllable accuracy",
+              "cue": "Raise dynamic speed step by step under controllable accuracy",
+              "purpose": "Peak speed is below the current comparison reference",
               "target_metrics": [
                 "peak_speed_deg"
               ],
               "expected_direction": [
                 "peak_speed_deg ↑ against comparable baseline"
               ],
-              "retest_after": "在相同场景、设置和证据质量下复测",
-              "stop_or_adjust_rule": "若目标指标未改善或准确率明显恶化，停止调整并恢复原练法",
+              "retest_after": "Retest under the same scenario, settings, and evidence quality",
+              "stop_or_adjust_rule": "If the target metric does not improve or accuracy clearly worsens, stop adjusting and return to the previous practice",
               "source_level": "community_consensus"
             },
             {
               "scenario": "static_positioning",
-              "reason": "大胆加速，先求速度再收精度",
-              "cue": "大胆加速，先求速度再收精度",
-              "purpose": "峰值速度低于当前比较参考",
+              "reason": "Accelerate boldly — chase speed first, then reclaim accuracy",
+              "cue": "Accelerate boldly — chase speed first, then reclaim accuracy",
+              "purpose": "Peak speed is below the current comparison reference",
               "target_metrics": [
                 "peak_speed_deg"
               ],
               "expected_direction": [
                 "peak_speed_deg ↑ against comparable baseline"
               ],
-              "retest_after": "在相同场景、设置和证据质量下复测",
-              "stop_or_adjust_rule": "若目标指标未改善或准确率明显恶化，停止调整并恢复原练法",
+              "retest_after": "Retest under the same scenario, settings, and evidence quality",
+              "stop_or_adjust_rule": "If the target metric does not improve or accuracy clearly worsens, stop adjusting and return to the previous practice",
               "source_level": "community_consensus"
             }
           ],
           "priority": 8,
-          "priority_reason": "本次优先观察项",
-          "plain_language_meaning": "峰值速度低于当前比较参考",
+          "priority_reason": "Priority watch item for this run",
+          "plain_language_meaning": "Peak speed is below the current comparison reference",
           "claim_level": "experimental",
           "metric_refs": [
             "peak_speed_deg"
@@ -1170,14 +1170,14 @@
           "expected_result": "peak_speed_deg ↑ against comparable baseline",
           "verification": {
             "comparable_requirements": [
-              "相同场景",
-              "相同设置",
-              "相同证据质量"
+              "same scenario",
+              "same settings",
+              "same evidence quality"
             ],
             "success_signals": [
               "peak_speed_deg ↑ against comparable baseline"
             ],
-            "insufficient_evidence_behavior": "样本或可比条件不足时只记录观察，不判定改善或退步"
+            "insufficient_evidence_behavior": "With insufficient samples or comparability, record the observation only — do not judge improvement or regression"
           },
           "primary_evidence_segment_ref": null,
           "supporting_evidence_segment_refs": [],
@@ -1191,52 +1191,52 @@
           "root_causes": [
             {
               "level": "symptom",
-              "text": "速度-精度综合效率低于当前参考"
+              "text": "Combined speed-accuracy efficiency is below the current reference"
             },
             {
               "level": "physical",
-              "text": "输入数据能观察到参考效率偏低，但不能单独证明具体动作原因"
+              "text": "The input data shows below-reference efficiency but cannot alone establish a specific movement cause"
             },
             {
               "level": "training",
-              "text": "在可比场景中练速度-精度转换"
+              "text": "Practice speed-accuracy conversion in comparable scenarios"
             }
           ],
           "prescriptions": [
             {
               "scenario": "static_positioning",
-              "reason": "在可控精度下逐步提高动态速度",
-              "cue": "在可控精度下逐步提高动态速度",
-              "purpose": "速度与精度综合效率低于当前比较参考",
+              "reason": "Raise dynamic speed step by step under controllable accuracy",
+              "cue": "Raise dynamic speed step by step under controllable accuracy",
+              "purpose": "Combined speed-and-accuracy efficiency is below the current comparison reference",
               "target_metrics": [
                 "throughput"
               ],
               "expected_direction": [
                 "throughput ↑ against comparable baseline"
               ],
-              "retest_after": "在相同场景、设置和证据质量下复测",
-              "stop_or_adjust_rule": "若目标指标未改善或准确率明显恶化，停止调整并恢复原练法",
+              "retest_after": "Retest under the same scenario, settings, and evidence quality",
+              "stop_or_adjust_rule": "If the target metric does not improve or accuracy clearly worsens, stop adjusting and return to the previous practice",
               "source_level": "community_consensus"
             },
             {
               "scenario": "static_positioning",
-              "reason": "先求速度再收精度",
-              "cue": "先求速度再收精度",
-              "purpose": "速度与精度综合效率低于当前比较参考",
+              "reason": "Chase speed first, then reclaim accuracy",
+              "cue": "Chase speed first, then reclaim accuracy",
+              "purpose": "Combined speed-and-accuracy efficiency is below the current comparison reference",
               "target_metrics": [
                 "throughput"
               ],
               "expected_direction": [
                 "throughput ↑ against comparable baseline"
               ],
-              "retest_after": "在相同场景、设置和证据质量下复测",
-              "stop_or_adjust_rule": "若目标指标未改善或准确率明显恶化，停止调整并恢复原练法",
+              "retest_after": "Retest under the same scenario, settings, and evidence quality",
+              "stop_or_adjust_rule": "If the target metric does not improve or accuracy clearly worsens, stop adjusting and return to the previous practice",
               "source_level": "community_consensus"
             }
           ],
           "priority": 9,
-          "priority_reason": "本次优先观察项",
-          "plain_language_meaning": "速度与精度综合效率低于当前比较参考",
+          "priority_reason": "Priority watch item for this run",
+          "plain_language_meaning": "Combined speed-and-accuracy efficiency is below the current comparison reference",
           "claim_level": "experimental",
           "metric_refs": [
             "throughput"
@@ -1248,14 +1248,14 @@
           "expected_result": "throughput ↑ against comparable baseline",
           "verification": {
             "comparable_requirements": [
-              "相同场景",
-              "相同设置",
-              "相同证据质量"
+              "same scenario",
+              "same settings",
+              "same evidence quality"
             ],
             "success_signals": [
               "throughput ↑ against comparable baseline"
             ],
-            "insufficient_evidence_behavior": "样本或可比条件不足时只记录观察，不判定改善或退步"
+            "insufficient_evidence_behavior": "With insufficient samples or comparability, record the observation only — do not judge improvement or regression"
           },
           "primary_evidence_segment_ref": null,
           "supporting_evidence_segment_refs": [],
@@ -1269,37 +1269,37 @@
           "root_causes": [
             {
               "level": "symptom",
-              "text": "当前 cm/360 较小"
+              "text": "The current cm/360 is small"
             },
             {
               "level": "physical",
-              "text": "输入数据能记录当前灵敏度，但不能单独证明它是否造成控制问题"
+              "text": "The input data records the current sensitivity but cannot alone establish it as the cause of a control problem"
             },
             {
               "level": "training",
-              "text": "只做可撤销的 sens 实验并复测"
+              "text": "Run only reversible sens experiments and retest"
             }
           ],
           "prescriptions": [
             {
-              "scenario": "降 sens 5-10%（cm/360 ↑）",
-              "reason": "制动辅助实验；复测 linearity/reverse 是否下降，没降就调回",
-              "cue": "制动辅助实验；复测 linearity/reverse 是否下降，没降就调回",
-              "purpose": "当前 cm/360 较小，是否影响控制仍需实验验证",
+              "scenario": "lower sens 5-10% (cm/360 ↑)",
+              "reason": "Braking-assist experiment; re-test whether linearity/reverse drop, and revert if not",
+              "cue": "Braking-assist experiment; re-test whether linearity/reverse drop, and revert if not",
+              "purpose": "The current cm/360 is small; whether it affects control still needs an experiment",
               "target_metrics": [
                 "cm_per_360"
               ],
               "expected_direction": [
                 "linearity/reverse_ratio improve after controlled setting experiment"
               ],
-              "retest_after": "在相同场景、设置和证据质量下复测",
-              "stop_or_adjust_rule": "若目标指标未改善或准确率明显恶化，停止调整并恢复原练法",
+              "retest_after": "Retest under the same scenario, settings, and evidence quality",
+              "stop_or_adjust_rule": "If the target metric does not improve or accuracy clearly worsens, stop adjusting and return to the previous practice",
               "source_level": "community_consensus"
             }
           ],
           "priority": 10,
-          "priority_reason": "本次优先观察项",
-          "plain_language_meaning": "当前 cm/360 较小，是否影响控制仍需实验验证",
+          "priority_reason": "Priority watch item for this run",
+          "plain_language_meaning": "The current cm/360 is small; whether it affects control still needs an experiment",
           "claim_level": "experimental",
           "metric_refs": [
             "cm_per_360"
@@ -1311,14 +1311,14 @@
           "expected_result": "linearity/reverse_ratio improve after controlled setting experiment",
           "verification": {
             "comparable_requirements": [
-              "相同场景",
-              "相同设置",
-              "相同证据质量"
+              "same scenario",
+              "same settings",
+              "same evidence quality"
             ],
             "success_signals": [
               "linearity/reverse_ratio improve after controlled setting experiment"
             ],
-            "insufficient_evidence_behavior": "样本或可比条件不足时只记录观察，不判定改善或退步"
+            "insufficient_evidence_behavior": "With insufficient samples or comparability, record the observation only — do not judge improvement or regression"
           },
           "primary_evidence_segment_ref": null,
           "supporting_evidence_segment_refs": [],
@@ -1332,7 +1332,7 @@
       "findings": [],
       "profile": {
         "archetype_id": "fluid_precise",
-        "label": "流体精度型",
+        "label": "Fluid-precision profile",
         "confidence": 1.0,
         "secondary_tags": []
       },
@@ -1343,36 +1343,36 @@
         {
           "signal": "accuracy low",
           "severity": "info",
-          "diagnosis": "命中率 40.0% 低于当前经验参考线 70%——这只说明本次记录的在靶时间比例较低；参考线仍需产品数据校准。",
+          "diagnosis": "On-target rate 40.0% is below the current experience reference of 70% — this only says the share of on-target time is low in this recording; the reference line still needs product data calibration.",
           "prescriptions": [
             {
               "scenario": "smooth_tracking",
-              "reason": "持续跟随目标速度，避免在目标后方连续追赶",
-              "cue": "持续跟随目标速度，避免在目标后方连续追赶",
-              "purpose": "本次记录中准星位于目标范围内的时间比例较低",
+              "reason": "Keep following the target's speed instead of chasing from behind it",
+              "cue": "Keep following the target's speed instead of chasing from behind it",
+              "purpose": "This recording spends a small share of time with the crosshair on target",
               "target_metrics": [
                 "on_target_pct"
               ],
               "expected_direction": [
                 "on_target_pct ↑"
               ],
-              "retest_after": "在相同场景、设置、记录时长和证据质量下复测",
-              "stop_or_adjust_rule": "若目标指标未改善或 on_target_pct 明显恶化，停止调整并恢复原练法",
+              "retest_after": "Retest under the same scenario, settings, recording duration, and evidence quality",
+              "stop_or_adjust_rule": "If the target metric does not improve or on_target_pct clearly worsens, stop adjusting and return to the previous practice",
               "source_level": "community_consensus"
             },
             {
               "scenario": "confirm_timing",
-              "reason": "优先保持落点稳定，再观察在靶比例",
-              "cue": "优先保持落点稳定，再观察在靶比例",
-              "purpose": "本次记录中准星位于目标范围内的时间比例较低",
+              "reason": "Prioritize a stable point of aim, then watch the on-target share",
+              "cue": "Prioritize a stable point of aim, then watch the on-target share",
+              "purpose": "This recording spends a small share of time with the crosshair on target",
               "target_metrics": [
                 "on_target_pct"
               ],
               "expected_direction": [
                 "on_target_pct ↑"
               ],
-              "retest_after": "在相同场景、设置、记录时长和证据质量下复测",
-              "stop_or_adjust_rule": "若目标指标未改善或 on_target_pct 明显恶化，停止调整并恢复原练法",
+              "retest_after": "Retest under the same scenario, settings, recording duration, and evidence quality",
+              "stop_or_adjust_rule": "If the target metric does not improve or on_target_pct clearly worsens, stop adjusting and return to the previous practice",
               "source_level": "community_consensus"
             }
           ],
@@ -1384,31 +1384,31 @@
           "limitations": [
             "threshold_requires_product_calibration"
           ],
-          "plain_language_meaning": "本次记录中准星位于目标范围内的时间比例较低",
+          "plain_language_meaning": "This recording spends a small share of time with the crosshair on target",
           "expected_result": "on_target_pct ↑",
           "verification": {
             "comparable_requirements": [
-              "相同场景",
-              "相同设置",
-              "相同记录时长",
-              "相同证据质量"
+              "same scenario",
+              "same settings",
+              "same recording duration",
+              "same evidence quality"
             ],
             "success_signals": [
               "on_target_pct ↑"
             ],
-            "insufficient_evidence_behavior": "样本或可比条件不足时只记录观察，不判定改善或退步"
+            "insufficient_evidence_behavior": "With insufficient samples or comparability, record the observation only — do not judge improvement or regression"
           }
         },
         {
           "signal": "loss count high",
           "severity": "info",
-          "diagnosis": "本次记录脱靶 100 次，每次回位 0.10s——追踪中断次数较多；该指标不能单独确定是速度匹配、视觉读取或身体控制造成。",
+          "diagnosis": "This recording left the target 100 times, 0.10s per return — many tracking interruptions; this metric alone cannot establish speed matching, visual reading, or physical control as the cause.",
           "prescriptions": [
             {
               "scenario": "reactive_change",
-              "reason": "目标变向时保持连续跟随，不提前猜下一次方向",
-              "cue": "目标变向时保持连续跟随，不提前猜下一次方向",
-              "purpose": "本次记录中追踪中断次数较多",
+              "reason": "Keep continuous follow through direction changes; don't pre-guess the next direction",
+              "cue": "Keep continuous follow through direction changes; don't pre-guess the next direction",
+              "purpose": "This recording has many tracking interruptions",
               "target_metrics": [
                 "loss_count",
                 "total_off_time"
@@ -1416,15 +1416,15 @@
               "expected_direction": [
                 "loss_count ↓"
               ],
-              "retest_after": "在相同场景、设置、记录时长和证据质量下复测",
-              "stop_or_adjust_rule": "若目标指标未改善或 on_target_pct 明显恶化，停止调整并恢复原练法",
+              "retest_after": "Retest under the same scenario, settings, recording duration, and evidence quality",
+              "stop_or_adjust_rule": "If the target metric does not improve or on_target_pct clearly worsens, stop adjusting and return to the previous practice",
               "source_level": "community_consensus"
             },
             {
               "scenario": "smooth_tracking",
-              "reason": "脱靶后用一次连续修正回到目标，避免来回补偿",
-              "cue": "脱靶后用一次连续修正回到目标，避免来回补偿",
-              "purpose": "本次记录中追踪中断次数较多",
+              "reason": "Return with one continuous correction instead of oscillating compensation",
+              "cue": "Return with one continuous correction instead of oscillating compensation",
+              "purpose": "This recording has many tracking interruptions",
               "target_metrics": [
                 "loss_count",
                 "total_off_time"
@@ -1432,8 +1432,8 @@
               "expected_direction": [
                 "loss_count ↓"
               ],
-              "retest_after": "在相同场景、设置、记录时长和证据质量下复测",
-              "stop_or_adjust_rule": "若目标指标未改善或 on_target_pct 明显恶化，停止调整并恢复原练法",
+              "retest_after": "Retest under the same scenario, settings, recording duration, and evidence quality",
+              "stop_or_adjust_rule": "If the target metric does not improve or on_target_pct clearly worsens, stop adjusting and return to the previous practice",
               "source_level": "community_consensus"
             }
           ],
@@ -1446,31 +1446,31 @@
           "limitations": [
             "threshold_requires_product_calibration"
           ],
-          "plain_language_meaning": "本次记录中追踪中断次数较多",
+          "plain_language_meaning": "This recording has many tracking interruptions",
           "expected_result": "loss_count ↓",
           "verification": {
             "comparable_requirements": [
-              "相同场景",
-              "相同设置",
-              "相同记录时长",
-              "相同证据质量"
+              "same scenario",
+              "same settings",
+              "same recording duration",
+              "same evidence quality"
             ],
             "success_signals": [
               "loss_count ↓"
             ],
-            "insufficient_evidence_behavior": "样本或可比条件不足时只记录观察，不判定改善或退步"
+            "insufficient_evidence_behavior": "With insufficient samples or comparability, record the observation only — do not judge improvement or regression"
           }
         },
         {
           "signal": "off target long",
           "severity": "info",
-          "diagnosis": "每次脱靶平均 0.10s 才回到目标范围——本次记录的离靶持续时间较长；该指标不能单独证明视觉锁定或反应延迟。",
+          "diagnosis": "It takes an average of 0.10s off target before returning — off-target durations are long in this recording; this alone cannot establish visual lock-on or reaction latency.",
           "prescriptions": [
             {
               "scenario": "reactive_change",
-              "reason": "脱靶后保持一次连续回位，不连续急停重启",
-              "cue": "脱靶后保持一次连续回位，不连续急停重启",
-              "purpose": "每次追踪中断后回到目标范围所需时间较长",
+              "reason": "Return with one continuous movement instead of repeated stop-restart",
+              "cue": "Return with one continuous movement instead of repeated stop-restart",
+              "purpose": "Returning to the target radius takes a long time after each interruption",
               "target_metrics": [
                 "total_off_time",
                 "loss_count"
@@ -1478,15 +1478,15 @@
               "expected_direction": [
                 "total_off_time/loss_count ↓"
               ],
-              "retest_after": "在相同场景、设置、记录时长和证据质量下复测",
-              "stop_or_adjust_rule": "若目标指标未改善或 on_target_pct 明显恶化，停止调整并恢复原练法",
+              "retest_after": "Retest under the same scenario, settings, recording duration, and evidence quality",
+              "stop_or_adjust_rule": "If the target metric does not improve or on_target_pct clearly worsens, stop adjusting and return to the previous practice",
               "source_level": "community_consensus"
             },
             {
               "scenario": "smooth_tracking",
-              "reason": "回到目标后先恢复连续贴合，再提高速度",
-              "cue": "回到目标后先恢复连续贴合，再提高速度",
-              "purpose": "每次追踪中断后回到目标范围所需时间较长",
+              "reason": "Recover continuous contact first, then raise speed",
+              "cue": "Recover continuous contact first, then raise speed",
+              "purpose": "Returning to the target radius takes a long time after each interruption",
               "target_metrics": [
                 "total_off_time",
                 "loss_count"
@@ -1494,8 +1494,8 @@
               "expected_direction": [
                 "total_off_time/loss_count ↓"
               ],
-              "retest_after": "在相同场景、设置、记录时长和证据质量下复测",
-              "stop_or_adjust_rule": "若目标指标未改善或 on_target_pct 明显恶化，停止调整并恢复原练法",
+              "retest_after": "Retest under the same scenario, settings, recording duration, and evidence quality",
+              "stop_or_adjust_rule": "If the target metric does not improve or on_target_pct clearly worsens, stop adjusting and return to the previous practice",
               "source_level": "community_consensus"
             }
           ],
@@ -1508,54 +1508,54 @@
           "limitations": [
             "threshold_requires_product_calibration"
           ],
-          "plain_language_meaning": "每次追踪中断后回到目标范围所需时间较长",
+          "plain_language_meaning": "Returning to the target radius takes a long time after each interruption",
           "expected_result": "total_off_time/loss_count ↓",
           "verification": {
             "comparable_requirements": [
-              "相同场景",
-              "相同设置",
-              "相同记录时长",
-              "相同证据质量"
+              "same scenario",
+              "same settings",
+              "same recording duration",
+              "same evidence quality"
             ],
             "success_signals": [
               "total_off_time/loss_count ↓"
             ],
-            "insufficient_evidence_behavior": "样本或可比条件不足时只记录观察，不判定改善或退步"
+            "insufficient_evidence_behavior": "With insufficient samples or comparability, record the observation only — do not judge improvement or regression"
           }
         },
         {
           "signal": "avg error high",
           "severity": "info",
-          "diagnosis": "平均误差 50.0px（无 ball_w，使用当前未校准绝对参考线）——本次记录中准星相对目标中心的平均偏移较大；该指标不能单独确定身体或视觉原因。",
+          "diagnosis": "Average error 50.0px (no ball_w; using the current uncalibrated absolute reference) — the average offset of the crosshair from the target center is large in this recording; this alone cannot establish a physical or visual cause.",
           "prescriptions": [
             {
               "scenario": "micro_adjust",
-              "reason": "以目标中心为参照，优先缩小持续偏移",
-              "cue": "以目标中心为参照，优先缩小持续偏移",
-              "purpose": "本次记录中准星相对目标中心的平均偏移较大",
+              "reason": "Anchor on the target center and shrink the sustained offset first",
+              "cue": "Anchor on the target center and shrink the sustained offset first",
+              "purpose": "The average offset of the crosshair from the target center is large in this recording",
               "target_metrics": [
                 "avg_error_px"
               ],
               "expected_direction": [
                 "avg_error_px ↓"
               ],
-              "retest_after": "在相同场景、设置、记录时长和证据质量下复测",
-              "stop_or_adjust_rule": "若目标指标未改善或 on_target_pct 明显恶化，停止调整并恢复原练法",
+              "retest_after": "Retest under the same scenario, settings, recording duration, and evidence quality",
+              "stop_or_adjust_rule": "If the target metric does not improve or on_target_pct clearly worsens, stop adjusting and return to the previous practice",
               "source_level": "community_consensus"
             },
             {
               "scenario": "micro_adjust",
-              "reason": "观察准星与目标中心的间距变化，减少长期偏在一侧",
-              "cue": "观察准星与目标中心的间距变化，减少长期偏在一侧",
-              "purpose": "本次记录中准星相对目标中心的平均偏移较大",
+              "reason": "Watch the crosshair-to-center gap and stop drifting to one side",
+              "cue": "Watch the crosshair-to-center gap and stop drifting to one side",
+              "purpose": "The average offset of the crosshair from the target center is large in this recording",
               "target_metrics": [
                 "avg_error_px"
               ],
               "expected_direction": [
                 "avg_error_px ↓"
               ],
-              "retest_after": "在相同场景、设置、记录时长和证据质量下复测",
-              "stop_or_adjust_rule": "若目标指标未改善或 on_target_pct 明显恶化，停止调整并恢复原练法",
+              "retest_after": "Retest under the same scenario, settings, recording duration, and evidence quality",
+              "stop_or_adjust_rule": "If the target metric does not improve or on_target_pct clearly worsens, stop adjusting and return to the previous practice",
               "source_level": "community_consensus"
             }
           ],
@@ -1567,29 +1567,29 @@
           "limitations": [
             "threshold_requires_product_calibration"
           ],
-          "plain_language_meaning": "本次记录中准星相对目标中心的平均偏移较大",
+          "plain_language_meaning": "The average offset of the crosshair from the target center is large in this recording",
           "expected_result": "avg_error_px ↓",
           "verification": {
             "comparable_requirements": [
-              "相同场景",
-              "相同设置",
-              "相同记录时长",
-              "相同证据质量"
+              "same scenario",
+              "same settings",
+              "same recording duration",
+              "same evidence quality"
             ],
             "success_signals": [
               "avg_error_px ↓"
             ],
-            "insufficient_evidence_behavior": "样本或可比条件不足时只记录观察，不判定改善或退步"
+            "insufficient_evidence_behavior": "With insufficient samples or comparability, record the observation only — do not judge improvement or regression"
           }
         }
       ],
       "profile": {
         "archetype_id": "reactive_loser",
-        "label": "反应滞后型",
+        "label": "Reactive-lag profile",
         "confidence": 1.0,
         "secondary_tags": [
-          "高 PTC 观察型",
-          "临界精度型"
+          "High-PTC watch profile",
+          "Borderline-precision profile"
         ]
       },
       "issues": [
@@ -1599,52 +1599,52 @@
           "root_causes": [
             {
               "level": "symptom",
-              "text": "命中率低"
+              "text": "Low hit rate"
             },
             {
               "level": "physical",
-              "text": "输入数据能观察到命中率偏低，但不能单独证明是速度匹配或微调精度的哪一项造成"
+              "text": "The input data shows a low hit rate but cannot alone establish speed matching or fine-aim precision as the cause"
             },
             {
               "level": "training",
-              "text": "pasu + VT Multiclick 落点"
+              "text": "pasu + VT Multiclick landing work"
             }
           ],
           "prescriptions": [
             {
               "scenario": "smooth_tracking",
-              "reason": "持续跟随目标速度，避免在目标后方连续追赶",
-              "cue": "持续跟随目标速度，避免在目标后方连续追赶",
-              "purpose": "本次记录中准星位于目标范围内的时间比例较低",
+              "reason": "Keep following the target's speed instead of chasing from behind it",
+              "cue": "Keep following the target's speed instead of chasing from behind it",
+              "purpose": "This recording spends a small share of time with the crosshair on target",
               "target_metrics": [
                 "on_target_pct"
               ],
               "expected_direction": [
                 "on_target_pct ↑"
               ],
-              "retest_after": "在相同场景、设置、记录时长和证据质量下复测",
-              "stop_or_adjust_rule": "若目标指标未改善或 on_target_pct 明显恶化，停止调整并恢复原练法",
+              "retest_after": "Retest under the same scenario, settings, recording duration, and evidence quality",
+              "stop_or_adjust_rule": "If the target metric does not improve or on_target_pct clearly worsens, stop adjusting and return to the previous practice",
               "source_level": "community_consensus"
             },
             {
               "scenario": "confirm_timing",
-              "reason": "优先保持落点稳定，再观察在靶比例",
-              "cue": "优先保持落点稳定，再观察在靶比例",
-              "purpose": "本次记录中准星位于目标范围内的时间比例较低",
+              "reason": "Prioritize a stable point of aim, then watch the on-target share",
+              "cue": "Prioritize a stable point of aim, then watch the on-target share",
+              "purpose": "This recording spends a small share of time with the crosshair on target",
               "target_metrics": [
                 "on_target_pct"
               ],
               "expected_direction": [
                 "on_target_pct ↑"
               ],
-              "retest_after": "在相同场景、设置、记录时长和证据质量下复测",
-              "stop_or_adjust_rule": "若目标指标未改善或 on_target_pct 明显恶化，停止调整并恢复原练法",
+              "retest_after": "Retest under the same scenario, settings, recording duration, and evidence quality",
+              "stop_or_adjust_rule": "If the target metric does not improve or on_target_pct clearly worsens, stop adjusting and return to the previous practice",
               "source_level": "community_consensus"
             }
           ],
           "priority": 1,
-          "priority_reason": "本次优先观察项",
-          "plain_language_meaning": "本次记录中准星位于目标范围内的时间比例较低",
+          "priority_reason": "Priority watch item for this run",
+          "plain_language_meaning": "This recording spends a small share of time with the crosshair on target",
           "claim_level": "experimental",
           "metric_refs": [
             "on_target_pct"
@@ -1656,15 +1656,15 @@
           "expected_result": "on_target_pct ↑",
           "verification": {
             "comparable_requirements": [
-              "相同场景",
-              "相同设置",
-              "相同记录时长",
-              "相同证据质量"
+              "same scenario",
+              "same settings",
+              "same recording duration",
+              "same evidence quality"
             ],
             "success_signals": [
               "on_target_pct ↑"
             ],
-            "insufficient_evidence_behavior": "样本或可比条件不足时只记录观察，不判定改善或退步"
+            "insufficient_evidence_behavior": "With insufficient samples or comparability, record the observation only — do not judge improvement or regression"
           },
           "primary_evidence_segment_ref": null,
           "supporting_evidence_segment_refs": [],
@@ -1678,11 +1678,11 @@
           "root_causes": [
             {
               "level": "symptom",
-              "text": "频繁脱靶"
+              "text": "Frequent off-target"
             },
             {
               "level": "physical",
-              "text": "输入数据能观察到脱靶次数偏多，但不能单独证明是目标变向读取或速度匹配造成"
+              "text": "The input data shows many off-target events but cannot alone establish target-change reading or speed matching as the cause"
             },
             {
               "level": "training",
@@ -1692,9 +1692,9 @@
           "prescriptions": [
             {
               "scenario": "reactive_change",
-              "reason": "目标变向时保持连续跟随，不提前猜下一次方向",
-              "cue": "目标变向时保持连续跟随，不提前猜下一次方向",
-              "purpose": "本次记录中追踪中断次数较多",
+              "reason": "Keep continuous follow through direction changes; don't pre-guess the next direction",
+              "cue": "Keep continuous follow through direction changes; don't pre-guess the next direction",
+              "purpose": "This recording has many tracking interruptions",
               "target_metrics": [
                 "loss_count",
                 "total_off_time"
@@ -1702,15 +1702,15 @@
               "expected_direction": [
                 "loss_count ↓"
               ],
-              "retest_after": "在相同场景、设置、记录时长和证据质量下复测",
-              "stop_or_adjust_rule": "若目标指标未改善或 on_target_pct 明显恶化，停止调整并恢复原练法",
+              "retest_after": "Retest under the same scenario, settings, recording duration, and evidence quality",
+              "stop_or_adjust_rule": "If the target metric does not improve or on_target_pct clearly worsens, stop adjusting and return to the previous practice",
               "source_level": "community_consensus"
             },
             {
               "scenario": "smooth_tracking",
-              "reason": "脱靶后用一次连续修正回到目标，避免来回补偿",
-              "cue": "脱靶后用一次连续修正回到目标，避免来回补偿",
-              "purpose": "本次记录中追踪中断次数较多",
+              "reason": "Return with one continuous correction instead of oscillating compensation",
+              "cue": "Return with one continuous correction instead of oscillating compensation",
+              "purpose": "This recording has many tracking interruptions",
               "target_metrics": [
                 "loss_count",
                 "total_off_time"
@@ -1718,14 +1718,14 @@
               "expected_direction": [
                 "loss_count ↓"
               ],
-              "retest_after": "在相同场景、设置、记录时长和证据质量下复测",
-              "stop_or_adjust_rule": "若目标指标未改善或 on_target_pct 明显恶化，停止调整并恢复原练法",
+              "retest_after": "Retest under the same scenario, settings, recording duration, and evidence quality",
+              "stop_or_adjust_rule": "If the target metric does not improve or on_target_pct clearly worsens, stop adjusting and return to the previous practice",
               "source_level": "community_consensus"
             }
           ],
           "priority": 2,
-          "priority_reason": "本次优先观察项",
-          "plain_language_meaning": "本次记录中追踪中断次数较多",
+          "priority_reason": "Priority watch item for this run",
+          "plain_language_meaning": "This recording has many tracking interruptions",
           "claim_level": "experimental",
           "metric_refs": [
             "loss_count",
@@ -1738,15 +1738,15 @@
           "expected_result": "loss_count ↓",
           "verification": {
             "comparable_requirements": [
-              "相同场景",
-              "相同设置",
-              "相同记录时长",
-              "相同证据质量"
+              "same scenario",
+              "same settings",
+              "same recording duration",
+              "same evidence quality"
             ],
             "success_signals": [
               "loss_count ↓"
             ],
-            "insufficient_evidence_behavior": "样本或可比条件不足时只记录观察，不判定改善或退步"
+            "insufficient_evidence_behavior": "With insufficient samples or comparability, record the observation only — do not judge improvement or regression"
           },
           "primary_evidence_segment_ref": null,
           "supporting_evidence_segment_refs": [],
@@ -1760,11 +1760,11 @@
           "root_causes": [
             {
               "level": "symptom",
-              "text": "脱靶后回位慢"
+              "text": "Slow return after going off target"
             },
             {
               "level": "physical",
-              "text": "输入数据能观察到脱靶持续时间偏长，但不能单独证明是视觉重新锁定延迟"
+              "text": "The input data shows long off-target durations but cannot alone establish delayed visual re-lock"
             },
             {
               "level": "training",
@@ -1774,9 +1774,9 @@
           "prescriptions": [
             {
               "scenario": "reactive_change",
-              "reason": "脱靶后保持一次连续回位，不连续急停重启",
-              "cue": "脱靶后保持一次连续回位，不连续急停重启",
-              "purpose": "每次追踪中断后回到目标范围所需时间较长",
+              "reason": "Return with one continuous movement instead of repeated stop-restart",
+              "cue": "Return with one continuous movement instead of repeated stop-restart",
+              "purpose": "Returning to the target radius takes a long time after each interruption",
               "target_metrics": [
                 "total_off_time",
                 "loss_count"
@@ -1784,15 +1784,15 @@
               "expected_direction": [
                 "total_off_time/loss_count ↓"
               ],
-              "retest_after": "在相同场景、设置、记录时长和证据质量下复测",
-              "stop_or_adjust_rule": "若目标指标未改善或 on_target_pct 明显恶化，停止调整并恢复原练法",
+              "retest_after": "Retest under the same scenario, settings, recording duration, and evidence quality",
+              "stop_or_adjust_rule": "If the target metric does not improve or on_target_pct clearly worsens, stop adjusting and return to the previous practice",
               "source_level": "community_consensus"
             },
             {
               "scenario": "smooth_tracking",
-              "reason": "回到目标后先恢复连续贴合，再提高速度",
-              "cue": "回到目标后先恢复连续贴合，再提高速度",
-              "purpose": "每次追踪中断后回到目标范围所需时间较长",
+              "reason": "Recover continuous contact first, then raise speed",
+              "cue": "Recover continuous contact first, then raise speed",
+              "purpose": "Returning to the target radius takes a long time after each interruption",
               "target_metrics": [
                 "total_off_time",
                 "loss_count"
@@ -1800,14 +1800,14 @@
               "expected_direction": [
                 "total_off_time/loss_count ↓"
               ],
-              "retest_after": "在相同场景、设置、记录时长和证据质量下复测",
-              "stop_or_adjust_rule": "若目标指标未改善或 on_target_pct 明显恶化，停止调整并恢复原练法",
+              "retest_after": "Retest under the same scenario, settings, recording duration, and evidence quality",
+              "stop_or_adjust_rule": "If the target metric does not improve or on_target_pct clearly worsens, stop adjusting and return to the previous practice",
               "source_level": "community_consensus"
             }
           ],
           "priority": 3,
-          "priority_reason": "本次优先观察项",
-          "plain_language_meaning": "每次追踪中断后回到目标范围所需时间较长",
+          "priority_reason": "Priority watch item for this run",
+          "plain_language_meaning": "Returning to the target radius takes a long time after each interruption",
           "claim_level": "experimental",
           "metric_refs": [
             "total_off_time",
@@ -1820,15 +1820,15 @@
           "expected_result": "total_off_time/loss_count ↓",
           "verification": {
             "comparable_requirements": [
-              "相同场景",
-              "相同设置",
-              "相同记录时长",
-              "相同证据质量"
+              "same scenario",
+              "same settings",
+              "same recording duration",
+              "same evidence quality"
             ],
             "success_signals": [
               "total_off_time/loss_count ↓"
             ],
-            "insufficient_evidence_behavior": "样本或可比条件不足时只记录观察，不判定改善或退步"
+            "insufficient_evidence_behavior": "With insufficient samples or comparability, record the observation only — do not judge improvement or regression"
           },
           "primary_evidence_segment_ref": null,
           "supporting_evidence_segment_refs": [],
@@ -1842,52 +1842,52 @@
           "root_causes": [
             {
               "level": "symptom",
-              "text": "误差大"
+              "text": "Large error"
             },
             {
               "level": "physical",
-              "text": "输入数据能观察到平均误差偏大，但不能单独证明具体的准星控制原因"
+              "text": "The input data shows a large average error but cannot alone establish a specific crosshair-control cause"
             },
             {
               "level": "training",
-              "text": "VT precise tracking + crosshair gap 意识"
+              "text": "VT precise tracking + crosshair-gap awareness"
             }
           ],
           "prescriptions": [
             {
               "scenario": "micro_adjust",
-              "reason": "以目标中心为参照，优先缩小持续偏移",
-              "cue": "以目标中心为参照，优先缩小持续偏移",
-              "purpose": "本次记录中准星相对目标中心的平均偏移较大",
+              "reason": "Anchor on the target center and shrink the sustained offset first",
+              "cue": "Anchor on the target center and shrink the sustained offset first",
+              "purpose": "The average offset of the crosshair from the target center is large in this recording",
               "target_metrics": [
                 "avg_error_px"
               ],
               "expected_direction": [
                 "avg_error_px ↓"
               ],
-              "retest_after": "在相同场景、设置、记录时长和证据质量下复测",
-              "stop_or_adjust_rule": "若目标指标未改善或 on_target_pct 明显恶化，停止调整并恢复原练法",
+              "retest_after": "Retest under the same scenario, settings, recording duration, and evidence quality",
+              "stop_or_adjust_rule": "If the target metric does not improve or on_target_pct clearly worsens, stop adjusting and return to the previous practice",
               "source_level": "community_consensus"
             },
             {
               "scenario": "micro_adjust",
-              "reason": "观察准星与目标中心的间距变化，减少长期偏在一侧",
-              "cue": "观察准星与目标中心的间距变化，减少长期偏在一侧",
-              "purpose": "本次记录中准星相对目标中心的平均偏移较大",
+              "reason": "Watch the crosshair-to-center gap and stop drifting to one side",
+              "cue": "Watch the crosshair-to-center gap and stop drifting to one side",
+              "purpose": "The average offset of the crosshair from the target center is large in this recording",
               "target_metrics": [
                 "avg_error_px"
               ],
               "expected_direction": [
                 "avg_error_px ↓"
               ],
-              "retest_after": "在相同场景、设置、记录时长和证据质量下复测",
-              "stop_or_adjust_rule": "若目标指标未改善或 on_target_pct 明显恶化，停止调整并恢复原练法",
+              "retest_after": "Retest under the same scenario, settings, recording duration, and evidence quality",
+              "stop_or_adjust_rule": "If the target metric does not improve or on_target_pct clearly worsens, stop adjusting and return to the previous practice",
               "source_level": "community_consensus"
             }
           ],
           "priority": 4,
-          "priority_reason": "本次优先观察项",
-          "plain_language_meaning": "本次记录中准星相对目标中心的平均偏移较大",
+          "priority_reason": "Priority watch item for this run",
+          "plain_language_meaning": "The average offset of the crosshair from the target center is large in this recording",
           "claim_level": "experimental",
           "metric_refs": [
             "avg_error_px"
@@ -1899,15 +1899,15 @@
           "expected_result": "avg_error_px ↓",
           "verification": {
             "comparable_requirements": [
-              "相同场景",
-              "相同设置",
-              "相同记录时长",
-              "相同证据质量"
+              "same scenario",
+              "same settings",
+              "same recording duration",
+              "same evidence quality"
             ],
             "success_signals": [
               "avg_error_px ↓"
             ],
-            "insufficient_evidence_behavior": "样本或可比条件不足时只记录观察，不判定改善或退步"
+            "insufficient_evidence_behavior": "With insufficient samples or comparability, record the observation only — do not judge improvement or regression"
           },
           "primary_evidence_segment_ref": null,
           "supporting_evidence_segment_refs": [],

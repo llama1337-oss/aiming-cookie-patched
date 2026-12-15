@@ -546,13 +546,13 @@ def _summary_float(stats_summary: object, key: str) -> Optional[float]:
 
 
 def _csv_only_sce_search_dirs() -> list[tuple[Path, str]]:
-    """(目录, glob 模式) 列表：本地 Scenarios 平铺 + workshop `<id>/<name>.sce`。"""
+    """List of (directory, glob pattern): flat local Scenarios + workshop `<id>/<name>.sce`."""
     dirs: list[tuple[Path, str]] = []
     try:
         from . import config
 
         install = config.resolve_kovaak_install_dir()
-    except Exception:  # pragma: no cover - config 分层兜底，任何失败都只降级查找
+    except Exception:  # pragma: no cover - layered config fallback; any failure only degrades the lookup
         install = None
     if install is not None:
         install = Path(install)
@@ -713,11 +713,11 @@ def _single_link_file(path: Path) -> bool:
 async def list_kovaak_run_attachments(user_id: str) -> list[dict]:
     """Minimal per-Run attachment view for the 1s capture-status poll.
 
-    capture-status 的投影只消费 run_ref / trace_state / video_artifact_ref /
-    alignment / finalization_state 五个字段；源文件可用性校验（对用户 KovaaK
-    目录的逐文件 stat）与它无关。这里跳过全量 summaries 投影，轮询只付
-    目录变更后的元数据扫描和已挂载视频的 size 校验，纯读放在线程池。
-    输出字段与 list_kovaak_run_summaries 逐字段同义。
+    The capture-status projection only consumes five fields: run_ref / trace_state / video_artifact_ref /
+    alignment / finalization_state; source-file availability checks (per-file stat on the user's KovaaK
+    directory) are irrelevant to it. This skips the full summaries projection, so polling only pays for
+    the metadata scan after directory changes and the size check of attached videos; pure reads run in the thread pool.
+    Output fields are field-for-field equivalent to list_kovaak_run_summaries.
     """
 
     def _build() -> list[dict]:
@@ -775,12 +775,12 @@ def _local_scenario_behavior_descriptor(
 
 
 def _local_scenario_reading(scenario: object) -> dict[str, object]:
-    """诊断读图语境层（fail-open）：读本机 .sce 生成"这张图练什么"描述符。
+    """Diagnosis scenario-reading context layer (fail-open): reads the local .sce to build a "what this scenario trains" descriptor.
 
-    与 v1 behavior_descriptor（判型输入）互不影响：本键只做语境透出，绝不
-    参与 resolve_scenario_profile 判型。unavailable 也以描述符形态入快照
-    （availability + reason），让 Coach 能区分"没装 KovaaK / 没这张图 /
-    解析失败"，与 video source 的 availability 模式一致。
+    Independent of the v1 behavior_descriptor (type-classification input): this key only exposes context and never
+    participates in resolve_scenario_profile type classification. Unavailable results also enter the snapshot as a descriptor
+    (availability + reason), so the Coach can distinguish "KovaaK not installed / scenario not present /
+    parse failed", consistent with the availability pattern of video source.
     """
     from .config import resolve_kovaak_install_dir
     from kovaak_tracker.sce_reading import (
@@ -796,10 +796,10 @@ def _local_scenario_reading(scenario: object) -> dict[str, object]:
 
 
 def _ext_epoch_window_ms(meta: dict) -> tuple[float, float] | None:
-    """ext meta 的绝对纪元窗（ms）：time.t_start/t_end + epoch anchor 换算。
+    """Absolute epoch window (ms) of ext meta: time.t_start/t_end converted via the epoch anchor.
 
-    anchor 或 t 域缺失/不可信（t_end <= t_start）时返回 None——该候选无法
-    参与挑战窗贴合度比较。
+    Returns None when the anchor or t fields are missing/untrustworthy (t_end <= t_start); such a candidate cannot
+    take part in the challenge-window fit comparison.
     """
     time_meta = meta.get("time") if isinstance(meta.get("time"), dict) else {}
     anchor = (
@@ -825,20 +825,20 @@ def _select_external_telemetry_meta(
     run_id: int,
     run_window_ms: tuple[object, object] | None,
 ) -> dict | None:
-    """为 run 从多个配对 ext 轮里按挑战窗贴合度选优（快照选轮用）。
+    """For a run, pick the best of multiple paired ext rounds by challenge-window fit (used for snapshot round selection).
 
-    粗配对（±1s 窗交集）可能把同一 run 匹配给多条 ext 轮（相邻轮边界重叠），
-    只按 imported_at 取最新会选错轮次。这里换算每条 ext 的绝对纪元窗，与 run
-    的官方挑战窗比较：
+    Coarse pairing (±1s window intersection) may match the same run to multiple ext rounds (adjacent round boundaries overlap);
+    taking only the latest imported_at would pick the wrong round. Here we convert each ext's absolute epoch window and compare it with the run's
+    official challenge window:
 
-    1. 覆盖率降序（交集时长 / run 窗时长，夹到 [0,1]）；
-    2. 平手时优先"该 run 是其唯一匹配"，再优先"该 run 是其 perf_official
-       主匹配"的 ext；
-    3. 再平手取 ext 起点接近度；最终平手保持 imported_at 最新（旧语义兜底）。
+    1. Coverage descending (intersection duration / run window duration, clamped to [0,1]);
+    2. On ties, prefer ext where "this run is its only match", then ext where "this run is its perf_official
+       primary match";
+    3. On further ties, use proximity of ext start; final ties keep the latest imported_at (old-semantics fallback).
 
-    run 窗缺失/无效，或候选窗不可换算时，回退旧行为（imported_at 最新）。
-    输入 metas 约定已按 imported_at 新→旧排序（matched_metas 的输出），
-    排序稳定，完整平手时保持该顺序。
+    If the run window is missing/invalid, or candidate windows cannot be converted, fall back to the old behavior (latest imported_at).
+    Input metas are assumed sorted by imported_at newest→oldest (output of matched_metas);
+    the sort is stable, so full ties preserve that order.
     """
     if not metas:
         return None
@@ -880,12 +880,12 @@ def external_telemetry_ready(
     user_id: object,
     run_window_ms: tuple[object, object] | None = None,
 ) -> bool:
-    """按局切窗导入是否已给该 run 配对出可用的外部遥测源（含旁车冻结校验）。
+    """Whether the per-round window cut import has paired a usable external telemetry source with this run (including sidecar freeze check).
 
-    分析创建前的有界等待用（等增量切窗 + watcher 导入落地）；同步轻查询。
-    ``run_window_ms`` 传挑战窗时与快照构建同口径按贴合度选轮——列表投影
-    必须传，否则多轮匹配局会选中与分析时不同的一轮 ext，出现「列表说遥测
-    可用、分析时却不可用」的漂移（1026 架构复核）。
+    Used for the bounded wait before analysis creation (waiting for incremental window cut + watcher import to land); synchronous lightweight query.
+    When ``run_window_ms`` is passed the challenge window, the round is chosen by fit, same basis as snapshot building -- list projection
+    must pass it, otherwise multi-round matched runs pick a different ext round than analysis does, causing the 'list says telemetry
+    available, but unavailable at analysis time' drift (1026 architecture review).
     """
     return (
         _external_telemetry_source(run_id, user_id, run_window_ms).get(
@@ -910,18 +910,18 @@ def _external_telemetry_source(
     *,
     require_full_window: bool = False,
 ) -> dict[str, object]:
-    """外部遥测源以“可用/不可用 + 原因”进入快照（照抄 video 不可用桩模式）：
-    分析结果、progressive disclosure 与 Coach 才能区分“没有配对轮”与“配对
-    了但冻结侧已过期”，而不是把事实静默吞掉。
+    """The external telemetry source enters the snapshot as "available/unavailable + reason" (copying the video-unavailable stub pattern):
+    only then can analysis results, progressive disclosure and Coach distinguish "no paired round" from "paired
+    but the frozen side is stale", instead of silently swallowing the facts.
 
-    可用性判定以导入清单为基准：meta.fingerprints（round.jsonl）与
-    meta.sidecars（SIDECARS.md v1 冻结旁车）记录的指纹与冻结侧现状不符
-    （含副本缺失）即 unavailable + sidecars_stale，绝不把对不上的旧副本
-    当新数据用；帧副本缺失单独给 frames_missing。
+    Availability is judged against the import manifest: if fingerprints recorded in meta.fingerprints (round.jsonl) and
+    meta.sidecars (SIDECARS.md v1 frozen sidecars) don't match the current frozen side
+    (including missing copies), it's unavailable + sidecars_stale; never use mismatched old copies
+    as new data; missing frame copies get frames_missing separately.
 
-    多条 ext 轮匹配同一 run 时按挑战窗贴合度选优（run_window_ms =
-    (window_start_epoch_ms, window_end_epoch_ms)，见
-    _select_external_telemetry_meta）；窗缺失时保持旧行为（最新导入优先）。
+    When multiple ext rounds match the same run, the best is chosen by challenge-window fit (run_window_ms =
+    (window_start_epoch_ms, window_end_epoch_ms), see
+    _select_external_telemetry_meta); when the window is missing, old behavior is kept (latest import first).
     """
     from . import external_telemetry_store as telemetry_store
 
@@ -1873,15 +1873,15 @@ def set_run_telemetry_cut_state_sync(
     state: str,
     error: str | None = None,
 ) -> None:
-    """[fix 2026-10-07 W4] run 级遥测切窗状态回执（切窗线程同步回写）。
+    """[fix 2026-10-07 W4] Run-level telemetry window-cut state receipt (written back synchronously by the window-cut thread).
 
-    按局增量切窗（telemetry_capture_service.request_run_cut）被守卫拒绝 /
-    受理 / 完成时回写 run meta，让 Coach 与诊断层能对单局回答「动作层为何
-    缺失」，而不是只看到聚合计数。error=守卫 reason 码（no_session_outputs
-    等）或失败摘要；调用方须吞掉本函数异常，不让回写影响切窗主链路。
-    并发说明：切窗线程内已有 _persist_diagnostics 写会话诊断文件的先例；
-    本函数只追加 telemetry_cut_state/telemetry_cut_error 两键，_save_run
-    整文件落盘无部分写，与其他写方的交错最坏是键级覆盖顺序。
+    When a per-round incremental window cut (telemetry_capture_service.request_run_cut) is rejected by a guard /
+    accepted / completed, write back to the run meta so the Coach and diagnosis layer can answer per round "why is the action layer
+    missing", instead of only seeing aggregate counts. error = guard reason code (no_session_outputs
+    etc.) or a failure summary; callers must swallow this function's exceptions so the write-back never affects the main window-cut path.
+    Concurrency note: the window-cut thread already has precedent of _persist_diagnostics writing the session diagnostics file;
+    this function only adds the two keys telemetry_cut_state/telemetry_cut_error, and _save_run
+    writes the whole file to disk with no partial writes, so the worst interleaving with other writers is key-level overwrite ordering.
     """
     if state not in {"rejected", "accepted", "ok", "failed"}:
         raise ValueError("telemetry cut state is invalid")
@@ -1911,10 +1911,10 @@ async def expire_stale_pending_runs(
     *,
     now: Optional[datetime] = None,
 ) -> list[int]:
-    """把超龄的 pending「waiting_for_sources」run 终态标记为 source_unavailable。
+    """Mark over-age (stale) pending "waiting_for_sources" runs as terminal source_unavailable.
 
-    返回本次标记的 run id 列表（空列表 = 无变化）。只碰这一种组合，其余状态
-    一律不动；就地为终态，finalization_error 原样保留供排查。
+    Returns the list of run ids marked this time (empty list = no change). Only touches this one combination; all other states
+    are left untouched; becomes terminal in place, and finalization_error is preserved as-is for troubleshooting.
     """
     current = now or datetime.now(timezone.utc)
     expired: list[int] = []
@@ -1975,9 +1975,9 @@ def _assert_exact_receipt_keys(
 ) -> dict:
     """Exact-key check with an explicit optional-key allowance.
 
-    带 ``optional`` 的调用点仍要求全部必需键在场，只额外容忍白名单里的
-    可选加性字段（如窗口漂移 replay 的 ``geometryEvents``）；可选字段的
-    值形态不在这一层做深度校验。
+    Call sites that pass ``optional`` still require all required keys to be present, and additionally tolerate only the whitelisted
+    optional additive fields (e.g. ``geometryEvents`` in window-drift replay); the value shape of optional fields
+    is not deeply validated at this layer.
     """
     if (
         not isinstance(value, dict)
@@ -2219,11 +2219,11 @@ async def mark_run_video_evidence_missing(
     run_id: int,
     user_id: str,
 ) -> Optional[dict]:
-    """[fix 2026-10-09] 僵尸 attached 降级（video 侧）。
+    """[fix 2026-10-09] Degrade zombie attached state (video side).
 
-    mark_run_video_unavailable 的 attached 保护挡的是补跑误清（不可绕）；
-    本函数是启动对账的专用降级：证据文件已不在场的历史事故记录（如 storage
-    迁移漏改路径）不得继续冒充可用数据。仅 reconcile 应调用。
+    The attached guard in mark_run_video_unavailable blocks accidental clears by re-runs (cannot be bypassed);
+    this function is a dedicated degrade for startup reconciliation: historical incident records whose evidence files are gone (e.g. storage
+    migration missed updating paths) must not keep posing as usable data. Only reconcile should call this.
     """
     run = _load_run(run_id)
     if run is None or run.get("user_id") != user_id:
@@ -2602,8 +2602,8 @@ async def remove_run_evidence(
 
 
 def is_kovaak_run_source_deleted(user_id: str, source_key: str) -> bool:
-    """run 删除后的 source_key 抑制：KovaaK 源 CSV 仍在游戏目录，不抑制的话
-    周期扫描会按同一 source_key 把它重新导入成新 run（删除等于没删）。"""
+    """source_key suppression after run deletion: the KovaaK source CSV is still in the game directory; without suppression
+    the periodic scan would re-import it as a new run under the same source_key (deleting would have no effect)."""
     if not source_key:
         return False
     entries = file_store.read_json(_DELETED_SOURCE_KEYS) or []
@@ -2620,10 +2620,10 @@ async def delete_kovaak_run(
     user_id: str,
     data_root: str | Path,
 ) -> dict[str, object]:
-    """删除整个 run（[ac P0-5 2026-10-11] 点点拍板三层清理后为级联语义）：
-    关联分析产物级联删除（done/failed 的分析记录+工作区+孤立工作区；活动分析
-    仍拒绝）→ 证据文件（走证据墓碑，失败留待对账）→ source_key 抑制 → 移除
-    run 目录。Run-owned 录像与 Raw 只随本动作（用户手动删记录）删除。"""
+    """Delete an entire run ([ac P0-5 2026-10-11] cascade semantics after Diandian's call on three-layer cleanup):
+    cascade-delete associated analysis artifacts (done/failed analysis records + workspaces + orphaned workspaces; active analyses
+    are still rejected) → evidence files (via evidence tombstones; failures left for reconciliation) → source_key suppression → remove
+    the run directory. Run-owned recordings and Raw are deleted only by this action (user manually deleting the record)."""
     run = _load_run(run_id)
     if run is None:
         raise LookupError("kovaak run not found")
@@ -2776,11 +2776,11 @@ def _adopt_run_storage_ledger(run: dict, ledger: dict[str, object], data_root: s
 
 
 def _scan_orphan_storage(data_root: str | Path) -> int:
-    """实测 runs/orphans/ 的字节数（这些文件不属于任何 run，台账扫不到）。
+    """Measure the byte size of runs/orphans/ (these files belong to no run, so the ledger scan can't see them).
 
-    之前完全不计入 storage：实测 72 个 mp4 共 3.0GB 在用户眼里"不存在"，
-    但它确实占盘。单列 orphan_quarantine 分类——它们够不到"未完成采集"的
-    明细与删除入口，混进去会让分类数字和列表对不上。
+    Previously not counted in storage at all: measured 72 mp4s totaling 3.0GB that "didn't exist" to the user,
+    yet they really occupy disk. Listed as a separate orphan_quarantine category -- they can't reach the "incomplete capture"
+    details and delete entry, and mixing them in would make the category numbers mismatch the list.
     """
     root = Path(data_root) / "runs" / "orphans"
     if not root.is_dir():
@@ -3060,11 +3060,11 @@ async def resolve_storage_reveal_path(
     item_ref: str | None,
     data_root: str | Path,
 ) -> Path:
-    """「打开文件位置」的路径解析：输入条目 id/kind，输出一个存在的本地文件。
+    """Path resolution for "Open file location": takes an entry id/kind, returns an existing local file.
 
-    安全合同：路径只在后端解析、只用于调起系统文件管理器，绝不下发前端；
-    越权（他人 Run）、未 attached、路径逃出托管 Run 根、文件不存在时分别以
-    PermissionError / LookupError / ValueError / FileNotFoundError 失败。
+    Security contract: paths are resolved only on the backend and used only to launch the system file manager, never sent to the frontend;
+    unauthorized access (another user's Run), not attached, path escaping the managed Run root, and missing file fail respectively with
+    PermissionError / LookupError / ValueError / FileNotFoundError.
     """
     if kind in {"run_video", "run_raw"}:
         if run_id is None:
@@ -3331,12 +3331,12 @@ def _mouse_snapshot_span(path: Path) -> Optional[tuple[int, int]]:
 def _load_orphan_spans(
     orphans_dir: Path,
 ) -> list[tuple[Path, tuple[int, int]]]:
-    """孤儿切片的时间跨度索引（按目录签名缓存）。
+    """Time-span index of orphan slices (cached by directory signature).
 
-    每次启动补跑都会对几十个 trace 不可用的局尝试 heal-from-disk，每个局都
-    全量读一遍孤儿仓的 .bin（实测 234 个文件、单次数秒，30 个局累计 145s，
-    启动期把事件循环占满）。目录签名 = (mtime_ns, .bin 数量)：新增/删除切片
-    会变，同一批候选因此只扫一次。
+    Every startup backfill attempts heal-from-disk for dozens of rounds whose trace is unavailable, and each round
+    does a full read of the orphan store's .bin files (measured: 234 files, several seconds per pass, 145s cumulative over 30 rounds,
+    saturating the event loop during startup). Directory signature = (mtime_ns, .bin count): adding/deleting slices
+    changes it, so the same batch of candidates is scanned only once.
     """
     if not orphans_dir.is_dir():
         return []
@@ -3368,9 +3368,9 @@ def _match_orphan_span(
 ) -> Optional[Path]:
     """Find the quarantined trace that belongs to this run's window, uniquely.
 
-    reconcile 清扫会把无引用切片平铺收进 runs/orphans/（局归属丢失）；切片内
-    的点带 epoch 时间戳，可用局窗口回配。命中不唯一（孤儿多候选或其他局窗口
-    同样命中）即放弃，宁可留孤儿也不冒险认领错数据。
+    The reconcile sweep flattens unreferenced slices into runs/orphans/ (round ownership is lost); points in a slice
+    carry epoch timestamps, so they can be matched back by round window. If the hit is not unique (multiple orphan candidates, or another round's window
+    also hits), give up: better to leave an orphan than risk claiming the wrong data.
     """
     low = start_ms - _ORPHAN_MATCH_TOLERANCE_MS
     high = end_ms + _ORPHAN_MATCH_TOLERANCE_MS
@@ -3413,12 +3413,12 @@ async def reattach_mouse_trace_from_disk(
     run_id: int,
     user_id: str,
 ) -> Optional[dict]:
-    """[fix 2026-10-09] 重启补跑自愈：回挂磁盘上仍留存的窗口切片 trace 文件。
+    """[fix 2026-10-09] Restart-backfill self-heal: re-attach window-slice trace files still left on disk.
 
-    v1.4.5~v1.4.9 的补跑预判会把已 attach 的 trace 清成 unavailable（只清
-    mouse_trace_path 指针）。切片文件有两个可能去处：仍在 runs/{id}/ 原地；
-或已被 reconcile 孤儿清扫收进 runs/orphans/（按窗口时间唯一回配认领，
-    拷回本局目录再 attach）。没有可回挂文件时返回 None，调用方照旧走终态。
+    The backfill pre-check in v1.4.5~v1.4.9 cleared already-attached traces to unavailable (only clearing
+    the mouse_trace_path pointer). The slice files can be in one of two places: still in place under runs/{id}/;
+or already swept into runs/orphans/ by the reconcile orphan sweep (claimed via unique window-time matching,
+    copied back to this round's directory, then attached). Returns None if there is no file to re-attach; the caller proceeds to the terminal state as before.
     """
     run = _load_run(run_id)
     if run is None or run.get("user_id") != user_id:

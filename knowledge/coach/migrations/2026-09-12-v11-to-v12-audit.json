@@ -107,9 +107,9 @@
     }
   ],
   "approval": {
-    "approved_by": "点点",
+    "approved_by": "Diandian",
     "approved_at": "2026-09-12",
-    "scope": "处方语料入库：60 条新增、30 个新来源、v12 版本推进；基于老板给定的 prescriptions.json + normalize-review.json 生成",
-    "note": "训练推荐链路最后一环，接入 Coach 知识体系"
+    "scope": "Prescription corpus ingestion: 60 new entries, 30 new sources, v12 version bump; generated from the prescriptions.json + normalize-review.json provided by the boss",
+    "note": "The final link in the training recommendation chain, integrated into the Coach knowledge system"
   }
 }

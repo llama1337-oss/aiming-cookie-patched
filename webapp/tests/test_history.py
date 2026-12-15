@@ -349,7 +349,7 @@ async def test_list_sessions_newest_first_owner_only():
 @pytest.mark.asyncio
 async def test_list_sessions_omits_full_result():
     sid = await queue.enqueue("u1", "/a", "/a.csv")
-    v1 = _v1_result_with_profile_label("标签")
+    v1 = _v1_result_with_profile_label("label")
     await _seed_done(sid, result=v1)
 
     async with AsyncClient(
@@ -367,7 +367,7 @@ async def test_list_sessions_omits_full_result():
 @pytest.mark.asyncio
 async def test_list_sessions_summary_label_from_profile():
     sid = await queue.enqueue("u1", "/a", "/a.csv")
-    label = "减速不足型"
+    label = "insufficient-deceleration type"
     v1 = _v1_result_with_profile_label(label)
     await _seed_done(sid, result=v1)
 
@@ -433,7 +433,7 @@ async def test_session_list_projects_safe_presentation_label_with_training_and_c
     assert item["training_at"] == expected_training_at
     assert item["analysis_completed_at"] == "2026-08-09T09:12:30Z"
     assert item["presentation_label"] == (
-        f"1wall 6targets small | 训练：{expected_training_at} | 分析：2026-08-09T09:12:30Z"
+        f"1wall 6targets small | Trained: {expected_training_at} | Analyzed: 2026-08-09T09:12:30Z"
     )
     assert "run:" not in item["presentation_label"]
     assert "analysis:" not in item["presentation_label"]
@@ -441,8 +441,8 @@ async def test_session_list_projects_safe_presentation_label_with_training_and_c
 
 @pytest.mark.asyncio
 async def test_session_training_at_matches_kovaak_run_stem_local_time(tmp_path: Path):
-    """训练时间口径统一：source_key 词干含对局本地时间时，sessions 视图不再用
-    created_at（批次发现时间），而是与 /kovaak-runs 同源。"""
+    """Unified training-time convention: when the source_key stem contains the match's local time, the sessions view no longer uses
+    created_at (batch discovery time), but uses the same source as /kovaak-runs."""
     user_id = "u_training_at_stem"
     stats = tmp_path / "private Stats.csv"
     stats.write_text("seed", encoding="utf-8")
@@ -732,12 +732,12 @@ async def test_visual_evidence_failure_does_not_disable_managed_mp4_replay(
     ),
     [
         pytest.param(
-            # 历史 input_native 分析（结果里没有 mp4 证据）：本档无回放是事实。
+            # Legacy input_native analysis (no mp4 evidence in the result): this tier genuinely has no replay.
             "input_native", False, False, "native_only",
             "input_native_has_no_visual_replay", id="legacy-native-only",
         ),
         pytest.param(
-            # input_native 有 mp4 证据但托管文件已丢：诚实报视频不可用。
+            # input_native has mp4 evidence but the managed file is gone: honestly report video unavailable.
             "input_native", True, True, "unavailable",
             "run_owned_video_unavailable", id="input-native-missing-mp4",
         ),
@@ -795,10 +795,10 @@ async def test_analysis_detail_replay_gate_rejects_non_seekable_cases(
 
 @pytest.mark.asyncio
 async def test_input_native_with_managed_mp4_stays_replayable(tmp_path: Path):
-    """回放与档位解耦：input_native 有托管 MP4 时同样可回放（PRD §14）。
+    """Replay is decoupled from tier: input_native is also replayable when it has a managed MP4 (PRD §14).
 
-    档位收敛后 input_native 接手"有视频但无遥测"的局，MP4 只承担回放；
-    这里钉住"档位不再是回放的否决条件"。
+    After tier consolidation, input_native takes over rounds with "video but no telemetry"; the MP4 serves only for replay;
+    this pins down that "tier is no longer a veto condition for replay".
     """
     user_id = "u_replay_input_native"
     sid, _, _, _, _ = await _seed_v2_history_analysis(
@@ -988,7 +988,7 @@ async def test_delete_running_session_rejected():
         resp = await client.delete(f"/api/sessions/{sid}")
 
     assert resp.status_code == 409
-    # B1：SessionNotDeletable 对外转 session 域稳定码。
+    # B1: SessionNotDeletable is exposed externally as a stable session-domain code.
     assert resp.json()["detail"]["code"] == "session.delete_active"
     assert await queue.get_session(sid) is not None
 
@@ -1009,7 +1009,7 @@ async def test_delete_queued_session_rejected():
         resp = await client.delete(f"/api/sessions/{sid}")
 
     assert resp.status_code == 409
-    # B1：SessionNotDeletable 对外转 session 域稳定码。
+    # B1: SessionNotDeletable is exposed externally as a stable session-domain code.
     assert resp.json()["detail"]["code"] == "session.delete_active"
     assert await queue.get_session(sid) is not None
 
@@ -1017,7 +1017,7 @@ async def test_delete_queued_session_rejected():
         await queue.delete_session(sid, "u1")
 
 
-# --- [perf PY-2 2026-10-11] /sessions 投影不跑在事件循环线程上 ---
+# --- [perf PY-2 2026-10-11] /sessions projection does not run on the event loop thread ---
 
 @pytest.mark.asyncio
 async def test_list_sessions_projection_runs_off_event_loop(monkeypatch):
@@ -1034,7 +1034,7 @@ async def test_list_sessions_projection_runs_off_event_loop(monkeypatch):
     monkeypatch.setattr(queue, "_all_sessions", spy_all_sessions)
     rows = await queue.list_sessions("nobody-history-offloop")
     assert isinstance(rows, list)
-    assert seen_tids, "_all_sessions 未被调用"
+    assert seen_tids, "_all_sessions was not called"
     assert all(tid != loop_tid for tid in seen_tids), (
-        "History /sessions 的同步目录扫描+run 读仍在事件循环线程上执行",
+        "History /sessions synchronous directory scan + run reads still execute on the event loop thread",
     )

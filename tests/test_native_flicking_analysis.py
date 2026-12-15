@@ -215,9 +215,9 @@ def test_stats_only_run_aligns_via_frozen_window_without_performance():
         canonical_window=frozen_window,
     )
 
-    # CSV-only run（KovaaK 不产 .perf）：对齐走冻结 canonical 窗口，分析照常
-    # 出完整 kinematics/flick 指标；performance 源以 availability=missing 诚实
-    # 呈现，事件时间线缺席进 limitations，绝不冒充 available。
+    # CSV-only run (KovaaK does not produce .perf): alignment uses the frozen canonical window, analysis proceeds as usual
+    # and outputs full kinematics/flick metrics; the performance source is honestly
+    # presented as availability=missing, the absent event timeline goes into limitations, never posing as available.
     assert result["status"] == "available"
     assert result["evidence"]["sources"]["performance"]["availability"] == "missing"
     assert "performance_events_unavailable" in result["limitations"]

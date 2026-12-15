@@ -1,7 +1,7 @@
-"""worker 接入外部遥测 producer 的行为合同（telemetry_multimodal 切片）。
+"""Behavior contract for the worker consuming an external telemetry producer (telemetry_multimodal slice).
 
-覆盖遥测投影、对齐回执、缺失输入的降级原因，以及无视频时的分析结果。旁车数据为手工构造的最小 1 轮 fixture
-（不依赖真实大文件；真实数据链路由 kovaak_tracker/test_telemetry_signals 覆盖）。
+Covers telemetry projection, alignment receipts, degrade reasons for missing inputs, and analysis results without video. Sidecar data is a hand-built minimal 1-round fixture
+(does not depend on real large files; the real data pipeline is covered by kovaak_tracker/test_telemetry_signals).
 """
 
 from __future__ import annotations
@@ -19,7 +19,7 @@ from webapp.backend.contracts import ANALYSIS_RESULT_V2_SCHEMA_VERSION
 
 
 def _data_root() -> Path:
-    """conftest 的隔离测试数据根（每测重置）。"""
+    """Isolated test data root from conftest (reset per test)."""
     return file_store._data_root()
 
 
@@ -46,7 +46,7 @@ def _sha256(payload: bytes) -> str:
 
 
 def _scenario_resolution() -> dict:
-    """continuous_tracking 的 active dispatch 分辨率（照抄 test_worker 夹具口径）。"""
+    """Active dispatch resolution for continuous_tracking (copied verbatim from the test_worker fixture convention)."""
     return {
         "schema_version": "scenario_resolution.v1",
         "scenario_hash": "fixture-hash",
@@ -77,7 +77,7 @@ def _scenario_resolution() -> dict:
 
 
 def _sidecar_payloads() -> dict[str, bytes]:
-    """1 轮最小旁车：静止单目标死在视口中心，一次点击，0.5s @~60Hz。"""
+    """Minimal 1-round sidecar: a single static target fixed dead-center in the viewport, one click, 0.5s @~60Hz."""
     views = b"".join(
         (
             '{"t": %.3f, "pos": [0.0, 0.0, 0.0], "rot": [0.0, 0.0, 0.0], "fov": 103.0}\n'
@@ -111,7 +111,7 @@ def _write_frozen_external_run(
     alignment_accepted: bool = True,
     round_verdicts: dict | None = None,
 ) -> Path:
-    """在 DATA_ROOT 里落一个冻结 ext 目录 + meta.json（对齐回执可切换）。"""
+    """Write a frozen ext directory + meta.json under DATA_ROOT (alignment receipt is switchable)."""
     ext_dir = tmp_data_root / "external" / EXTERNAL_RUN_ID
     ext_dir.mkdir(parents=True)
     payloads = _sidecar_payloads()
@@ -350,8 +350,8 @@ async def _run_process_one(
     native_analysis=None,
     dynamic_analysis=None,
 ):
-    """跑一次 process_one，返回 result 与各 mock。queue 与重活全部隔离；
-    传 None 的分析函数不 patch（走真实实现）。"""
+    """Run process_one once, returning result and the mocks. The queue and heavy work are fully isolated;
+    analysis functions passed as None are not patched (they use the real implementation)."""
     from contextlib import ExitStack
 
     completed: list[dict] = []
@@ -424,8 +424,8 @@ async def _run_process_one(
 
 @pytest.mark.asyncio
 async def test_available_telemetry_uses_producer_without_cv():
-    """①遥测源 available：producer 产出 visual_result，CV 子进程不被触发，
-    tracking family adapter 消费 producer 产物并给出真实 metric records。"""
+    """① Telemetry source available: the producer emits visual_result, the CV subprocess is not triggered,
+    and the tracking family adapter consumes the producer output and yields real metric records."""
     ext_dir = _write_frozen_external_run(_data_root())
     job = _telemetry_job(ext_dir)
 
@@ -482,8 +482,8 @@ async def test_available_telemetry_uses_producer_without_cv():
 
 @pytest.mark.asyncio
 async def test_producer_failure_with_video_still_lands_outcome_only():
-    """②producer 抛错 + video 可用：CV 已退役（2026-10-24），不再回退 CV，
-    直接 outcome_only + external_telemetry_unavailable:<code>。"""
+    """② producer raises + video available: CV is retired (2026-10-24), no longer falls back to CV,
+    goes straight to outcome_only + external_telemetry_unavailable:<code>."""
     ext_dir = _write_frozen_external_run(_data_root())
     job = _telemetry_job(ext_dir)
     job["video_path"] = "managed.mp4"
@@ -509,8 +509,8 @@ async def test_producer_failure_with_video_still_lands_outcome_only():
 
 @pytest.mark.asyncio
 async def test_alignment_rejected_manifest_lands_outcome_only():
-    """③merge_manifest.alignment.accepted=false：真实 producer 闸门拒绝；
-    CV 已退役，直接 outcome_only + 降级标记。"""
+    """③merge_manifest.alignment.accepted=false: the real producer gate rejects;
+    CV is retired, so go straight to outcome_only + degraded marker."""
     ext_dir = _write_frozen_external_run(_data_root(), alignment_accepted=False)
     job = _telemetry_job(ext_dir)
     job["video_path"] = "managed.mp4"
@@ -539,9 +539,9 @@ async def test_alignment_rejected_manifest_lands_outcome_only():
 
 @pytest.mark.asyncio
 async def test_round_rejected_verdict_lands_outcome_only():
-    """③b [fix 2026-10-04] 逐轮部分验收：manifest.alignment.accepted=true 但该轮
-    round_verdicts=false（merge 端 session 级双挂、本轮流脏）→ 投影前拒绝；
-    CV 已退役，直接 outcome_only + telemetry_alignment_round_rejected。"""
+    """③b [fix 2026-10-04] Per-round partial acceptance check: manifest.alignment.accepted=true but this round's
+    round_verdicts=false (session-level dual attach on merge side, this round's stream dirty) → rejected before projection;
+    CV is retired, so go straight to outcome_only + telemetry_alignment_round_rejected."""
     ext_dir = _write_frozen_external_run(
         _data_root(), round_verdicts={"1": False})
     job = _telemetry_job(ext_dir)
@@ -571,7 +571,7 @@ async def test_round_rejected_verdict_lands_outcome_only():
 
 @pytest.mark.asyncio
 async def test_producer_failure_without_video_lands_outcome_only():
-    """producer 抛错且无 video：不空转 CV，直接 outcome_only + 降级标记。"""
+    """producer raises and no video: no busy-spin CV, go straight to outcome_only + degraded marker."""
     ext_dir = _write_frozen_external_run(_data_root())
     job = _telemetry_job(ext_dir)
 
@@ -591,8 +591,8 @@ async def test_producer_failure_without_video_lands_outcome_only():
 
 @pytest.mark.asyncio
 async def test_without_telemetry_source_lands_outcome_only():
-    """④无遥测源：不碰 producer；CV 已退役（2026-10-24），直接 outcome_only
-    + telemetry_source_unavailable 降级标记。"""
+    """④ No telemetry source: don't touch producer; CV is retired (2026-10-24), go straight to outcome_only
+    + telemetry_source_unavailable degraded marker."""
     ext_dir = _write_frozen_external_run(_data_root())
     job = _telemetry_job(ext_dir, with_telemetry=False)
     job["video_path"] = "managed.mp4"
@@ -614,8 +614,8 @@ async def test_without_telemetry_source_lands_outcome_only():
 
 
 def test_history_trends_treats_telemetry_and_cv_profiles_incomparable():
-    """档位归一后遥测与 CV 不混档：producer 档案 ref 不同即判不可比，
-    同为遥测（同 ref）时档案层不阻拦。"""
+    """After tier normalization, telemetry and CV don't mix tiers: differing producer profile refs mean incomparable;
+    when both are telemetry (same ref), the profile layer doesn't block."""
     from webapp.backend.history_trends import _family_comparability_reason
 
     metric = {"condition_refs": ["c1"]}
@@ -643,7 +643,7 @@ def test_history_trends_treats_telemetry_and_cv_profiles_incomparable():
 
 
 def _static_scenario_resolution() -> dict:
-    """native_flicking.v1 的 active dispatch 分辨率（static_clicking family）。"""
+    """Active dispatch resolution for native_flicking.v1 (static_clicking family)."""
     resolution = _scenario_resolution()
     resolution.update({
         "aim_family": "static_clicking",
@@ -656,7 +656,7 @@ def _static_scenario_resolution() -> dict:
 
 
 def _native_result_stub() -> dict:
-    """run_native_analysis 的最小桩：deterministic available（partial 判定前提）。"""
+    """Minimal stub for run_native_analysis: deterministic available (prerequisite for the partial verdict)."""
     return {
         "status": "available",
         "analysis_type": "flicking",
@@ -676,9 +676,9 @@ def _native_result_stub() -> dict:
 
 @pytest.mark.asyncio
 async def test_telemetry_without_video_records_missing_mp4_and_partial_outcome():
-    """P1-2：telemetry_multimodal 档 native 分支 + 未挂视频 + producer 成功——
-    evidence mp4 不得假标 available（按真实情况记 missing，与 artifact manifest
-    同词汇），queue 的 partial_outcome 判定（读 evidence mp4）据此正确落 partial。"""
+    """P1-2: native branch of the telemetry_multimodal tier + no video attached + producer succeeds --
+    evidence mp4 must not be falsely marked available (record missing per the actual state, same vocabulary as the artifact manifest),
+    so the queue's partial_outcome verdict (which reads evidence mp4) correctly lands on partial."""
     from webapp.backend import queue
 
     ext_dir = _write_frozen_external_run(_data_root())
@@ -729,7 +729,7 @@ async def test_telemetry_without_video_records_missing_mp4_and_partial_outcome()
 
 @pytest.mark.asyncio
 async def test_tracking_adapter_timeout_falls_back_to_outcome_only():
-    """跟枪分析超过时限时保留 outcome_only 和明确的降级原因。"""
+    """When tracking analysis exceeds the time limit, keep outcome_only along with an explicit degrade reason."""
     ext_dir = _write_frozen_external_run(_data_root())
     job = _telemetry_job(ext_dir)
 
@@ -751,8 +751,8 @@ async def test_tracking_adapter_timeout_falls_back_to_outcome_only():
 
 
 def _baseline_scenario_resolution(aim_family: str) -> dict:
-    """baseline 档分辨率（telemetry_observed 分类、unlisted——0901 真机 33/34
-    session 快照口径）：dispatch 落 {family}.baseline.v1。"""
+    """Baseline-tier resolution (telemetry_observed classification, unlisted -- matching the 0901 real-device 33/34
+    session snapshot basis): dispatch lands on {family}.baseline.v1."""
     resolution = _scenario_resolution()
     resolution.update({
         "aim_family": aim_family,
@@ -779,7 +779,7 @@ def _baseline_scenario_resolution(aim_family: str) -> dict:
 
 
 def _dynamic_family_fixture() -> dict:
-    """run_dynamic_clicking_analysis 的最小桩（形状对齐 _family_fixture）。"""
+    """Minimal stub for run_dynamic_clicking_analysis (shape aligned with _family_fixture)."""
     metric_key = "dynamic_clicking.normalized_click_error"
     fixture = _family_fixture()
     fixture.update({
@@ -798,9 +798,9 @@ def _dynamic_family_fixture() -> dict:
 
 @pytest.mark.asyncio
 async def test_baseline_dispatch_with_telemetry_uses_producer():
-    """baseline 档 + 遥测源：producer 被调用（真值投影进 evidence 链），
-    CV 子进程不触发，结果保持 baseline 档且无降级标记（0901 真机 33/34
-    静默跳过遥测的回归）。"""
+    """baseline tier + telemetry source: producer is called (ground truth projected into the evidence chain),
+    CV subprocess is not triggered, result stays at baseline tier with no degraded flag (regression of 0901 real-machine 33/34
+    silently skipping telemetry)."""
     ext_dir = _write_frozen_external_run(_data_root())
     job = _telemetry_job(ext_dir)
     job["input_snapshot"]["scenario_resolution"] = _baseline_scenario_resolution(
@@ -826,9 +826,9 @@ async def test_baseline_dispatch_with_telemetry_uses_producer():
 
 @pytest.mark.asyncio
 async def test_baseline_producer_failure_lands_outcome_only_with_marker():
-    """baseline 档 + producer 失败 + video 可用：CV 已退役（2026-10-24），
-    不再回退 CV 子进程；结果带 external_telemetry_unavailable 降级标记
-    （_mark_telemetry_fallback），baseline 输入运动学照常产出。"""
+    """baseline tier + producer failure + video available: CV has been retired (2026-10-24),
+    no longer fall back to the CV subprocess; the result carries the external_telemetry_unavailable degraded marker
+    (_mark_telemetry_fallback), and baseline input kinematics are still produced as usual."""
     ext_dir = _write_frozen_external_run(_data_root())
     job = _telemetry_job(ext_dir)
     job["input_snapshot"]["scenario_resolution"] = _baseline_scenario_resolution(
@@ -856,8 +856,8 @@ async def test_baseline_producer_failure_lands_outcome_only_with_marker():
 
 @pytest.mark.asyncio
 async def test_baseline_without_telemetry_keeps_previous_path():
-    """baseline 档无遥测源：不碰 producer 也不碰 CV 视觉管线，行为与改动前
-    完全一致（generic 视觉链路不在本测范围）。"""
+    """baseline tier without telemetry source: touches neither the producer nor the CV visual pipeline; behavior is identical to before
+    the change (the generic visual path is out of scope for this test)."""
     ext_dir = _write_frozen_external_run(_data_root())
     job = _telemetry_job(ext_dir, with_telemetry=False)
     job["input_snapshot"]["scenario_resolution"] = _baseline_scenario_resolution(
@@ -879,9 +879,9 @@ async def test_baseline_without_telemetry_keeps_previous_path():
 
 @pytest.mark.asyncio
 async def test_static_native_without_telemetry_degrades_visual_without_cv():
-    """static（native_flicking.v1）无遥测源：producer 不被调用；CV 已退役
-    （2026-10-24），visual validation 以 telemetry_source_unavailable 降级，
-    native 输入运动学照常产出。"""
+    """static (native_flicking.v1) without telemetry source: producer is not called; CV is retired
+    (2026-10-24), visual validation degrades with telemetry_source_unavailable,
+    native input kinematics are still produced as usual."""
     ext_dir = _write_frozen_external_run(_data_root())
     job = _telemetry_job(ext_dir, with_telemetry=False)
     job["input_snapshot"]["scenario_resolution"] = _static_scenario_resolution()
@@ -903,8 +903,8 @@ async def test_static_native_without_telemetry_degrades_visual_without_cv():
 
 @pytest.mark.asyncio
 async def test_static_native_with_telemetry_uses_producer():
-    """static（native_flicking.v1）+ 遥测源：producer 被调用、CV 子进程不触发
-    （既有接线的分支级回归锚点）。"""
+    """static (native_flicking.v1) + telemetry source: producer is called, CV subprocess is not triggered
+    (branch-level regression anchor for existing wiring)."""
     ext_dir = _write_frozen_external_run(_data_root())
     job = _telemetry_job(ext_dir)
     job["input_snapshot"]["scenario_resolution"] = _static_scenario_resolution()
@@ -927,8 +927,8 @@ async def test_static_native_with_telemetry_uses_producer():
 
 @pytest.mark.asyncio
 async def test_dynamic_dispatch_with_telemetry_uses_producer():
-    """dynamic（dynamic_clicking.v1）+ 遥测源：producer 被调用、CV 子进程不
-    触发，family adapter 消费 producer 产物（既有接线的分支级回归锚点）。"""
+    """dynamic (dynamic_clicking.v1) + telemetry source: producer is called, CV subprocess is not
+    triggered, family adapter consumes the producer artifact (branch-level regression anchor for existing wiring)."""
     ext_dir = _write_frozen_external_run(_data_root())
     job = _telemetry_job(ext_dir)
     resolution = _static_scenario_resolution()
@@ -969,10 +969,10 @@ async def test_dynamic_dispatch_with_telemetry_uses_producer():
 
 
 def test_replay_ignores_overwritten_shared_rounds_index():
-    """跨局污染产品级回归：重放冻结 run 时，merge_manifest 指向的共享
-    rounds_index 已被后续导入覆盖（同 round 号、同 file 名、不同 t_start 与
-    targets）。producer 身份必须只来自本局 meta——与共享索引文件不存在时的
-    输出规范化 JSON 逐位一致。"""
+    """Product-level regression for cross-round contamination: when replaying a frozen run, the shared
+    rounds_index pointed to by merge_manifest has been overwritten by a later import (same round number, same file name, different t_start and
+    targets). Producer identity must come only from this round's meta -- identical bit-for-bit to the
+    normalized JSON output produced when the shared index file does not exist."""
     ext_dir = _write_frozen_external_run(_data_root())
     shared_index = _data_root() / "external" / "shared-rounds-index.json"
     shared_index.write_text(json.dumps({
@@ -1021,12 +1021,12 @@ def test_replay_ignores_overwritten_shared_rounds_index():
 
 
 def test_frozen_origin_t_anchor_corrected():
-    """[fix 2026-10-05e] 前垫场景 origin_t 锚校正：帧域局窗起点 = canonical
-    窗起点 − epoch 锚。锚优先 alignment.t0_epoch_from_index（精确），缺失回落
-    meta.time.epoch_anchor.epoch_start_est（文件名 est ±1s），都缺 → 不写
-    origin_t（producer 回退 t_start 旧语义）。旧语义把 rounds_index 轮起点
-    （带采集前垫）当原点，canonical 窗整体偏早（run 54095 实测偏早 7.88s：
-    截入局前垃圾段、丢局末击杀、混入自然收尾段误判 kill）。"""
+    """[fix 2026-10-05e] Pre-padded scenario origin_t anchor correction: frame-domain round window start = canonical
+    window start − epoch anchor. Anchor prefers alignment.t0_epoch_from_index (exact); if missing, falls back to
+    meta.time.epoch_anchor.epoch_start_est (filename est ±1s); if both missing → don't write
+    origin_t (producer falls back to the old t_start semantics). The old semantics took the rounds_index round start
+    (including capture pre-padding) as the origin, so the canonical window was shifted early overall (run 54095 measured 7.88s early:
+    cut in the pre-round junk segment, dropped end-of-round kills, and mixed in the natural ending segment, which was misjudged as a kill)."""
     ext_dir = _write_frozen_external_run(_data_root())
     job = _telemetry_job(ext_dir)
     window = dict(CANONICAL_WINDOW)

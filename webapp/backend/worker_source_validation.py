@@ -141,10 +141,10 @@ def _managed_video_stat_fingerprint(path: str) -> tuple[int, int] | None:
 def _establish_managed_video_baseline(
     job: dict, input_mode: str,
 ) -> tuple[int, int] | None:
-    """Job 起始验证：全量读+SHA256 定约一次，并固定该刻的 (size, mtime_ns)。
+    """Job start validation: one full read + SHA256 to establish the contract, and pin the (size, mtime_ns) at that moment.
 
-    返回 None = 无托管视频合同（无基线可言），或定约期间 stat 指纹漂移
-    （此时后续复核一律走全量哈希路径，语义与旧实现一致）。
+    Returns None = no managed video contract (no baseline to speak of), or the stat fingerprint drifted while establishing the contract
+    (in which case all later re-checks take the full hash path, same semantics as the old implementation).
     """
     contract = _managed_video_contract(job, input_mode)
     if contract is None:
@@ -161,11 +161,11 @@ def _establish_managed_video_baseline(
 def _assert_managed_video_matches_snapshot_with_baseline(
     job: dict, input_mode: str, baseline: tuple[int, int] | None,
 ) -> None:
-    """基线后的阶段复核：stat 命中基线即零读通过；漂移回退一次全量哈希。
+    """Post-baseline stage re-check: if stat matches the baseline, pass with zero reads; on drift, fall back to one full hash.
 
-    mtime_ns 非严格稳定（见本模块 :51-54 注释），所以语义是「漂移即触发
-    一次重哈希」而不是宣称 stat 等价于内容校验；文件由冻结步骤一次写入、
-    无人合法改写，未漂移即与基线全量哈希时的内容一致。
+    mtime_ns is not strictly stable (see the comment at :51-54 in this module), so the semantics are 'drift triggers
+    one rehash' rather than claiming stat is equivalent to content verification; the file is written once by the freeze step,
+    and nobody legitimately rewrites it, so no drift means the content matches what was fully hashed at baseline.
     """
     contract = _managed_video_contract(job, input_mode)
     if contract is None:

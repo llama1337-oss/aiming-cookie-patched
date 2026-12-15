@@ -1,12 +1,12 @@
-"""诊断读图语境层（sce_reading）测试。
+"""Tests for the diagnosis scenario-reading context layer (sce_reading).
 
-先于实现编写。覆盖：
-- 真实场景验收：pasu small reload → 动态点击/确认与速度匹配 + 击杀回弹经济；
-  1w2ts reload → 训练语义=静态点击（换位式），参数事实层如实保留 Mimic 横跳配置
-  （实现机制≠训练语义折算判据，用户裁决 2026-10-07）。
-- 引用链纪律：躺尸配置（BotCharacters 调色板里但不在 AddedBots 体验里）不进结论。
-- fail-open：.sce 缺失/垃圾字节/名字不匹配 → unavailable，绝不抛异常阻塞分析。
-- 空间分布档/经济结构/语义折算矩阵（合成 fixture，边界精确）。
+Written before the implementation. Covers:
+- Real scenario acceptance check: pasu small reload → dynamic clicking/confirmation and speed matching + kill-rebound economy;
+  1w2ts reload → training semantics = static clicking (reposition style), parameter fact layer faithfully keeps the Mimic strafe-jump config
+  (implementation mechanism ≠ criterion for training-semantics mapping, user ruling 2026-10-07).
+- Reference-chain discipline: dormant configs (in the BotCharacters palette but not in the AddedBots experience) do not enter conclusions.
+- fail-open: .sce missing/garbage bytes/name mismatch → unavailable, never raise exceptions that block analysis.
+- Spatial distribution tiers/economy structure/semantic mapping matrix (synthetic fixtures, exact boundaries).
 """
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ import pytest
 
 from kovaak_tracker import sce_reading
 
-# 真实场景验收文件（本机 KovaaK 目录；缺失时对应测试自动 skip）
+# Real scenario acceptance-check files (local KovaaK directory; corresponding tests auto-skip when missing)
 _PASU_SCE = Path(
     r"E:\SteamLibrary\steamapps\workshop\content\824270\1701254068\pasu small reload.sce"
 )
@@ -36,12 +36,12 @@ def _load_sce(path: Path) -> bytes | None:
 def _requires_real_sce(path: Path) -> bytes:
     data = _load_sce(path)
     if data is None:
-        pytest.skip(f"本机不存在 {path.name}，真实场景验收仅在装有 KovaaK 的机器上运行")
+        pytest.skip(f"{path.name} does not exist on this machine; real scenario acceptance checks only run on machines with KovaaK installed")
     return data
 
 
 # ---------------------------------------------------------------------------
-# 合成 .sce 工厂（键序仿真实文件；Map Data 用 Reflex 原始缩进格式）
+# Synthetic .sce factory (key order mimics real files; Map Data uses Reflex's raw indentation format)
 # ---------------------------------------------------------------------------
 
 def _sce_text(
@@ -169,7 +169,7 @@ def _sce_text(
 
 
 # ---------------------------------------------------------------------------
-# 真实场景验收（本机有 .sce 时运行）
+# Real-scenario acceptance check (runs when a local .sce is present)
 # ---------------------------------------------------------------------------
 
 def test_pasu_small_reload_reads_dynamic_clicking_with_kill_ammo_economy():
@@ -179,38 +179,38 @@ def test_pasu_small_reload_reads_dynamic_clicking_with_kill_ammo_economy():
     )
     assert d["availability"] == "available"
     assert d["schema_version"] == "scenario_reading_descriptor.v1"
-    # 训练语义：移动靶 + 半自动 + 击杀计分 → 动态点击（确认与速度匹配系）
+    # Training semantics: moving target + semi-auto + kill scoring → dynamic clicking (confirm & speed-matching family)
     assert d["training"]["semantics"] == "dynamic_clicking"
     assert d["training"]["primary_domain"] == "confirm_timing"
     assert "smooth_tracking" in d["training"]["domains"]
-    # 经济结构：mag7 + AmmoReloadedOnKill 7 → 弹药经济型（命中即续航）；
-    # 弹药回弹必须读 Weapon Profile.AmmoReloadedOnKill，不是 header.TimeRefilledByKill
+    # Economy structure: mag7 + AmmoReloadedOnKill 7 → ammo economy (hits sustain ammo);
+    # ammo refill must read Weapon Profile.AmmoReloadedOnKill, not header.TimeRefilledByKill
     assert d["economy"]["scoring_camp"] == "kill"
     assert d["economy"]["structures"] == ["ammo_economy"]
     assert d["economy"]["ammo"]["magazine_max"] == 7
     assert d["economy"]["ammo"]["ammo_reloaded_on_kill"] == 7
-    # 参数事实：主靶 react 移动（MaxSpeed 1300）+ 跳跃浮空（Gravity 1 / JumpVelocity 1300）
+    # Parameter facts: primary target react moves (MaxSpeed 1300) + jumps airborne (Gravity 1 / JumpVelocity 1300)
     target = d["parameter_facts"]["targets"][0]
     assert target["character"]["name"] == "react"
     assert target["character"]["max_speed"] == 1300.0
     assert target["character"]["gravity"] == 1.0
     assert target["character"]["jump_velocity"] == 1300.0
     assert target["dodge"]["lr_time_change_s"] == [2.0, 10.0]
-    # 玩家武器 pistol：半自动 0.1s、mag7、击杀回弹 7
+    # Player weapon pistol: semi-auto 0.1s, mag7, kill refill 7
     weapon = d["parameter_facts"]["player_weapon"]
     assert weapon["name"] == "pistol"
     assert weapon["category"] == "SemiAuto"
     assert weapon["magazine_max"] == 7
     assert weapon["ammo_reloaded_on_kill"] == 7
-    # 空间分布：出生网格 span 760uu → 中等档
+    # Spatial distribution: spawn grid span 760uu → medium tier
     assert d["space"]["tier"] == "medium"
     assert d["space"]["basis"] == "player_spawn_grid"
     assert d["space"]["spawn_count"] == 67
-    # 证据链：每条结论挂键名+值；弹药回弹证据指向 AmmoReloadedOnKill
+    # Evidence chain: each conclusion carries key name + value; ammo refill evidence points to AmmoReloadedOnKill
     evidence_keys = {row["key"] for row in d["mechanism_evidence"]}
     assert "Weapon Profile.AmmoReloadedOnKill" in evidence_keys
     assert "Character Profile.MaxSpeed" in evidence_keys
-    # 引用链：AddedBots 5 个 test.bot；躺尸配置为空
+    # Reference chain: AddedBots has 5 test.bot; dormant profiles empty
     assert d["parameter_facts"]["bot_count"] == 5
     assert d["parameter_facts"]["dormant_profiles"] == []
 
@@ -221,12 +221,12 @@ def test_1w2ts_reload_mimic_dodge_is_reposition_static_clicking():
         data, display_name="1w2ts reload",
     )
     assert d["availability"] == "available"
-    # 折算判据（用户裁决 2026-10-07）：主靶 MaxSpeed=0 + hp1 + 击杀计分——
-    # 挂着横跳配置但呈现效果是"点完一个、另一个换位置出现"→ 静态点击（换位式）
+    # Conversion criterion (user ruling 2026-10-07): primary target MaxSpeed=0 + hp1 + kill scoring --
+    # has a strafe-dodge profile attached but the effect is 'click one, another reappears elsewhere' → static clicking (reposition style)
     assert d["training"]["semantics"] == "static_clicking"
     assert d["training"]["semantics_basis"] == "reposition_style"
     assert d["training"]["primary_domain"] == "static_positioning"
-    # 参数事实层如实保留：主靶引用 Mimic 横跳配置（LR 0.2–0.5 + Jump 0.5 + Mimic）
+    # Parameter-facts layer preserved as-is: primary target references Mimic dodge profile (LR 0.2–0.5 + Jump 0.5 + Mimic)
     target = d["parameter_facts"]["targets"][0]
     assert target["dodge"]["name"] == "Mimic"
     assert target["dodge"]["lr_time_change_s"] == [0.2, 0.5]
@@ -235,13 +235,13 @@ def test_1w2ts_reload_mimic_dodge_is_reposition_static_clicking():
     assert target["dodge"]["movement_inert"] is True
     assert target["character"]["max_speed"] == 0.0
     assert target["character"]["max_health"] == 1.0
-    # 经济结构：mag4 + 击杀回弹 4
+    # Economy structure: mag4 + kill refill 4
     assert d["economy"]["scoring_camp"] == "kill"
     assert d["economy"]["structures"] == ["ammo_economy"]
     assert d["economy"]["ammo"]["magazine_max"] == 4
     assert d["economy"]["ammo"]["ammo_reloaded_on_kill"] == 4
-    # 引用链纪律：250ms–500ms 自毁 bot 挂在 BotCharacters 调色板里但不在
-    # AddedBots 体验里 → 躺尸配置，其 Self Destruct 不进任何结论
+    # Reference-chain discipline: 250ms–500ms self-destruct bots sit in the BotCharacters palette but are not in
+    # the AddedBots experience → dormant profiles; their Self Destruct enters no conclusion
     dormant_names = {
         entry["profile"] for entry in d["parameter_facts"]["dormant_profiles"]
     }
@@ -249,10 +249,10 @@ def test_1w2ts_reload_mimic_dodge_is_reposition_static_clicking():
     evidence_text = " ".join(
         str(row.get("claim", "")) for row in d["mechanism_evidence"]
     )
-    assert "自毁" not in evidence_text
-    # 空间分布：出生网格 span 1920uu → 宽分布（长距离拉枪链）
+    assert "self-destruct" not in evidence_text
+    # Spatial distribution: spawn grid span 1920uu → wide distribution (long-distance flick chain)
     assert d["space"]["tier"] == "wide"
-    # 语义折算证据挂参数：MaxSpeed=0 + hp1 + 击杀计分
+    # Semantic conversion evidence carries parameters: MaxSpeed=0 + hp1 + kill scoring
     evidence = {
         row["key"]: row["value"] for row in d["mechanism_evidence"]
     }
@@ -260,7 +260,7 @@ def test_1w2ts_reload_mimic_dodge_is_reposition_static_clicking():
 
 
 # ---------------------------------------------------------------------------
-# fail-open：缺失/垃圾/名字不匹配 → unavailable，不抛异常
+# fail-open: missing/garbage/name mismatch → unavailable, no exception raised
 # ---------------------------------------------------------------------------
 
 def test_missing_scenario_returns_unavailable_descriptor(tmp_path):
@@ -297,12 +297,12 @@ def test_empty_bytes_fail_open():
 
 
 # ---------------------------------------------------------------------------
-# 引用链纪律：躺尸配置不读；AddedBots 是体验锚
+# Reference-chain discipline: dormant (unreferenced) configs are not read; AddedBots is the experience anchor
 # ---------------------------------------------------------------------------
 
 def test_palette_only_dodge_profile_is_dormant_and_unused():
-    # synth.bot 只引用 synthdodge；dormantdodge 挂在 BotCharacters 的
-    # ghost.bot（未 Added）名下 → 躺尸，结论只允许来自 synthdodge
+    # synth.bot references only synthdodge; dormantdodge hangs under ghost.bot in BotCharacters
+    # (not Added) → dormant, so conclusions may only come from synthdodge
     extra_dodge = (
         "[Dodge Profile]\n"
         "Name=dormantdodge\n"
@@ -329,13 +329,13 @@ def test_palette_only_dodge_profile_is_dormant_and_unused():
     dormant = {e["profile"] for e in d["parameter_facts"]["dormant_profiles"]}
     assert "dormantdodge" in dormant
     assert "ghost" in dormant
-    # 结论只挂活动靶的变向参数
+    # Conclusions attach only to the active target's direction-change parameters
     assert len(d["parameter_facts"]["targets"]) == 1
     assert d["parameter_facts"]["targets"][0]["dodge"]["name"] == "synthdodge"
 
 
 def test_addedbots_activation_from_botcharacters_fallback():
-    # AddedBots 为空 → 回退 BotCharacters（fail-open，记录 basis）
+    # AddedBots empty → fall back to BotCharacters (fail-open, record basis)
     data = _sce_text(added_bots="", bot_characters="synth.bot")
     d = sce_reading.build_scenario_reading_descriptor(data, display_name="Synth A")
     assert d["availability"] == "available"
@@ -344,7 +344,7 @@ def test_addedbots_activation_from_botcharacters_fallback():
 
 
 # ---------------------------------------------------------------------------
-# 语义折算矩阵（实现机制≠训练语义）
+# Semantic conversion matrix (implementation mechanism ≠ training semantics)
 # ---------------------------------------------------------------------------
 
 def test_moving_target_semi_auto_kill_scores_as_dynamic_clicking():
@@ -376,7 +376,7 @@ def test_static_targets_without_kill_scoring_stay_plain_static():
 
 
 # ---------------------------------------------------------------------------
-# 空间分布档（词汇表域3：窄 <500 / 中等 500–1500 / 宽 >1500；无网格走 dodge 距离）
+# Spatial distribution tier (glossary domain 3: narrow <500 / medium 500–1500 / wide >1500; no grid falls back to dodge distance)
 # ---------------------------------------------------------------------------
 
 @pytest.mark.parametrize(
@@ -397,7 +397,7 @@ def test_space_tier_boundaries(spawn, expected_tier):
 
 
 def test_no_spawn_grid_falls_back_to_dodge_distance_band():
-    # 无 PlayerSpawn 实体的 Map Data：直接剥掉两个出生网格实体块
+    # Map Data without PlayerSpawn entities: strip out both spawn-grid entity blocks directly
     text = _sce_text().decode("utf-8")
     text = text.replace(
         "\t\ttype PlayerSpawn\n\t\tVector3 position 0.000000 0.000000 0.000000\n",
@@ -415,7 +415,7 @@ def test_no_spawn_grid_falls_back_to_dodge_distance_band():
 
 
 # ---------------------------------------------------------------------------
-# 经济结构形态（弹药经济型 / 乘数稀释型 / 无惩罚）
+# Economy structure shape (ammo-economy / multiplier-dilution / no penalty)
 # ---------------------------------------------------------------------------
 
 def test_economy_ammo_bounce_beats_multiplier_dilution():
@@ -449,11 +449,11 @@ def test_economy_miss_penalty_detected():
 
 
 # ---------------------------------------------------------------------------
-# 读盘入口：本地 Scenarios 优先，其次 workshop
+# Disk-read entry: local Scenarios first, then workshop
 # ---------------------------------------------------------------------------
 
 def test_read_scenario_reading_from_dirs_prefers_local_then_workshop(tmp_path):
-    # 仿真实布局：<root>/steamapps/common/<install> 与 <root>/steamapps/workshop
+    # Simulate the real layout: <root>/steamapps/common/<install> and <root>/steamapps/workshop
     install = tmp_path / "steamapps" / "common" / "FPSAimTrainer"
     local = install / "FPSAimTrainer" / "Saved" / "SaveGames" / "Scenarios"
     workshop = (
@@ -481,7 +481,7 @@ def test_read_scenario_reading_from_dirs_prefers_local_then_workshop(tmp_path):
 
 
 # ---------------------------------------------------------------------------
-# 施工单④⑤：判读档（reading_scope）与 Coach 摘要（scenario_reading_summary）
+# Work order ④⑤: reading tier (reading_scope) and Coach summary (scenario_reading_summary)
 # ---------------------------------------------------------------------------
 
 def _descriptor(**kwargs):
@@ -533,10 +533,10 @@ def test_summary_available_shape_and_lines():
     assert s["training"]["semantics"] == "static_clicking"
     assert s["economy"]["scoring_camp"] == "kill"
     assert 3 <= len(s["lines"]) <= 5
-    assert any("判读档" in line for line in s["lines"])
+    assert any("Reading scope" in line for line in s["lines"])
     en = sce_reading.scenario_reading_summary(d, locale="en-US")
     assert any("Reading scope" in line for line in en["lines"])
-    assert not any("判读档" in line for line in en["lines"])
+    assert not any(any("\u4e00" <= ch <= "\u9fff" for ch in line) for line in en["lines"])
 
 
 def test_summary_unavailable_fails_open():
@@ -546,5 +546,5 @@ def test_summary_unavailable_fails_open():
     assert s["availability"] == "unavailable"
     assert s["reading_scope"] == "generic"
     assert s["reason"] == "sce_not_found"
-    assert s["lines"] == ["读图语境不可用（sce_not_found）"]
+    assert s["lines"] == ["Scenario reading unavailable (sce_not_found)"]
     assert sce_reading.scenario_reading_summary(None)["reason"] == "descriptor_missing"

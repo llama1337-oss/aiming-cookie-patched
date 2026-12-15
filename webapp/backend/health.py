@@ -21,17 +21,17 @@ async def check_db_ready() -> bool:
         return False
 
 
-# B3 i18n：runtime-status message 双目录（code 是稳定枚举 ready/warming_up，
-# 前端字典键 coachRuntime.status.*；message 保留供老客户端/缺码兜底直读）。
+# B3 i18n: dual catalog for runtime-status messages (code is a stable enum ready/warming_up,
+# frontend dictionary keys coachRuntime.status.*; message is kept for old clients / direct-read fallback when code is missing).
 _RUNTIME_STATUS_MESSAGES = {
     "ready": {
-        "zh-CN": "教练引擎已就绪",
+        "zh-CN": "Coach engine is ready",
         "en-US": "Coach engine is ready",
     },
     "warming_up": {
         "zh-CN": (
-            "教练引擎准备中；首次回复可能较慢"
-            "（将连接常驻 sidecar 或走冷启动/较慢路径）"
+            "Coach engine is warming up; the first reply may be slower "
+            "(it will connect to the resident sidecar or take a cold-start path)"
         ),
         "en-US": (
             "Coach engine is warming up; the first reply may be slower "
@@ -44,7 +44,7 @@ _RUNTIME_STATUS_MESSAGES = {
 async def build_coach_runtime_status(locale: str = "zh-CN") -> dict[str, object]:
     """Coach UI / dev: sidecar readiness without failing like readyz.
 
-    B1：code 是稳定枚举（ready/warming_up）；B3 起 message 按 locale 出。
+    B1: code is a stable enum (ready/warming_up); since B3, message is emitted per locale.
     """
     sidecar_up = await check_sidecar_ready()
     code = "ready" if sidecar_up else "warming_up"

@@ -12,8 +12,8 @@ from kovaak_tracker.switching_analysis import (
 )
 
 ANALYSIS_REF = "analysis:switching:1"
-# f(103°) ≈ 763.63 px/rad：3° 锥 ≈ 40 px（小角近似）；fixture 用
-# 30 px（锥内）/ 100 px（锥外，~7.5°）避免边界抖动。
+# f(103°) ≈ 763.63 px/rad: 3° cone ≈ 40 px (small-angle approximation); fixture uses
+# 30 px (inside cone) / 100 px (outside cone, ~7.5°) to avoid boundary jitter.
 FOV = 103.0
 INSIDE_OFFSET_PX = 30.0
 OUTSIDE_OFFSET_PX = 100.0
@@ -46,7 +46,7 @@ def _crosshair(end_ms=1000):
 
 
 def _track(track_id, offsets):
-    """offsets: [(time_ms, x_offset_px)]，目标恒在准星水平线上。"""
+    """offsets: [(time_ms, x_offset_px)], the target always stays on the crosshair's horizontal line."""
     return {
         "track_ref": f"{ANALYSIS_REF}:target-track:{track_id}",
         "samples": [
@@ -109,7 +109,7 @@ def _lives(track_id, windows):
 
 
 def _alternation_payload():
-    """两目标交替：A 于 200ms 被杀，B 于 600ms 被杀；B 在 250ms 进锥并保持。"""
+    """Two targets alternating: A killed at 200ms, B killed at 600ms; B enters the cone at 250ms and stays."""
     track_a = _track("0", [(25, OUTSIDE_OFFSET_PX), (100, OUTSIDE_OFFSET_PX)])
     track_b = _track(
         "1",
@@ -118,9 +118,9 @@ def _alternation_payload():
             (125, OUTSIDE_OFFSET_PX),
             (150, OUTSIDE_OFFSET_PX),
             (175, OUTSIDE_OFFSET_PX),
-            (200, OUTSIDE_OFFSET_PX),  # leave 时刻：锥外（departure）
+            (200, OUTSIDE_OFFSET_PX),  # leave moment: outside the cone (departure)
             (225, OUTSIDE_OFFSET_PX),
-            (250, INSIDE_OFFSET_PX),   # acquire：进锥
+            (250, INSIDE_OFFSET_PX),   # acquire: enters the cone
             (275, INSIDE_OFFSET_PX),
             (300, INSIDE_OFFSET_PX),
             (325, INSIDE_OFFSET_PX),
@@ -134,7 +134,7 @@ def _alternation_payload():
             (525, INSIDE_OFFSET_PX),
             (550, INSIDE_OFFSET_PX),
             (575, INSIDE_OFFSET_PX),
-            (600, INSIDE_OFFSET_PX),  # 死亡时刻在锥内
+            (600, INSIDE_OFFSET_PX),  # inside the cone at the moment of death
         ],
     )
     payload = _payload(
@@ -160,7 +160,7 @@ def test_two_target_alternation_produces_one_observable_chain():
     assert row["settle_time_ms"] == 250
     assert row["transition_time_ms"] == 50
     assert row["settle_duration_ms"] == 0
-    # departure=(100,0) → arrival=(30,0)：直线位移 70 px，路径 70 px。
+    # departure=(100,0) → arrival=(30,0): straight-line displacement 70 px, path 70 px.
     assert row["transition_distance_px"] == pytest.approx(70.0)
     assert row["path_efficiency"] == pytest.approx(1.0)
     metrics = result["metrics"]
@@ -176,7 +176,7 @@ def test_two_target_alternation_produces_one_observable_chain():
 def test_registry_metric_refs_are_explicitly_unavailable_when_unobservable():
     result = analyze_target_switching_telemetry_v1(_alternation_payload())
     metrics = result["metrics"]
-    # 首发沿不可靠（P1-B）→ 占位 unavailable + limitation，不承诺数值。
+    # First-shot edge is unreliable (P1-B) → placeholder unavailable + limitation, no numeric value promised.
     first_shot = metrics["target_switching.first_shot_latency_ms"]
     assert first_shot["availability"] == "unavailable"
     assert first_shot["value"] is None
@@ -188,8 +188,8 @@ def test_registry_metric_refs_are_explicitly_unavailable_when_unobservable():
     ):
         assert metrics[key]["availability"] == "unavailable"
         assert metrics[key]["value"] is None
-    # registry switching.selection-observable-only@3：无 expected-target rule
-    # 不产出选靶论断（信号原文作 limitation）。
+    # registry switching.selection-observable-only@3: without an expected-target rule
+    # no target-selection claim is produced (the original signal text serves as the limitation).
     assert "selection evidence unavailable" in result["limitations"]
 
 
@@ -206,12 +206,12 @@ def test_rows_feed_coach_observable_switch_chain_filter():
 def test_settle_captures_reentry_after_leaving_the_cone():
     track_a = _track("0", [(100, OUTSIDE_OFFSET_PX)])
     offsets = [(200, OUTSIDE_OFFSET_PX), (225, OUTSIDE_OFFSET_PX)]
-    offsets.append((250, INSIDE_OFFSET_PX))   # 首次进锥（acquire）
+    offsets.append((250, INSIDE_OFFSET_PX))   # first cone entry (acquire)
     offsets.append((275, INSIDE_OFFSET_PX))
-    offsets.append((300, OUTSIDE_OFFSET_PX))  # 掉出锥
+    offsets.append((300, OUTSIDE_OFFSET_PX))  # drops out of the cone
     offsets.append((325, OUTSIDE_OFFSET_PX))
     for time_ms in range(350, 601, 25):
-        offsets.append((time_ms, INSIDE_OFFSET_PX))  # 重进并保持到击杀
+        offsets.append((time_ms, INSIDE_OFFSET_PX))  # re-enters and holds until the kill
     track_b = _track("1", offsets)
     payload = _payload(
         tracks=[track_a, track_b],
@@ -231,9 +231,9 @@ def test_detour_path_lowers_path_efficiency():
     track_b = _track(
         "1",
         [
-            (200, OUTSIDE_OFFSET_PX),    # departure：100 px 右侧
-            (225, 200.0),                # 先向右绕（远离）
-            (250, -INSIDE_OFFSET_PX),    # 再一路扫到左侧锥内
+            (200, OUTSIDE_OFFSET_PX),    # departure: 100 px to the right
+            (225, 200.0),                # first detours right (moving away)
+            (250, -INSIDE_OFFSET_PX),    # then sweeps all the way into the cone on the left
             *[(time_ms, -INSIDE_OFFSET_PX) for time_ms in range(275, 601, 25)],
         ],
     )
@@ -245,7 +245,7 @@ def test_detour_path_lowers_path_efficiency():
     result = analyze_target_switching_telemetry_v1(payload)
     row = result["processed_rows"][0]
     assert row["transition_time_ms"] == 50
-    # 直线位移 |−30 − 100| = 130 px；路径 100 + 230 = 330 px → 效率 < 1。
+    # Straight-line displacement |−30 − 100| = 130 px; path 100 + 230 = 330 px → efficiency < 1.
     assert row["transition_distance_px"] == pytest.approx(130.0)
     assert row["path_efficiency"] == pytest.approx(130.0 / 330.0)
 
@@ -266,7 +266,7 @@ def test_no_cone_contact_keeps_partial_discrete_acquisition_only():
     row = result["processed_rows"][0]
     assert row["row_kind"] == "unclassified_discrete_acquisition"
     assert "switch_contact_unobservable" in row["limitations"]
-    # registry 口径：partial chain 不进 transition/settle 指标。
+    # registry convention: partial chains are excluded from transition/settle metrics.
     assert result["metrics"]["target_switching.transition_time_ms"]["value"] is None
     assert (
         result["metrics"]["target_switching.transition_time_ms"]["availability"]
@@ -276,7 +276,7 @@ def test_no_cone_contact_keeps_partial_discrete_acquisition_only():
 
 def test_spawn_waiting_next_target_marks_geometry_unavailable():
     track_a = _track("0", [(100, OUTSIDE_OFFSET_PX)])
-    # B 于 leave 之后出生（300ms）：acquire 可观察，departure 几何不可得。
+    # B spawns after leave (300ms): acquire is observable, departure geometry is unavailable.
     track_b = _track(
         "1",
         [(time_ms, INSIDE_OFFSET_PX) for time_ms in range(300, 601, 25)],
@@ -300,7 +300,7 @@ def test_offscreen_geometry_is_rejected_with_viewport_limitation():
     track_b = _track(
         "1",
         [
-            (200, 2600.0),  # 视口外（px 域 tan 放大，几何失真）
+            (200, 2600.0),  # outside the viewport (tan amplification in px domain distorts geometry)
             (225, 400.0),
             (250, INSIDE_OFFSET_PX),
             *[(time_ms, INSIDE_OFFSET_PX) for time_ms in range(275, 601, 25)],
@@ -334,28 +334,28 @@ def test_rejected_visual_quality_returns_outcome_only():
 
 def test_tampered_kill_series_fails_closed():
     payload = _alternation_payload()
-    payload["authoritative_kills"][1]["time_ms"] = 199  # 乱序（前置死亡）
+    payload["authoritative_kills"][1]["time_ms"] = 199  # out of order (death moved earlier)
     with pytest.raises(TargetSwitchingAnalysisError):
         analyze_target_switching_telemetry_v1(payload)
 
     payload = _alternation_payload()
-    payload["authoritative_kills"][1]["target_birth_ms"] = 700  # 死于出生前
+    payload["authoritative_kills"][1]["target_birth_ms"] = 700  # died before birth
     with pytest.raises(TargetSwitchingAnalysisError):
         analyze_target_switching_telemetry_v1(payload)
 
     payload = _alternation_payload()
-    payload["authoritative_kills"][1]["kill_index"] = 1  # kill_index 重复
+    payload["authoritative_kills"][1]["kill_index"] = 1  # duplicate kill_index
     with pytest.raises(TargetSwitchingAnalysisError):
         analyze_target_switching_telemetry_v1(payload)
 
     payload = _alternation_payload()
-    payload["authoritative_kills"][1]["time_ms"] = 5000  # 出窗
+    payload["authoritative_kills"][1]["time_ms"] = 5000  # outside window
     with pytest.raises(TargetSwitchingAnalysisError):
         analyze_target_switching_telemetry_v1(payload)
 
 
 def test_kill_without_any_kill_before_it_is_not_a_chain():
-    # 只有一杀（无前一杀）不构成转火段：无链、outcome_only。
+    # A single kill (no previous kill) does not form a target switch segment: no chain, outcome_only.
     track_b = _track(
         "1",
         [(time_ms, INSIDE_OFFSET_PX) for time_ms in range(0, 601, 25)],
@@ -375,17 +375,17 @@ def test_kill_without_any_kill_before_it_is_not_a_chain():
 def test_state_events_are_truncated_deterministically_under_budget(monkeypatch):
     monkeypatch.setattr(switching_analysis, "_EVENT_BUNDLE_LIMIT", 3)
     result = analyze_target_switching_telemetry_v1(_alternation_payload())
-    # 权威击杀(2) + 链行(1) 占满预算：状态事件整组截断并记 limitation。
+    # Authoritative kills (2) + chain row (1) fill the budget: state events are truncated as a whole group and a limitation is recorded.
     events = result["evidence_extension"]["event_bundle"]["events"]
     assert len(events) == 3
     assert "switching_state_events_truncated" in result["limitations"]
-    # 截断后证据段的 event_refs 只引用已发事件。
+    # After truncation, evidence segment event_refs only reference emitted events.
     for segment in result["evidence_segments"]:
         for ref in segment["event_refs"]:
             assert any(event["event_id"] == ref for event in events)
 
 
 def test_constants_are_versioned_contract():
-    # 到位锥与击杀近旁窗是指标定义的一部分（改动需升 metric 版本）。
+    # The acquisition cone and kill proximity window are part of the metric definition (changing them requires bumping the metric version).
     assert ACQUISITION_CONE_DEG == 3.0
     assert KILL_CONTACT_PROXIMITY_MS == 200

@@ -129,28 +129,28 @@ router = APIRouter(prefix="/api")
 log = logging.getLogger(__name__)
 
 _ERROR_TEXT: dict[str, str] = {
-    "session.not_found": "session 不存在",
-    "session.forbidden": "无权访问此 session",
-    "session.contract_version_unsupported": "分析结果版本不受支持",
-    "session.delete_active": "分析进行中，请等完成或失败后再删除",
-    "upload.video.path_invalid": "视频 路径必须是存在的绝对普通文件",
-    "upload.video.path_unreadable": "视频 文件不可读",
-    "upload.video.path_ext_unsupported": "视频 扩展名不支持（仅 {allowed}）",
-    "upload.csv.path_invalid": "CSV 路径必须是存在的绝对普通文件",
-    "upload.csv.path_unreadable": "CSV 文件不可读",
-    "upload.csv.path_ext_unsupported": "CSV 扩展名不支持（仅 {allowed}）",
-    "storage.reveal_forbidden": "无权访问此条目",
-    "storage.reveal_item_unavailable": "条目不存在或证据已不可用",
-    "storage.reveal_file_missing": "文件已不在磁盘上，请刷新存储列表",
-    "storage.reveal_failed": "无法在本机打开文件位置",
-    "kovaak.run_not_found": "KovaaK run 不存在",
-    "kovaak.run_forbidden": "无权访问此 Run",
-    "kovaak.evidence_remove_failed": "Run evidence 无法安全移除",
-    "kovaak.run_delete_failed": "Run 无法安全删除（文件可能被占用），请稍后重试",
-    "analysis.not_done": "分析未完成",
-    "analysis.data_unavailable": "Analysis Data 不可用",
-    "evidence.unavailable": "Evidence 不可用",
-    "pack.source_path_invalid": "source_path 必须是本地目录或 zip 的绝对路径",
+    "session.not_found": "Session not found",
+    "session.forbidden": "You don't have access to this session",
+    "session.contract_version_unsupported": "Unsupported analysis result version",
+    "session.delete_active": "An analysis is in progress. Wait until it completes or fails before deleting.",
+    "upload.video.path_invalid": "The video path must be an existing absolute file",
+    "upload.video.path_unreadable": "The video file is not readable",
+    "upload.video.path_ext_unsupported": "Unsupported video extension (only {allowed})",
+    "upload.csv.path_invalid": "The CSV path must be an existing absolute file",
+    "upload.csv.path_unreadable": "The CSV file is not readable",
+    "upload.csv.path_ext_unsupported": "Unsupported CSV extension (only {allowed})",
+    "storage.reveal_forbidden": "You don't have access to this item",
+    "storage.reveal_item_unavailable": "This item no longer exists or its evidence is unavailable",
+    "storage.reveal_file_missing": "The file is no longer on disk. Refresh the storage list.",
+    "storage.reveal_failed": "Couldn't open the file location on this machine",
+    "kovaak.run_not_found": "KovaaK run not found",
+    "kovaak.run_forbidden": "You don't have access to this Run",
+    "kovaak.evidence_remove_failed": "Run evidence couldn't be removed safely",
+    "kovaak.run_delete_failed": "Run cannot be safely deleted (file may be in use); please try again later",
+    "analysis.not_done": "The analysis isn't finished yet",
+    "analysis.data_unavailable": "Analysis data is unavailable",
+    "evidence.unavailable": "Evidence is unavailable",
+    "pack.source_path_invalid": "source_path must be an absolute path to a local directory or zip",
 }
 
 
@@ -167,8 +167,8 @@ def _error_detail(
 
 
 def _request_locale(request: Request) -> str:
-    """B3：读侧投影按请求 locale 选目录（app.store_request_locale 已写入
-    request.state；直接调用本模块函数的测试路径缺 state 时回落 zh-CN）。"""
+    """B3: read-side projection selects the catalog by request locale (app.store_request_locale has already written it into
+    request.state; test paths that call this module's functions directly lack state and fall back to zh-CN)."""
     return getattr(request.state, "locale", "zh-CN")
 
 _ALLOWED_VIDEO_EXTS = {".mp4"}
@@ -189,13 +189,13 @@ def _validate_local_input_path(
             400,
             _error_detail(
                 f"{code_prefix}.path_invalid",
-                message=f"{label} 路径必须是存在的绝对普通文件",
+                message=f"{label} path must be an existing absolute regular file",
             ),
         )
     if not os.access(path, os.R_OK):
         raise HTTPException(
             400,
-            _error_detail(f"{code_prefix}.path_unreadable", message=f"{label} 文件不可读"),
+            _error_detail(f"{code_prefix}.path_unreadable", message=f"{label} file is not readable"),
         )
     ext = os.path.splitext(path)[1].lower()
     if ext not in allowed_exts:
@@ -205,16 +205,16 @@ def _validate_local_input_path(
             _error_detail(
                 f"{code_prefix}.path_ext_unsupported",
                 {"allowed": allowed},
-                message=f"{label} 扩展名不支持（仅 {allowed}）",
+                message=f"{label} extension not supported (only {allowed})",
             ),
         )
     return os.path.realpath(path)
 
 
 def _assert_session_owner(s: dict, x_user_id: str) -> None:
-    """IDOR 防护:校验 session 属于调用者。v1 最小方案(X-User-Id 自报无签名,
-    防 session_id 枚举读他人数据/花他人 budget);切片 3 换 Clerk session token
-    + 服务端验签后由鉴权中间件取代。"""
+    """IDOR protection: verify the session belongs to the caller. v1 minimal approach (X-User-Id is self-reported, unsigned;
+    prevents session_id enumeration to read others' data/spend others' budget); in slice 3 this is replaced by Clerk session token
+    + server-side signature verification via auth middleware."""
     if s["user_id"] != x_user_id:
         raise HTTPException(403, _error_detail("session.forbidden"))
 
@@ -302,10 +302,10 @@ async def remove_incomplete_capture_storage(
 async def get_analysis_cleanup_settings(
     _: None = Depends(require_desktop_token),
 ):
-    """[ac P0-5 2026-10-11] 分析产物总量上限清理：设置 + 最近一次留痕。
+    """[ac P0-5 2026-10-11] Cleanup of analysis artifacts by total size cap: settings + audit trail of the last run.
 
-    明示留痕合同：自动清理不静默——设置里可见可关，last_run 快照回答「上次
-    自动删了哪些、释放多少」。"""
+    Explicit audit-trail contract: auto cleanup is never silent - visible and toggleable in settings; the last_run snapshot answers 'what did the last
+    auto cleanup delete, and how much space was freed'."""
     from . import analysis_artifacts_cleaner
 
     settings = analysis_artifacts_cleaner.get_cleanup_settings()
@@ -325,7 +325,7 @@ async def save_analysis_cleanup_settings(
     body: AnalysisCleanupSettingsUpdate,
     _: None = Depends(require_desktop_token),
 ):
-    """保存清理设置并立即对账一次（调低上限即刻生效，不等下次启动/完成）。"""
+    """Save cleanup settings and reconcile once immediately (lowering the cap takes effect right away, without waiting for the next startup/completion)."""
     from . import analysis_artifacts_cleaner
 
     try:
@@ -347,9 +347,9 @@ async def save_analysis_cleanup_settings(
 
 
 def _reveal_in_explorer(path: FilePath) -> None:
-    """Windows 资源管理器定位：打开所在文件夹并选中该文件。
+    """Reveal in Windows Explorer: open the containing folder and select the file.
 
-    独立成模块级函数便于测试替身（测试 monkeypatch 本函数，不真弹窗）。
+    Kept as a module-level function to allow test doubles (tests monkeypatch this function, so no real window pops up).
     """
     if sys.platform != "win32":
         raise OSError("reveal in file manager is only supported on Windows")
@@ -408,8 +408,8 @@ async def reveal_storage_item(
     request: StorageRevealRequest,
     _: None = Depends(require_desktop_token),
 ):
-    """「打开文件位置」：输入条目 id/kind，后端解析本地路径并调起
-    explorer /select。文件路径绝不下发前端（path-free 合同）。"""
+    """"Open file location": takes an item id/kind; the backend resolves the local path and invokes
+    explorer /select. File paths are never sent to the frontend (path-free contract)."""
     try:
         path = await kovaak_run_store.resolve_storage_reveal_path(
             config.DESKTOP_LOCAL_PROFILE,
@@ -505,11 +505,11 @@ async def get_capture_status(
 
 
 def _native_capture_status_client(request: Request) -> NativeCaptureClient:
-    """/capture-status 1s 轮询共享的客户端单例（app.state 持有，0930 提案 C）。
+    """Shared client singleton for the 1s /capture-status polling (held by app.state, 0930 proposal C).
 
-    本机回环新建 TCP 会被部分安全软件随机 RST（实测 8%~39%），每请求新建
-    客户端会让 1s 状态轮询反复踩建连；共享单例配合持久控制连接把建连次数
-    降到 1。读超时保持 5s 的 status 专用值，不与 65s 导出客户端共用。
+    New loopback TCP connections get randomly RST by some security software (measured 8%~39%); creating a new
+    client per request would make the 1s status polling repeatedly hit connection setup; a shared singleton with a persistent control connection cuts connection setups
+    down to 1. Read timeout stays at the status-specific 5s, not shared with the 65s export client.
     """
     client = getattr(request.app.state, "native_capture_status_client", None)
     if client is None:
@@ -646,7 +646,7 @@ async def list_sessions(
     request: Request,
     x_user_id: str = Depends(get_request_user_id),
 ):
-    """当前用户的分析列表(新→旧)。不返回完整 result。"""
+    """The current user's analysis list (newest → oldest). Does not return the full result."""
     rows = await analysis_service.list_history(x_user_id, locale=_request_locale(request))
     return SessionListResponse(sessions=[SessionListItem(**row) for row in rows])
 
@@ -1016,9 +1016,9 @@ async def delete_kovaak_run_by_id(
     run_id: int = Path(...),
     _: None = Depends(require_desktop_token),
 ):
-    """删除整个 run（级联语义，[ac P0-5 2026-10-11] 点点拍板）：done/failed 的
-    关联分析记录+工作区+孤立工作区级联删除，证据文件走证据墓碑，source_key
-    写抑制清单防止随源 CSV 重新导入。仍有进行中分析的 run 拒绝（等完成或失败）。"""
+    """Delete an entire run (cascade semantics, [ac P0-5 2026-10-11] Diandian's call): for done/failed runs,
+    the associated analysis records + workspaces + orphaned workspaces are cascade-deleted, evidence files go to evidence tombstones, and the source_key
+    is written to a suppression list to prevent re-import from the source CSV. Runs that still have in-progress analyses are rejected (wait for completion or failure)."""
     try:
         result = await kovaak_run_store.delete_kovaak_run(
             run_id,
@@ -1056,7 +1056,7 @@ async def analyze_kovaak_run(
     if request.video_path:
         try:
             video_source = FilePath(_validate_local_input_path(
-                request.video_path, allowed_exts=_ALLOWED_VIDEO_EXTS, label="视频",
+                request.video_path, allowed_exts=_ALLOWED_VIDEO_EXTS, label="Video",
                 code_prefix="upload.video",
             ))
         except HTTPException as exc:
@@ -1100,10 +1100,10 @@ async def get_kovaak_run_scenario_evidence(
     run_id: int = Path(...),
     _: None = Depends(require_desktop_token),
 ):
-    """[2026-10-04] Coach 判断制第一段：分类证据包（只读，不入队不开跑）。
+    """[2026-10-04] Coach judgment system, part 1: classification evidence pack (read-only, does not enqueue or start a run).
 
-    返回场景名字线索、冻结旁车遥测操作特征、Stats/Raw 挑战形状粗分类与
-    字段图例（自描述数据）。run 不存在 404；源文件不可用 409。
+    Returns scenario-name clues, frozen sidecar telemetry operation features, coarse Stats/Raw challenge-shape classification, and
+    a field legend (self-describing data). 404 if the run does not exist; 409 if the source file is unavailable.
     """
     try:
         return await analysis_service.build_scenario_evidence(
@@ -1123,7 +1123,7 @@ async def get_session(
     session_id: int = Path(...),
     x_user_id: str = Depends(get_request_user_id),
 ):
-    """查询分析状态/结果(queued / running / done / failed)。"""
+    """Query analysis status/result (queued / running / done / failed)."""
     locale = _request_locale(request)
     s = await _get_owned_session(session_id, x_user_id, locale=locale)
     history = await history_trends.analysis_history_detail(s)
@@ -1154,7 +1154,7 @@ async def retry_session(
     x_user_id: str = Depends(get_request_user_id),
     idempotency_key: Optional[str] = Header(default=None, alias="Idempotency-Key"),
 ):
-    """将 failed session 通过共享产品命令处理器重新入队。"""
+    """Re-enqueue a failed session via the shared product command handler."""
     result = await analysis_service.execute_analysis_retry(
         x_user_id,
         session_id,
@@ -1215,7 +1215,7 @@ async def delete_calibration_profile(
 
 @router.get("/user-profile")
 async def get_user_profile(x_user_id: str = Depends(get_request_user_id)):
-    """Intro Session 用户档案；无文件时返回全空默认值，不 404。"""
+    """Intro Session user profile; returns all-empty defaults when the file is missing, never 404."""
     return await user_profile_store.get_profile(x_user_id)
 
 
@@ -1224,7 +1224,7 @@ async def update_user_profile(
     body: dict = Body(...),
     x_user_id: str = Depends(get_request_user_id),
 ):
-    """partial 更新白名单字段，校验后原子写，返回完整档案。"""
+    """Partially update whitelisted fields, atomically write after validation, return the full profile."""
     try:
         return await user_profile_store.update_profile(x_user_id, body)
     except user_profile_store.InvalidUserProfile as error:
@@ -1233,10 +1233,10 @@ async def update_user_profile(
 
 @router.get("/coach/intro-context")
 async def get_coach_intro_context(x_user_id: str = Depends(get_request_user_id)):
-    """开场分析用的本地数据摘要：尽力而为，绝不因缺数据报错。
+    """Local data summary for the opening analysis: best-effort, never errors on missing data.
 
-    只读现有 store 的公开投影（kovaak_run_store.summaries）；任何读取/字段
-    异常都退化为缺省值，不做重计算、不引入新依赖。
+    Only reads public projections of existing stores (kovaak_run_store.summaries); any read/field
+    exception degrades to default values; no recomputation, no new dependencies.
     """
     empty = {
         "has_local_data": False,
@@ -1374,10 +1374,10 @@ async def get_session_video(
     session_id: int = Path(...),
     x_user_id: str = Depends(get_request_user_id),
 ):
-    """流式返回 session 关联的视频文件(给 coach 页 <video src>)。
+    """Stream the video file associated with the session (for the coach page <video src>).
 
-    路径从 sessions.video_path 取。worker 分析完后**不再删视频**(见
-    worker.process_one 注释),所以 coach 页能播。文件不存在 → 404。
+    The path is taken from sessions.video_path. After analysis the worker **no longer deletes the video** (see
+    the worker.process_one comment), so the coach page can play it. File does not exist → 404.
     """
     s = await _get_owned_session(session_id, x_user_id)
     replay = history_trends.visual_replay_capability(s)
@@ -1500,9 +1500,9 @@ async def get_session_timeline(
     session_id: int = Path(...),
     x_user_id: str = Depends(get_request_user_id),
 ):
-    """返回视频时间轴事件 markers。
+    """Return video timeline event markers.
 
-    数据源: analysis_result_to_coach_report 后的 timeline + diagnosis.meta。
+    Data source: timeline + diagnosis.meta after analysis_result_to_coach_report.
     """
     s = await _get_owned_session(session_id, x_user_id)
     if s["status"] != "done":
@@ -1619,16 +1619,16 @@ def _current_external_watcher_snapshot(request: Request) -> Optional[dict]:
 
 
 def _current_telemetry_capture_summary(request: Request) -> Optional[dict]:
-    """遥测整理（run cut）服务摘要（capture-status 附加投影）。
+    """Telemetry consolidation (run cut) service summary (capture-status supplementary projection).
 
-    照 _current_external_watcher_snapshot 先例读 diagnostics()，但只取聚合
-    字段；session/children 等敏感明细不进公开响应（脱敏口径同
-    telemetry_capture_service._persist_diagnostics）。服务未初始化或读取
-    失败返回 None，不影响主状态投影。
-    [rb P1-16 2026-10-11] 加性：拉起预算耗尽（restart_exhausted）透出公开
-    投影——采集通道死亡且不再拉起是用户必须看见的明确失败（设置页状态点
-    据此转红），不进投影就还是「活 UI 恒绿」的审计伤口。只透布尔与计数，
-    role/cause 细节留在诊断包（脱敏口径不变）。
+    Follows the _current_external_watcher_snapshot precedent of reading diagnostics(), but only takes aggregate
+    fields; sensitive details like session/children stay out of the public response (same redaction policy as
+    telemetry_capture_service._persist_diagnostics). Returns None if the service is uninitialized or the read
+    fails, without affecting the main status projection.
+    [rb P1-16 2026-10-11] Additive: launch budget exhaustion (restart_exhausted) is surfaced in the public
+    projection - the capture channel dying and no longer being launched is an explicit failure the user must see (the settings page status dot
+    turns red based on it); leaving it out of the projection keeps the 'live UI always green' audit wound. Only booleans and counts are exposed;
+    role/cause details stay in the diagnostics bundle (redaction policy unchanged).
     """
     service = getattr(request.app.state, "telemetry_capture_service", None)
     diagnostics = getattr(service, "diagnostics", None)
@@ -1746,18 +1746,18 @@ async def get_external_run(
 _PACK_PARITY_TIMEOUT_SECONDS = 5.0
 _PACK_WARNING_TEXTS = {
     "sidecar_applied": {
-        "zh-CN": "知识库切换已生效，下一次对话即使用新知识库口径",
+        "zh-CN": "Knowledge base switched; the next conversation uses the new knowledge base",
         "en-US": "Knowledge base switched; the next conversation uses the new knowledge base",
     },
     "sidecar_activate_unreachable": {
-        "zh-CN": "知识库切换已保存，但 Coach 引擎暂时不可达；重启应用后生效",
+        "zh-CN": "Knowledge base switch saved, but the Coach engine is temporarily unreachable; it takes effect after restarting the app",
         "en-US": (
             "Knowledge base switch saved, but the Coach engine is temporarily "
             "unreachable; it takes effect after restarting the app"
         ),
     },
     "sidecar_unreachable": {
-        "zh-CN": "sidecar 校验器不可达，本次导入仅完成 Python 侧校验（TS parity 未执行）",
+        "zh-CN": "sidecar validator unreachable; this import completed Python-side validation only (TS parity not executed)",
         "en-US": (
             "Sidecar validator unreachable; this import completed Python-side "
             "validation only (TS parity not executed)"

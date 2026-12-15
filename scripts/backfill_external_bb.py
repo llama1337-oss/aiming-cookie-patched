@@ -67,7 +67,7 @@ def _run_scenario(data_root: Path, run_id: object) -> str | None:
 
 
 def _pair_scenario(meta: dict[str, Any], data_root: Path) -> tuple[str | None, str | None]:
-    """(scenario_name, failure_reason)。只用权威配对源，启发式提案不采信。"""
+    """(scenario_name, failure_reason). Uses only authoritative pairing sources; heuristic proposals are not trusted."""
     pairing = meta.get("pairing") if isinstance(meta.get("pairing"), dict) else {}
     official = pairing.get("perf_official") if isinstance(pairing.get("perf_official"), dict) else {}
     matched = pairing.get("matched_run_ids") if isinstance(pairing.get("matched_run_ids"), list) else []
@@ -84,7 +84,7 @@ def _pair_scenario(meta: dict[str, Any], data_root: Path) -> tuple[str | None, s
         if len(names) > 1:
             return None, "ambiguous_pairing"
         return name, None
-    # 回退：origin.round_file 的 incr/cut-run{id} 路径。
+    # Fall back: the incr/cut-run{id} path in origin.round_file.
     origin = meta.get("origin") if isinstance(meta.get("origin"), dict) else {}
     match = _CUT_RUN_RE.search(str(origin.get("round_file") or ""))
     if match:

@@ -1,9 +1,9 @@
-"""telemetry_capture_service 行为测试。
+"""Behavior tests for telemetry_capture_service.
 
-生命周期用桩脚本目录 + 假 spawn 驱动（绝不启动真实采集子进程，也不依赖游戏
-在运行）；另有一条真脚本集成测试：合成一份最小 target_poll/camera/input
-JSONL 三元组，用仓库 telemetry_capture/ 的真实 cleaner.py + merge_channels.py
-在子进程里跑通「清洗 → 分轮 → 旁车」全链。
+The lifecycle is driven by a stub script directory + fake spawn (never launches a real capture subprocess, nor depends on the game
+running); there is also one real-script integration test: synthesize a minimal target_poll/camera/input
+JSONL triple, and use the real cleaner.py + merge_channels.py from the repo's telemetry_capture/
+to run the full 'clean → split into rounds → sidecar' chain in a subprocess.
 """
 
 from __future__ import annotations
@@ -40,7 +40,7 @@ class _FakeHandle:
 
 
 class _FakeChild:
-    """记录型 Popen 替身：terminate/wait/poll 全部无副作用。"""
+    """Recording Popen stand-in: terminate/wait/poll all have no side effects."""
 
     def __init__(self, pid: int) -> None:
         self.pid = pid
@@ -146,16 +146,16 @@ def test_run_telemetry_child_runs_script_as_main(
 def test_run_telemetry_child_survives_cp1252_stdio(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """[fix cp1252 2026-10-13] 冻结 bootloader 按系统 locale 初始化 stdio 且无视
-    PYTHONIOENCODING（1013 巴西报障分诊）：cp1252 stdout 下打印中文的采集脚本
-    必须被 run_telemetry_child 开头的 stdio 修正救回来，不抛 UnicodeEncodeError，
-    且落进 BytesIO 的字节可按 utf-8 解码出中文原文。
+    """[fix cp1252 2026-10-13] The frozen bootloader initializes stdio per the system locale and ignores
+    PYTHONIOENCODING (1013 Brazil bug-report triage): a capture script printing non-cp1252 text (originally Chinese) under cp1252 stdout
+    must be rescued by the stdio fix at the start of run_telemetry_child, without raising UnicodeEncodeError,
+    and the bytes landing in BytesIO must decode as utf-8 back to the original text.
     """
     custom = tmp_path / "custom-capture"
     custom.mkdir()
     (custom / "tp1.py").write_text("# marker\n", encoding="utf-8")
     (custom / "cn_child.py").write_text(
-        "print('CHILD 遥测附着成功')\n", encoding="utf-8"
+        "print('CHILD telemetry attached \u2192 \u0394')\n", encoding="utf-8"
     )
     monkeypatch.setenv(service_mod.SCRIPTS_DIR_ENV, str(custom))
     out_buf = io.BytesIO()
@@ -164,7 +164,7 @@ def test_run_telemetry_child_survives_cp1252_stdio(
     monkeypatch.setattr(sys, "stderr", io.TextIOWrapper(err_buf, encoding="cp1252"))
     run_telemetry_child("cn_child.py", [])
     sys.stdout.flush()
-    assert "CHILD 遥测附着成功" in out_buf.getvalue().decode("utf-8")
+    assert "CHILD telemetry attached \u2192 \u0394" in out_buf.getvalue().decode("utf-8")
 
 
 def test_ensure_managed_watch_root_only_when_unset(
@@ -189,10 +189,10 @@ def test_ensure_managed_watch_root_only_when_unset(
 def test_ensure_managed_watch_root_repoints_stale_managed_pointer(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """1.3.0 存储迁移后 watch 根指向旧托管路径且已不存在时，重指当前托管根。
+    """After the 1.3.0 storage migration, when the watch root points to an old managed path that no longer exists, repoint it to the current managed root.
 
-    自定义路径（无论存在与否）永不触碰；托管长相但当前托管根也没建时不重指
-    （避免把 fresh 安装误改写）。
+    Custom paths (whether they exist or not) are never touched; a managed-looking path is not repointed when the current managed root hasn't been created either
+    (to avoid wrongly rewriting a fresh install).
     """
     saved: list[str] = []
     monkeypatch.setattr(
@@ -293,9 +293,9 @@ def test_lifecycle_spawn_finalize_and_pending(
 def test_monitor_loop_reports_dead_child_process(
     tmp_path: Path, stub_scripts: Path, no_diagnostics, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """采集子进程静默退出必须有可见性：log.error + _last_error + 落盘诊断。
+    """A capture child process exiting silently must be visible: log.error + _last_error + diagnostics written to disk.
 
-    子进程崩溃的现场在 {role}.log；本轮询检查只做可见性，不自动重启。
+    The child process crash evidence lives in {role}.log; this polling check only provides visibility and does not auto-restart.
     """
     game_state = {"procs": ["game"]}
     service = _make_service(tmp_path, stub_scripts, game_state, monkeypatch)
@@ -318,10 +318,10 @@ def test_monitor_loop_reports_dead_child_process(
 def test_spawn_process_merges_child_output_into_role_log(
     tmp_path: Path, stub_scripts: Path,
 ) -> None:
-    """子进程 stdout/stderr 同一句柄合并落会话目录 {role}.log，且恒 utf-8。
+    """Child process stdout/stderr are merged via one handle into {role}.log in the session dir, always utf-8.
 
-    中文 Windows 子进程默认 cp936，若无 PYTHONIOENCODING=utf-8，中文输出会以
-    GBK 字节落进按 utf-8 打开的日志文件（乱码/解不开）。
+    On Chinese Windows, child processes default to cp936; without PYTHONIOENCODING=utf-8, non-ASCII output would be
+    written as GBK bytes into a log file opened as utf-8 (garbled/undecodable).
     """
     session_dir = tmp_path / "sess"
     session_dir.mkdir()
@@ -330,20 +330,20 @@ def test_spawn_process_merges_child_output_into_role_log(
         game_processes_fn=lambda: [],
     )
     argv = [sys.executable, "-c",
-            "import sys; print('OUT-遥测'); "
-            "sys.stderr.write('ERR-遥测\\n'); sys.exit(0)"]
+            "import sys; print('OUT-telemetry\u2192\u0394'); "
+            "sys.stderr.write('ERR-telemetry\u2192\u0394\\n'); sys.exit(0)"]
     child = service._spawn_process(argv, session_dir, "target")
     assert child.wait(timeout=30) == 0
     logged = (session_dir / "target.log").read_text(encoding="utf-8")
-    assert "OUT-遥测" in logged and "ERR-遥测" in logged
+    assert "OUT-telemetry\u2192\u0394" in logged and "ERR-telemetry\u2192\u0394" in logged
 
 
 def test_spawn_process_role_log_open_failure_falls_back_to_devnull(
     tmp_path: Path, stub_scripts: Path, caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """{role}.log 打不开（此处：该名字被目录占用）→ 降级 DEVNULL + warning。
+    """{role}.log cannot be opened (here: the name is taken by a directory) → degrade to DEVNULL + warning.
 
-    真实场景是用户数据目录在移动盘且已拔出；拉起本身绝不能因此失败。
+    The real-world case is the user data dir on a removable drive that has been unplugged; the launch itself must never fail because of this.
     """
     session_dir = tmp_path / "sess"
     session_dir.mkdir()
@@ -364,7 +364,7 @@ def test_spawn_process_role_log_open_failure_falls_back_to_devnull(
 def test_dead_child_reports_log_tail_truncated(
     tmp_path: Path, stub_scripts: Path, no_diagnostics, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """子进程死亡 → {role}.log 尾部（≤8000 字符）入 diagnostics 的 child_log_tail。"""
+    """Child process death → tail of {role}.log (≤8000 chars) goes into diagnostics' child_log_tail."""
     game_state = {"procs": ["game"]}
     service = _make_service(tmp_path, stub_scripts, game_state, monkeypatch)
     assert service.start() is True
@@ -373,7 +373,7 @@ def test_dead_child_reports_log_tail_truncated(
         service.spawn_log[0][service.spawn_log[0].index("--out-dir") + 1]  # type: ignore[attr-defined]
     )
     (session_dir / "target.log").write_text(
-        "x" * 20000 + "TAIL-MARKER-靶点", encoding="utf-8",
+        "x" * 20000 + "TAIL-MARKER-target\u2192\u0394", encoding="utf-8",
     )
     (session_dir / "camera.log").write_text("CAM-TAIL", encoding="utf-8")
 
@@ -383,7 +383,7 @@ def test_dead_child_reports_log_tail_truncated(
     tails = service.diagnostics()["child_log_tail"]
     assert isinstance(tails, dict)
     assert len(tails["target"]) == 8000
-    assert tails["target"].endswith("TAIL-MARKER-靶点")
+    assert tails["target"].endswith("TAIL-MARKER-target\u2192\u0394")
     assert tails["camera"] == "CAM-TAIL"
     assert set(tails) == {"target", "camera"}
 
@@ -461,7 +461,7 @@ _HZ = 50
 
 
 def _write_synthetic_session(session_dir: Path) -> None:
-    """一份最小三元组：目标 0x1000 全程在场，0x2000/0x3003 交替，稳速移动。"""
+    """A minimal triple: target 0x1000 present throughout, 0x2000/0x3003 alternating, moving at steady speed."""
     epoch = time.time()
     perf0 = 1000.0
     session_dir.mkdir(parents=True, exist_ok=True)
@@ -527,9 +527,9 @@ def test_real_scripts_cleaner_and_merge_end_to_end(
 
 
 def _write_long_synthetic_session(session_dir: Path, *, duration_s: float = 40.0) -> float:
-    """两轮结构的加长三元组：0x1000 生于 t=0 亡于 t=15；0x2000 生于 t=20。
+    """Extended triplet with a two-round structure: 0x1000 born at t=0, dies at t=15; 0x2000 born at t=20.
 
-    出生间隔 20s > BIRTH_GAP(10s) → cleaner 必切两轮；用于按局切窗测试。
+    Birth gap 20s > BIRTH_GAP(10s) → cleaner must split into two rounds; used for per-round window cut tests.
     """
     epoch = time.time()
     session_dir.mkdir(parents=True, exist_ok=True)
@@ -598,7 +598,7 @@ def test_freeze_windowed_jsonl_filters_by_epoch_and_drops_torn_tail(
 def test_freeze_windowed_jsonl_skips_single_bad_record_without_truncating(
     tmp_path: Path,
 ) -> None:
-    """中间一条坏记录（缺字段/非数值）只跳过该行，其后窗口内的帧照常保留。"""
+    """A single bad record in the middle (missing field/non-numeric) only skips that line; later frames within the window are kept as usual."""
     from webapp.backend.telemetry_capture_service import _freeze_windowed_jsonl
 
     epoch = 1_700_000_000.0
@@ -645,12 +645,12 @@ def test_request_run_cut_windowed_real_scripts_e2e(
     assert service.request_run_cut(902, int((epoch + 18) * 1000), int((epoch + 28) * 1000)) is False
 
     incr_indexes = list((service.cleaned_root / "incr").glob("cut-run902-*/rounds_index.json"))
-    assert len(incr_indexes) == 1, "增量切窗必须产出独立的 rounds_index.json"
+    assert len(incr_indexes) == 1, "incremental window cut must produce its own rounds_index.json"
     index = json.loads(incr_indexes[0].read_text(encoding="utf-8"))
     [source] = index["sources"]
     assert source["t0_epoch"] == pytest.approx(epoch, abs=1e-3)
     rounds = source["rounds"]
-    assert rounds, "窗口内必须有轮次"
+    assert rounds, "the window must contain rounds"
     assert [round["t_start"] for round in rounds] == pytest.approx([8.0, 20.0], abs=0.2)
     assert rounds[0]["t_end"] == pytest.approx(15.0, abs=0.2)
     assert not (service.cleaned_root / "rounds_index.json").exists()
@@ -665,7 +665,7 @@ def test_request_run_cut_windowed_real_scripts_e2e(
 def test_run_cut_rejection_reasons_are_counted(
     tmp_path: Path, stub_scripts: Path, no_diagnostics, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """切窗前置守卫拒绝必须计数可见（b1 报障形态：零产出机器静默空转）。"""
+    """Rejections by the window-cut precondition guards must be counted and visible (b1 failure report pattern: machine silently busy-spinning with zero output)."""
     game_state = {"procs": []}
     service = _make_service(tmp_path, stub_scripts, game_state, monkeypatch)
     assert service.start() is True
@@ -696,7 +696,7 @@ def test_run_cut_rejection_reasons_are_counted(
 def test_diagnostics_reports_live_child_log_tails_and_session_outputs(
     tmp_path: Path, stub_scripts: Path, no_diagnostics, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """活着但零产出的子进程必须可诊断：日志尾 + 三通道产出清单。"""
+    """A child process that is alive but producing nothing must be diagnosable: log tail + three-channel output inventory."""
     game_state = {"procs": ["game"]}
     service = _make_service(tmp_path, stub_scripts, game_state, monkeypatch)
     assert service.start() is True
@@ -705,13 +705,13 @@ def test_diagnostics_reports_live_child_log_tails_and_session_outputs(
     session_dir = service._session_dir
     assert session_dir is not None
     (session_dir / "target.log").write_text(
-        "[wait] 附着失败: offsets not found\n[wait] 15s 后重试...\n",
+        "[wait] attach failed: offsets not found\n[wait] retrying in 15s...\n",
         encoding="utf-8",
     )
 
     diag = service.diagnostics()
     assert diag["child_log_tail"] is not None
-    assert "附着失败" in diag["child_log_tail"]["target"]
+    assert "attach failed" in diag["child_log_tail"]["target"]
     assert diag["session_outputs"] == {
         "target_files": 0,
         "camera_files": 0,
@@ -730,10 +730,10 @@ def test_diagnostics_reports_live_child_log_tails_and_session_outputs(
 def test_diagnostics_attach_causes_from_child_log_tail(
     tmp_path: Path, stub_scripts: Path, no_diagnostics, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """病灶 B2a：child log 尾部最后一个已知 cause= 码 → diagnostics.attach_causes。
+    """Root issue B2a: last known cause= code in the child log tail → diagnostics.attach_causes.
 
-    野外形态（b3 报障）：target 子进程整场刷 OpenProcess err=5，现在诊断包必须
-    给出机读归因（open_process_denied / open_process_failed），未知码不收录。
+    In-the-wild form (b3 bug report): the target child process spams OpenProcess err=5 the whole match; the diagnostics bundle must now
+    provide machine-readable attribution (open_process_denied / open_process_failed); unknown codes are not included.
     """
     game_state = {"procs": ["game"]}
     service = _make_service(tmp_path, stub_scripts, game_state, monkeypatch)
@@ -744,7 +744,7 @@ def test_diagnostics_attach_causes_from_child_log_tail(
     assert session_dir is not None
     (session_dir / "target.log").write_text(
         "OpenProcess(12940) failed err=5 cause=open_process_denied\n"
-        "[wait] 15s 后重试...\n",
+        "[wait] retrying in 15s...\n",
         encoding="utf-8",
     )
     (session_dir / "camera.log").write_text(
@@ -764,7 +764,7 @@ def test_diagnostics_attach_causes_from_child_log_tail(
 def test_diagnostics_attach_causes_include_dead_child_tails(
     tmp_path: Path, stub_scripts: Path, no_diagnostics, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """病灶 B2a：附着被拒后子进程死亡（终态尾部）同样进 attach_causes。"""
+    """Root issue B2a: a child process dying after attach is denied (terminal tail) also goes into attach_causes."""
     game_state = {"procs": ["game"]}
     service = _make_service(tmp_path, stub_scripts, game_state, monkeypatch)
     assert service.start() is True
@@ -790,10 +790,10 @@ def test_diagnostics_attach_causes_include_dead_child_tails(
 def test_no_session_outputs_rejection_records_attach_denied(
     tmp_path: Path, stub_scripts: Path, no_diagnostics, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """病灶 B2a：no_session_outputs 拒绝记账携带 attach_denied 根因说明。
+    """Root issue B2a: the no_session_outputs rejection ledger entry carries an attach_denied root-cause note.
 
-    零产出（附着从未成功）此前只记 no_session_outputs 计数，根因悬案；
-    现在把「零产出的根因是附着被拒」写进拒绝说明。既有 reason 码不动。
+    Zero output (attach never succeeded) previously only recorded a no_session_outputs count, leaving the root cause unresolved;
+    now "the root cause of zero output is that attach was denied" is written into the rejection note. Existing reason codes are unchanged.
     """
     game_state = {"procs": ["game"]}
     service = _make_service(tmp_path, stub_scripts, game_state, monkeypatch)
@@ -823,8 +823,8 @@ def test_no_session_outputs_rejection_records_attach_denied(
 def test_request_run_cut_rejection_writes_run_meta_receipt(
     tmp_path: Path, stub_scripts: Path, no_diagnostics, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """[fix 2026-10-07 W4] 守卫拒绝回写 run meta（telemetry_cut_state/error），
-    让单局能回答「动作层为何缺失」，不再只有服务级聚合计数。"""
+    """[fix 2026-10-07 W4] Guard rejections are written back to run meta (telemetry_cut_state/error),
+    so a single round can answer "why is the action layer missing", instead of only having service-level aggregate counts."""
     import asyncio
 
     from webapp.backend import config, kovaak_run_store
@@ -863,9 +863,9 @@ def test_request_run_cut_rejection_writes_run_meta_receipt(
 def _manual_session_service(
     tmp_path: Path, stub_scripts: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> tuple[TelemetryCaptureService, Path]:
-    """不起监控线程的服务实例：死亡→拉起簿记全部同步驱动，无竞态。
+    """Service instance without the monitor thread: death→launch bookkeeping is all driven synchronously, no races.
 
-    （返回 (service, session_dir)。）
+    (Returns (service, session_dir).)
     """
     game_state = {"procs": []}
     service = _make_service(tmp_path, stub_scripts, game_state, monkeypatch)
@@ -880,7 +880,7 @@ def _manual_session_service(
 def test_child_death_restarts_in_same_session_within_budget(
     tmp_path: Path, stub_scripts: Path, no_diagnostics, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """通道死亡 → 预算内自动拉起：同 role 同会话目录，死亡登记清除。"""
+    """Channel death → auto-launch within budget: same role, same session directory, death registration cleared."""
     service, session_dir = _manual_session_service(
         tmp_path, stub_scripts, monkeypatch,
     )
@@ -909,8 +909,8 @@ def test_child_death_restarts_in_same_session_within_budget(
 def test_child_death_exhausts_restart_budget_and_stays_down(
     tmp_path: Path, stub_scripts: Path, no_diagnostics, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """60s 窗最多拉起 2 次：第 3 次死亡不再拉起，明确失败（稳定 cause 码 +
-    诊断投影 restart_exhausted=True），绝不静默降级。"""
+    """At most 2 launches per 60s window: the 3rd death is not relaunched and fails explicitly (stable cause code +
+    diagnosis projection restart_exhausted=True); never silently degrade."""
     service, _session_dir = _manual_session_service(
         tmp_path, stub_scripts, monkeypatch,
     )
@@ -932,7 +932,7 @@ def test_child_death_exhausts_restart_budget_and_stays_down(
 def test_restart_budget_resets_with_new_session(
     tmp_path: Path, stub_scripts: Path, no_diagnostics, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """预算按会话计：耗尽后新会话（_spawn_session）重新获得完整预算。"""
+    """Budget is per session: after exhaustion, a new session (_spawn_session) gets the full budget back."""
     service, _session_dir = _manual_session_service(
         tmp_path, stub_scripts, monkeypatch,
     )
@@ -946,7 +946,7 @@ def test_restart_budget_resets_with_new_session(
 def test_restart_window_slides_old_attempts_expire(
     tmp_path: Path, stub_scripts: Path, no_diagnostics, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """滑动窗防抖：窗外的拉起时刻过期不占预算（60s 前的拉起不算数）。"""
+    """Sliding-window debounce: launch times outside the window expire and don't use budget (launches older than 60s don't count)."""
     service, _session_dir = _manual_session_service(
         tmp_path, stub_scripts, monkeypatch,
     )
@@ -962,8 +962,8 @@ def test_restart_window_slides_old_attempts_expire(
 def test_failed_restart_attempts_consume_budget(
     tmp_path: Path, stub_scripts: Path, no_diagnostics, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """拉起本身失败（OSError）同样占预算：不同通道各失败一次即耗尽预算，
-    进入明确失败状态；失败通道保持死亡登记（不重试同一具尸体）。"""
+    """Failed launches themselves (OSError) also use budget: one failure on each of different channels exhausts the budget,
+    entering an explicit failure state; failed channels stay registered as dead (no retrying the same corpse)."""
     game_state = {"procs": []}
     service = _make_service(tmp_path, stub_scripts, game_state, monkeypatch)
     service.sessions_root.mkdir(parents=True, exist_ok=True)
@@ -1000,11 +1000,11 @@ def test_failed_restart_attempts_consume_budget(
 def test_freeze_windowed_jsonl_keeps_flag_and_death_rows_for_target_channel(
     tmp_path: Path,
 ) -> None:
-    """坐标缺席帧的 flag 补采行必须与 frame/death 同样放行。
+    """Flag backfill rows for coordinate-absent frames must be let through just like frame/death rows.
 
-    cleaner 的死亡账本以 flag 行为步证来源（_dc_walk 步进匹配）；冻结丢 flag
-    会让同 tick 的 death 行失去步证 → 生命边界被并段。blind_watch/scale 等
-    旁线行维持既有过滤不动。
+    The cleaner's death ledger uses flag rows as the step-evidence source (_dc_walk step matching); if freeze drops flag rows,
+    death rows on the same tick lose their step evidence → life boundaries get merged into one segment. blind_watch/scale and other
+    side-line rows keep the existing filtering unchanged.
     """
     from webapp.backend.telemetry_capture_service import _freeze_windowed_jsonl
 
@@ -1037,14 +1037,14 @@ def test_freeze_windowed_jsonl_keeps_flag_and_death_rows_for_target_channel(
 
 
 def _write_flag_repro_target(path: Path, epoch: float) -> None:
-    """坐标缺席间隙 + 同 tick flag/death 的最小复现局（50Hz，8s）。
+    """Minimal repro round for a coordinate-absence gap + same-tick flag/death (50Hz, 8s).
 
-    0x1000：t<4.0 在场（帧条目第 6 列 dc=0）；t∈[4.0,4.4] 坐标读不到（帧条
-    目缺席，仅 flag 行补 dc=1）；t=4.0 同 tick 发 death 行；t>4.4 重生在场
-    （dc=1）。死亡步证只有 flag 行能背书（dc 0→1 步进恰好落在 t=4.0，容差
-    DEATH_ROW_TOL=0.1s）；帧列的下一观测在 t=4.42，距 death 行 0.42s 出容
-    差。形态对齐 target_poll2.py 的 flag_rows 分支（坐标读失败但 hp/dc 可
-    读）。
+    0x1000: present for t<4.0 (frame entry column 6 dc=0); for t∈[4.0,4.4] coordinates are unreadable (frame
+    entry absent, only the flag row supplies dc=1); at t=4.0 a death row is emitted on the same tick; for t>4.4 respawned and present
+    (dc=1). Only the flag row can back the death step evidence (the dc 0→1 step lands exactly at t=4.0, tolerance
+    DEATH_ROW_TOL=0.1s); the next observation in the frame column is at t=4.42, 0.42s from the death row, outside
+    tolerance. The shape matches the flag_rows branch of target_poll2.py (coordinate read fails but hp/dc are
+    readable).
     """
     gap_lo, gap_hi = 4.0, 4.4
     with path.open("w", encoding="utf-8") as f:
@@ -1069,7 +1069,7 @@ def _write_flag_repro_target(path: Path, epoch: float) -> None:
 def _run_real_cleaner(src: Path, outdir: Path) -> dict:
     scripts = resolve_scripts_dir()
     assert scripts is not None, "repo telemetry_capture/ must exist"
-    completed = subprocess.run(  # noqa: S603 - 固定仓库脚本
+    completed = subprocess.run(  # noqa: S603 - fixed repo script
         [sys.executable, str(scripts / "cleaner.py"), str(src),
          "--outdir", str(outdir)],
         capture_output=True, text=True, encoding="utf-8", errors="replace",
@@ -1083,13 +1083,13 @@ def _run_real_cleaner(src: Path, outdir: Path) -> dict:
 def test_cut_freeze_preserves_flag_backed_death_boundary_for_cleaner(
     tmp_path: Path,
 ) -> None:
-    """同一窗口：原始件与冻结件进入真实 cleaner 的死亡步证与生命边界一致。
+    """Same window: raw artifact and frozen artifact fed to the real cleaner yield identical death step evidence and life boundaries.
 
-    全量路径（原始件）与按局路径（真实 _freeze_windowed_jsonl 冻结件）分别
-    跑仓库真实 cleaner CLI。冻结丢 flag 时：death 行在（白名单里有 death），
-    但 dc 账本缺 t=4.0 步进 → cleaner 判 unbacked → 生命段并回一条、
-    reorg_audit.ok 翻 false——正是评审复现的受损形态。deaths_summary.total
-    两路都是 1（受损的是生命边界/计数与 T2K 证据，不是官方击杀总数）。
+    The full path (raw artifact) and the per-round path (frozen artifact from the real _freeze_windowed_jsonl) each
+    run the repo's real cleaner CLI. If freezing drops flag: the death row is present (death is whitelisted),
+    but the dc ledger lacks the t=4.0 step → cleaner judges it unbacked → life segments merge back into one,
+    reorg_audit.ok flips to false — exactly the damaged shape reproduced in review. deaths_summary.total
+    is 1 on both paths (what gets damaged is the life boundary/count and T2K evidence, not the official kill total).
     """
     from webapp.backend.telemetry_capture_service import _freeze_windowed_jsonl
 
@@ -1100,7 +1100,7 @@ def test_cut_freeze_preserves_flag_backed_death_boundary_for_cleaner(
     frozen = tmp_path / "frozen" / raw.name
     frozen.parent.mkdir(parents=True, exist_ok=True)
     kept = _freeze_windowed_jsonl(raw, frozen, "target", epoch - 1.0, epoch + 20.0)
-    assert kept == 403, "整窗冻结必须逐行保留 flag 补采行"
+    assert kept == 403, "full-window freeze must keep the flag supplementary capture rows line by line"
 
     index_full = _run_real_cleaner(raw, tmp_path / "cleaned-full")
     index_cut = _run_real_cleaner(frozen, tmp_path / "cleaned-cut")
@@ -1130,12 +1130,12 @@ def test_cut_receipt_from_worker_thread_never_loses_loop_update(
     tmp_path: Path, stub_scripts: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """切窗线程回执 vs 事件循环 finalization 强制交错：两组字段都必须保留。
+    """Window-cut thread receipt vs event-loop finalization, forced interleaving: both sets of fields must be preserved.
 
-    旧实现回执在切窗线程整份读改写 run meta：先读到旧快照、被 loop 的
-    finalization 抢先落盘后再整份写回 → finalization_state 被倒回。测试用
-    write_json 钩子（按线程身份识别切窗线程的写）把「旧快照写回」钉在
-    「loop finalization 落盘」之前，确定性复现丢更新。
+    In the old implementation, the receipt did a whole read-modify-write of run meta on the window-cut thread: it read a stale snapshot, the loop's
+    finalization wrote to disk first, then the whole stale copy was written back → finalization_state got rolled back. The test uses
+    a write_json hook (identifying window-cut-thread writes by thread identity) to pin the 'stale snapshot write-back' before
+    'loop finalization write to disk', deterministically reproducing the lost update.
     """
     import asyncio
 
@@ -1190,7 +1190,7 @@ def test_cut_receipt_from_worker_thread_never_loses_loop_update(
             release.set()
         await asyncio.to_thread(worker_done.wait, 10.0)
         thread.join(timeout=5.0)
-        assert not thread.is_alive(), "切窗回执不得挂死工作线程"
+        assert not thread.is_alive(), "window-cut receipt must not hang the worker thread"
         if not forced_interleave:
             await kovaak_run_store.set_run_finalization_state(
                 run_id, profile, "finalized")
@@ -1200,14 +1200,14 @@ def test_cut_receipt_from_worker_thread_never_loses_loop_update(
     meta = file_store.read_json(meta_rel)
     assert meta["telemetry_cut_state"] == "ok"
     assert meta["finalization_state"] == "finalized", (
-        "切窗回执的旧快照写回不得覆盖 loop 已落的 finalization 状态")
+        "the window-cut receipt's stale-snapshot write-back must not overwrite the finalization state already written by the loop")
 
 
 def test_cut_run_window_receipt_applied_before_completion_barrier(
     tmp_path: Path, stub_scripts: Path, no_diagnostics,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """护栏：completion barrier（登记清除 + event.set）放行时回执必须已生效。"""
+    """Guardrail: the receipt must already be in effect when the completion barrier (registration cleared + event.set) releases."""
     import asyncio
 
     from webapp.backend import config, file_store, kovaak_run_store
@@ -1255,13 +1255,13 @@ def test_cut_receipt_never_falls_back_to_direct_write_when_loop_unavailable(
     tmp_path: Path, stub_scripts: Path, monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """loop 不可投递（已关/未运行/写失败）＝按因分类记录、绝不跨线程直写、
-    也不挂死。
+    """loop cannot deliver (closed/not running/write failed) = log classified by cause, never write directly across threads,
+    and never hang.
 
-    loop 关闭不证明无并发写方（shutdown 线程仍在途）；超时说明回执仍挂在
-    loop 队列稍后执行——直写会造成 queued future 后到双写。三种情况都必须：
-    工作线程有界返回、run meta 无本次回执键、error 日志带明确 cause
-    （delivery_loop_unavailable / delivery_pending / write_failed）。
+    A closed loop does not prove there is no concurrent writer (the shutdown thread may still be in flight); a timeout means the receipt is still queued on
+    the loop and will run later - a direct write would cause a double write when the queued future lands. All three cases must:
+    have the worker thread return within a bound, leave no receipt key for this run in run meta, and emit an error log with an explicit cause
+    (delivery_loop_unavailable / delivery_pending / write_failed).
     """
     import asyncio
 
@@ -1302,13 +1302,13 @@ def test_cut_receipt_never_falls_back_to_direct_write_when_loop_unavailable(
             thread = threading.Thread(target=worker, daemon=True)
             thread.start()
             thread.join(timeout=5.0)
-        assert not thread.is_alive(), "投递失败必须有界返回，不挂死切窗线程"
+        assert not thread.is_alive(), "Delivery failure must return in bounded time, not hang the window-cut thread"
         meta = file_store.read_json("runs/990003/meta.json")
         assert "telemetry_cut_state" not in meta, (
-            "投递失败不得跨线程直写 run meta（重新引入丢更新/双写）")
+            "Delivery failure must not write run meta directly across threads (would reintroduce lost updates/double writes)")
         assert meta["finalization_state"] == "discovered"
         assert expected_cause in caplog.text, (
-            f"必须以 cause={expected_cause} 明确记损，不静默装正常")
+            f"Must explicitly record the loss with cause={expected_cause}, not silently pretend everything is normal")
 
     with caplog.at_level("ERROR"):
         closed_loop = asyncio.new_event_loop()

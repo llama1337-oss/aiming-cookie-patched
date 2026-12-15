@@ -278,7 +278,7 @@ async def test_plan_items_executions_and_both_retest_kinds_are_owner_scoped_appe
             "felt_stiffness": "no",
             "fatigue_or_discomfort": "none",
             "willing_to_continue": True,
-            "notes": "动作更容易控制",
+            "notes": "Movements are easier to control",
         },
     )
     feedback = (
@@ -410,7 +410,7 @@ async def test_legacy_flat_plan_survives_the_next_write_without_regressing():
 
 @pytest.mark.asyncio
 async def test_delete_plan_hard_removes_and_is_owner_scoped():
-    """0913 拍板：删除训练计划=硬删当前计划，Coach 可重新生成，不留墓碑。"""
+    """0913 sign-off: deleting a training plan = hard-delete the current plan; Coach can regenerate it, no tombstone left."""
     draft = await store.create_draft(
         "owner-a", PLAN_PAYLOAD, verification_targets=VERIFICATION_TARGETS,
     )

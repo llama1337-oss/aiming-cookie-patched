@@ -665,10 +665,10 @@ def test_static_native_artifact_projects_stable_flick_refs_and_ranked_segments(
 async def _retired_video_fallback_session(
     tmp_path: Path, *, user_id: str, source_key: str, **enqueue_kwargs,
 ) -> int:
-    """CV 退役后的 video_fallback 遗留会话形态：run-based + 冻结视频身份。
+    """Shape of a legacy video_fallback session after CV retirement: run-based + frozen video identity.
 
-    video_fallback 分支的前置视频基线校验要求托管视频存在且与快照指纹一致；
-    分析本体降级为 outcome-only（video_cv_retired）。
+    The video_fallback branch's upfront video baseline check requires the managed video to exist and match the snapshot fingerprint;
+    the analysis itself is degraded to outcome-only (video_cv_retired).
     """
     from webapp.backend import kovaak_run_store
 
@@ -692,7 +692,7 @@ async def _retired_video_fallback_session(
 
 @pytest.mark.asyncio
 async def test_process_one_happy_path(tmp_path: Path):
-    """claim → mark_done：CV 退役后 video_fallback 遗留会话降级 outcome-only。"""
+    """claim → mark_done: after CV retirement, a legacy video_fallback session degrades to outcome-only."""
     sid = await _retired_video_fallback_session(
         tmp_path, user_id="u1", source_key="retired-video-fallback",
     )
@@ -717,11 +717,11 @@ async def test_process_one_happy_path(tmp_path: Path):
 async def test_process_one_marks_knowledge_fallback_official_on_broken_active_pack(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ):
-    """坏包激活状态下跑分析：结果 warnings 如实带出回退官方（规划 C3）。
+    """Run analysis with a broken pack active: result warnings faithfully report the fallback to official (plan C3).
 
-    knowledge_active 按调用时 DATA_ROOT 环境变量解析，因此把 env 指向装了
-    坏包的 tmp 目录即可模拟「激活包损坏 → 回退官方」，不碰 worker 其余
-    依赖（它们读 config.DATA_ROOT 模块属性）。
+    knowledge_active resolves the DATA_ROOT env var at call time, so pointing env at a tmp dir containing
+    the broken pack is enough to simulate "active pack corrupted → fall back to official" without touching the rest of the worker's
+    dependencies (they read the config.DATA_ROOT module attribute).
     """
     from webapp.backend import kovaak_run_store
 
@@ -735,7 +735,7 @@ async def test_process_one_marks_knowledge_fallback_official_on_broken_active_pa
         "schema_version": "knowledge_config.v1",
         "active": pack_id,
         "installed": [{
-            "pack_id": pack_id, "pack_version": "1.0.0", "display_name": "坏包",
+            "pack_id": pack_id, "pack_version": "1.0.0", "display_name": "Broken pack",
             "author": "x", "installed_at": "2026-09-20T00:00:00Z", "has_mapping": False,
         }],
     }), encoding="utf-8")
@@ -886,7 +886,7 @@ async def test_native_source_disappearance_uses_stable_non_retryable_error(caplo
         "schema_version": "error.v1",
         "category": "input_validation",
         "code": "source_unavailable",
-        "message": "分析输入源已不可用或已变更，请重新提交分析。",
+        "message": "The analysis input source is no longer available or has changed. Please submit the analysis again.",
         "retryable": False,
         "trace_id": None,
         "details": None,
@@ -1856,7 +1856,7 @@ def test_native_projection_keeps_registry_backed_static_issue_without_legacy_tea
     issue = diagnosis["issues"][0]
     assert issue["observation_ref"] == "metric.terminal_control"
     assert issue["knowledge_registry_version"] == "2026-10-07.v15"
-    # 09-10 撤销冻结期前缀过滤后恢复匹配器 top-3（与 test_diagnosis 同口径）。
+    # 09-10: after removing the frozen-period prefix filter, restore the matcher's top-3 (same criteria as test_diagnosis).
     assert issue["knowledge_entry_refs"] == [
         "knowledge:static.flicking-terminal-control@3",
         "knowledge:community.overshoot-sensitivity-trigger@2",
@@ -2116,7 +2116,7 @@ async def test_process_one_input_native_uses_snapshot_sources_without_cv_or_priv
 
 
 def test_outcome_only_input_native_attaches_replay_evidence():
-    """input_native 的 outcome-only 也挂回放级 mp4 证据（档位不否决回放）。"""
+    """input_native outcome-only also attaches replay-level mp4 evidence (the tier does not veto the replay)."""
     job = {
         "id": 205,
         "user_id": "u1",
@@ -2365,7 +2365,7 @@ def test_legacy_flat_values_do_not_override_explicit_manual_calibration():
 
 
 def test_run_native_analysis_stats_only_snapshot_passes_performance_none():
-    """CSV-only run（无 .perf 源）不再 raise，performance 以 None 下传。"""
+    """CSV-only run (no .perf source) no longer raises; performance is passed down as None."""
     snapshot = _native_snapshot()
     snapshot["schema_version"] = "analysis_input_snapshot.v3"
     snapshot["canonical_time_window"] = {
@@ -2404,7 +2404,7 @@ def test_run_native_analysis_stats_only_snapshot_passes_performance_none():
 
 
 def test_native_source_contract_placeholders_missing_performance_ref():
-    """CSV-only：performance 源缺席时 evidence 合同仍拿到稳定 ref。"""
+    """CSV-only: when the performance source is missing, the evidence contract still gets a stable ref."""
     snapshot = {"run_id": 42, "sources": {"stats": {"artifact_ref": "run:42:stats"}}}
     contract = worker._native_source_contract(
         "performance",
@@ -2740,10 +2740,10 @@ def test_name_heuristic_switching_without_video_dispatches_baseline_kinematics()
 
 
 def test_telemetry_switching_dispatches_full_analyzer_only_with_telemetry_source():
-    """[2026-10-05] target_switching 遥测真值动作层：完整分析器镜像
-    continuous_tracking 的门（dispatch=allowed + allowed_analyzers/
-    metric_families + multimodal），但额外要求作业声明可用外部遥测源——
-    无源局保持 baseline 回退（与上一测试互为表里）。"""
+    """[2026-10-05] target_switching telemetry ground-truth action layer: the full analyzer mirrors
+    continuous_tracking's gates (dispatch=allowed + allowed_analyzers/
+    metric_families + multimodal), but additionally requires the job to declare an available external telemetry source;
+    rounds without a source keep the baseline fallback (the counterpart of the previous test)."""
     snapshot = _native_v2_snapshot()
     snapshot["schema_version"] = "analysis_input_snapshot.v3"
     snapshot["scenario_resolution"] = scenario_profiles.resolve_scenario_profile(
@@ -2973,8 +2973,8 @@ def test_tracking_worker_adapter_aggregates_multi_target_tracks():
     assert result["per_target"][0]["result"]["processed_rows"][0][
         "target_track_ref"
     ] == "analysis:441:target-track:1"
-    # 多目标局不产出在靶率（产品拍板 2026-10-07）：顶层无该指标，聚合结果
-    # 标注 limitation。
+    # Multi-target rounds do not produce time-in-radius (product sign-off 2026-10-07): no such metric at top level, aggregated result
+    # is marked with a limitation.
     assert "continuous_tracking.time_in_radius_ratio" not in result["metrics"]
     assert "time_in_radius_requires_single_target" in result["limitations"]
     error = result["metrics"]["continuous_tracking.target_relative_error_px"]
@@ -3319,11 +3319,11 @@ async def test_process_one_tracking_uses_only_tracking_analyzer_after_quality_ga
 
 
 def test_switching_reviewed_dispatch_path_is_retired():
-    """[2026-10-04] reviewed 精选档案层退役：switching 不再有「quality gate →
-    校准视觉管线」的分发路径。旧 reviewed 形状（family_specific、无 baseline
-    analyzer）在分发层落 outcome_only；普通 switching 场景一律 baseline
-    （input-kinematics），与 test_name_heuristic_switching_without_video_
-    dispatches_baseline_kinematics 的 multimodal 断言互为表里。"""
+    """[2026-10-04] The reviewed curated-profile layer is retired: switching no longer has a "quality gate →
+    calibrated visual pipeline" dispatch path. The old reviewed shape (family_specific, no baseline
+    analyzer) falls to outcome_only at the dispatch layer; ordinary switching scenarios always use baseline
+    (input-kinematics), complementing the multimodal assertion of test_name_heuristic_switching_without_video_
+    dispatches_baseline_kinematics."""
     snapshot = _native_v2_snapshot()
     snapshot["schema_version"] = "analysis_input_snapshot.v3"
     reviewed_shape = _scenario_resolution(
@@ -3531,7 +3531,7 @@ async def test_v2_multimodal_does_not_run_visual_analyzer_without_reviewed_profi
         "event_counts": {},
         "limitations": ["external_telemetry_unavailable:telemetry_source_unavailable"],
     }
-    # _mark_telemetry_fallback 把来源降级标记移到 warnings 末尾（既有行为）。
+    # _mark_telemetry_fallback moves the source-degraded marker to the end of warnings (existing behavior).
     assert {item.get("code") for item in result["warnings"]} == {
         "external_telemetry_unavailable:telemetry_source_unavailable",
         "legacy_static_compatibility",
@@ -3712,7 +3712,7 @@ async def test_process_one_run_based_mode_rejects_invalid_managed_video_before_c
         "schema_version": "error.v1",
         "category": "input_validation",
         "code": "source_unavailable",
-        "message": "分析输入源已不可用或已变更，请重新提交分析。",
+        "message": "The analysis input source is no longer available or has changed. Please submit the analysis again.",
         "retryable": False,
         "trace_id": None,
         "details": None,
@@ -3776,8 +3776,8 @@ async def test_process_one_run_based_mode_requires_frozen_video_identity(
 async def test_video_fallback_retired_writes_outcome_only_without_input_paths(
     tmp_path: Path,
 ):
-    """CV 退役（2026-10-24）：遗留 video_fallback 会话不再拉起 CV，结果层
-    outcome-only + video_cv_retired，且私有输入路径不得泄漏进结果。"""
+    """CV retired (2026-10-24): legacy video_fallback sessions no longer launch CV; the result layer is
+    outcome-only + video_cv_retired, and private input paths must not leak into the result."""
     source_video = tmp_path / "source.mp4"
     managed_video = tmp_path / "managed.mp4"
     managed_stats = tmp_path / "managed-stats.csv"

@@ -21,15 +21,15 @@ CONTINUOUS_TRACKING_ANALYSIS_VERSION = "continuous_tracking.v1"
 TARGET_SWITCHING_ANALYSIS_VERSION = "target_switching.v1"
 SCENARIO_OUTCOME_ONLY_VERSION = "scenario_outcome_only.v1"
 LEGACY_ANALYSIS_VERSION = "legacy_unversioned"
-# 这些版本的 done 分析是坏算法/降级产物，永不作为 Run 的复用答案——
-# create_from_run 必须重建。算法修复升版时在此登记被淘汰的版本。
+# Done analyses with these versions are bad-algorithm/degraded artifacts and are never reused as a Run's answer --
+# create_from_run must rebuild them. When an algorithm fix bumps the version, register the retired version here.
 STALE_ANALYSIS_VERSIONS = frozenset({
     SCENARIO_OUTCOME_ONLY_VERSION,
-    # 2026-08-24 前的跟枪 generic：degraded 准星回退未过滤 + 判定余量
-    # 虚高（run 54030 推断 96.8% vs 真实命中率 36.4%）。
+    # Tracking generic before 2026-08-24: degraded crosshair fallback was not filtered + judgment margin
+    # inflated (run 54030 inferred 96.8% vs actual hit rate 36.4%).
     "tracking.generic_visual.v1",
-    # 2026-08-25 前的点击/切换 generic：头部计数指标用 CV 关联层估计
-    # （实测 128/125 vs KVK 真实 127/118），v2 起以 KVK stats 为准。
+    # Clicking/switching generic before 2026-08-25: head count metrics were estimated by the CV association layer
+    # (measured 128/125 vs KVK actual 127/118); from v2 on, KVK stats are authoritative.
     "static_clicking.generic_visual.v1",
     "dynamic_clicking.generic_visual.v1",
     "switching.generic_visual.v1",
@@ -39,7 +39,7 @@ ARTIFACT_MANIFEST_SCHEMA_VERSION = "artifact_manifest.v1"
 ARTIFACT_MANIFEST_V2_SCHEMA_VERSION = "artifact_manifest.v2"
 ERROR_SCHEMA_VERSION = "error.v1"
 
-_LEGACY_SAFE_ERROR_MESSAGE = "分析失败，请重试；若持续失败请联系维护者。"
+_LEGACY_SAFE_ERROR_MESSAGE = "Analysis failed. Please retry; if it keeps failing, contact the maintainer."
 
 _NARRATION_STATUSES = frozenset({"available", "unavailable", "not_requested"})
 _INPUT_MODES_V2 = frozenset(
@@ -48,9 +48,9 @@ _INPUT_MODES_V2 = frozenset(
 
 
 def _effective_input_mode(mode: object) -> str | None:
-    """telemetry_multimodal 本切片只完成 tier 选择与全链路流动：执行与持久化
-    语义与 multimodal 完全等价（同一条 CV 路径），tier 名留在会话记录与输入
-    快照（sources.external_telemetry）中供观测；producer 切换属下一切片。"""
+    """In this slice telemetry_multimodal only completes tier selection and end-to-end flow: execution and persistence
+    semantics are fully equivalent to multimodal (same CV path); the tier name is kept in the session record and input
+    snapshot (sources.external_telemetry) for observability; switching the producer belongs to the next slice."""
     if mode == "telemetry_multimodal":
         return "multimodal"
     return mode if isinstance(mode, str) else None
@@ -106,8 +106,8 @@ _SCENARIO_RESOLUTION_FIELDS = frozenset(
         "limitations",
     }
 )
-# [2026-10-04] Coach 判断制：resolution 可携带可选的分类依据文本（Coach 指定
-# 家族时给出的人读依据）。旧快照没有该字段——validator 对两种形状都容忍。
+# [2026-10-04] Coach judgment model: resolution may carry optional classification-basis text (the human-readable
+# basis given when Coach assigns a family). Old snapshots lack this field; the validator tolerates both shapes.
 _SCENARIO_RESOLUTION_FIELDS_V2 = frozenset(
     _SCENARIO_RESOLUTION_FIELDS | {"classification_basis"}
 )
@@ -683,9 +683,9 @@ def validate_scenario_resolution_v1(value: object) -> dict:
             raise ValueError("scenario_resolution.scenario_profile_ref is invalid")
 
     classification_source = value.get("classification_source")
-    # [2026-10-04] coach_specified / coach_judged 为 Coach 判断制新来源；
-    # reviewed_registry / official_metadata 不再由分类链产出，保留仅为旧快照
-    # 重析时的读兼容（validator 必须容忍升级前冻结的数据）。
+    # [2026-10-04] coach_specified / coach_judged are the new sources under the Coach-judgment model;
+    # reviewed_registry / official_metadata are no longer produced by the classification chain; kept only for read compatibility
+    # when re-analyzing old snapshots (the validator must tolerate data frozen before the upgrade).
     if classification_source not in {
         "reviewed_registry", "official_metadata", "unknown", "name_heuristic",
         "user_declaration", "local_scenario_definition", "family_default",
@@ -838,12 +838,12 @@ def validate_scenario_resolution_v1(value: object) -> dict:
         ):
             raise ValueError("scenario_resolution active dispatch is inconsistent")
     elif dispatch == "allowed":
-        # 1002 拍板（点点）：场景支持名单退役。baseline dispatch 的能力授予
-        # 升级为家族完整分析器（tracking/dynamic，能力跟家族与数据走，不跟
-        # review 状态走）；static 保持纯基线（static native 与 baseline 同为
-        # 输入运动学）。[2026-10-05] switching 加入完整分析器：遥测真值动作层
-        # 分析器不依赖逐场景标定数据件（分发层另要求可用遥测源）。
-        # 旧快照（升级前冻结、重析时重验）的纯基线形状继续接受。
+        # 1002 sign-off (Diandian's call): the scenario support list is retired. Capability grants for baseline dispatch
+        # are upgraded to the family's full analyzer (tracking/dynamic; capability follows family and data, not
+        # review status); static stays pure baseline (static native and baseline are both
+        # input kinematics). [2026-10-05] switching joins the full analyzers: the telemetry ground-truth action-layer
+        # analyzer does not depend on per-scenario calibration data artifacts (the dispatch layer additionally requires an available telemetry source).
+        # Pure-baseline shapes from old snapshots (frozen before the upgrade, re-validated on re-analysis) are still accepted.
         full_analyzer = (
             f"{aim_family}.v1"
             if aim_family in {

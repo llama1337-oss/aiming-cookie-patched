@@ -239,7 +239,7 @@ def test_watcher_expected_os_error_retries_without_traceback(
         if "retrying" in record.getMessage()
     ]
     assert retrying
-    # OSError 属预期 IO 抖动，单行 warning 即可，避免重试窗口内每轮刷堆栈。
+    # OSError is expected IO jitter; a single-line warning suffices, avoiding a stack trace dump every round within the retry window.
     assert all(record.exc_info is None for record in retrying)
 
 
