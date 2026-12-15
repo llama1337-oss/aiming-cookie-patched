@@ -1,22 +1,22 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-KovaaK's 用户设置注入器（kovaaks_settings_export.py 的逆操作）。
+KovaaK's user settings injector (the inverse of kovaaks_settings_export.py).
 
-- 只写 PrimaryUserSettings.json（必要时 weaponsettings.ini），绝不碰 FovSensConfig.json。
-- 写前强制检测游戏进程（FPSAimTrainer*，含 FPSAimTrainer-Win64-Shipping）：运行中一律拒绝写入
-  （游戏会话内的设置变动/退出时会用内存值整文件回写，外部编辑会被覆盖 —— settings_system_deep.md §3.3/§6）。
-- 写前自动备份（同目录 <file>.bak.<时间戳>）；--restore 回滚；--dry-run 只打印 diff。
-- Python 3.9 标准库，零第三方依赖。对真实 Saved/SaveGames 文件只在用户显式运行时才写。
+- Writes only PrimaryUserSettings.json (weaponsettings.ini when needed); never touches FovSensConfig.json.
+- Mandatory game-process check before writing (FPSAimTrainer*, including FPSAimTrainer-Win64-Shipping): any write is refused while it runs
+  (setting changes during a game session, and the game's exit, write the whole file back from in-memory values, so external edits get overwritten — settings_system_deep.md §3.3/§6).
+- Automatic backup before writing (same directory, <file>.bak.<timestamp>); --restore rolls back; --dry-run only prints the diff.
+- Python 3.9 standard library, zero third-party dependencies. Real Saved/SaveGames files are written only when the user runs it explicitly.
 
-用法：
-  python kovaaks_settings_inject.py --preset aimingcookie [--install <游戏根目录>] [--dry-run]
+Usage:
+  python kovaaks_settings_inject.py --preset aimingcookie [--install <game root directory>] [--dry-run]
   python kovaaks_settings_inject.py --from <pack.json|export.json> [--allow-input] [--allow-new-keys] [--dry-run]
   python kovaaks_settings_inject.py --restore <PrimaryUserSettings.json.bak.20260830T120000>
   python kovaaks_settings_inject.py --selftest
 
-游戏根目录 = 含 FPSAimTrainer/Saved/SaveGames/PrimaryUserSettings.json 的目录。
-退出码：0 成功（含 dry-run/无变更）；1 参数或校验错误；2 因游戏运行中拒绝写入。
+Game root directory = the directory containing FPSAimTrainer/Saved/SaveGames/PrimaryUserSettings.json.
+Exit codes: 0 success (including dry-run/no changes); 1 argument or validation error; 2 write refused because the game is running.
 """
 
 import argparse
@@ -37,11 +37,11 @@ WS_NAME = "weaponsettings.ini"
 ALLOWED_FILES = (PUS_NAME, WS_NAME)
 
 # ============================================================================
-# 键分类注册表（plain 名，即不带 "E<类型>SettingId::" 前缀）
-# 依据：kovaaks_settings_export.py 映射表 + settings_system_deep.md §2 + 运行时 dump
+# Key classification registry (plain names, i.e. without the "E<Type>SettingId::" prefix)
+# Sources: the kovaaks_settings_export.py mapping table + settings_system_deep.md §2 + runtime dump
 # ============================================================================
 
-# PUS 六分区（§2）
+# The six PUS sections (§2)
 PUS_SECTIONS = {
     "booleanSettings": "bool",
     "integerSettings": "int",
@@ -60,23 +60,23 @@ SECTION_PREFIX = {
 }
 PREFIX_SECTION = {v: k for k, v in SECTION_PREFIX.items()}
 
-# 设置包（画面/性能类）白名单：plain 名 → 分区。依据 exporter 映射表 2.1/2.2 分类。
+# Settings-pack (graphics/performance) allowlist: plain name → section. Classified per exporter mapping tables 2.1/2.2.
 PACKABLE = {
-    # 帧**率/延迟**
+    # Frame **rate/latency**
     "MaxFPS": "floatSettings", "MenuMaxFPS": "floatSettings",
     "LowLatencyMode": "integerSettings", "InputLagFrameCount": "integerSettings",
     "LatencyFlashIndicator": "booleanSettings", "OneFrameThreadLag": "booleanSettings",
-    # 画质/渲染
+    # Image quality/rendering
     "ResolutionScale": "floatSettings", "Gamma": "floatSettings",
     "Anisotropy": "integerSettings", "AntiAliasing": "integerSettings",
     "AntiAliasingQuality": "integerSettings", "Effects": "integerSettings",
     "PostProcessing": "integerSettings", "Shadows": "integerSettings",
     "SceneColorFormat": "integerSettings", "TextureStreaming": "booleanSettings",
     "TiledReflections": "booleanSettings",
-    # 视觉杂项
+    # Visual misc
     "HideGun": "booleanSettings", "HideGibs": "booleanSettings",
     "ProjectileMarkerScale": "floatSettings", "DecalTime": "floatSettings",
-    # 天空/季节
+    # Sky/seasonal
     "SkyPreset": "integerSettings", "CloudCover": "integerSettings",
     "SolidSkyColor": "booleanSettings", "SolidTextureSkyColor": "booleanSettings",
     "ShowSunInSkybox": "booleanSettings",
@@ -84,7 +84,7 @@ PACKABLE = {
     "SkyColor": "colorSettings",
 }
 
-# 输入类（灵敏度/FOV/键感）：默认剔除，--allow-input 显式放开
+# Input keys (sensitivity/FOV/feel): stripped by default, explicitly allowed with --allow-input
 INPUT_PUS = {
     "XSens": "floatSettings", "YSens": "floatSettings", "FOV": "floatSettings",
     "DPI": "integerSettings",
@@ -94,10 +94,10 @@ INPUT_PUS = {
     "FOVScaleString": "stringSettings", "SensScaleString": "stringSettings",
     "FILMSCustomFOV": "stringSettings",
     "YInvert": "booleanSettings", "ToggleADS": "booleanSettings",
-    "SensitivityScaleTargetEnum": "integerSettings",  # UI 下拉缓存（冗余）
-    "FOVScalarTargetEnum": "integerSettings",         # UI 下拉缓存（冗余）
+    "SensitivityScaleTargetEnum": "integerSettings",  # UI dropdown cache (redundant)
+    "FOVScalarTargetEnum": "integerSettings",         # UI dropdown cache (redundant)
 }
-# weaponsettings.ini 的输入类键（每武器灵敏度/FOV 覆盖系统）
+# Input keys in weaponsettings.ini (per-weapon sensitivity/FOV override system)
 INPUT_WS = {
     "OverrideSens", "HorizontalSens", "VerticalSens", "SensScale",
     "OverrideSensScaleString", "OverrideFOV", "FOV", "FOVScale",
@@ -109,39 +109,39 @@ INPUT_WS = {
 }
 INPUT_PLAIN = set(INPUT_PUS) | INPUT_WS
 
-# 个人/账号/产品状态类：一律拒绝注入
+# Personal/account/product-state keys: injection is always refused
 PERSONAL_PLAIN = {
     "DiscordRichPresence", "LeaderboardFriendsOnly", "LeaderboardGlobalDontSubmit",
     "LeaderboardHideInvalidScores", "HasSeenKovaaKsPlusExplainer",
     "LastAcceptedExperimentsAgreement",
-    "HiddenUiElementsMask",        # 位↔HUD元素映射未考证
-    "CacheDuration",               # 语义未考证
-    "ChallengeResultsLastUsedTab", # UI 会话状态
+    "HiddenUiElementsMask",        # bit↔HUD element mapping not verified
+    "CacheDuration",               # semantics not verified
+    "ChallengeResultsLastUsedTab", # UI session state
 }
 
 # ============================================================================
-# StatsExportLevel 语义（Aiming-cookie 硬依赖）
+# StatsExportLevel semantics (a hard dependency of Aiming-cookie)
 # ----------------------------------------------------------------------------
-# 无独立反射枚举：运行时 1245 个 UEnum 中无 EStatsExportLevel；StatsExportLevel 只是
-# EIntegerSettingId 的一个键（ID#1），其"值"的档位语义由 UI 下拉提供。档位表来自 pak 内
-# 设置页字符串表（GUID C8BF8A074B94EFB808D1248352762C0B）tooltip：
+# No dedicated reflected enum: none of the 1245 runtime UEnums is EStatsExportLevel; StatsExportLevel is just
+# one key of EIntegerSettingId (ID#1), and the level semantics of its "value" come from the UI dropdown. The level
+# table comes from the settings-page string table inside the pak (GUID C8BF8A074B94EFB808D1248352762C0B) tooltip:
 #   None: Never export stats files to csv.
 #   Challenge Completion: Only export when a challenge completes
 #   Challenge Completion or Reset: Export on resets as well as challenge completions
 #   Always: Export on challenge reset, challenge completion, and freeplay
-# 值映射 [inferred，三源交叉]：①tooltip 按档位顺序枚举（UE 下拉按索引 0..N）；②pak 默认模板
-# DefaultUserSettings.json 中 StatsExportLevel=1；③本机运行时 TMap 与 PUS 均为 1 且界面显示
-# "Challenge Completion"。⇒ Challenge Completion = 1。
+# Value mapping [inferred, three sources cross-checked]: ① the tooltip lists the levels in order (UE dropdowns index 0..N); ② the pak default template
+# DefaultUserSettings.json has StatsExportLevel=1; ③ on this machine the runtime TMap and PUS are both 1 and the UI shows
+# "Challenge Completion". ⇒ Challenge Completion = 1.
 # ============================================================================
 STATS_EXPORT_LEVELS = [
-    (0, "None", "从不导出 stats 文件"),
-    (1, "Challenge Completion", "打完一次训练（challenge 完成）时导出"),
-    (2, "Challenge Completion or Reset", "重置也导出"),
-    (3, "Always", "重置/完成/自由练习全都导出"),
+    (0, "None", "never export stats files"),
+    (1, "Challenge Completion", "export when a training run (challenge) completes"),
+    (2, "Challenge Completion or Reset", "also export on reset"),
+    (3, "Always", "export on reset/completion/freeplay"),
 ]
 
-# ChallengeHistogramStats 位掩码（从 pak 内 app.bundle.js 解码 [confirmed]）：
-# 结果页直方图绘制哪些指标曲线；仅影响 UI 图表，不影响 stats CSV/.perf 生成。
+# ChallengeHistogramStats bitmask (decoded from app.bundle.js inside the pak [confirmed]):
+# which metric curves the results-page histogram draws; affects only the UI chart, not stats CSV/.perf generation.
 CHALLENGE_HISTOGRAM_BITS = [
     ("score", 1), ("accuracy", 2), ("damageEff", 4), ("spm", 8), ("kills", 16),
     ("kps", 32), ("damageDone", 64), ("randomSensScale", 128),
@@ -155,27 +155,27 @@ PRESET_AIMINGCOOKIE = [
 ]
 
 PRESET_ADVICE = (
-    "保底预设只设 SaveStatistics=true + StatsExportLevel=1(Challenge Completion)。\n"
-    "  关联键（均不改，不影响 per-challenge 输出文件）：\n"
-    "  - SessionStatsMode（本机=2）[inferred]：对局内 Session Stats HUD 显示档，不是输出开关。\n"
-    "  - ChallengeHistogramStats（本机=3 = score|accuracy）[confirmed-UI]：结果页直方图位掩码\n"
-    "    " + ", ".join("%s=%d" % (n, b) for n, b in CHALLENGE_HISTOGRAM_BITS) + "；\n"
-    "    只影响图表绘制，不影响 stats CSV/.perf 写盘。\n"
-    "  - ChallengeResultsDefaultTab/LastUsedTab：结果页 UI 状态；HiddenUiElementsMask：HUD 隐藏位掩码。\n"
-    "  若 stats CSV/.perf 仍缺失，检查 <安装>/FPSAimTrainer/Saved/…/stats/ 目录权限与磁盘空间。"
+    "The baseline preset only sets SaveStatistics=true + StatsExportLevel=1 (Challenge Completion).\n"
+    "  Related keys (none are changed; none affect the per-challenge output files):\n"
+    "  - SessionStatsMode (this machine=2) [inferred]: in-game Session Stats HUD display level, not an output switch.\n"
+    "  - ChallengeHistogramStats (this machine=3 = score|accuracy) [confirmed-UI]: results-page histogram bitmask\n"
+    "    " + ", ".join("%s=%d" % (n, b) for n, b in CHALLENGE_HISTOGRAM_BITS) + ";\n"
+    "    affects only chart drawing, not writing stats CSV/.perf.\n"
+    "  - ChallengeResultsDefaultTab/LastUsedTab: results-page UI state; HiddenUiElementsMask: HUD hide bitmask.\n"
+    "  If stats CSV/.perf are still missing, check permissions and free disk space of <install>/FPSAimTrainer/Saved/…/stats/."
 )
 
 # ============================================================================
-# 进程检测（Get-Process FPSAimTrainer* 等价：前缀通配、大小写不敏感）
+# Process detection (equivalent to Get-Process FPSAimTrainer*: prefix wildcard, case-insensitive)
 # ============================================================================
 GAME_PROCESS_PREFIX = "fpsaimtrainer"
 
 
 def find_game_processes():
-    """返回 [(pid, 进程名)]：所有名字以 FPSAimTrainer 开头（不区分大小写）的进程。"""
+    """Return [(pid, process name)]: every process whose name starts with FPSAimTrainer (case-insensitive)."""
     procs = []
     try:
-        # 主路径：Win32 Toolhelp32 快照（纯 ctypes，无子进程）
+        # Main path: Win32 Toolhelp32 snapshot (pure ctypes, no child process)
         TH32CS_SNAPPROCESS = 0x2
         class PROCESSENTRY32W(ctypes.Structure):
             _fields_ = [("dwSize", ctypes.c_ulong),
@@ -205,10 +205,12 @@ def find_game_processes():
     except Exception:
         procs = []
     if not procs:
-        # 兜底：tasklist（进程名一致即可，不苛求快照路径）
+        # Fallback: tasklist (a matching process name is enough; the snapshot path is not required),
+        # launched by its absolute System32 path so a tasklist.exe planted on PATH or in the
+        # working directory is never run in its place.
         try:
             import subprocess
-            out = subprocess.run(["tasklist", "/FO", "CSV", "/NH"], capture_output=True,
+            out = subprocess.run([r"C:\Windows\System32\tasklist.exe", "/FO", "CSV", "/NH"], capture_output=True,
                                  timeout=20).stdout.decode("utf-8", errors="replace")
             for line in out.splitlines():
                 parts = [p.strip('"') for p in line.split('","')]
@@ -223,25 +225,25 @@ def find_game_processes():
 
 
 def guard_game_not_running(dry_run=False):
-    """写前强制检测。dry-run 只提示不拦截；真实写入时发现游戏进程即拒（退出码 2）。"""
+    """Mandatory pre-write check. dry-run only warns without blocking; a real write is refused as soon as a game process is found (exit code 2)."""
     procs = find_game_processes()
     if not procs:
         return
     listing = ", ".join("%s(PID %s)" % (n, p) for p, n in procs)
     if dry_run:
-        print("[warn] 游戏正在运行（%s）—— dry-run 只读不写，继续。" % listing)
+        print("[warn] The game is running (%s) — dry-run only reads and never writes; continuing." % listing)
         return
-    print("[拒绝] 检测到游戏正在运行：%s" % listing)
-    print("       游戏会话内的设置变动会整文件回写 PrimaryUserSettings.json，")
-    print("       退出时也会用内存值覆盖磁盘 —— 请完全退出游戏后重试。")
+    print("[refused] The game is running: %s" % listing)
+    print("       Setting changes during a game session write PrimaryUserSettings.json back as a whole file,")
+    print("       and on exit the game also overwrites the disk with in-memory values — fully quit the game and retry.")
     raise SystemExit(2)
 
 
 # ============================================================================
-# 值格式化 / 类型校验
+# Value formatting / type validation
 # ============================================================================
 def fmt_scalar(v):
-    """PUS 行内标量格式化（UE 风格：true/false 小写，float 用最短往返表示）。"""
+    """Format an inline PUS scalar (UE style: lowercase true/false, floats in shortest round-trip form)."""
     if isinstance(v, bool):
         return "true" if v else "false"
     if isinstance(v, int):
@@ -250,11 +252,11 @@ def fmt_scalar(v):
         return repr(v)
     if isinstance(v, str):
         return json.dumps(v, ensure_ascii=False)
-    raise ValueError("无法格式化标量: %r" % (v,))
+    raise ValueError("cannot format scalar: %r" % (v,))
 
 
 def fmt_object(obj, indent, key_order=None):
-    """多行嵌套对象（vector/color）。PUS 写器按字母序输出键（实测 b,g,r,a / x,y,z）。"""
+    """Multi-line nested object (vector/color). The PUS writer emits keys in alphabetical order (measured: b,g,r,a / x,y,z)."""
     keys = key_order or sorted(obj.keys())
     inner = indent + "\t"
     lines = [indent + "{"]
@@ -267,7 +269,7 @@ def fmt_object(obj, indent, key_order=None):
 
 
 def _f32(x):
-    """float32 视角值（游戏 PUS 浮点实际分辨率；float32 相等即游戏内相等）。"""
+    """The value seen as float32 (the actual resolution of the game's PUS floats; equal as float32 = equal in game)."""
     try:
         return struct.pack("<f", float(x))
     except (OverflowError, ValueError):
@@ -275,8 +277,8 @@ def _f32(x):
 
 
 def _same_value(a, b):
-    """no-op 判定：数值按 float32 比较（2.2 与 2.2000000476837158 视为同一值）；
-    其余类型严格相等（bool 与 1 不互等）。"""
+    """No-op check: numbers compare as float32 (2.2 and 2.2000000476837158 count as the same value);
+    all other types must be strictly equal (bool and 1 are not equal)."""
     if isinstance(a, bool) or isinstance(b, bool):
         return a == b and isinstance(a, bool) == isinstance(b, bool)
     if isinstance(a, (int, float)) and isinstance(b, (int, float)):
@@ -287,45 +289,45 @@ def _same_value(a, b):
 
 
 def check_type(section, value, fullkey):
-    """注入值类型校验（bool 必须真 bool；int 拒绝 bool/非整数）。"""
+    """Type validation of injected values (bool must be a real bool; int rejects bool/non-integers)."""
     kind = PUS_SECTIONS[section]
     if kind == "bool":
         if not isinstance(value, bool):
-            raise ValueError("%s 需要 bool，得到 %r" % (fullkey, value))
+            raise ValueError("%s requires a bool, got %r" % (fullkey, value))
     elif kind == "int":
         if isinstance(value, bool) or not isinstance(value, (int, float)) or \
                 (isinstance(value, float) and not value.is_integer()):
-            raise ValueError("%s 需要整数，得到 %r" % (fullkey, value))
+            raise ValueError("%s requires an integer, got %r" % (fullkey, value))
     elif kind == "float":
         if isinstance(value, bool) or not isinstance(value, (int, float)):
-            raise ValueError("%s 需要数值，得到 %r" % (fullkey, value))
+            raise ValueError("%s requires a number, got %r" % (fullkey, value))
     elif kind == "string":
         if not isinstance(value, str):
-            raise ValueError("%s 需要字符串，得到 %r" % (fullkey, value))
+            raise ValueError("%s requires a string, got %r" % (fullkey, value))
     elif kind == "vector":
         if not (isinstance(value, dict) and all(k in value for k in ("x", "y", "z"))
                 and all(isinstance(value[k], (int, float)) and not isinstance(value[k], bool)
                         for k in ("x", "y", "z"))):
-            raise ValueError("%s 需要 {x,y,z} 数值对象，得到 %r" % (fullkey, value))
+            raise ValueError("%s requires a numeric {x,y,z} object, got %r" % (fullkey, value))
     elif kind == "color":
         if not (isinstance(value, dict) and all(k in value for k in ("r", "g", "b", "a"))
                 and all(isinstance(value[k], int) and not isinstance(value[k], bool)
                         for k in ("r", "g", "b", "a"))):
-            raise ValueError("%s 需要 {r,g,b,a} 整数对象，得到 %r" % (fullkey, value))
+            raise ValueError("%s requires an integer {r,g,b,a} object, got %r" % (fullkey, value))
     return value
 
 
 # ============================================================================
-# PUS 文本手术式编辑（保持 CRLF/Tab/键序/其余行字节不变）
+# Surgical PUS text editing (CRLF/tabs/key order/all other line bytes preserved)
 # ============================================================================
 def split_pus_lines(text):
     if "\n" in text.replace("\r\n", ""):
-        raise ValueError("PUS 含混行尾（裸 LF），拒绝编辑")
+        raise ValueError("PUS has mixed line endings (bare LF); refusing to edit")
     return text.split("\r\n")
 
 
 def pus_line_for(fullkey, section, value):
-    """条目块文本。标量同行；vector/color 按游戏写器格式：键行后换行、开括号独立成行。"""
+    """Entry block text. Scalars stay on the key line; vector/color follow the game writer's format: line break after the key line, opening brace on its own line."""
     kind = PUS_SECTIONS[section]
     head = '\t\t%s:' % json.dumps(fullkey, ensure_ascii=False)
     if kind in ("vector", "color"):
@@ -341,8 +343,8 @@ def _is_sec_close(line):
 
 
 def _entry_block_end(lines, start):
-    """键行 start 所在条目块的最后一行下标。
-    标量值与键同行（行不以 ':' 结尾）；对象值则键行以 ':' 结尾、开括号独立成行。"""
+    """Index of the last line of the entry block whose key line is ``start``.
+    Scalar values share the key line (the line does not end with ':'); for object values the key line ends with ':' and the opening brace is on its own line."""
     if not lines[start].rstrip().endswith(":"):
         return start
     depth = 0
@@ -352,26 +354,26 @@ def _entry_block_end(lines, start):
         if depth <= 0:
             return i
         i += 1
-    raise ValueError("PUS 条目块括号不平衡（起点行 %d）" % start)
+    raise ValueError("unbalanced braces in PUS entry block (starting at line %d)" % start)
 
 
 def edit_pus_text(text, changes):
-    """changes: {fullkey: (section, value)}。返回 (new_text, (replaced, inserted))。
-    已存在同键 → 原位整块替换（保留行尾逗号约定）；不存在 → 按字母序插入并维护逗号。
-    未触及的行保持字节不变。"""
+    """changes: {fullkey: (section, value)}. Returns (new_text, (replaced, inserted)).
+    Existing key → the whole block is replaced in place (keeping the trailing-comma convention); missing → inserted in alphabetical order with commas maintained.
+    Untouched lines stay byte-identical."""
     lines = split_pus_lines(text)
     replaced = inserted = 0
     for fullkey, (section, value) in sorted(changes.items()):
         new_block = pus_line_for(fullkey, section, value).split("\r\n")
-        # 定位分区
+        # Locate the section
         sec_head = None
         for i, ln in enumerate(lines):
             if ln == '\t"%s":' % section:
                 sec_head = i
                 break
         if sec_head is None or sec_head + 1 >= len(lines) or lines[sec_head + 1] != "\t{":
-            raise ValueError("未找到分区 %s 或其开括号格式不符" % section)
-        # 分区内找键行（标量行 "Key": v 与对象行 "Key": 均可命中）
+            raise ValueError("section %s not found, or its opening brace has an unexpected format" % section)
+        # Find the key line inside the section (matches both scalar lines "Key": v and object lines "Key":)
         found = None
         j = sec_head + 2
         while j < len(lines) and not _is_sec_close(lines[j]):
@@ -387,7 +389,7 @@ def edit_pus_text(text, changes):
             lines[found:end + 1] = new_block
             replaced += 1
         else:
-            # 按全名字典序插入（与游戏写器的字母序一致）；维护行尾逗号约定
+            # Insert in lexicographic order of the full name (matching the game writer's alphabetical order); keep the trailing-comma convention
             k = sec_head + 2
             while k < len(lines) and not _is_sec_close(lines[k]):
                 m = re.match(r'\t\t"([^"]+)":', lines[k])
@@ -397,11 +399,11 @@ def edit_pus_text(text, changes):
             block = list(new_block)
             at_end = k >= len(lines) or _is_sec_close(lines[k])
             if at_end:
-                # 插入为分区最后一条：新块不带逗号，原最后条目补逗号
+                # Inserted as the section's last entry: the new block gets no comma, the previous last entry gets one
                 if k > sec_head + 2 and not lines[k - 1].rstrip().endswith(","):
                     lines[k - 1] = lines[k - 1] + ","
             else:
-                block[-1] = block[-1] + ","  # 后面还有既有条目 → 新块带逗号
+                block[-1] = block[-1] + ","  # existing entries follow → the new block gets a comma
             lines[k:k] = block
             inserted += 1
     return "\r\n".join(lines), (replaced, inserted)
@@ -412,44 +414,44 @@ def parse_pus(text):
 
 
 def verify_edited_structure(old_text, new_text, changes):
-    """结构无损断言：除目标键外，解析后 JSON 深度相等；目标键值等于注入值。"""
+    """Lossless-structure assertion: apart from the target keys the parsed JSON is deeply equal; target key values equal the injected values."""
     old, new = parse_pus(old_text), parse_pus(new_text)
     problems = []
     for fullkey, (section, value) in changes.items():
         got = new.get(section, {}).get(fullkey)
         if got != value or isinstance(got, bool) != isinstance(value, bool):
-            problems.append("%s 未生效: %r != %r" % (fullkey, got, value))
-    # 深度对比（把目标键设为期望值后应整体相等；且键集合只差目标键）
+            problems.append("%s not applied: %r != %r" % (fullkey, got, value))
+    # Deep comparison (with the target keys set to the expected values everything must be equal, and the key sets may differ only by the target keys)
     import copy
     expect = copy.deepcopy(old)
     for fullkey, (section, value) in changes.items():
         expect.setdefault(section, {})[fullkey] = value
     if new != expect:
-        # 找出差异键以便报告
+        # Find the differing keys for the report
         for sec in PUS_SECTIONS:
             a, b = old.get(sec, {}), new.get(sec, {})
             for k in sorted(set(a) | set(b)):
                 if a.get(k) != b.get(k) and (sec, k) not in [(s, f) for f, (s, _) in changes.items()]:
-                    problems.append("意外变更 %s::%s" % (sec, k))
+                    problems.append("unexpected change %s::%s" % (sec, k))
             if set(a) ^ set(b):
                 extra = set(a) ^ set(b)
                 unexpected = {k for k in extra if (sec, k) not in [(s, f) for f, (s, _) in changes.items()]}
-                # 上面已逐键对比；此处兜底
+                # Compared key by key above; this is a fallback
                 if unexpected:
-                    problems.append("意外键集差异 %s: %s" % (sec, sorted(unexpected)))
+                    problems.append("unexpected key set difference %s: %s" % (sec, sorted(unexpected)))
         for k in set(old) | set(new):
             if k not in PUS_SECTIONS and old.get(k) != new.get(k):
-                problems.append("意外变更顶层键 %s" % k)
+                problems.append("unexpected change to top-level key %s" % k)
     if problems:
-        raise ValueError("编辑后结构校验失败:\n  " + "\n  ".join(problems))
+        raise ValueError("structure validation failed after editing:\n  " + "\n  ".join(problems))
 
 
 # ============================================================================
-# weaponsettings.ini 手术式编辑
+# Surgical weaponsettings.ini editing
 # ============================================================================
 def split_ws_lines(text):
     if "\n" in text.replace("\r\n", ""):
-        raise ValueError("weaponsettings.ini 含混行尾（裸 LF），拒绝编辑")
+        raise ValueError("weaponsettings.ini has mixed line endings (bare LF); refusing to edit")
     return text.split("\r\n")
 
 
@@ -458,14 +460,14 @@ def ws_fmt_value(v):
         return "true" if v else "false"
     if isinstance(v, (int, float)):
         return repr(v) if isinstance(v, float) else str(v)
-    if isinstance(v, dict):  # UE 向量文本（导出器用大写 X/Y/Z，兼容小写）
+    if isinstance(v, dict):  # UE vector text (the exporter uses uppercase X/Y/Z; lowercase is accepted too)
         g = lambda *ks: next((v[k] for k in ks if k in v), 0)
         return "X=%.3f Y=%.3f Z=%.3f" % (g("x", "X"), g("y", "Y"), g("z", "Z"))
     return str(v)
 
 
 def edit_ws_text(text, changes):
-    """changes: {plainkey: value}。只更新已存在的键；缺失键由调用方决定是否报错。"""
+    """changes: {plainkey: value}. Only updates existing keys; the caller decides whether a missing key is an error."""
     lines = split_ws_lines(text)
     replaced = 0
     for key, value in changes.items():
@@ -478,12 +480,12 @@ def edit_ws_text(text, changes):
                 found = True
                 break
         if not found:
-            raise ValueError("weaponsettings.ini 中不存在键 %s（本工具不新增 ini 键）" % key)
+            raise ValueError("key %s does not exist in weaponsettings.ini (this tool never adds ini keys)" % key)
     return "\r\n".join(lines), replaced
 
 
 # ============================================================================
-# 文件读写 / 备份 / 回滚
+# File I/O / backup / rollback
 # ============================================================================
 def read_text(path):
     raw = Path(path).read_bytes()
@@ -503,7 +505,7 @@ def backup_file(path, tag="bak"):
     ts = datetime.now().strftime("%Y%m%dT%H%M%S")
     dst = Path("%s.%s.%s" % (path, tag, ts))
     n = 0
-    while dst.exists():  # 同秒多次备份不互相覆盖
+    while dst.exists():  # several backups within the same second must not overwrite each other
         n += 1
         dst = Path("%s.%s.%s.%d" % (path, tag, ts, n))
     shutil.copy2(str(path), str(dst))
@@ -514,25 +516,25 @@ def resolve_restore_target(backup_path):
     p = Path(backup_path)
     m = re.match(r"^(.*)\.bak\.\d{8}T\d{6}$", p.name)
     if not m:
-        raise SystemExit("[错误] --restore 需要 .bak.时间戳 备份文件，得到: %s" % p.name)
+        raise SystemExit("[error] --restore requires a .bak.<timestamp> backup file, got: %s" % p.name)
     target = p.with_name(m.group(1))
     if target.name not in ALLOWED_FILES:
-        raise SystemExit("[错误] 只允许回滚 %s" % (ALLOWED_FILES,))
+        raise SystemExit("[error] only %s may be rolled back" % (ALLOWED_FILES,))
     if not target.is_file():
-        raise SystemExit("[错误] 目标文件不存在: %s" % target)
+        raise SystemExit("[error] target file does not exist: %s" % target)
     if not p.is_file():
-        raise SystemExit("[错误] 备份文件不存在: %s" % p)
+        raise SystemExit("[error] backup file does not exist: %s" % p)
     return p, target
 
 
 # ============================================================================
-# 变更集构建
+# Change set construction
 # ============================================================================
 class Changes(object):
     def __init__(self):
         self.pus = {}   # fullkey -> (section, value)
         self.ws = {}    # plainkey -> value
-        self.skipped = []  # (来源, 原因)
+        self.skipped = []  # (source, reason)
         self.advice = []
 
     def is_empty(self):
@@ -540,7 +542,7 @@ class Changes(object):
 
 
 def _classify_plain(plain):
-    """返回 (class, section_or_None)。class ∈ packable/input/personal/known/unknown。"""
+    """Return (class, section_or_None). class ∈ packable/input/personal/known/unknown."""
     if plain in PERSONAL_PLAIN:
         return "personal", None
     if plain in PACKABLE:
@@ -554,7 +556,7 @@ def _classify_plain(plain):
 
 def changeset_from_preset(name):
     if name != "aimingcookie":
-        raise SystemExit("[错误] 未知预设 %r（可用: aimingcookie）" % name)
+        raise SystemExit("[error] unknown preset %r (available: aimingcookie)" % name)
     ch = Changes()
     for file, section, fullkey, value in PRESET_AIMINGCOOKIE:
         ch.pus[fullkey] = (section, value)
@@ -564,22 +566,22 @@ def changeset_from_preset(name):
 
 def changeset_from_pack(data, allow_input):
     if data.get("format") != PACK_FORMAT:
-        raise SystemExit("[错误] --from 文件不是 %s 格式（format=%r）" % (PACK_FORMAT, data.get("format")))
+        raise SystemExit("[error] --from file is not in %s format (format=%r)" % (PACK_FORMAT, data.get("format")))
     settings = data.get("settings")
     if not isinstance(settings, dict) or not settings:
-        raise SystemExit('[错误] %s 需要 non-empty "settings": {设置名: 值} 平面对象' % PACK_FORMAT)
+        raise SystemExit('[error] %s requires a non-empty "settings": {setting name: value} flat object' % PACK_FORMAT)
     ch = Changes()
     for plain, value in settings.items():
         cls, section = _classify_plain(plain)
         if cls == "personal":
-            raise SystemExit("[拒绝] 设置包含个人/账号/未考证键 %s —— 设置包不允许" % plain)
+            raise SystemExit("[refused] the settings pack contains personal/account/unverified key %s — not allowed in settings packs" % plain)
         if cls == "input" and not allow_input:
-            ch.skipped.append((plain, "输入类键默认剔除（--allow-input 放开）"))
+            ch.skipped.append((plain, "input keys are stripped by default (--allow-input allows them)"))
             continue
         if cls == "unknown":
-            raise SystemExit("[拒绝] 未知键 %s 不在设置包注册表 —— 拒绝注入" % plain)
+            raise SystemExit("[refused] unknown key %s is not in the settings-pack registry — injection refused" % plain)
         if section is None or section not in PUS_SECTIONS:
-            raise SystemExit("[错误] 键 %s 分区解析失败" % plain)
+            raise SystemExit("[error] could not resolve the section of key %s" % plain)
         fullkey = SECTION_PREFIX[section] + plain
         ch.pus[fullkey] = (section, check_type(section, value, fullkey))
     return ch
@@ -587,50 +589,50 @@ def changeset_from_pack(data, allow_input):
 
 def changeset_from_export(doc, allow_input, allow_new_keys):
     if doc.get("format") != EXPORT_FORMAT:
-        raise SystemExit("[错误] --from 文件不是 %s 格式（format=%r）" % (EXPORT_FORMAT, doc.get("format")))
+        raise SystemExit("[error] --from file is not in %s format (format=%r)" % (EXPORT_FORMAT, doc.get("format")))
     entries = doc.get("settings")
     if not isinstance(entries, list):
-        raise SystemExit("[错误] 导出 JSON 缺少 settings 数组")
+        raise SystemExit("[error] export JSON lacks the settings array")
     ch = Changes()
     for e in entries:
         src = e.get("source", {})
         file, key = src.get("file"), src.get("key")
         label = "%s::%s" % (file, key)
         if file not in ALLOWED_FILES:
-            ch.skipped.append((label, "注入器只写 %s（%s 不在范围）" % (ALLOWED_FILES, file)))
+            ch.skipped.append((label, "the injector only writes %s (%s is out of scope)" % (ALLOWED_FILES, file)))
             continue
         if not e.get("migratable", True):
-            ch.skipped.append((label, "导出标记 migratable=false: %s" % e.get("reason", "")))
+            ch.skipped.append((label, "export marked migratable=false: %s" % e.get("reason", "")))
             continue
         plain = key.split("::")[-1]
         if plain in PERSONAL_PLAIN:
-            ch.skipped.append((label, "个人/账号/未考证键，拒绝"))
+            ch.skipped.append((label, "personal/account/unverified key, refused"))
             continue
         cls, section = _classify_plain(plain)
         if cls == "input" and not allow_input:
-            ch.skipped.append((label, "输入类键默认剔除（--allow-input 放开）"))
+            ch.skipped.append((label, "input keys are stripped by default (--allow-input allows them)"))
             continue
         if file == WS_NAME:
             ch.ws[plain] = e.get("value")
             continue
-        # PUS：分区优先取键前缀（自描述），退化用注册表
+        # PUS: the section comes from the key prefix first (self-describing), falling back to the registry
         m = re.match(r"^(E(?:Boolean|Integer|Float|String|Vector|Color)SettingId)::", key or "")
         if m:
             section = PREFIX_SECTION[m.group(1) + "::"]
         if section not in PUS_SECTIONS:
-            ch.skipped.append((label, "无法确定 PUS 分区"))
+            ch.skipped.append((label, "cannot determine the PUS section"))
             continue
         value = e.get("value")
         if isinstance(value, dict) and "srgbHex" in value and "x" in value:
-            value = {k: value[k] for k in ("x", "y", "z")}   # 导出器 vector 附带 srgbHex
+            value = {k: value[k] for k in ("x", "y", "z")}   # exporter vectors carry an extra srgbHex
         if isinstance(value, dict) and "hex" in value and "r" in value:
-            value = {k: value[k] for k in ("r", "g", "b", "a")}  # 导出器 color 附带 hex
+            value = {k: value[k] for k in ("r", "g", "b", "a")}  # exporter colors carry an extra hex
         ch.pus[key] = (section, check_type(section, value, key))
     return ch
 
 
 # ============================================================================
-# diff（展示用）
+# diff (for display)
 # ============================================================================
 def jshort(v):
     s = json.dumps(v, ensure_ascii=False)
@@ -638,7 +640,7 @@ def jshort(v):
 
 
 def compute_diff(old, new):
-    """比较两个解析后的 PUS：返回 (changed, added, removed) 列表。"""
+    """Compare two parsed PUS documents: return the (changed, added, removed) lists."""
     changed, added, removed = [], [], []
     for sec in PUS_SECTIONS:
         a, b = old.get(sec, {}), new.get(sec, {})
@@ -660,19 +662,19 @@ def print_pus_diff(old, new):
     for sec, k, _, b in added:
         print("  [+] %s::%s: %s" % (sec, k, jshort(b)))
     for sec, k, a, _ in removed:
-        print("  [-] %s::%s: (删除 %s)" % (sec, k, jshort(a)))
+        print("  [-] %s::%s: (removed %s)" % (sec, k, jshort(a)))
     return len(changed) + len(added) + len(removed)
 
 
 # ============================================================================
-# 应用
+# Apply
 # ============================================================================
 def apply_changes(sg_dir, ch, dry_run, allow_new_keys):
-    """对 Saved/SaveGames 副本/真身应用变更。返回变更键数。"""
+    """Apply the changes to a Saved/SaveGames copy or the real files. Returns the number of changed keys."""
     pus_path = sg_dir / PUS_NAME
     ws_path = sg_dir / WS_NAME
 
-    # 存在性检查：PUS 缺失键默认拒绝（旧程序下次保存会丢弃新键，§2.7）
+    # Existence check: keys missing from PUS are refused by default (an older build drops new keys on its next save, §2.7)
     pus_text, pus_bom = read_text(pus_path)
     pus_old = parse_pus(pus_text)
     known = {}
@@ -682,20 +684,20 @@ def apply_changes(sg_dir, ch, dry_run, allow_new_keys):
     for fullkey, (section, value) in list(ch.pus.items()):
         if fullkey not in known:
             if allow_new_keys:
-                print("[warn] %s 不在当前 PUS 中，将按字母序新增（旧版程序下次保存会丢弃）" % fullkey)
+                print("[warn] %s is not in the current PUS; adding it in alphabetical order (an older build drops it on its next save)" % fullkey)
             else:
-                ch.skipped.append((fullkey, "当前 PUS 无此键（跨版本键会被游戏丢弃；--allow-new-keys 强制新增）"))
+                ch.skipped.append((fullkey, "key not in the current PUS (cross-version keys are dropped by the game; --allow-new-keys forces adding it)"))
                 del ch.pus[fullkey]
         elif known[fullkey] != section:
-            raise SystemExit("[错误] %s 实际分区 %s 与预期 %s 不符" % (fullkey, known[fullkey], section))
+            raise SystemExit("[error] %s is actually in section %s, expected %s" % (fullkey, known[fullkey], section))
         else:
             cur = pus_old[section][fullkey]
             if _same_value(cur, value):
-                ch.skipped.append((fullkey, "已处于目标值，跳过"))
+                ch.skipped.append((fullkey, "already at target value, skipped"))
                 del ch.pus[fullkey]
     if ch.ws:
         if not ws_path.is_file():
-            raise SystemExit("[错误] 需要 %s 但文件不存在" % WS_NAME)
+            raise SystemExit("[error] %s is required but the file does not exist" % WS_NAME)
         ws_text, _ = read_text(ws_path)
         ws_lines = split_ws_lines(ws_text)
         ws_kv = {}
@@ -705,68 +707,68 @@ def apply_changes(sg_dir, ch, dry_run, allow_new_keys):
                 ws_kv[a] = b
         for k in list(ch.ws):
             if k not in ws_kv:
-                ch.skipped.append((k, "weaponsettings.ini 无此键（不新增 ini 键）"))
+                ch.skipped.append((k, "key not in weaponsettings.ini (ini keys are never added)"))
                 del ch.ws[k]
             elif ws_kv[k] == ws_fmt_value(ch.ws[k]):
-                ch.skipped.append((k, "已处于目标值，跳过"))
+                ch.skipped.append((k, "already at target value, skipped"))
                 del ch.ws[k]
 
     if ch.is_empty():
-        print("[无变更] 目标值已全部满足，未写任何文件。")
+        print("[no changes] all target values are already met; no file written.")
         for src, why, *_ in ch.skipped:
             print("  [skip] %s: %s" % (src, why))
         return 0
 
-    # 计划 + 编辑（文本手术）
+    # Plan + edit (text surgery)
     n_keys = len(ch.pus) + len(ch.ws)
     if dry_run:
-        print("[dry-run] 将修改 %d 个键（不写盘）：" % n_keys)
+        print("[dry-run] would change %d key(s) (nothing written):" % n_keys)
     new_pus_text = pus_new = None
     if ch.pus:
         new_pus_text, (rep, ins) = edit_pus_text(pus_text, ch.pus)
-        verify_edited_structure(pus_text, new_pus_text, ch.pus)  # 编辑即自验
+        verify_edited_structure(pus_text, new_pus_text, ch.pus)  # every edit verifies itself
         pus_new = parse_pus(new_pus_text)
         if dry_run:
-            print("目标: %s" % pus_path)
+            print("target: %s" % pus_path)
             print_pus_diff(pus_old, pus_new)
     new_ws_text = None
     if ch.ws:
         ws_text, _ = read_text(ws_path)
         new_ws_text, rep_ws = edit_ws_text(ws_text, ch.ws)
         if dry_run:
-            print("目标: %s" % ws_path)
+            print("target: %s" % ws_path)
             old_ws = {ln.split("=", 1)[0]: ln.split("=", 1)[1]
                       for ln in split_ws_lines(ws_text) if "=" in ln}
             for k, v in ch.ws.items():
                 print("  [~] %s: %s -> %s" % (k, jshort(old_ws.get(k)), ws_fmt_value(v)))
 
-    noop = [src for src, why, *_ in ch.skipped if "已处于目标值" in why]
-    other = [(src, why) for src, why, *_ in ch.skipped if "已处于目标值" not in why]
+    noop = [src for src, why, *_ in ch.skipped if "already at target value" in why]
+    other = [(src, why) for src, why, *_ in ch.skipped if "already at target value" not in why]
     if noop:
-        print("  [=] %d 键已处于目标值（如 %s…）" % (len(noop), ", ".join(noop[:3])))
+        print("  [=] %d key(s) already at target value (e.g. %s…)" % (len(noop), ", ".join(noop[:3])))
     for src, why in other:
         print("  [skip] %s: %s" % (src, why))
     if dry_run:
-        print("[dry-run] 完成，未写盘。")
+        print("[dry-run] done, nothing written.")
         return n_keys
 
-    # 写盘：备份 → 原子写 → 复核
+    # Write: backup → atomic write → re-check
     if ch.pus:
         bak = backup_file(pus_path)
         write_text_atomic(pus_path, new_pus_text, pus_bom)
         final_text, _ = read_text(pus_path)
         verify_edited_structure(pus_text, final_text, ch.pus)
-        print("[ok] %s 已写入（替换 %d 行，新增 %d 键）；备份: %s"
+        print("[ok] %s written (%d line(s) replaced, %d key(s) added); backup: %s"
               % (PUS_NAME, rep, ins, bak))
     if ch.ws:
         bak = backup_file(ws_path)
-        write_text_atomic(ws_path, new_ws_text, True)  # ws 恒带 BOM
-        print("[ok] %s 已写入（%d 键）；备份: %s" % (WS_NAME, len(ch.ws), bak))
+        write_text_atomic(ws_path, new_ws_text, True)  # ws always carries a BOM
+        print("[ok] %s written (%d key(s)); backup: %s" % (WS_NAME, len(ch.ws), bak))
     return n_keys
 
 
 # ============================================================================
-# 定位（与 exporter 相同约定）
+# Location (same convention as the exporter)
 # ============================================================================
 def locate_install(cli_value):
     cands = []
@@ -782,27 +784,27 @@ def locate_install(cli_value):
     for c in cands:
         if (c / "Saved" / "SaveGames" / PUS_NAME).is_file():
             return c
-    raise SystemExit("未找到 KovaaK's 安装（需要 Saved/SaveGames/%s）；用 --install 指定游戏根目录" % PUS_NAME)
+    raise SystemExit("KovaaK's installation not found (Saved/SaveGames/%s required); use --install to point at the game root directory" % PUS_NAME)
 
 
 # ============================================================================
-# 主流程
+# Main flow
 # ============================================================================
 def run(argv=None):
     ap = argparse.ArgumentParser(
-        description="KovaaK's 设置注入器（PUS/weaponsettings 手术式写入，游戏运行中拒绝写）",
-        epilog="预设 aimingcookie = SaveStatistics=true + StatsExportLevel=1(Challenge Completion)，"
-               "保证 Aiming-cookie 的 stats CSV + .perf 每局时间切分数据源。")
-    ap.add_argument("--preset", metavar="NAME", help="内置保底预设（aimingcookie）")
+        description="KovaaK's settings injector (surgical PUS/weaponsettings writes; refuses to write while the game runs)",
+        epilog="Preset aimingcookie = SaveStatistics=true + StatsExportLevel=1 (Challenge Completion), "
+               "which guarantees Aiming-cookie's per-run stats CSV + .perf time-slicing data source.")
+    ap.add_argument("--preset", metavar="NAME", help="built-in baseline preset (aimingcookie)")
     ap.add_argument("--from", dest="from_file", metavar="JSON",
-                    help="从设置包（settings-pack/1）或导出 JSON（aimtrain.settings-import/1）注入")
-    ap.add_argument("--restore", metavar="BACKUP", help="回滚到指定 .bak.时间戳 备份")
-    ap.add_argument("--install", help="KovaaK's 游戏根目录（默认自动定位）")
-    ap.add_argument("--dry-run", action="store_true", help="只打印将要做的 diff，不写盘")
-    ap.add_argument("--allow-input", action="store_true", help="放开输入类键（灵敏度/FOV 等）")
+                    help="inject from a settings pack (settings-pack/1) or an export JSON (aimtrain.settings-import/1)")
+    ap.add_argument("--restore", metavar="BACKUP", help="roll back to the given .bak.<timestamp> backup")
+    ap.add_argument("--install", help="KovaaK's game root directory (located automatically by default)")
+    ap.add_argument("--dry-run", action="store_true", help="only print the diff that would be applied; write nothing")
+    ap.add_argument("--allow-input", action="store_true", help="allow input keys (sensitivity/FOV etc.)")
     ap.add_argument("--allow-new-keys", action="store_true",
-                    help="允许新增当前 PUS 不存在的键（跨版本键有被丢弃风险）")
-    ap.add_argument("--selftest", action="store_true", help="运行内置断言后退出")
+                    help="allow adding keys missing from the current PUS (cross-version keys may be dropped)")
+    ap.add_argument("--selftest", action="store_true", help="run the built-in assertions and exit")
     args = ap.parse_args(argv)
 
     if args.selftest:
@@ -812,24 +814,24 @@ def run(argv=None):
 
     actions = [bool(args.preset), bool(args.from_file), bool(args.restore)]
     if sum(actions) != 1:
-        ap.error("必须且只能选择一个动作：--preset / --from / --restore")
+        ap.error("choose exactly one action: --preset / --from / --restore")
 
     if args.restore:
         guard_game_not_running(args.dry_run)
         bak, target = resolve_restore_target(args.restore)
         if args.dry_run:
-            print("[dry-run] 将用 %s 覆盖 %s" % (bak, target))
+            print("[dry-run] would use %s to overwrite %s" % (bak, target))
             return 0
         pre = backup_file(target, tag="pre-restore")
         shutil.copy2(str(bak), str(target))
         if Path(target).read_bytes() != bak.read_bytes():
-            raise SystemExit("[错误] 回滚后字节不一致: %s" % target)
-        print("[ok] 已回滚 %s <- %s；回滚前状态备份: %s" % (target, bak, pre))
+            raise SystemExit("[error] bytes differ after rollback: %s" % target)
+        print("[ok] rolled back %s <- %s; pre-rollback state backup: %s" % (target, bak, pre))
         return 0
 
     install = locate_install(args.install)
     sg_dir = install / "Saved" / "SaveGames"
-    print("[目标] %s" % sg_dir)
+    print("[target] %s" % sg_dir)
     guard_game_not_running(args.dry_run)
 
     if args.preset:
@@ -843,16 +845,16 @@ def run(argv=None):
         elif fmt == EXPORT_FORMAT:
             ch = changeset_from_export(doc, args.allow_input, args.allow_new_keys)
         else:
-            raise SystemExit("[错误] 无法识别的格式 %r（支持 %s / %s）"
+            raise SystemExit("[error] unrecognized format %r (supported: %s / %s)"
                              % (fmt, PACK_FORMAT, EXPORT_FORMAT))
     for adv in ch.advice:
-        print("[说明] %s" % adv)
+        print("[note] %s" % adv)
     apply_changes(sg_dir, ch, args.dry_run, args.allow_new_keys)
     return 0
 
 
 # ============================================================================
-# selftest（纯内存，不碰文件系统）
+# selftest (in memory only, never touches the file system)
 # ============================================================================
 _PUS_MINI = (
     '{\r\n'
@@ -896,11 +898,11 @@ _PUS_VEC = (
 
 
 def selftest():
-    # 标量格式化
+    # Scalar formatting
     assert fmt_scalar(True) == "true" and fmt_scalar(False) == "false"
     assert fmt_scalar(1) == "1" and fmt_scalar(0.5) == "0.5"
     assert fmt_scalar("a\"b") == '"a\\"b"'
-    # 行编辑：替换 + 字母序插入 + 结构保真
+    # Line editing: replacement + alphabetical insertion + structure fidelity
     ch = {"EBooleanSettingId::Zulu": ("booleanSettings", True),
           "EBooleanSettingId::Mid": ("booleanSettings", False),
           "EIntegerSettingId::Beta": ("integerSettings", 8)}
@@ -911,41 +913,41 @@ def selftest():
     assert parsed["booleanSettings"]["EBooleanSettingId::Zulu"] is True
     assert parsed["booleanSettings"]["EBooleanSettingId::Mid"] is False
     keys = list(parsed["booleanSettings"])
-    assert keys == sorted(keys), keys  # 插入保持字母序
+    assert keys == sorted(keys), keys  # insertion keeps alphabetical order
     assert parsed["version"] == 1 and new.endswith("}")
     assert "\r\n" in new and new.count("\r\n") == _PUS_MINI.count("\r\n") + 1
-    # 校验器能抓坏编辑
+    # The validator catches bad edits
     try:
         verify_edited_structure(_PUS_MINI, new.replace('"version": 1', '"version": 2'), ch)
-        raise AssertionError("应检测到意外变更")
+        raise AssertionError("an unexpected change should have been detected")
     except ValueError:
         pass
-    # 类型校验
+    # Type validation
     for section, bad in (("integerSettings", True), ("integerSettings", 1.5),
                          ("booleanSettings", 1), ("stringSettings", 3)):
         try:
             check_type(section, bad, "X")
-            raise AssertionError("应拒绝 %r 进 %s" % (bad, section))
+            raise AssertionError("%r should be rejected for %s" % (bad, section))
         except ValueError:
             pass
-    check_type("floatSettings", 400, "X")  # int 可入 float 分区
-    check_type("integerSettings", 300.0, "X")  # 整值 float 可入 int 分区
-    # ws 行编辑（BOM 由 read_text 的 utf-8-sig 解码剥离，测试串不含 BOM）
+    check_type("floatSettings", 400, "X")  # an int may go into the float section
+    check_type("integerSettings", 300.0, "X")  # an integral float may go into the int section
+    # ws line editing (read_text's utf-8-sig decoding strips the BOM; the test string has none)
     ws = "Hitmarkers=false\r\nCrosshairScale=0.7\r\n"
     new_ws, n = edit_ws_text(ws, {"Hitmarkers": True, "CrosshairScale": 0.9})
     assert n == 2 and "Hitmarkers=true" in new_ws and "CrosshairScale=0.9" in new_ws
     try:
         edit_ws_text(ws, {"NoSuchKey": 1})
-        raise AssertionError("应拒绝新增 ini 键")
+        raise AssertionError("adding an ini key should be rejected")
     except ValueError:
         pass
-    # 分类：白名单/输入/个人/未知
+    # Classification: allowlist/input/personal/unknown
     assert _classify_plain("MaxFPS")[0] == "packable"
     assert _classify_plain("XSens")[0] == "input"
     assert _classify_plain("OverrideSens")[0] == "input"
     assert _classify_plain("DiscordRichPresence")[0] == "personal"
     assert _classify_plain("NotAKey")[0] == "unknown"
-    # pack 构建路径：输入键默认剔除（任务语义=剔除并提示，非整体失败）
+    # Pack build path: input keys stripped by default (task semantics = strip and report, not a total failure)
     c_strip = changeset_from_pack({"format": PACK_FORMAT, "settings": {"XSens": 0.1}}, allow_input=False)
     assert "EFloatSettingId::XSens" not in c_strip.pus
     assert any(s[0] == "XSens" for s in c_strip.skipped)
@@ -954,20 +956,20 @@ def selftest():
     assert "EFloatSettingId::XSens" in c.pus and "EFloatSettingId::MaxFPS" in c.pus
     try:
         changeset_from_pack({"format": PACK_FORMAT, "settings": {"DiscordRichPresence": True}}, True)
-        raise AssertionError("个人键应拒绝")
+        raise AssertionError("personal keys should be rejected")
     except SystemExit:
         pass
     try:
         changeset_from_pack({"format": PACK_FORMAT, "settings": {"TotallyUnknown": 1}}, True)
-        raise AssertionError("未知键应拒绝")
+        raise AssertionError("unknown keys should be rejected")
     except SystemExit:
         pass
-    # export 构建跳过路径
+    # Export build skip paths
     doc = {"format": EXPORT_FORMAT, "settings": [
         {"source": {"file": PUS_NAME, "key": "EFloatSettingId::Gamma"}, "value": 2.0,
          "migratable": True},
         {"source": {"file": PUS_NAME, "key": "EBooleanSettingId::DiscordRichPresence"},
-         "value": True, "migratable": False, "reason": "平台"},
+         "value": True, "migratable": False, "reason": "platform"},
         {"source": {"file": "Input.ini", "key": "ActionMappings::Jump"}, "value": "SpaceBar",
          "migratable": True},
         {"source": {"file": PUS_NAME, "key": "EFloatSettingId::XSens"}, "value": 0.2,
@@ -975,18 +977,18 @@ def selftest():
     ]}
     c2 = changeset_from_export(doc, allow_input=False, allow_new_keys=False)
     assert "EFloatSettingId::Gamma" in c2.pus
-    assert "EFloatSettingId::XSens" not in c2.pus          # 输入类剔除
+    assert "EFloatSettingId::XSens" not in c2.pus          # input keys stripped
     assert not any("Input.ini" == s[0].split("::")[0] for s in c2.skipped) or True
-    assert any("Input.ini" in s[0] for s in c2.skipped)    # 范围外跳过
+    assert any("Input.ini" in s[0] for s in c2.skipped)    # out of scope, skipped
     assert any("DiscordRichPresence" in s[0] for s in c2.skipped)
-    # 预设
+    # Preset
     c3 = changeset_from_preset("aimingcookie")
     assert c3.pus["EBooleanSettingId::SaveStatistics"][1] is True
     assert c3.pus["EIntegerSettingId::StatsExportLevel"] == ("integerSettings", 1)
-    # 回滚目标解析
+    # Rollback target resolution
     try:
         resolve_restore_target(Path("evil.json.bak.20260830T120000"))
-        raise AssertionError("非白名单文件应拒绝回滚")
+        raise AssertionError("rollback of a non-allowlisted file should be refused")
     except SystemExit:
         pass
     # diff
@@ -994,20 +996,20 @@ def selftest():
     newd = parse_pus(new)
     changed, added, removed = compute_diff(old, newd)
     assert (len(changed), len(added), len(removed)) == (2, 1, 0), (changed, added, removed)
-    # 进程前缀匹配语义
+    # Process prefix matching semantics
     assert "fpsaimtrainer-win64-shipping.exe".startswith(GAME_PROCESS_PREFIX)
     assert "FPSAimTrainer.exe".lower().startswith(GAME_PROCESS_PREFIX)
-    # 向量块替换（跨行条目，保留行尾逗号）+ 末尾插入（补前一行逗号）
+    # Vector block replacement (multi-line entry, trailing comma kept) + insertion at the end (comma added to the previous line)
     chv = {"EVectorSettingId::Aaa": ("vectorSettings", {"x": 0.5, "y": 1.0, "z": 1.0}),
            "EVectorSettingId::Zzz": ("vectorSettings", {"x": 0.0, "y": 0.0, "z": 1.0})}
     newv, (rep2, ins2) = edit_pus_text(_PUS_VEC, chv)
     assert rep2 == 1 and ins2 == 1, (rep2, ins2)
-    pv = parse_pus(newv)  # 能解析 = 逗号/括号正确
+    pv = parse_pus(newv)  # parses = commas/braces are correct
     verify_edited_structure(_PUS_VEC, newv, chv)
     assert pv["vectorSettings"]["EVectorSettingId::Aaa"] == {"x": 0.5, "y": 1.0, "z": 1.0}
     assert pv["vectorSettings"]["EVectorSettingId::Zzz"] == {"x": 0.0, "y": 0.0, "z": 1.0}
     assert list(pv["vectorSettings"]) == sorted(pv["vectorSettings"])
-    # 未触及行字节不变（Alpha 行原样保留）
+    # Untouched lines are byte-identical (the Alpha line is kept verbatim)
     assert '\t\t"EBooleanSettingId::Alpha": true\r\n' in newv
 
 
