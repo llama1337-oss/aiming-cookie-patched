@@ -38,7 +38,7 @@ THRESHOLDS = {
     "tracking_ptc_high": None,            # uncalibrated (biomechanics hypothesis)
 }
 
-# B3 i18n：_PLAIN_MEANINGS 已并入 coach/labels 目录的 TRACKING_PLAIN_MEANINGS。
+# B3 i18n: _PLAIN_MEANINGS has been merged into TRACKING_PLAIN_MEANINGS of the coach/labels catalog.
 
 
 _EXPECTED_DIRECTIONS = {
@@ -52,8 +52,8 @@ _EXPECTED_DIRECTIONS = {
 }
 
 
-# B3 i18n：_PLAIN_MEANINGS 与各 Finding 的中文模板/处方文案已迁移到
-# ``coach/labels`` 目录（TRACKING_* 成员；advise_tracking 按 locale 取）。
+# B3 i18n: _PLAIN_MEANINGS and the Chinese templates/prescription copy of each Finding have moved to the
+# ``coach/labels`` catalog (TRACKING_* members; advise_tracking picks them by locale).
 
 
 def _finalize_tracking_findings(
@@ -69,7 +69,7 @@ def _finalize_tracking_findings(
         finding.claim_level = "experimental"
         finding.limitations = ["threshold_requires_product_calibration"]
         finding.plain_language_meaning = cat.TRACKING_PLAIN_MEANINGS[finding.signal]
-        finding.expected_result = "；".join(directions)
+        finding.expected_result = "; ".join(directions)
         finding.verification = {
             "comparable_requirements": list(
                 cat.TRACKING_VERIFICATION["comparable_requirements"],
@@ -409,9 +409,9 @@ def build_tracking_candidate_advice(
 
     ``scenario_reading`` is the optional scenario reading descriptor; when its
     scope is speed_throughput, the correction-direction-reversal candidate
-    ("correction burden high") is withheld — 施工单⑤与 advice.advise 的
-    reverse_ratio 分支同一原则：速度吞吐语义下小幅反向修正属快中带控的
-    节奏代价，不作为欠控证据触发处方候选。
+    ("correction burden high") is withheld — work order ⑤ follows the same principle as the
+    reverse_ratio branch of advice.advise: under speed-throughput semantics, small reverse corrections are the
+    pacing cost of fast-but-controlled movement and do not count as under-control evidence that triggers prescription candidates.
     """
     from .sce_reading import (
         READING_SCOPE_SPEED_THROUGHPUT,

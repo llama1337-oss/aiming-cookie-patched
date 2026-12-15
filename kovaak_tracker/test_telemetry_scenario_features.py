@@ -1,8 +1,8 @@
-"""telemetry_scenario_features 单元测试（合成旁车 fixture，小而快）。
+"""telemetry_scenario_features unit tests (synthetic sidecar fixtures, small and fast).
 
-判别树每个分支 + 特征计算单元（churn 过滤、dt 丢弃、wrap、官方窗映射）。
-持续火力转火分支有 0901 真实样本支撑（TileFrenzy r3 翻转、Controlsphere
-零翻转，见文末真实数据用例）；合成用例覆盖阈值两侧与归因规则。
+Every branch of the discrimination tree + feature computation units (churn filtering, dt dropping, wrap, official window mapping).
+The sustained-fire target-switch branch is backed by real 0901 samples (TileFrenzy r3 flips, Controlsphere
+does not flip; see the real-data cases at the end of the file); synthetic cases cover both sides of the thresholds and the attribution rules.
 """
 
 from __future__ import annotations
@@ -76,7 +76,7 @@ def _views(
     pos=(0.0, 0.0, 0.0),
     pitch=0.0,
 ) -> list[dict]:
-    """duration_s 长、RATE_HZ 的 views 流；yaw_at(t) 给 yaw（度）。"""
+    """views stream of length duration_s at RATE_HZ; yaw_at(t) gives the yaw (degrees)."""
     out = []
     t = 0.0
     steps = int(duration_s * RATE_HZ) + 1
@@ -92,7 +92,7 @@ def _views(
 
 
 def _frames_from_lives(lives: list[tuple[float, float, float, float, float, int]]) -> list[dict]:
-    """lives: [(t_start, t_end, x, y, z, addr)] -> 轮帧（按 RATE_HZ 采样）。"""
+    """lives: [(t_start, t_end, x, y, z, addr)] -> round frames (sampled at RATE_HZ)."""
     frames: list[dict] = []
     if not lives:
         return frames
@@ -130,7 +130,7 @@ def _static_target_lives(
     yaw_spread_deg: float = 0.0,
     radius_offsets=(0.0, 0.0, 0.0),
 ) -> list[tuple[float, float, float, float, float, int]]:
-    """count 个全程存活（删失）的静止目标，绕 yaw 均匀展开。"""
+    """count stationary targets alive for the whole round (censored), spread evenly around yaw."""
     lives = []
     for index in range(count):
         yaw = 0.0 if count == 1 else (
@@ -154,7 +154,7 @@ _PROFILE_ONLY_ARGS = (
 
 
 def _profile(tmp_path: Path, name: str, **kwargs) -> dict:
-    """写旁车 + 构建 profile；official_* 参数直传 build，不写文件。"""
+    """Write the sidecar + build the profile; official_* arguments are passed straight to build, not written to files."""
     profile_args = {
         key: kwargs.pop(key) for key in list(kwargs) if key in _PROFILE_ONLY_ARGS
     }
@@ -162,7 +162,7 @@ def _profile(tmp_path: Path, name: str, **kwargs) -> dict:
     return build_scenario_observed_profile(round_dir, 1, **profile_args)
 
 
-# ---------------------------------------------------------------- 判别树分支
+# ---------------------------------------------------------------- Discrimination-tree branches
 
 
 def test_static_concurrent_grid(tmp_path):
@@ -179,7 +179,7 @@ def test_static_concurrent_grid(tmp_path):
     assert verdict["subdomains"] == []
     assert verdict["basis"] == "telemetry_observed_basis_concurrent_targets"
     assert verdict["target_motion"] == {"model": "static", "target_count_model": "concurrent"}
-    # dist 2000 -> ang_radius ≈1.72°，落出 precision 条件。
+    # dist 2000 -> ang_radius ≈1.72°, falling outside the precision condition.
     assert profile["features"]["ang_radius_med"] > 1.0
     assert profile["features"]["alive_mean"] > 4.0
 
@@ -207,8 +207,8 @@ def test_dynamic_moving_target(tmp_path):
         phase = (t % 4.0) / 4.0
         return 20.0 * math.sin(2.0 * math.pi * phase)
 
-    # 目标在 y 方向以 ~300cm/s 连续移动（振幅 200cm、周期 4s 附近取 sin 段），
-    # 与准星同相位，误差保持小。
+    # The target moves continuously in the y direction at ~300cm/s (amplitude 200cm, a sin segment near a 4s period),
+    # in phase with the crosshair, so the error stays small.
     def target_y(t: float) -> float:
         return 4000.0 * math.tan(math.radians(yaw_at(t)))
 
@@ -237,7 +237,7 @@ def test_dynamic_moving_target(tmp_path):
 
 def test_tracking_sustained_hold_zero_kill_variant(tmp_path):
     duration = 16.0
-    # 缓慢横移目标 + 全程按住（一个 L_down，无 L_up → 删失于窗末）。
+    # Slowly strafing target + held for the whole round (one L_down, no L_up → censored at the window end).
     def yaw_at(t: float) -> float:
         return 5.0 * math.sin(2.0 * math.pi * t / 8.0)
 
@@ -262,10 +262,10 @@ def test_tracking_sustained_hold_zero_kill_variant(tmp_path):
 
 
 def test_heldfire_switch_by_kill_rate(tmp_path):
-    """①持续火力 + 官方杀率 >=0.2/s → 转火（主签名，0901 TileFrenzy 实证）。"""
+    """① Sustained fire + official kill rate >=0.2/s → target switching (main signature, validated on 0901 TileFrenzy)."""
     duration = 16.0
-    # 全程按住（删失于窗末）+ 4 条顺序消亡的静止目标；官方窗 16s、kills=4
-    # → 0.25/s。
+    # Held for the whole round (censored at the window end) + 4 stationary targets disappearing in sequence; official window 16s, kills=4
+    # → 0.25/s.
     lives = [
         (round(2.0 + 2.5 * index, 4), round(4.0 + 2.5 * index, 4), 2000.0, 0.0, 0.0, 300 + index)
         for index in range(4)
@@ -289,7 +289,7 @@ def test_heldfire_switch_by_kill_rate(tmp_path):
 
 
 def test_heldfire_zero_kill_rate_stays_tracking(tmp_path):
-    """②持续火力 + 官方杀率 0 → 仍 tracking（invincible 变体不回归）。"""
+    """② Sustained fire + official kill rate 0 → still tracking (no regression of the invincible variant)."""
     duration = 16.0
     lives = [
         (round(2.0 + 2.5 * index, 4), round(4.0 + 2.5 * index, 4), 2000.0, 0.0, 0.0, 300 + index)
@@ -310,10 +310,10 @@ def test_heldfire_zero_kill_rate_stays_tracking(tmp_path):
 
 
 def test_heldfire_switch_by_err_sawtooth_fallback(tmp_path):
-    """③持续火力 + 官方杀率缺失 + 误差锯齿率 >=0.3/s → 转火（兜底签名）。"""
+    """③ Sustained fire + official kill rate missing + error-spike rate >=0.3/s → target switching (fallback signature)."""
     duration = 12.0
-    # 准星贴住目标（误差≈0），每 2s 甩开 >15° 达 0.2s 再收回：4 次 excursion
-    # / 12s = 0.333/s。official_window 缺失 → 杀率 None，只走锯齿兜底。
+    # The crosshair sticks to the target (error ≈0) and every 2s swings away >15° for 0.2s before coming back: 4 excursions
+    # / 12s = 0.333/s. official_window missing → kill rate None, only the spike fallback runs.
     swings = (2.0, 4.0, 6.0, 8.0)
 
     def yaw_at(t: float) -> float:
@@ -337,7 +337,7 @@ def test_heldfire_switch_by_err_sawtooth_fallback(tmp_path):
 
 def test_flick_speed_via_click_error(tmp_path):
     duration = 16.0
-    # 两个相距 30° 的目标；点击时刻准星停在正中（对任一目标误差 ~15°）——甩枪签名。
+    # Two targets 30° apart; at click time the crosshair rests right in the middle (error ~15° to either target) — the flick signature.
     clicks = [round(1.0 + 0.45 * i, 4) for i in range(30)]
     profile = _profile(
         tmp_path, "flick",
@@ -354,9 +354,9 @@ def test_flick_speed_via_click_error(tmp_path):
 
 
 def test_flick_speed_via_rest_error_and_irregular_rhythm(tmp_path):
-    """任务原条件路径：err_p10>3° 且 inter_click_cv>0.6（点击时已到位）。"""
+    """The task's original-condition path: err_p10>3° and inter_click_cv>0.6 (already on target when clicking)."""
     duration = 16.0
-    # 节奏散：间隔 0.2/0.5/1.3 交替 → cv 明显 >0.6；休息位偏向目标旁 >3°。
+    # Scattered rhythm: intervals alternating 0.2/0.5/1.3 → cv clearly >0.6; the resting position sits >3° beside the target.
     intervals = [0.2, 0.5, 1.3] * 7
     clicks = []
     t = 1.0
@@ -378,10 +378,10 @@ def test_flick_speed_via_rest_error_and_irregular_rhythm(tmp_path):
 
 
 def test_bearing_delta_feature_kept_but_no_branch(tmp_path):
-    """⑤bearing_delta>60° 不再触发转火：branch-6 已拆除（0901 实测签名反向）。
+    """⑤ bearing_delta>60° no longer triggers target switching: branch 6 has been removed (0901 measured the signature pointing the wrong way).
 
-    特征本身保留在束内（诊断价值）；该合成场景（交替 ±40° 方位、bearing_delta
-    远超旧 60° 阈值）在新树中无分支命中 → verdict None。
+    The feature itself stays in the bundle (diagnostic value); this synthetic scenario (alternating ±40° bearings, bearing_delta
+    far above the old 60° threshold) hits no branch in the new tree → verdict None.
     """
     duration = 12.0
     lives = []
@@ -394,8 +394,8 @@ def test_bearing_delta_feature_kept_but_no_branch(tmp_path):
         end = round(start + slot - 0.5, 4)
         lives.append((start, end, 1500.0 * math.cos(rad), 1500.0 * math.sin(rad), 0.0, 500 + index))
         click_targets.append((start + slot - 0.9, yaw))
-    # 每条生命 3 发点击（避免 cpm<30 误入持续火力分支）；准星持续贴住当前
-    # 存活目标（误差≈0），确保旧树里只有 bearing 信号能命中该分支。
+    # 3 clicks per life (to avoid wrongly entering the sustained-fire branch with cpm<30); the crosshair keeps sticking to the currently
+    # living target (error ≈0), ensuring that in the old tree only the bearing signal could hit that branch.
     inputs = []
     for (t, _yaw) in click_targets:
         for shot in range(3):
@@ -404,7 +404,7 @@ def test_bearing_delta_feature_kept_but_no_branch(tmp_path):
             inputs.append({"t": round(click + 0.05, 4), "dx": 0, "dy": 0, "btn": ["L_up"]})
     inputs.sort(key=lambda item: item["t"])
 
-    # 准星跟随当前存活目标（逐段贴住 ±40° 方位）。
+    # The crosshair follows the currently living target (sticking to the ±40° bearings segment by segment).
     def yaw_at(t: float) -> float:
         current = 0.0
         for index, (start, end, _x, _y, _z, _addr) in enumerate(lives):
@@ -426,14 +426,14 @@ def test_bearing_delta_feature_kept_but_no_branch(tmp_path):
 
 
 def test_reclick_thick_target(tmp_path):
-    """血厚目标：每杀 3 发、点击时已到位 → reclick。"""
+    """High-HP target: 3 shots per kill, already on target when clicking → reclick."""
     duration = 16.0
     lives = []
     clicks = []
     t = 0.5
     kill_index = 0
     while t < duration - 1.0:
-        # 一条 1.5s 生命，期间 3 发点击（发发指向目标），生命中途死。
+        # One 1.5s life with 3 clicks during it (every shot aimed at the target); the life dies partway through.
         life_end = round(t + 1.2, 4)
         lives.append((t, life_end, 1500.0, 0.0, 0.0, 800 + kill_index))
         for shot in range(3):
@@ -464,9 +464,9 @@ def test_no_branch_match_returns_none_and_waterfall_falls_through(tmp_path):
         frames=_frames_from_lives(_static_target_lives(duration, count=2, dist=2000.0)),
         inputs=_inputs_from_clicks(clicks),
     )
-    # 官方 kills 缺失 → clicks_per_kill absent；2 目标 dist 2000：并发格不触发
-    # （alive=2）、precision 不触发（dist<3000）、无运动、误差居中（准星在目标
-    # 上，误差 ~0 → speed/reclick 都不触发，cpk absent）→ 无分支命中。
+    # Official kills missing → clicks_per_kill absent; 2 targets at dist 2000: the concurrency grid does not trigger
+    # (alive=2), precision does not trigger (dist<3000), no motion, error centered (crosshair on the target,
+    # error ~0 → neither speed nor reclick triggers, cpk absent) → no branch hit.
     profile["features"]["err_at_click_p50"] = 1.5
     assert profile["verdict"] is None
     resolution = resolve_scenario_profile(
@@ -475,7 +475,7 @@ def test_no_branch_match_returns_none_and_waterfall_falls_through(tmp_path):
     assert resolution["classification_source"] == "name_heuristic"
 
 
-# ---------------------------------------------------------------- 特征单元
+# ---------------------------------------------------------------- Feature units
 
 
 def test_churn_filter_excludes_short_lives_from_alive_mean(tmp_path):
@@ -483,7 +483,7 @@ def test_churn_filter_excludes_short_lives_from_alive_mean(tmp_path):
     base = _static_target_lives(duration, count=1, dist=2000.0)
     views = _views(duration, yaw_at=lambda t: 0.0)
     frames = _frames_from_lives(base)
-    # 场景衍生对象：0.1s 闪现（<200ms），必须被 churn 过滤。
+    # Scenario-spawned objects: 0.1s flashes (<200ms) must be removed by churn filtering.
     frames += [
         {"ev": "frame", "t": round(5.0 + index * DT, 4), "targets": [[99, 2000.0, 0.0, 0.0]]}
         for index in range(2)
@@ -497,8 +497,8 @@ def test_churn_filter_excludes_short_lives_from_alive_mean(tmp_path):
 
 
 def test_omega_drops_samples_with_dt_above_limit(tmp_path):
-    # yaw 在 t<1 保持 0，t=1.5 跳到 30°（views 断流 0.5s > 0.2s 上限），
-    # 之后 5°/s 慢转。跳变若未丢弃，omega_p99 会被 60°/s 抬高。
+    # yaw stays 0 for t<1 and jumps to 30° at t=1.5 (views gap of 0.5s > the 0.2s limit),
+    # then turns slowly at 5°/s. If the jump were not dropped, omega_p99 would be pushed up by 60°/s.
     views = []
     for index in range(25):
         views.append({"t": round(index * DT, 4), "pos": [0.0, 0.0, 0.0], "rot": [0.0, 0.0, 0.0], "fov": FOV})
@@ -514,8 +514,8 @@ def test_omega_drops_samples_with_dt_above_limit(tmp_path):
 
 
 def test_omega_frac_absent_when_every_gap_exceeds_dt_limit(tmp_path):
-    # 相邻 views 断流全部超过 0.2s：omegas 为空，omega_frac_20_200 置 None
-    # （absent 语义），不得 ZeroDivisionError 整局崩。
+    # Every gap between adjacent views exceeds 0.2s: omegas is empty, omega_frac_20_200 is None
+    # (absent semantics), and it must not crash the whole round with ZeroDivisionError.
     views = [
         {"t": t, "pos": [0.0, 0.0, 0.0], "rot": [0.0, 0.0, 0.0], "fov": FOV}
         for t in (0.0, 0.5, 1.0)
@@ -529,7 +529,7 @@ def test_omega_frac_absent_when_every_gap_exceeds_dt_limit(tmp_path):
 
 
 def test_yaw_wrap_keeps_small_omega_and_no_false_flip(tmp_path):
-    # yaw 179.9 → -179.9（wrap ±180 后实际差 0.2°）。
+    # yaw 179.9 → -179.9 (the actual difference after wrap ±180 is 0.2°).
     views = [
         {"t": 0.0, "pos": [0.0, 0.0, 0.0], "rot": [0.0, 179.9, 0.0], "fov": FOV},
         {"t": 0.04, "pos": [0.0, 0.0, 0.0], "rot": [0.0, -179.9, 0.0], "fov": FOV},
@@ -564,7 +564,7 @@ def test_official_window_epoch_mapping_and_clipping(tmp_path):
     assert profile["window"]["kind"] == WINDOW_OFFICIAL
     assert profile["window"]["t_start"] == pytest.approx(3.0, abs=0.01)
     assert profile["window"]["t_end"] == pytest.approx(13.0, abs=0.01)
-    # 窗外点击不计：窗内 6.0..13.0 共 15 发。
+    # Clicks outside the window are not counted: 15 clicks within 6.0..13.0.
     assert profile["features"]["clicks_per_min"] == pytest.approx(15 / (10.0 / 60.0), rel=0.01)
     assert profile["features"]["clicks_per_kill"] == pytest.approx(1.5, rel=0.01)
 
@@ -592,7 +592,7 @@ def test_official_window_too_short_falls_back(tmp_path):
     )
     profile = build_scenario_observed_profile(
         round_dir, 1,
-        official_window_epoch_ms=(1_000_001_000, 1_000_003_000),  # 2s < 5s 下限
+        official_window_epoch_ms=(1_000_001_000, 1_000_003_000),  # 2s < 5s lower bound
     )
     assert profile["window"]["kind"] == WINDOW_FULL_ROUND
 
@@ -610,7 +610,7 @@ def test_bb_absent_geometry_absent_no_fallback(tmp_path):
     assert features["ang_radius_med"] is None
     assert features["dist_med"] is None
     assert "observed_bb_absent_geometry_features_absent" in profile["limitations"]
-    # 几何缺失时 precision 分支不可能命中。
+    # With geometry missing the precision branch cannot possibly hit.
     assert profile["verdict"] is None or profile["verdict"]["subdomains"] != ["precision"]
 
 
@@ -648,14 +648,14 @@ def test_validator_rejects_corrupt_profile(tmp_path):
 
 
 def test_switch_scoring_prior_veto_and_no_hold_gate():
-    """0906 方向修正：转火判定=计分结构先验一票否决+行为签名，无 hold 硬门槛。
+    """0906 direction correction: target-switch decision = scoring-structure prior veto + behavioral signature, no hard hold threshold.
 
-    - Humanoid Strafe 真实形态（hold 0.9455、中间松手过、锯齿 0.4992/s）：
-      罚分结构先验 True → 一票否决落 tracking（新 basis）；锯齿兜底在先验
-      True 下也不生效。
-    - 真转火打失误也会松手：hold 0.90 + 官方杀率 1.4/s + 计分中性 → 转火
-      （9b5886a 的 hold>=0.97 硬门槛撤销后放行；杀率签名只看杀率）。
-    - 无先验（None）时退化为行为签名：同样放行杀率/锯齿路径。
+    - Real Humanoid Strafe shape (hold 0.9455, released in between, spikes 0.4992/s):
+      penalty-structure prior True → the veto falls to tracking (new basis); the spike fallback also has no effect when the prior
+      is True.
+    - Real target switching also releases the button on misses: hold 0.90 + official kill rate 1.4/s + neutral scoring → target switching
+      (allowed through after the hold>=0.97 hard threshold of 9b5886a was revoked; the kill-rate signature only looks at the kill rate).
+    - With no prior (None) it degrades to behavioral signatures: the kill-rate/spike paths are likewise allowed through.
     """
     from kovaak_tracker.telemetry_scenario_features import (
         decide_scenario_family_verdict,
@@ -696,8 +696,8 @@ def test_switch_scoring_prior_veto_and_no_hold_gate():
     assert relaxed["basis"] == "telemetry_observed_basis_heldfire_switch_by_kill_rate"
     assert relaxed["basis_values"] == {"official_kill_rate_per_s": pytest.approx(1.405, abs=0.001)}
 
-    # 锯齿兜底是弱证据通道（无官方窗/kills）：保留按死形态门槛——0904
-    # HumStrafe 局 fallback 轮（hold 0.97+、锯齿 0.3+/s）无门槛会误翻。
+    # The spike fallback is a weak-evidence channel (no official window/kills): it keeps the held-down shape threshold — the 0904
+    # HumStrafe run's fallback rounds (hold 0.97+, spikes 0.3+/s) would flip wrongly without the threshold.
     sawtooth_below_gate = decide_scenario_family_verdict(
         {"hold_frac": 0.90, "clicks_per_min": 2.0, "err_spike_rate_per_s": 0.91},
         official_kills=None,
@@ -714,7 +714,7 @@ def test_switch_scoring_prior_veto_and_no_hold_gate():
 
 
 def test_scenario_scoring_prior_lookup():
-    """先验表查询：casefold+strip 匹配；未收录/空名 → None（无先验）。"""
+    """Prior table lookup: casefold+strip matching; uncatalogued/empty names → None (no prior)."""
     from kovaak_tracker.telemetry_scenario_features import (
         SCENARIO_SCORING_PRIOR,
         scenario_scoring_penalizes_fire,
@@ -725,7 +725,7 @@ def test_scenario_scoring_prior_lookup():
     assert scenario_scoring_penalizes_fire("1w2ts reload") is None
     assert scenario_scoring_penalizes_fire("") is None
     assert scenario_scoring_penalizes_fire(None) is None
-    # 表内条目只允许 bool（先验语义无第三态）。
+    # Table entries may only be bool (the prior semantics have no third state).
     assert all(isinstance(v, bool) for v in SCENARIO_SCORING_PRIOR.values())
 
 
@@ -745,7 +745,7 @@ def test_profile_schema_version():
     assert SCENARIO_OBSERVED_PROFILE_SCHEMA_VERSION == "scenario_observed_profile.v1"
 
 
-# ---------------------------------------------------------------- 瀑布接入
+# ---------------------------------------------------------------- Waterfall integration
 
 
 def test_resolution_watermark_precedence(tmp_path):
@@ -760,7 +760,7 @@ def test_resolution_watermark_precedence(tmp_path):
     assert profile["verdict"]["aim_family"] == "static_clicking"
     assert profile["verdict"]["subdomains"] == ["precision"]
 
-    # observed 层产出 candidate resolution，descriptive only。
+    # The observed layer produces a candidate resolution, descriptive only.
     resolution = resolve_scenario_profile(
         "unreviewed-hash", display_name="Precision Far Targets", observed_profile=profile,
     )
@@ -777,8 +777,8 @@ def test_resolution_watermark_precedence(tmp_path):
     )
     assert validate_scenario_observed_profile(profile) is not None
 
-    # [2026-10-04] reviewed 精选档案层退役：registry hash 不再有专属快速
-    # 通道，任何 hash 都走同一条泛化瀑布——observed 层照常生效。
+    # [2026-10-04] The reviewed curated profile layer is retired: registry hashes no longer have a dedicated fast
+    # channel, and every hash goes through the same generalized waterfall — the observed layer works as usual.
     exact = resolve_scenario_profile(
         "b2ae4a24b710e36afc6e57c61f590ab4",
         display_name="WHJ SmoothStrafeSphere Easy",
@@ -787,8 +787,8 @@ def test_resolution_watermark_precedence(tmp_path):
     assert exact["classification_source"] == "telemetry_observed"
     assert exact["scenario_profile_ref"] is None
 
-    # observed 层高于 challenge_shape 与 name/default：shape 只在 observed
-    # 让位（verdict None）时才被咨询。
+    # The observed layer ranks above challenge_shape and name/default: shape is only consulted when observed
+    # steps aside (verdict None).
     shape = {
         "schema_version": "scenario_challenge_shape.v1",
         "kills": 0,
@@ -804,20 +804,20 @@ def test_resolution_watermark_precedence(tmp_path):
     assert refined["classification_source"] == "telemetry_observed"
 
 
-# ---------------------------------------------------------------- 真实数据验收
+# ---------------------------------------------------------------- Real-data acceptance
 #
-# final_0831 六局对照（上游 FPSAimTrainer analysis/external/cleaned，只读；
-# 目录不存在时整段 SKIP，与 test_telemetry_signals.py 同组织方式）。
-# 官方 kills 来自上游 perf 回执（crosscheck_final_report.json，in_window 条目；
-# Controlsphere 无 kills 记录 → None）。
+# final_0831 six-run comparison (upstream FPSAimTrainer analysis/external/cleaned, read-only;
+# the whole section SKIPs when the directory does not exist, organized the same way as test_telemetry_signals.py).
+# Official kills come from the upstream perf receipts (crosscheck_final_report.json, in_window entries;
+# Controlsphere has no kills record → None).
 
 _REAL_CLEANED = Path(
-    r"C:\Users\袜子\Desktop\FPSAimTrainer\analysis\external\cleaned"
+    r"C:\Users\Wazi\Desktop\FPSAimTrainer\analysis\external\cleaned"
 )
 _REAL_SESSION = _REAL_CLEANED / "final_0831" / "target_poll_out_0831_003140"
 
 _REAL_CASES = [
-    # (局名, 轮号, bb window_t, 官方 kills, 计分先验, 预期 family, 预期 subdomains)
+    # (run name, round number, bb window_t, official kills, scoring prior, expected family, expected subdomains)
     ("beanClick", 2, (83.967, 144.45), 121, None, "static_clicking", []),
     ("1wall6targets", 3, (196.892, 257.312), 111, None, "static_clicking", ["precision"]),
     ("pasu", 3, (271.312, 357.511), 109, None, "dynamic_clicking", []),
@@ -877,7 +877,7 @@ def test_final0831_real_challenge_windows(
         assert verdict["zero_kill_variant"] is True
     if name == "Humanoid Strafe":
         assert verdict["zero_kill_variant"] is False
-    # 真实 profile 驱动 waterfall 层产出可通过合同的 resolution。
+    # The real profile drives the waterfall layer to produce a contract-valid resolution.
     resolution = resolve_scenario_profile(
         f"real-{name.casefold()}", display_name=name, observed_profile=profile,
     )
@@ -885,13 +885,13 @@ def test_final0831_real_challenge_windows(
     assert resolution["aim_family"] == want_family
 
 
-# session_0901 两局：持续火力转火判定的真实样本（官方窗+kills 来自上游
-# crosscheck_session_0901_* 回执，只读）。TileFrenzy r3 是本分支要捕捉的翻转
-# （tracking→switching），Controlsphere r3 是零杀纯跟枪对照（不得翻转）。
-# 计分先验来自场景级表（.perf score 事件实测：TileFrenzy 零负 delta → False）。
+# session_0901 two runs: real samples for the sustained-fire target-switch decision (official window + kills from the upstream
+# crosscheck_session_0901_* receipts, read-only). TileFrenzy r3 is the flip this branch should catch
+# (tracking→switching); Controlsphere r3 is the zero-kill pure-tracking control (must not flip).
+# The scoring prior comes from the scenario-level table (measured .perf score events: TileFrenzy zero negative deltas → False).
 
 _REAL_SESSIONS_0901 = [
-    # (局名, 旁车目录, 轮号, bb window_t, 官方 kills, 计分先验, 预期 family)
+    # (run name, sidecar directory, round number, bb window_t, official kills, scoring prior, expected family)
     (
         "Controlsphere 0901",
         _REAL_CLEANED / "session_0901_2132" / "target_poll_out_0901_213256",
@@ -943,16 +943,16 @@ def test_session0901_heldfire_switching(
         assert verdict["zero_kill_variant"] is True
 
 
-# session_0904 三局（官方窗由 perf start_unix - merge_manifest t0 折算，
-# crosscheck_session_0904 回执提供 kills，只读）。TileFrenzy r2 是转火正例
-# （84 杀/60.5s、计分中性）；Pasu r5 是动态点击对照；1w2ts r11 是静态点击
-# 对照。Humanoid Strafe 0904 局的旁车映射失败（members=-），不进轮级断言，
-# 其罚分结构由 0831 Flat 局与先验表单测覆盖。
+# session_0904 three runs (official window converted from perf start_unix - merge_manifest t0,
+# kills from the crosscheck_session_0904 receipts, read-only). TileFrenzy r2 is the positive target-switch case
+# (84 kills/60.5s, neutral scoring); Pasu r5 is the dynamic-clicking control; 1w2ts r11 is the static-clicking
+# control. The sidecar mapping of the Humanoid Strafe 0904 run failed (members=-), so it is not in the round-level assertions;
+# its penalty structure is covered by the 0831 Flat run and the prior-table unit test.
 
 _REAL_SESSION_0904 = _REAL_CLEANED / "session_0904_2359" / "target_poll_out_0904_234457"
 
 _REAL_SESSIONS_0904 = [
-    # (局名, 轮号, 官方窗 t 域, 官方 kills, 计分先验, 预期 family)
+    # (run name, round number, official window t domain, official kills, scoring prior, expected family)
     (
         "Tile Frenzy 0904",
         2, (151.261, 211.744), 84, False, "target_switching",
@@ -1006,14 +1006,14 @@ def test_session0904_challenge_windows(
         assert verdict["target_motion"]["target_count_model"] == "sequential"
 
 
-# ---------------------------------------------------------------- 向量化等值回归
+# ---------------------------------------------------------------- Vectorization equivalence regression
 #
-# telemetry_scenario_features 热路径已 numpy 向量化（修复冻结运行时 ~100x 放大
-# 的性能回退）。对拍回归：与向量化前的参照实现快照（.zcode/anchor-research-
-# 1005/verify/telemetry_scenario_features_ref.py，gitignored 研究底稿）在合成
-# 小数据 + 54095 切窗真数据（E:\ACData 只读）上逐键对比 profile——结构、键、
-# verdict 严格一致，浮点允许 _round 末位差异。参照件或数据缺失时整段 SKIP，
-# 与上方真数据用例同组织方式。
+# The telemetry_scenario_features hot path is numpy-vectorized (fixing the ~100x amplification performance regression
+# in the frozen runtime). Comparison regression: against the pre-vectorization reference implementation snapshot (.zcode/anchor-research-
+# 1005/verify/telemetry_scenario_features_ref.py, a gitignored research draft) on synthetic
+# small data + 54095 windowed real data (E:\ACData, read-only), profiles are compared key by key — structure, keys,
+# verdict strictly identical, floats allowing a last-digit _round difference. The whole section SKIPs when the reference or data is missing,
+# organized the same way as the real-data cases above.
 
 _VECTOR_REF_MODULE = (
     Path(__file__).resolve().parents[1]
@@ -1025,7 +1025,7 @@ _VECTOR_DATA_54095 = Path(
     r"\target_poll_out_1005_050706"
 )
 
-# 各特征/窗口字段的 _round 位数（等值容差 = 末位一个单位）。
+# _round digit counts of each feature/window field (equivalence tolerance = one unit in the last place).
 _VEC_ROUND_DIGITS = {
     "mean_hold_ms": 2, "clicks_per_min": 3, "clicks_per_kill": 4,
     "err_at_click_p50": 3, "err_p10": 3, "err_spike_rate_per_s": 4,
@@ -1086,7 +1086,7 @@ def _load_vector_ref_module():
 
 @_requires_vector_ref
 def test_vectorized_profile_matches_reference_synthetic(tmp_path):
-    """合成小数据对拍：生命窗边界/几何/点击邻域/运动差分语义一致。"""
+    """Synthetic small-data comparison: life-window boundaries/geometry/click neighborhood/motion-difference semantics are consistent."""
     reference = _load_vector_ref_module()
     duration = 12.0
     clicks = [round(1.0 + 0.4 * i, 4) for i in range(22)]
@@ -1108,7 +1108,7 @@ def test_vectorized_profile_matches_reference_synthetic(tmp_path):
 
 @_requires_vector_ref
 def test_vectorized_profile_matches_reference_run54095():
-    """54095 切窗真数据对拍：全轮 fallback 与官方窗两种取窗下逐键一致。"""
+    """54095 windowed real-data comparison: key-by-key consistent under both window choices (whole-round fallback and official window)."""
     reference = _load_vector_ref_module()
     for kwargs in (
         {},

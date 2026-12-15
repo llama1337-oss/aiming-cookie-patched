@@ -1,9 +1,9 @@
-"""telemetry_signals 端到端测试。
+"""telemetry_signals end-to-end tests.
 
-真实数据在另一个仓库（FPSAimTrainer analysis/external/cleaned，SIDECARS 合同），
-只读消费、不入 git；目录不存在时整测 SKIP。几何自检是 producer 正确性的
-黄金验收：击杀点击瞬间准心->垂死目标的角误差中位 <1.0°（SIDECARS §5/§7 实测
-final_0831 ~0.466°、verify0831 ~0.231°）。
+The real data lives in another repository (FPSAimTrainer analysis/external/cleaned, SIDECARS contract);
+it is consumed read-only and never committed; the whole test SKIPs when the directory does not exist. The geometry self-check is the producer-correctness
+golden acceptance: median angular error crosshair -> dying target at the kill-click instant <1.0° (SIDECARS §5/§7 measured
+final_0831 ~0.466°, verify0831 ~0.231°).
 """
 
 from __future__ import annotations
@@ -29,7 +29,7 @@ from kovaak_tracker.telemetry_signals import (
     project_world_to_viewport,
 )
 
-# 真实数据只读，位于另一仓库；不能进本仓库 git。
+# Real data is read-only and lives in another repository; it must not enter this repository's git.
 DATA_ROOT = Path.home() / "Desktop/FPSAimTrainer/analysis/external/cleaned"
 SESSIONS = (
     DATA_ROOT / "final_0831" / "target_poll_out_0831_003140",
@@ -130,8 +130,8 @@ def _write_single_target_sidecars(
     radius_cm: float = 60.0,
     with_bb: bool = True,
 ) -> None:
-    """单目标旁车：目标全程固定在 world（cm），相机在原点、yaw/pitch=0，
-    ~60Hz 0.5s（32 view 帧）；身份走 frozen meta，不读任何 rounds_index。"""
+    """Single-target sidecar: the target stays fixed in the world (cm) for the whole round, the camera sits at the origin with yaw/pitch=0,
+    ~60Hz for 0.5s (32 view frames); identity comes from the frozen meta, and no rounds_index is read."""
     round_dir.mkdir(parents=True)
     views = b"".join(
         (
@@ -182,8 +182,8 @@ def _frustum_build(round_dir: Path) -> dict:
 
 
 def test_frustum_keeps_in_view_target_and_drops_retired_cv_codes(tmp_path):
-    """视锥内目标全样本保留；无 limitation 时 runtime quality 为 accepted，
-    两条退役 CV limitation 不再出现在任何产物口径中。"""
+    """All samples of an in-frustum target are kept; without limitations the runtime quality is accepted,
+    and the two retired CV limitations no longer appear in any artifact."""
     round_dir = tmp_path / "ext-frustum-inview"
     _write_single_target_sidecars(round_dir, (4000.0, 10.0, 0.0))
     result = _frustum_build(round_dir)
@@ -198,8 +198,8 @@ def test_frustum_keeps_in_view_target_and_drops_retired_cv_codes(tmp_path):
 
 
 def test_frustum_drops_yaw_outside_target(tmp_path):
-    """前方但超出水平视锥：样本丢弃 + run 级 target_outside_frustum_skipped，
-    runtime quality 转为 limited（与 family 门禁 {accepted, limited} 兼容）。"""
+    """In front but outside the horizontal frustum: samples dropped + run-level target_outside_frustum_skipped,
+    runtime quality becomes limited (compatible with the family gate {accepted, limited})."""
     round_dir = tmp_path / "ext-frustum-yaw"
     _write_single_target_sidecars(round_dir, (1000.0, 2000.0, 0.0))
     result = _frustum_build(round_dir)
@@ -212,8 +212,8 @@ def test_frustum_drops_yaw_outside_target(tmp_path):
 
 
 def test_frustum_drops_pitch_outside_target_with_extreme_dpitch(tmp_path):
-    """超出竖直视锥的样本丢弃；dpitch 无 wrap，极端俯仰（≈88.6°，tan 爆炸区）
-    同样被角度域阈值拦下，不再产出百万像素级样本。"""
+    """Samples outside the vertical frustum are dropped; dpitch does not wrap, and an extreme pitch (≈88.6°, the tan blow-up zone)
+    is likewise stopped by the angular-domain threshold, so no million-pixel samples are produced anymore."""
     round_dir = tmp_path / "ext-frustum-pitch-extreme"
     _write_single_target_sidecars(round_dir, (100.0, 0.0, 4000.0))
     result = _frustum_build(round_dir)
@@ -228,7 +228,7 @@ def test_frustum_drops_pitch_outside_target_with_extreme_dpitch(tmp_path):
 
 
 def test_frustum_keeps_target_grazing_frustum_edge(tmp_path):
-    """包围球-视锥相交：中心出界但圆盘与视口相交 = 部分可见 = 保留。"""
+    """Bounding sphere-frustum intersection: center out of frame but the disc intersects the viewport = partially visible = kept."""
     yaw = math.radians(55.0)
     round_dir = tmp_path / "ext-frustum-graze"
     _write_single_target_sidecars(round_dir, (200.0 * math.cos(yaw), 200.0 * math.sin(yaw), 0.0))
@@ -266,8 +266,8 @@ def _radius_channel(result: dict) -> dict:
 
 
 def test_missing_bb_keeps_measurement_none_and_channel_fallback(tmp_path):
-    """bb 缺失：测量域 visible_radius=None + 双 limitation 码；通道域仍发兜底
-    常数（有限数，schema 硬约束）并带 visible_radius_fallback_constant 标注。"""
+    """bb missing: measurement-domain visible_radius=None + two limitation codes; the channel domain still emits the fallback
+    constant (a finite number, hard schema constraint) with the visible_radius_fallback_constant annotation."""
     round_dir = tmp_path / "ext-radius-bb-missing"
     _write_single_target_sidecars(round_dir, (4000.0, 10.0, 0.0), with_bb=False)
     result = _frustum_build(round_dir)
@@ -292,7 +292,7 @@ def test_missing_bb_keeps_measurement_none_and_channel_fallback(tmp_path):
 
 
 def test_bb_window_covering_keeps_measured_radius_without_new_limitations(tmp_path):
-    """bb 在窗内：一切照旧——样本半径有值，不出现任何新 limitation 码。"""
+    """bb within the window: everything as before — sample radii have values and no new limitation codes appear."""
     round_dir = tmp_path / "ext-radius-bb-covered"
     _write_single_target_sidecars(round_dir, (4000.0, 10.0, 0.0), radius_cm=60.0)
     result = _frustum_build(round_dir)
@@ -326,9 +326,9 @@ def _telemetry_profile():
 
 
 def test_telemetry_profile_has_no_retired_cv_disclosure():
-    """profile 口径与实际 limitation 一致：两条退役 CV limitation 不再出现，
-    status=accepted 且各 family 全 accepted（schema 硬校验 status 必须与
-    validation_results 推导一致，投影为 px 真值定义源故误差按构造为零）。"""
+    """The profile convention matches the actual limitations: the two retired CV limitations no longer appear,
+    status=accepted and every family is accepted (the hard schema check requires status to match what is derived from
+    validation_results; the projection is the defining source of the px ground truth, so the error is zero by construction)."""
     profile = _telemetry_profile()
     assert profile["status"] == "accepted"
     assert profile["limitations"] == []
@@ -375,7 +375,7 @@ def _load_jsonl(path: Path) -> list[dict]:
 
 
 def _index_entry(round_dir: Path, round_number: int) -> tuple[dict | None, dict | None]:
-    """(rounds_index 该轮条目, rounds_index 全文)；与 manifest 的绝对路径按 basename 匹配。"""
+    """(this round's rounds_index entry, full rounds_index); matched against the manifest's absolute paths by basename."""
     manifest = _load_json(round_dir / "merge_manifest.json")
     index = _load_json(Path(manifest["rounds_index"]))
     base = Path(manifest["round_dir"]).name
@@ -418,7 +418,7 @@ def _round_ids(round_dir: Path) -> list[int]:
 
 @pytest.fixture(scope="module")
 def built_results():
-    """module 级缓存：{(round_dir, round_number): visual_result}，避免重复投影。"""
+    """Module-level cache: {(round_dir, round_number): visual_result}, to avoid repeated projection."""
     cache: dict[tuple[Path, int], dict] = {}
     cases = _available_cases()
     if not cases:
@@ -490,7 +490,7 @@ def test_track_counts_match_rounds_index(built_results):
 
 
 def _click_canonical_ms(round_dir: Path, round_number: int, result: dict) -> list[int]:
-    """inputs 的 L_down 沿 -> canonical ms（用产物声明的 time mapping，验证其可用性）。"""
+    """inputs L_down edges -> canonical ms (using the time mapping declared by the artifact, verifying it is usable)."""
     mapping = result["video_time_mapping"]
     origin = mapping["canonical_origin_ms"] - mapping["source_pts_origin_ms"]
     clicks = []
@@ -503,13 +503,13 @@ def _click_canonical_ms(round_dir: Path, round_number: int, result: dict) -> lis
 
 
 def test_geometry_self_check_kill_click_median_below_one_degree(built_results):
-    """黄金验收：击杀点击瞬间 准心->垂死目标 角误差（producer 投影数据复算）。
+    """Golden acceptance: angular error crosshair -> dying target at the kill-click instant (recomputed from producer projection data).
 
-    死亡 = lives t_end；点击 = 死亡前 <=250ms 最近的 L_down；样本 = 该 track 在
-    生命窗内离点击最近的一条投影；px 偏移按 selector fov 的针孔焦距 atan 反推
-    回角度（与 producer 的 px=f*tan(θ) 投影互逆）。
-    验收口径与 SIDECARS §5 相同：全会话池化中位 <1.0°（个别热身轮如 final_0831
-    round 1 单轮中位 ~10° 属玩家行为，不改变池化结论）。
+    Death = lives t_end; click = the nearest L_down <=250ms before death; sample = that track's projection
+    within the life window closest to the click; the px offset is converted back to an angle via atan with the pinhole focal length of the selector fov
+    (the inverse of the producer's px=f*tan(θ) projection).
+    The acceptance convention is the same as SIDECARS §5: pooled median over the whole session <1.0° (a few warm-up rounds such as final_0831
+    round 1 with a single-round median of ~10° reflect player behavior and do not change the pooled conclusion).
     """
     session_errors: dict[Path, list[float]] = {}
     for (round_dir, round_number), result in built_results.items():
@@ -563,10 +563,10 @@ def test_geometry_self_check_kill_click_median_below_one_degree(built_results):
 
 
 def test_interpolate_in_life_matches_slicing_oracle():
-    """新实现（有界二分）与旧切片实现在 2000+ 组样本上逐位等价。
+    """The new implementation (bounded binary search) is bit-for-bit equivalent to the old slicing implementation on 2000+ sample sets.
 
-    覆盖：随机点序列（含重复时间戳、乱序后排序）、t 恰好等于首/尾点时间、
-    t 在窗外、空窗（life_start > life_end）、单点序列及窗内相邻点插值。
+    Covers: random point sequences (including duplicate timestamps, sorted after shuffling), t exactly equal to the first/last point time,
+    t outside the window, empty windows (life_start > life_end), single-point sequences, and interpolation between adjacent in-window points.
     """
     import random
 
@@ -576,7 +576,7 @@ def test_interpolate_in_life_matches_slicing_oracle():
     )
 
     def oracle(points, life_start, life_end, t):
-        """旧实现（切片版）原样复制，仅作为等价性 oracle。"""
+        """The old implementation (slicing version) copied verbatim, only as the equivalence oracle."""
         lo = bisect.bisect_left(points, (life_start - _LIFE_FRAME_EPSILON_S,))
         hi = bisect.bisect_right(points, (life_end + _LIFE_FRAME_EPSILON_S, math.inf))
         segment = points[lo:hi]
@@ -674,7 +674,7 @@ def test_interpolate_in_life_matches_slicing_oracle():
 
 
 def test_interpolate_in_life_large_series_performance():
-    """30 万点序列查询 200 次 < 1s（旧切片实现需复制整段，防回归）。"""
+    """200 queries on a 300k-point sequence < 1s (the old slicing implementation copied whole segments; guards against regression)."""
     import time
 
     from kovaak_tracker.telemetry_signals import _interpolate_in_life
@@ -698,8 +698,8 @@ def test_interpolate_in_life_large_series_performance():
 
 
 def _polluted_shared_index() -> dict:
-    """被"别的局"覆盖过的共享活索引：同 round 号、同 file 名，但 t_start 与
-    targets 与本局完全不同（tid 7 / addr 0xFFFFFFFF / 生命窗 55.5s 起）。"""
+    """A shared live index overwritten by "another run": same round number, same file name, but t_start and
+    targets completely different from this run (tid 7 / addr 0xFFFFFFFF / life window starting at 55.5s)."""
     return {
         "format_version": 1,
         "generator": "polluted",
@@ -734,11 +734,11 @@ def _write_local_sidecars(
     inputs_name: str,
     shared_index: Path,
 ) -> None:
-    """最小 2 目标旁车（addr 0 与 addr 100 全程在帧），0.48s @~60Hz，
-    首帧 t=0.032（与 meta t_start=0.0 错开，让 origin 回退语义可观测）。
+    """Minimal 2-target sidecar (addr 0 and addr 100 present in every frame), 0.48s @~60Hz,
+    first frame t=0.032 (offset from meta t_start=0.0, so the origin fallback semantics are observable).
 
-    merge_manifest 的 rounds_index 指向 shared_index（ext 目录之外的共享
-    活索引），内容为 _polluted_shared_index。
+    merge_manifest's rounds_index points to shared_index (a shared live index outside the ext
+    directory), whose content is _polluted_shared_index.
     """
     round_dir.mkdir(parents=True)
     views = b"".join(
@@ -777,8 +777,8 @@ def _write_local_sidecars(
 
 
 def _frozen_meta() -> dict:
-    """本局正确身份（ingest meta 的 targets/time 子集，同 build_targets 形状）：
-    addr 0 全程存活；addr 100 生命窗 [0.25, 0.5]。"""
+    """This run's correct identity (targets/time subset of the ingest meta, same shape as build_targets):
+    addr 0 alive the whole time; addr 100 life window [0.25, 0.5]."""
     return {
         "targets": [
             {
@@ -817,9 +817,9 @@ def _track_keys(result: dict) -> set[str]:
 
 
 def test_frozen_meta_ignores_overwritten_shared_rounds_index(tmp_path):
-    """跨局污染回归：manifest 指向的共享活索引已被别的局覆盖（同 round 号、
-    同 file 名、不同 t_start 与 targets）——身份只来自本局 meta，且输出与
-    共享索引文件不存在时逐位一致。"""
+    """Cross-run contamination regression: the shared live index the manifest points to has been overwritten by another run (same round number,
+    same file name, different t_start and targets) — identity comes only from this run's meta, and the output is
+    bit-for-bit identical to when the shared index file does not exist."""
     shared = tmp_path / "shared" / "rounds_index.json"
     round_dir = tmp_path / "ext-fixture01"
     _write_local_sidecars(
@@ -850,8 +850,8 @@ def test_frozen_meta_ignores_overwritten_shared_rounds_index(tmp_path):
 
 
 def test_frozen_meta_empty_targets_walks_whole_round_fallback(tmp_path):
-    """meta.targets 空/缺失：lives_unavailable_whole_round_window + 整轮兜底，
-    不抛错、不回读共享索引（污染索引里的 tid 7 / addr 0xFFFFFFFF 不得出现）。"""
+    """meta.targets empty/missing: lives_unavailable_whole_round_window + whole-round fallback,
+    no exception and no re-reading of the shared index (tid 7 / addr 0xFFFFFFFF from the polluted index must not appear)."""
     shared = tmp_path / "shared" / "rounds_index.json"
     round_dir = tmp_path / "ext-fixture02"
     _write_local_sidecars(
@@ -875,8 +875,8 @@ def test_frozen_meta_empty_targets_walks_whole_round_fallback(tmp_path):
 
 
 def test_frozen_meta_build_is_deterministic(tmp_path):
-    """确定性：同输入连续两次 build，规范化 JSON 完全一致；t_start 缺失时
-    origin 回落轮帧首帧 t（保持既有语义）。"""
+    """Determinism: two consecutive builds with the same input give exactly the same normalized JSON; when t_start is missing
+    origin falls back to the first round frame's t (keeping the existing semantics)."""
     shared = tmp_path / "shared" / "rounds_index.json"
     round_dir = tmp_path / "ext-fixture03"
     _write_local_sidecars(
@@ -896,12 +896,12 @@ def test_frozen_meta_build_is_deterministic(tmp_path):
 
 
 def test_frozen_meta_origin_t_anchor_corrected_padded_round(tmp_path):
-    """[fix 2026-10-05e] 前垫场景：rounds_index 轮起点（t_start=8.0）比真实
-    局开始（canonical 窗 [10000,16000)ms 的帧域起点 10.0）早 2s。origin_t
-    （worker 用对齐回执锚换算）优先作 canonical 映射原点：窗内 kill = 真实
-    击杀数，局前残留段的自然收尾（9.99s）与局末存活段（16.05s）不混入；
-    origin_t 缺失回退 t_start 旧语义（窗整体偏早：残留自然收尾误判 kill、
-    局末真实击杀丢窗外）。"""
+    """[fix 2026-10-05e] Padded scenario: the rounds_index round start (t_start=8.0) is 2s earlier than the real
+    run start (frame-domain start 10.0 of the canonical window [10000,16000)ms). origin_t
+    (converted by the worker from the alignment receipt anchor) takes precedence as the canonical mapping origin: in-window kills = the real
+    kill count, and neither the natural wind-down of the pre-run leftover segment (9.99s) nor the end-of-run living segment (16.05s) gets mixed in;
+    with origin_t missing it falls back to the old t_start semantics (the whole window shifts early: the leftover wind-down is misjudged as a kill,
+    and the real end-of-run kill falls outside the window)."""
     round_dir = tmp_path / "ext-padded"
     round_dir.mkdir(parents=True)
     lives = {
@@ -978,9 +978,9 @@ def test_frozen_meta_origin_t_anchor_corrected_padded_round(tmp_path):
 
 
 def test_index_round_file_fallback_retired_fail_closed(tmp_path):
-    """index_round_file 兜底退役：参数不复存在；目录 basename 与索引 sources
-    不匹配时，(round, file) 唯一命中也不被采纳——fail-closed 落
-    rounds_index_missing + 整轮兜底，绝不把共享索引条目误认成本局身份。"""
+    """index_round_file fallback retired: the parameter no longer exists; when the directory basename does not match the index sources,
+    even a unique (round, file) hit is not adopted — fail closed with
+    rounds_index_missing + whole-round fallback, never mistaking a shared index entry for this run's identity."""
     import inspect
 
     parameters = inspect.signature(build_telemetry_visual_result).parameters
@@ -1010,8 +1010,8 @@ def test_index_round_file_fallback_retired_fail_closed(tmp_path):
 
 
 def test_malformed_jsonl_lines_surface_as_limitations(tmp_path):
-    """round/views/inputs 任一文件含损坏行：样本按旧行为跳过，但 run 级
-    limitations 必须出现对应 cause 码——坏行时段与真死亡间隙可区分。"""
+    """Any of round/views/inputs containing corrupt lines: samples are skipped as before, but the run-level
+    limitations must show the corresponding cause code — periods of bad lines can be told apart from real death gaps."""
     round_dir = tmp_path / "ext-malformed-jsonl"
     _write_single_target_sidecars(round_dir, (4000.0, 10.0, 0.0))
     frames_path = round_dir / "round.jsonl"
@@ -1031,7 +1031,7 @@ def test_malformed_jsonl_lines_surface_as_limitations(tmp_path):
 
 
 def test_clean_jsonl_produces_no_malformed_limitations(tmp_path):
-    """完好文件不引入新 limitation（既有口径不变）。"""
+    """Intact files introduce no new limitation (the existing convention is unchanged)."""
     round_dir = tmp_path / "ext-clean-jsonl"
     _write_single_target_sidecars(round_dir, (4000.0, 10.0, 0.0))
     result = _frustum_build(round_dir)
@@ -1048,8 +1048,8 @@ def test_clean_jsonl_produces_no_malformed_limitations(tmp_path):
 
 
 def _write_randomized_sidecars(round_dir: Path, seed: int = 20261011) -> dict:
-    """多目标×多生命×随机相机的合成旁车：覆盖死亡间隙、生命窗外帧、
-    相机后方目标、视锥外目标、兜底半径窗、窗外/非单调帧。"""
+    """Synthetic sidecar with multiple targets × multiple lives × random camera: covers death gaps, frames outside life windows,
+    targets behind the camera, targets outside the frustum, fallback-radius windows, out-of-window/non-monotonic frames."""
     import random
 
     rng = random.Random(seed)
@@ -1130,8 +1130,8 @@ def _write_randomized_sidecars(round_dir: Path, seed: int = 20261011) -> dict:
 
 
 def test_projection_loop_matches_pre_optimization_reference(tmp_path):
-    """随机合成旁车上，优化后的投影内循环必须与优化前的逐帧×逐目标×
-    逐生命参考实现逐位一致（样本、limitation 首次出现顺序）。"""
+    """On randomized synthetic sidecars, the optimized projection inner loop must be bit-for-bit identical to the pre-optimization per-frame × per-target ×
+    per-life reference implementation (samples, order of first appearance of limitations)."""
     from kovaak_tracker.telemetry_signals import (
         _MAX_SAMPLE_GAP_MS,
         _build_radius_lookup,

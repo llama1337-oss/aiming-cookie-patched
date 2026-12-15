@@ -1,269 +1,292 @@
-"""zh-CN 诊断文案目录（现行中文逐字搬运；改动会破坏 golden 契约）。"""
+"""zh-CN diagnosis copy catalog (the existing Chinese copy carried over verbatim; changes break the golden contract).
+
+English fork: the zh-CN values were translated to English and mirror en.py.
+"""
 from __future__ import annotations
 
 from ..profiles import ARCHETYPES, ROOT_CAUSES
 
-# advice.py 静态回退：signal -> plain_language_meaning。
+# advice.py static fallback: signal -> plain_language_meaning.
 PLAIN_MEANINGS = {
-    "decel_frac high": "速度峰值后用了较长时间完成减速",
-    "decel_frac low": "速度峰值后留给连续减速的时间较短",
-    "linearity high": "减速阶段的速度下降节奏不够均匀",
-    "sparc low": "减速阶段的速度轮廓含较多快速波动",
-    "reverse_ratio high": "移动收尾时出现了较多反向修正",
-    "submovement two-stage": "主要移动与后续修正更像两个分离动作",
-    "peak_position low": "速度峰值出现得较早",
-    "peak_position high": "速度峰值出现得较晚",
-    "path_efficiency low": "实际移动路径比起终点直线距离更绕",
-    "peak_speed below reference": "峰值速度低于当前比较参考",
-    "throughput below reference": "速度与精度综合效率低于当前比较参考",
-    "sensitivity high": "当前 cm/360 较小，是否影响控制仍需实验验证",
+    "decel_frac high": "Deceleration takes a long time after the peak speed",
+    "decel_frac low": "Little time is left for continuous deceleration after the peak speed",
+    "linearity high": "The deceleration-phase speed decline is not evenly paced",
+    "sparc low": "The deceleration-phase speed profile contains many fast fluctuations",
+    "reverse_ratio high": "Many reverse corrections appear at the end of the movement",
+    "submovement two-stage": "The primary movement and the following correction look like two separate actions",
+    "peak_position low": "The peak speed occurs early in the movement",
+    "peak_position high": "The peak speed occurs late in the movement",
+    "path_efficiency low": "The actual path is noticeably less direct than the start-to-end straight line",
+    "peak_speed below reference": "Peak speed is below the current comparison reference",
+    "throughput below reference": "Combined speed-and-accuracy efficiency is below the current comparison reference",
+    "sensitivity high": "The current cm/360 is small; whether it affects control still needs an experiment",
 }
 
-# advice.py 静态回退：signal -> Finding.diagnosis 模板（str.format 插值）。
+# advice.py static fallback: signal -> Finding.diagnosis template (str.format interpolation).
 FINDING_DIAGNOSES = {
     "decel_frac high": (
-        "减速段占整个 flick 的 {decel_frac_pct:.0f}%——"
-        "速度峰值后用了较长时间完成减速；该阈值仍需真实产品数据校准。"
+        "Deceleration takes {decel_frac_pct:.0f}% of the whole flick — "
+        "a long time is spent decelerating after the peak speed; the threshold "
+        "still needs calibration with real product data."
     ),
     "decel_frac low": (
-        "减速段只占 {decel_frac_pct:.0f}%，连续减速时间较短；"
-        "是否属于制动问题仍需结合 settle/reverse 和个体历史验证。"
+        "Deceleration takes only {decel_frac_pct:.0f}% and the continuous "
+        "deceleration time is short; whether this is a braking issue still needs "
+        "settle/reverse and individual history to verify."
     ),
     "linearity high": (
-        "减速段速度曲线偏离匀减速直线 {linearity:.2f}——"
-        "速度下降节奏不够均匀。注：这度量的是制动节奏，不是抖动；"
-        "抖动看 SPARC。"
+        "The deceleration-phase speed curve deviates {linearity:.2f} from a "
+        "constant-deceleration line — the speed decline is not evenly paced. "
+        "Note: this measures braking rhythm, not jitter; for jitter see SPARC."
     ),
     "sparc low": (
-        "减速段平滑度 SPARC={sparc:.1f}——速度轮廓中的快速波动较多。"
-        "SPARC 描述运动轮廓，不直接测量握持张力；绝对阈值仍需产品校准。"
+        "Deceleration smoothness SPARC={sparc:.1f} — the speed profile contains "
+        "many fast fluctuations. SPARC describes the movement profile and does "
+        "not directly measure grip tension; the absolute threshold still needs "
+        "product calibration."
     ),
     "reverse_ratio high": (
-        "减速段有 {reverse_pct:.0f}% 的帧在反向加速，表现为反复修正。"
+        "{reverse_pct:.0f}% of deceleration-phase frames re-accelerate in the opposite direction, showing as repeated corrections."
     ),
-    "submovement two-stage": "主要移动和后续修正呈较分离的两个阶段。",
+    "submovement two-stage": "The primary movement and the following correction appear as two fairly separated stages.",
     "peak_position low": (
-        "峰位 {peak_pos:.0f}%（偏前），速度峰值较早出现；"
-        "具体动作原因未被输入数据直接测量。"
+        "Peak position {peak_pos:.0f}% (early) — the peak speed occurs early; "
+        "the specific movement cause is not directly measured by the input data."
     ),
     "peak_position high": (
-        "峰位 {peak_pos:.0f}%（偏后），速度峰值较晚出现；"
-        "具体动作原因未被输入数据直接测量。"
+        "Peak position {peak_pos:.0f}% (late) — the peak speed occurs late; "
+        "the specific movement cause is not directly measured by the input data."
     ),
     "path_efficiency low": (
-        "flick 路径直线效率 {path_eff:.2f}，实际路径相对终点直线距离更绕；"
-        "绝对阈值仍需产品校准。"
+        "Flick path linearity {path_eff:.2f} — the actual path is noticeably "
+        "less direct than the start-to-end straight line; the absolute "
+        "threshold still needs product calibration."
     ),
     "peak_speed below reference": (
-        "甩枪角速度 {self_peak:.0f}°/s 只有参考的 {ratio_pct:.0f}%"
-        "（{ref_peak:.0f}°/s）；峰值速度低于当前参考，身体原因未被输入数据直接测量。"
+        "Flick angular speed {self_peak:.0f}°/s is only {ratio_pct:.0f}% of the "
+        "reference ({ref_peak:.0f}°/s); peak speed is below the current "
+        "reference, and the physical cause is not directly measured by the input data."
     ),
     "throughput below reference": (
-        "Fitts throughput {self_tp:.1f} bits/s 只有参考的 {tp_ratio_pct:.0f}%"
-        "（{ref_tp:.1f}）；速度-精度综合效率低于当前参考，身体原因未被输入数据"
-        "直接测量（throughput 已按目标距离/宽度归一化，§6.3）。"
+        "Fitts throughput {self_tp:.1f} bits/s is only {tp_ratio_pct:.0f}% of "
+        "the reference ({ref_tp:.1f}); combined speed-and-accuracy efficiency "
+        "is below the current reference, and the physical cause is not directly "
+        "measured by the input data (throughput is normalized by target "
+        "distance/width, §6.3)."
     ),
     "sensitivity high": (
-        "当前灵敏度为 {cm_per_360:.1f} cm/360。较小 cm/360 可能放大控制输入，"
-        "但不能单凭设置值判定动作问题，只能作为受控实验假设。"
+        "Current sensitivity is {cm_per_360:.1f} cm/360. A smaller cm/360 may "
+        "amplify control input, but a setting value alone cannot establish a "
+        "movement problem; treat it only as a controlled-experiment hypothesis."
     ),
 }
 
-# 施工单⑥两层拆分：本表只保留"信号→能力域处方"层——值是
-# (能力域 id, 训练动作)，能力域 id 见 CAPABILITY_DOMAINS（capability-vocabulary
-# 九域），**不指向具体图名**；具名场景清单层已移除，"能力域→标准答案场景"
-# 由 coach/standard_anchors.py 锚点表按三路接力（本机已装→未装标注需订阅→
-# 无对症走定制/search）承担。"降 sens"类是设置实验动作，不是场景，保持原样。
+# Work order ⑥ two-layer split: this table keeps only the "signal → capability-domain prescription" layer — values are
+# (capability-domain id, training action); for capability-domain ids see CAPABILITY_DOMAINS (the nine capability-vocabulary
+# domains). **No concrete scenario names**; the named-scenario list layer has been removed, and "capability domain → standard-answer scenarios"
+# is handled by the coach/standard_anchors.py anchor table via the three-way relay (locally installed → not installed, marked as needing a subscription →
+# no match goes to custom/search). The "lower sens" entries are settings-experiment actions, not scenarios, and stay as they are.
 FINDING_PRESCRIPTIONS = {
     "decel_frac high": (
-        ("static_positioning", "练完整的加速→减速，接近目标时果断完成制动"),
-        ("static_positioning", "保持 90%+ 准确率，练完整 flick 的加减速"),
+        ("static_positioning", "Practice the full accelerate→decelerate arc and commit to the brake near the target"),
+        ("static_positioning", "Hold 90%+ accuracy and complete each flick's acceleration and deceleration"),
     ),
     "decel_frac low": (
-        ("static_positioning", "练匀减速，把减速段当一次独立动作"),
+        ("static_positioning", "Practice even deceleration and treat the braking phase as its own action"),
     ),
     "linearity high": (
-        ("static_positioning", "把减速段练成干净、连贯的制动"),
-        ("micro_adjust", "减速段精度专项"),
+        ("static_positioning", "Drill the deceleration phase into a clean, continuous brake"),
+        ("micro_adjust", "Deceleration-phase precision work"),
     ),
     "sparc low": (
-        ("static_positioning", "clean lines，让减速速度连续下降，避免突然硬停"),
-        ("micro_adjust", "减速段精度专项"),
+        ("static_positioning", "clean lines — let deceleration speed fall continuously instead of hard-stopping"),
+        ("micro_adjust", "Deceleration-phase precision work"),
     ),
     "reverse_ratio high": (
-        ("static_positioning", "把修正并入减速过程，避免停住后再二次修正"),
-        ("micro_adjust", "落点精度，减少二次修正"),
+        ("static_positioning", "Fold corrections into the deceleration instead of stopping and re-correcting"),
+        ("micro_adjust", "Landing precision with fewer second corrections"),
     ),
     "submovement two-stage": (
-        ("static_positioning", "尝试让主要移动和收尾修正保持衔接，减少停住后再单独修正"),
-        ("micro_adjust", "落点精度，减少二次修正"),
+        ("static_positioning", "Keep the primary movement and the finishing correction connected instead of pausing between them"),
+        ("micro_adjust", "Landing precision with fewer second corrections"),
     ),
     "peak_position low": (
-        ("static_positioning", "平衡加减速，把峰往中段靠"),
+        ("static_positioning", "Balance acceleration and deceleration and move the peak toward the middle"),
     ),
     "peak_position high": (
-        ("static_positioning", "练果断加速、提速"),
+        ("static_positioning", "Practice committing to acceleration and building speed"),
     ),
     "path_efficiency low": (
-        ("static_positioning", "练直线 flick，走最短路径"),
-        ("static_positioning", "意识：flick 走直线，不画弧"),
+        ("static_positioning", "Practice straight flicks along the shortest path"),
+        ("static_positioning", "Intent: the flick travels a straight line, not an arc"),
     ),
     "peak_speed below reference": (
-        ("static_positioning", "在可控精度下逐步提高动态速度"),
-        ("static_positioning", "大胆加速，先求速度再收精度"),
+        ("static_positioning", "Raise dynamic speed step by step under controllable accuracy"),
+        ("static_positioning", "Accelerate boldly — chase speed first, then reclaim accuracy"),
     ),
     "throughput below reference": (
-        ("static_positioning", "在可控精度下逐步提高动态速度"),
-        ("static_positioning", "先求速度再收精度"),
+        ("static_positioning", "Raise dynamic speed step by step under controllable accuracy"),
+        ("static_positioning", "Chase speed first, then reclaim accuracy"),
     ),
     "sensitivity high": (
-        ("降 sens 5-10%（cm/360 ↑）", "制动辅助实验；复测 linearity/reverse 是否下降，没降就调回"),
+        ("lower sens 5-10% (cm/360 ↑)", "Braking-assist experiment; re-test whether linearity/reverse drop, and revert if not"),
     ),
 }
 
-# 能力域 id → 展示名（capability-vocabulary.md 九域；sce_reading.training.domains
-# 用同一词表子集）。
+# Capability-domain id → display name (the nine domains of capability-vocabulary.md; sce_reading.training.domains
+# uses a subset of the same vocabulary).
 CAPABILITY_DOMAINS = {
-    "reactive_change": "变向响应（域1）",
-    "smooth_tracking": "平滑跟枪（域2）",
-    "static_positioning": "静态定位（域3）",
-    "micro_adjust": "微调（域4）",
-    "confirm_timing": "确认时机（域5）",
-    "reset_management": "复位管理（域6）",
-    "target_switching": "转火衔接（域7）",
-    "target_reading": "读靶（域8）",
-    "pressure_pacing": "压力与节奏（域9）",
+    "reactive_change": "Reactive Change (D1)",
+    "smooth_tracking": "Smooth Tracking (D2)",
+    "static_positioning": "Static Positioning (D3)",
+    "micro_adjust": "Micro Adjust (D4)",
+    "confirm_timing": "Confirm Timing (D5)",
+    "reset_management": "Reset Management (D6)",
+    "target_switching": "Target Switching (D7)",
+    "target_reading": "Target Reading (D8)",
+    "pressure_pacing": "Pressure & Pacing (D9)",
 }
 
-# 施工单⑤速度吞吐判读档（reading_scope=speed_throughput）下的 reverse_ratio
-# 改写文案。判读出处：registry.v14 community.aimwiki.metronome-pacing-method
-# （节拍器配速法）+ 本表 "peak_position high"/"peak_speed below reference" 的
-# 既有同向处方（练果断加速、提速）；此档下 settle/停稳类话术绝迹。
+# Work order ⑤: reverse_ratio rewrite copy under the speed-throughput reading scope (reading_scope=speed_throughput).
+# Reading sources: registry.v14 community.aimwiki.metronome-pacing-method
+# (metronome pacing method) + this table's existing same-direction prescriptions for "peak_position high"/"peak_speed below reference"
+# (commit to acceleration, build speed); settle/stop-steady wording is absent in this scope.
 SPEED_PLAIN_MEANINGS = {
-    "reverse_ratio high": "速度吞吐图上收尾的小幅反向修正，多属于快中带控的节奏代价",
+    "reverse_ratio high": "Small end-stage reverse corrections on a speed-throughput scenario are mostly the pacing cost of fast-but-controlled flicks",
 }
 SPEED_FINDING_DIAGNOSES = {
     "reverse_ratio high": (
-        "减速段有 {reverse_pct:.0f}% 的帧在反向加速；在吞吐优先的图上，"
-        "高命中率下的小幅收尾修正更可能是快中带控的节奏代价，不是欠控病灶。"
+        "{reverse_pct:.0f}% of deceleration-phase frames re-accelerate in the "
+        "opposite direction; on a throughput-first scenario with a high hit "
+        "rate, small end-stage corrections are mostly the pacing cost of "
+        "fast-but-controlled flicks, not an under-control pathology."
     ),
 }
 SPEED_FINDING_PRESCRIPTIONS = {
     "reverse_ratio high": (
         (
             "pressure_pacing",
-            "节拍配速：先用真实成绩测自己的节奏（BPM=每秒击杀数×60），"
-            "按命中率带加减 5-10，节拍是参照不是扳机，用它切掉确认段里塞进去的额外微调",
+            "Metronome pacing: measure your real rhythm first (BPM = kills per "
+            "second × 60), adjust ±5-10 by hit rate; the beat is a reference, "
+            "not a trigger — use it to cut the extra micro-adjustment stuffed "
+            "into the confirmation segment",
         ),
-        ("static_positioning", "练果断加速、提速，把修正并入减速过程"),
+        ("static_positioning", "Practice committing to acceleration and fold corrections into the deceleration"),
     ),
 }
 
-# _finalize_uncalibrated_findings 填充的可比条件/复测/停止规则。
+# Comparable conditions / retest / stop rules filled by _finalize_uncalibrated_findings.
 VERIFICATION = {
-    "comparable_requirements": ["相同场景", "相同设置", "相同证据质量"],
-    "insufficient_evidence_behavior": "样本或可比条件不足时只记录观察，不判定改善或退步",
-    "retest_after": "在相同场景、设置和证据质量下复测",
-    "stop_or_adjust_rule": "若目标指标未改善或准确率明显恶化，停止调整并恢复原练法",
+    "comparable_requirements": ["same scenario", "same settings", "same evidence quality"],
+    "insufficient_evidence_behavior": "With insufficient samples or comparability, record the observation only — do not judge improvement or regression",
+    "retest_after": "Retest under the same scenario, settings, and evidence quality",
+    "stop_or_adjust_rule": "If the target metric does not improve or accuracy clearly worsens, stop adjusting and return to the previous practice",
 }
 
-# advice_tracking.py 回退：signal -> plain_language_meaning。
+# advice_tracking.py fallback: signal -> plain_language_meaning.
 TRACKING_PLAIN_MEANINGS = {
-    "accuracy low": "本次记录中准星位于目标范围内的时间比例较低",
-    "loss count high": "本次记录中追踪中断次数较多",
-    "off target long": "每次追踪中断后回到目标范围所需时间较长",
-    "avg error high": "本次记录中准星相对目标中心的平均偏移较大",
-    "speed mismatch high": "失手片段中的目标与准星平均速度差较大",
-    "accel mismatch high": "失手片段中的目标与准星平均加速度差较大",
-    "ptc high": "失手片段中的加速度误差相对空间误差较高",
+    "accuracy low": "This recording spends a small share of time with the crosshair on target",
+    "loss count high": "This recording has many tracking interruptions",
+    "off target long": "Returning to the target radius takes a long time after each interruption",
+    "avg error high": "The average offset of the crosshair from the target center is large in this recording",
+    "speed mismatch high": "The average speed difference between target and crosshair is large on miss segments",
+    "accel mismatch high": "The average acceleration difference between target and crosshair is large on miss segments",
+    "ptc high": "Acceleration error is high relative to spatial error on miss segments",
 }
 
-# advice_tracking.py 回退：signal -> Finding.diagnosis 模板与条件片段。
+# advice_tracking.py fallback: signal -> Finding.diagnosis templates and conditional fragments.
 TRACKING_DIAGNOSES = {
     "accuracy low": (
-        "命中率 {on_target_pct:.1f}% 低于当前经验参考线 {threshold:.0f}%——"
-        "这只说明本次记录的在靶时间比例较低；参考线仍需产品数据校准。"
+        "On-target rate {on_target_pct:.1f}% is below the current experience "
+        "reference of {threshold:.0f}% — this only says the share of on-target "
+        "time is low in this recording; the reference line still needs product "
+        "data calibration."
     ),
     "loss count high": (
-        "本次记录脱靶 {loss_count} 次{per_loss}——"
-        "追踪中断次数较多；该指标不能单独确定是速度匹配、视觉读取或身体控制造成。"
+        "This recording left the target {loss_count} times{per_loss} — many "
+        "tracking interruptions; this metric alone cannot establish speed "
+        "matching, visual reading, or physical control as the cause."
     ),
     "off target long": (
-        "每次脱靶平均 {off_per:.2f}s 才回到目标范围——"
-        "本次记录的离靶持续时间较长；该指标不能单独证明视觉锁定或反应延迟。"
+        "It takes an average of {off_per:.2f}s off target before returning — "
+        "off-target durations are long in this recording; this alone cannot "
+        "establish visual lock-on or reaction latency."
     ),
     "avg error high": (
-        "平均误差 {avg_error_px:.1f}px{ctx}——"
-        "本次记录中准星相对目标中心的平均偏移较大；该指标不能单独确定身体或视觉原因。"
+        "Average error {avg_error_px:.1f}px{ctx} — the average offset of the "
+        "crosshair from the target center is large in this recording; this "
+        "alone cannot establish a physical or visual cause."
     ),
     "speed mismatch high": (
-        "miss 段平均速度差 {speed_mismatch:.0f} px/s——"
-        "失手片段中的目标与准星速度差较大；该指标不能单独确定身体或视觉原因。"
+        "Average speed difference on miss segments {speed_mismatch:.0f} px/s — "
+        "the target-vs-crosshair speed difference is large on miss segments; "
+        "this alone cannot establish a physical or visual cause."
     ),
     "accel mismatch high": (
-        "miss 段平均加速度差 {accel_mismatch:.0f} px/s²——"
-        "失手片段中的目标与准星加速度差较大；该指标不能单独确定身体或视觉原因。"
+        "Average acceleration difference on miss segments {accel_mismatch:.0f} "
+        "px/s² — the target-vs-crosshair acceleration difference is large on "
+        "miss segments; this alone cannot establish a physical or visual cause."
     ),
     "ptc high": (
-        "miss 段 PTC={ptc:.0f} Hz²——"
-        "它描述加速度误差相对空间误差的比值，不直接测量肌肉张力，"
-        "也不能单独确定身体原因。"
+        "Miss-segment PTC={ptc:.0f} Hz² — it describes the ratio of "
+        "acceleration error to spatial error; it does not directly measure "
+        "muscle tension and cannot alone establish a physical cause."
     ),
 }
-TRACKING_PER_LOSS = "，每次回位 {per_loss:.2f}s"
-TRACKING_RATIO_CTX = "（{ratio:.0%} 目标宽）"
-TRACKING_ABS_CTX = "（无 ball_w，使用当前未校准绝对参考线）"
+TRACKING_PER_LOSS = ", {per_loss:.2f}s per return"
+TRACKING_RATIO_CTX = " ({ratio:.0%} of target width)"
+TRACKING_ABS_CTX = " (no ball_w; using the current uncalibrated absolute reference)"
 
-# 施工单⑥两层拆分：同 FINDING_PRESCRIPTIONS——只保留"信号→能力域处方"层，
-# 具名场景清单移除（场景选择走 standard_anchors 锚点表三路接力）。
+# Work order ⑥ two-layer split: same as FINDING_PRESCRIPTIONS — only the "signal → capability-domain prescription" layer remains;
+# the named-scenario list is removed (scenario selection goes through the standard_anchors anchor-table three-way relay).
 TRACKING_PRESCRIPTIONS = {
     "accuracy low": (
-        ("smooth_tracking", "持续跟随目标速度，避免在目标后方连续追赶"),
-        ("confirm_timing", "优先保持落点稳定，再观察在靶比例"),
+        ("smooth_tracking", "Keep following the target's speed instead of chasing from behind it"),
+        ("confirm_timing", "Prioritize a stable point of aim, then watch the on-target share"),
     ),
     "loss count high": (
-        ("reactive_change", "目标变向时保持连续跟随，不提前猜下一次方向"),
-        ("smooth_tracking", "脱靶后用一次连续修正回到目标，避免来回补偿"),
+        ("reactive_change", "Keep continuous follow through direction changes; don't pre-guess the next direction"),
+        ("smooth_tracking", "Return with one continuous correction instead of oscillating compensation"),
     ),
     "off target long": (
-        ("reactive_change", "脱靶后保持一次连续回位，不连续急停重启"),
-        ("smooth_tracking", "回到目标后先恢复连续贴合，再提高速度"),
+        ("reactive_change", "Return with one continuous movement instead of repeated stop-restart"),
+        ("smooth_tracking", "Recover continuous contact first, then raise speed"),
     ),
     "avg error high": (
-        ("micro_adjust", "以目标中心为参照，优先缩小持续偏移"),
-        ("micro_adjust", "观察准星与目标中心的间距变化，减少长期偏在一侧"),
+        ("micro_adjust", "Anchor on the target center and shrink the sustained offset first"),
+        ("micro_adjust", "Watch the crosshair-to-center gap and stop drifting to one side"),
     ),
     "speed mismatch high": (
-        ("smooth_tracking", "跟随目标速度变化，避免突然追赶"),
-        ("smooth_tracking", "用连续移动贴合目标，减少急停后重新加速"),
+        ("smooth_tracking", "Follow the target's speed changes instead of sudden chases"),
+        ("smooth_tracking", "Stay glued with continuous movement instead of stop-then-accelerate"),
     ),
     "accel mismatch high": (
-        ("reactive_change", "目标变向时保持连续跟随，不提前猜下一次方向"),
+        ("reactive_change", "Keep continuous follow through direction changes; don't pre-guess the next direction"),
     ),
     "ptc high": (
-        ("pressure_pacing", "暴露疗法：高 sens + 低 FOV 精准追踪，减少连续来回补偿，只把 PTC 变化当探索信号"),
+        ("pressure_pacing", "Exposure therapy: high sens + low FOV precise tracking; reduce continuous back-and-forth compensation and treat PTC changes as an exploratory signal only"),
     ),
 }
 
 TRACKING_VERIFICATION = {
     "comparable_requirements": [
-        "相同场景",
-        "相同设置",
-        "相同记录时长",
-        "相同证据质量",
+        "same scenario",
+        "same settings",
+        "same recording duration",
+        "same evidence quality",
     ],
-    "insufficient_evidence_behavior": "样本或可比条件不足时只记录观察，不判定改善或退步",
-    "retest_after": "在相同场景、设置、记录时长和证据质量下复测",
-    "stop_or_adjust_rule": "若目标指标未改善或 on_target_pct 明显恶化，停止调整并恢复原练法",
+    "insufficient_evidence_behavior": "With insufficient samples or comparability, record the observation only — do not judge improvement or regression",
+    "retest_after": "Retest under the same scenario, settings, recording duration, and evidence quality",
+    "stop_or_adjust_rule": "If the target metric does not improve or on_target_pct clearly worsens, stop adjusting and return to the previous practice",
 }
 
-# diagnosis.py 硬编码。
+# Hardcoded in diagnosis.py.
 PRIORITY_REASONS = {
-    "watch": "本次优先观察项",
-    "fix": "本次优先处理项",
+    "watch": "Priority watch item for this run",
+    "fix": "Priority fix item for this run",
 }
-UNCLASSIFIED = "未分类"
+UNCLASSIFIED = "Unclassified"
 
-# profiles.py 冻结回退的画像/根因（zh 侧引用常量，不复制第二份）。
+# Profile labels/root causes of the profiles.py frozen fallback (the zh side references the constants instead of keeping a second copy).
 ARCHETYPE_LABELS = {entry["id"]: entry["label"] for entry in ARCHETYPES}
 ROOT_CAUSES = dict(ROOT_CAUSES)

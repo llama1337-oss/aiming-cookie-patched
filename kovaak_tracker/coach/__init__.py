@@ -1,11 +1,11 @@
 """AI aim coach: single-shot coaching output (diagnosis -> viz).
 
-``build_report`` 采用惰性导入——它依赖 numpy/plotly 等重库（经 visualization）；
-纯逻辑子模块（advice / diagnosis / knowledge_registry）不应因此被拖累，须能
-在不安装重依赖时独立导入与测试。
+``build_report`` is imported lazily — it depends on heavy libraries such as numpy/plotly (via visualization);
+pure-logic submodules (advice / diagnosis / knowledge_registry) must not be dragged down by that and must
+be importable and testable on their own without the heavy dependencies installed.
 
-要拿 build_report：``from kovaak_tracker.coach import build_report``（首次访问触发
-import）或直接 ``from kovaak_tracker.coach.report import build_report``。
+To get build_report: ``from kovaak_tracker.coach import build_report`` (first access triggers the
+import) or directly ``from kovaak_tracker.coach.report import build_report``.
 """
 from __future__ import annotations
 

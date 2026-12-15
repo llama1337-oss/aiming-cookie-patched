@@ -27,34 +27,34 @@ def test_static_public_metric_keys_have_legacy_display_definitions():
 
 def test_high_risk_descriptions_match_the_measured_fact():
     assert get_metric_definition("target_switching.transition_time_ms") == {
-        "name": "切换移动时长",
-        "description": "从上一目标的 Stats 击杀时刻到捕获下一目标的时长",
+        "name": "Switch movement duration",
+        "description": "Time from the previous target's Stats kill to acquiring the next target",
     }
     assert get_metric_definition("target_switching.settle_duration_ms") == {
-        "name": "捕获确认时长",
-        "description": "从首次接触下一目标到满足最短连续接触条件的时长",
+        "name": "Acquisition confirmation duration",
+        "description": "Time from first contact with the next target to meeting the minimum continuous-contact condition",
     }
     assert get_metric_definition("dynamic_clicking.target_state_accuracy") == {
-        "name": "关联目标成功比例",
-        "description": "已关联且具有结果的点击中，记录为成功的比例",
+        "name": "Associated-target success rate",
+        "description": "Share of associated clicks with a recorded outcome that are recorded as successful",
     }
     assert get_metric_definition("dynamic_clicking.acquisition_time_ms") == {
-        "name": "捕获时长",
-        "description": "从记录的捕获开始时刻到准星首次进入目标可见半径的时长",
+        "name": "Acquisition duration",
+        "description": "Time from the recorded acquisition start until the crosshair first enters the target's visible radius",
     }
     assert get_metric_definition("static_clicking.reverse_ratio") == {
-        "name": "减速阶段再加速比例",
-        "description": "速度峰值后的采样中，速度再次增加所占的比例",
+        "name": "Re-acceleration ratio",
+        "description": "Share of post-peak samples where speed increases again",
     }
     assert get_metric_definition("reverse_ratio") == get_metric_definition(
         "static_clicking.reverse_ratio"
     )
     assert get_metric_definition("endpoint_peak") == {
-        "name": "末端速度比",
-        "description": "移动末端速度与本次峰值速度的比值",
+        "name": "Endpoint speed ratio",
+        "description": "Movement-end speed relative to this movement's peak speed",
     }
-    assert "预判" not in get_metric_definition("dynamic_clicking.predictive_lead")["description"]
-    assert "目标" not in get_metric_definition("settle_duration_ms")["description"]
-    assert "不从跟踪样本或采集对齐结果推断" in get_metric_definition(
+    assert "anticipation" not in get_metric_definition("dynamic_clicking.predictive_lead")["description"]
+    assert "target" not in get_metric_definition("settle_duration_ms")["description"]
+    assert "does not infer this metric from tracking samples or capture alignment" in get_metric_definition(
         "continuous_tracking.human_response_latency_ms"
     )["description"]

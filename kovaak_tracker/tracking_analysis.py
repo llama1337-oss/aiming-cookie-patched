@@ -4,12 +4,12 @@ The analyzer consumes already aligned numeric tracks.  It deliberately keeps
 capture alignment latency separate from observed tracking timing and produces
 descriptive measurements only; it does not infer a player mechanism.
 
-真实鼠标运动缝（镜像 switching 的 input_fusion 接法）：payload 可选携带
-``player_motion_samples``（``[{canonical_time_ms, x, y}]``，raw input trace
-角位置换算成的 px 域运动样本，adapter 组装）时，该序列经线性插值到
-shared_times 提供 ``crosshair_velocity``（供 correction/SPARC/lag/频谱）。
-铁律：运动学序列绝不进 ``crosshair_position``——error/on_target 几何仍用
-钉死视口中心的准星；缺字段时行为与既有语义逐字节一致。
+Real mouse-motion seam (mirrors the input_fusion wiring of switching): when the payload optionally carries
+``player_motion_samples`` (``[{canonical_time_ms, x, y}]``, px-domain motion samples converted from raw input trace
+angular positions, assembled by the adapter), that sequence is linearly interpolated onto
+shared_times to provide ``crosshair_velocity`` (for correction/SPARC/lag/spectrum).
+Iron rule: the kinematic sequence never enters ``crosshair_position`` — error/on_target geometry still uses the
+crosshair pinned to the viewport center; when the field is absent, behavior is byte-for-byte identical to the existing semantics.
 """
 
 from __future__ import annotations
@@ -479,8 +479,8 @@ def _predictability_events(
 def _player_motion_samples(raw: Any) -> list[dict[str, float]] | None:
     """Parse the optional fused raw-input motion sample series (fail-closed).
 
-    Shaped like ``[{canonical_time_ms, x, y}]``（px 域，adapter 从 raw input
-    trace 角位置换算）；时间戳必须严格递增（有序且唯一），非法 raise。
+    Shaped like ``[{canonical_time_ms, x, y}]`` (px domain, converted by the adapter from raw input
+    trace angular positions); timestamps must be strictly increasing (ordered and unique); invalid input raises.
     """
     if raw is None:
         return None
@@ -592,7 +592,7 @@ def _interpolate_motion_position(
     samples: Sequence[Mapping[str, Any]],
     time_ms: int,
 ) -> tuple[float, float]:
-    """运动样本线性插值到任意时刻；采样范围外端点钳制（最近邻兜底）。"""
+    """Linearly interpolate motion samples to any time; outside the sampled range, clamp to the endpoints (nearest-neighbor fallback)."""
     if time_ms <= times[0]:
         first = samples[0]
         return (float(first["x"]), float(first["y"]))
@@ -625,10 +625,10 @@ def _tracking_sample_series(
 ) -> list[dict[str, Any]]:
     """Deterministic per-sample tracking measurements for one target track.
 
-    ``player_motion_samples`` 存在时（fused raw input trace 的 px 域运动样本），
-    先线性插值到 shared_times，再以共享时刻间的有限差分提供
-    ``crosshair_velocity``；铁律：该序列只进 ``motion_position``/速度，
-    绝不进 ``crosshair_position``（error/on_target 几何仍用钉死准星）。
+    When ``player_motion_samples`` is present (px-domain motion samples of the fused raw input trace),
+    they are first linearly interpolated onto shared_times, and finite differences between the shared times then provide
+    ``crosshair_velocity``; iron rule: that sequence only goes into ``motion_position``/velocity and
+    never into ``crosshair_position`` (error/on_target geometry still uses the pinned crosshair).
     """
     motion_times = (
         [int(sample["canonical_time_ms"]) for sample in player_motion_samples]
@@ -1608,14 +1608,14 @@ def build_fused_alignment_metric_v1(
     latencies: Sequence[float | None],
     limitations: Sequence[str],
 ) -> dict[str, Any]:
-    """双输入源融合 alignment 序列 -> ``continuous_tracking.alignment_latency_ms`` 记录。
+    """Dual-input-source fused alignment sequence -> ``continuous_tracking.alignment_latency_ms`` record.
 
-    实施补充（合同 ``.zcode/fusion-spec-1005.md`` §二.2）：库内该指标文本
-    （metric_definitions / registry）是采集对齐描述子口径，没有"目标事件 →
-    瞄准运动发起"的锚事件定义——库不足处按规格补充：锚事件 = 权威击杀 →
-    下一受害目标出生（孰晚），值 = 锚后 trace 角速度流（阈值 + 方向朝
-    目标）首个发起桶与锚之差（``kovaak_tracker.input_fusion``）。来源与
-    阈值常量经 ``limitations`` 标注（provenance），不静默替换描述子语义。
+    Implementation supplement (contract ``.zcode/fusion-spec-1005.md`` §2.2): the in-library text of this metric
+    (metric_definitions / registry) follows the capture-alignment descriptor convention and has no anchor-event definition of "target event →
+    aim movement onset" — where the library falls short it is supplemented per the spec: anchor event = authoritative kill →
+    next victim target spawn (whichever is later); value = time from the anchor to the first onset bucket of the post-anchor trace angular-velocity stream (threshold + direction toward
+    the target) (``kovaak_tracker.input_fusion``). The source and
+    threshold constants are annotated via ``limitations`` (provenance), without silently replacing the descriptor semantics.
     """
     analysis_ref = _ref(analysis_ref, "analysis_ref")
     record = _metric(

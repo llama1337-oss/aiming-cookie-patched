@@ -113,8 +113,8 @@ _STATIC_OBSERVATION_REFS = {
     "submovement two-stage": "metric.terminal_control",
     "sparc low": "metric.terminal_control",
 }
-# B3 i18n：en 请求读到 zh 语料（pack mapping / 旧数据）时按稳定 id/signal
-# 换成 labels 目录的 en 文案；zh 语料与 en 变体原样透传（单一事实源）。
+# B3 i18n: when an en request reads zh corpus (pack mapping / old data), swap in the labels catalog's en copy
+# by stable id/signal; zh corpus and en variants pass through unchanged (single source of truth).
 _HAS_CJK = re.compile(r"[\u4e00-\u9fff]")
 
 
@@ -301,9 +301,9 @@ def _build_issues(findings, locale=None):
                     for ref in f.metric_refs
                 ],
             )
-            # 撤销"只留 terminal-control"的冻结期前缀过滤（09-10 拍板）：静态
-            # 标注恢复匹配器 top-3。v11 起匹配承接面扩大，过滤只会丢对症条目
-            # （sparc low 本应同时带上平滑度条目）。
+            # Revert the freeze-period prefix filter that "kept only terminal-control" (decided 09-10): static
+            # annotations get the matcher's top-3 back. Since v11 the matching surface is wider, so filtering would only drop relevant entries
+            # (sparc low should also carry the smoothness entries).
             knowledge_entry_refs = list(knowledge.entry_refs)
             if knowledge_entry_refs:
                 registry_version = knowledge.registry_version

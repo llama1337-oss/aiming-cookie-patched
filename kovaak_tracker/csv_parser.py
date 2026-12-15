@@ -198,9 +198,9 @@ class KovaaKStats:
         return self.summary["Scenario"]
 
     def _require_challenge_start(self) -> str:
-        """[rb P1-2 2026-10-11] summary 被截断（磁盘满/同步中断）时按合同抛
-        ValueError 而非裸 KeyError——调用方（worker 按注释「坏 CSV→先抛
-        ValueError」设计）按 ValueError 分类为输入问题，漏接会错标 retryable。
+        """[rb P1-2 2026-10-11] When the summary is truncated (disk full / sync interrupted), raise
+        ValueError per the contract instead of a bare KeyError — the caller (the worker, designed per its comment "bad CSV → raise
+        ValueError first") classifies ValueError as an input problem; letting it slip through would mislabel the job as retryable.
         """
         value = self.summary.get("Challenge Start")
         if not value:
@@ -244,21 +244,21 @@ class KovaaKStats:
 
     @property
     def sens_scale(self) -> str:
-        """KovaaK's Sens Scale 字段(游戏名,决定 yaw 用于 cm/360 计算)。"""
+        """KovaaK's Sens Scale field (game name; determines the yaw used for the cm/360 calculation)."""
         return self.config.get("Sens Scale", "")
 
     @property
     def yaw(self) -> float | None:
-        """该 session 的 game yaw(度/count),基于 Sens Scale。未知 game → None。"""
+        """This session's game yaw (degrees/count), based on Sens Scale. Unknown game → None."""
         return _GAME_YAW_LOWER.get(self.sens_scale.lower())
 
     @property
     def cm_per_360(self) -> float | None:
-        """从 DPI + Horiz Sens + yaw 算 cm/360。
+        """Compute cm/360 from DPI + Horiz Sens + yaw.
 
-        - Sens Scale = "cm/360" 时,Horiz Sens 直接是 cm/360 物理值(KovaaK's 特殊 scale)
-        - 已知 yaw 的 game:cm/360 = 914.4 / (DPI × Horiz_Sens × yaw)
-        - 未知 game / 缺 DPI / 缺 Horiz Sens → None(用户需手填)
+        - When Sens Scale = "cm/360", Horiz Sens is directly the physical cm/360 value (a special KovaaK's scale)
+        - Game with a known yaw: cm/360 = 914.4 / (DPI × Horiz_Sens × yaw)
+        - Unknown game / missing DPI / missing Horiz Sens → None (the user must fill it in manually)
         """
         scale = self.sens_scale
         if scale.lower() == "cm/360":

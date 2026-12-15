@@ -243,11 +243,11 @@ def _resolve_csv_only_timezone(
     local_timezone: tzinfo | None,
     stats_local_to_utc_mapping: Mapping[str, object] | None,
 ) -> tuple[tzinfo, dict[str, object] | None, str, list[str]]:
-    """CSV-only 起点锚时区解析：注入 mapping > local_timezone > 机器回退。
+    """CSV-only start-anchor timezone resolution: injected mapping > local_timezone > machine fallback.
 
-    返回 (固定偏移时区, 实际使用的 mapping, stats_anchor_status, 附加 warnings)。
-    机器回退仍可运行，但必须留下痕迹（mapping source=analysis_machine_local +
-    warning token）：同一 CSV 换机器/跨 DST 季重分析时，窗口漂移才可被发现。
+    Returns (fixed-offset timezone, mapping actually used, stats_anchor_status, extra warnings).
+    The machine fallback still runs, but it must leave a trace (mapping source=analysis_machine_local +
+    warning token): only then can window drift be detected when the same CSV is re-analyzed on another machine / across a DST season.
     """
     warnings: list[str] = []
     mapping = _normalize_stats_mapping(stats_local_to_utc_mapping)

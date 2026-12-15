@@ -56,11 +56,11 @@ _PACKAGED_REGISTRIES = {
     "2026-10-04.v14": REGISTRY_PATH_V14,
     "2026-10-07.v15": REGISTRY_PATH_V15,
 }
-# [2026-10-05] 处方场景 ref 的"活跃性"校验只跟随最新打包版本：历史版本是被
-# 冻结的当年数据（其场景指向在发布时有效），场景 registry 的后续演进
-#（如 WHJ 退役）只约束当前版本的校验，不得让 v3-v13 历史注册表无法加载。
-# 非官方版本（知识包等自定义 registry_version）保持原行为：照常校验，
-# 打包导入侧另有 scenario_ref_not_official 收窄。
+# [2026-10-05] The "activeness" check of prescription scenario refs only follows the latest packaged version: historical versions are
+# frozen data of their time (their scenario references were valid at release), and later evolution of the scenario registry
+# (e.g. the WHJ retirement) only constrains validation of the current version; it must not make the v3-v13 historical registries unloadable.
+# Unofficial versions (custom registry_version such as knowledge packs) keep the original behavior: validated as usual,
+# with the separate scenario_ref_not_official narrowing on the packaged-import side.
 _CURRENT_OFFICIAL_REGISTRY_VERSION = next(reversed(_PACKAGED_REGISTRIES))
 
 
@@ -152,10 +152,10 @@ _FAMILIES_V2 = {
     "static_clicking", "dynamic_clicking", "predictable_tracking",
     "reactive_tracking", "control_tracking", "target_switching", "movement_aiming",
 }
-# v15 图语义子轴（reading_scope，可选）：family_scope 之外的第二个作用域维度。
-# 语义=白名单限定：缺席=不限图语义；在场=条目只适用于所列读图（速度吞吐读图
-# 下停稳类条目不出场）。词汇与 scenario_reading_descriptor.training.semantics
-# 对齐（static_clicking 精化为 speed_throughput / precision_terminal 两值）。
+# v15 scenario-semantics sub-axis (reading_scope, optional): a second scope dimension beyond family_scope.
+# Semantics = allow-list restriction: absent = no restriction on scenario semantics; present = the entry only applies to the listed readings (under the speed-throughput reading
+# the settle-class entries do not appear). Vocabulary is aligned with scenario_reading_descriptor.training.semantics
+# (static_clicking refined into the two values speed_throughput / precision_terminal).
 _READING_SCOPES = {
     "speed_throughput", "precision_terminal", "dynamic_clicking",
     "continuous_tracking",
@@ -669,8 +669,8 @@ def _normalize_entry_v3(
     base_fields = set(_ENTRY_FIELDS_V2) - optional_fields
     if not isinstance(raw, Mapping) or not base_fields <= set(raw) or set(raw) - base_fields - optional_fields - {"reading_scope"}:
         raise KnowledgeRegistryError(f"{field} fields are invalid")
-    # reading_scope（v15 可选子轴）在 v2 字段集之外：先校验再摘出，交给 v2
-    # 归一化后原样挂回，保持历史 v2 注册表的冻结校验不受影响。
+    # reading_scope (v15 optional sub-axis) is outside the v2 field set: validate it first and take it out, then
+    # re-attach it unchanged after v2 normalization, keeping the frozen validation of historical v2 registries unaffected.
     reading_scope: list[str] | None = None
     if "reading_scope" in raw:
         reading_scope = _string_list(
@@ -845,8 +845,8 @@ def _validate_registry_v3(raw: Any) -> dict[str, Any]:
         raise KnowledgeRegistryError("entries must be a list")
     if not 1 <= len(entries_raw) <= MAX_ENTRIES:
         raise KnowledgeRegistryError("entries has invalid length")
-    # [2026-10-05] 活跃性校验只约束当前打包版本；历史版本按冻结数据处理
-    #（见 _activeness_refs_for）。
+    # [2026-10-05] The activeness check only constrains the current packaged version; historical versions are treated as frozen data
+    # (see _activeness_refs_for).
     active_scenario_refs = _activeness_refs_for(registry_version)
     entries = [
         _normalize_entry_v3(
@@ -964,14 +964,14 @@ def query_registry(
     metric_refs: Sequence[str] = (),
     supported_use: str | None = None,
 ) -> list[dict[str, Any]]:
-    """确定性本地标注器（signal+16 / metric+8 / topic+4 / use+2，截 MAX_RESULTS）。
+    """Deterministic local annotator (signal+16 / metric+8 / topic+4 / use+2, truncated to MAX_RESULTS).
 
-    角色边界（检索设计合同，详见 docs/ARCHITECTURE.md §知识检索）：Coach 对话的
-    知识检索是模型自选——sidecar 物化 knowledge/index.json，模型按 index 的
-    signals/metric_refs/topics 语义定位后 read entry 全文，不经本函数。本函数
-    只服务分析产物的确定性标注（diagnosis 静态引用、advice_*.py 家族候选的
-    expected_entry_ref 收窄），给 overview 提供与对话无关、可回归的引用标签。
-    勿在此扩展为对话检索路径。
+    Role boundary (retrieval design contract, see docs/ARCHITECTURE.md §Knowledge retrieval): knowledge retrieval in the Coach
+    conversation is model-driven — the sidecar materializes knowledge/index.json, and the model locates entries semantically via the index's
+    signals/metric_refs/topics and then reads the full entry, without going through this function. This function
+    only serves deterministic annotation of analysis artifacts (diagnosis static references, narrowing expected_entry_ref
+    of the advice_*.py family candidates), giving the overview conversation-independent, regression-testable reference labels.
+    Do not extend this into a conversation retrieval path.
     """
     data = validate_registry(registry) if registry is not None else load_registry()
     topic_value = topic.strip() if isinstance(topic, str) and topic.strip() else None

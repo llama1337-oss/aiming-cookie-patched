@@ -71,8 +71,8 @@ def _points(raw: Any, field: str, *, radius: bool = False) -> list[dict[str, flo
             "confidence": _ratio(item.get("confidence", 1.0), f"{field}[{index}].confidence"),
         }
         if radius:
-            # radius=None（遥测 bb 缺失时的兜底语义：测量不可用）→ 不写 radius
-            # 键，随行降级；非法非 None 值仍 fail-closed。
+            # radius=None (fallback semantics when telemetry bb is missing: measurement unavailable) → do not write the radius
+            # key and degrade with the row; illegal non-None values still fail closed.
             radius_value = item.get("radius")
             if radius_value is not None:
                 point["radius"] = _number(radius_value, f"{field}[{index}].radius", minimum=0.01)
@@ -194,8 +194,8 @@ def _acquisition_time_ms(
         sample_time = int(sample["canonical_time_ms"])
         if not start_ms <= sample_time <= click_time_ms:
             continue
-        # 半径缺测（遥测 bb 兜底 → None）的帧无法证明"准星在目标内"，跳过；
-        # 后续有半径帧仍可证明 acquisition，全缺测则落 not_observed limitation。
+        # Frames with a missing radius (telemetry bb fallback → None) cannot prove "crosshair inside the target", so skip them;
+        # later frames with a radius can still prove acquisition; if all are missing, the not_observed limitation is recorded.
         radius = sample.get("radius")
         if radius is None:
             continue
@@ -237,9 +237,9 @@ def _target_at_observation_frame(
         if sample_time < observation_time_ms:
             return None
         if sample_time == observation_time_ms:
-            # 半径缺测（遥测 bb 兜底 → None / 键缺省）的帧不作为几何关联候选：
-            # 返回 None 让行落 target_click_association_unavailable，_aim_is_
-            # inside_target 随之不可达（不拿兜底常数硬算几何）。
+            # Frames with a missing radius (telemetry bb fallback → None / key absent) are not geometric association candidates:
+            # return None so the row gets target_click_association_unavailable, and _aim_is_
+            # inside_target becomes unreachable (no forced geometry computed from the fallback constant).
             if point.get("radius") is None:
                 return None
             return {

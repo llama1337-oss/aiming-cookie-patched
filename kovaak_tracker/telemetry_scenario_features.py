@@ -1,56 +1,56 @@
-"""Telemetry-observed scenario features + discrimination tree (一期).
+"""Telemetry-observed scenario features + discrimination tree (phase 1).
 
-场景分类一层的观测特征束：从冻结旁车原文（round/views/inputs/bb +
-merge_manifest epoch 锚）计算火控/点击误差/节奏/角速度/活性/几何/目标运动
-特征，并按已拍板的判别树给出 family+subdomain candidate。
+Observed-feature bundle of the scenario-classification layer: from the raw frozen sidecar files (round/views/inputs/bb +
+merge_manifest epoch anchor), compute fire-control / click-error / rhythm / angular-velocity / activity / geometry / target-motion
+features, and give a family+subdomain candidate via the agreed discrimination tree.
 
-红线与口径（实现时已锁死）：
-- 全部特征从旁车原文计算，禁止走 event_bundle（512 事件截断会毁掉节奏特征）；
-- kills 只用官方 pairing/matched kills（入参 official_kills，来自
-  ExternalTelemetryRun meta.pairing.perf_official.kills）——deaths≠kills，
-  禁用 cleaned 消亡计数；官方 kills 缺失时 clicks_per_kill/kill 相关分支置 absent；
-- 判别窗口用官方挑战窗（canonical epoch ms 经 merge_manifest.alignment.
-  s_epoch_of_t0 映射到旁车 t 域，再裁剪到该轮数据范围），不用 cleaner 轮界
-  （轮间 freeplay 污染）；无官方窗时退化为全轮并记 limitation；
-- bb.json 缺失时几何特征（ang_radius_med/dist_med）置 absent 并记 limitation，
-  不用 30cm 兜底；
-- 活性计数做 churn 过滤（生命<200ms 剔除）：场景衍生对象会把裸计数膨胀；
-- 角速度 rot 差分丢弃 dt>0.2s 样本；水平方向差分 wrap ±180°；
-- 几何投影与 telemetry_signals 同源数学（直接复用其读取与角度函数，不重写）。
+Red lines and conventions (locked in during implementation):
+- All features are computed from the raw sidecar files; going through event_bundle is forbidden (its 512-event truncation would destroy the rhythm features);
+- kills only use the official pairing/matched kills (argument official_kills, from
+  ExternalTelemetryRun meta.pairing.perf_official.kills) — deaths≠kills,
+  cleaned disappearance counts are banned; when official kills are missing, the clicks_per_kill/kill-related branches are set absent;
+- the discrimination window uses the official challenge window (canonical epoch ms mapped into the sidecar t domain via merge_manifest.alignment.
+  s_epoch_of_t0, then clipped to the round's data range), not the cleaner round boundaries
+  (between-round freeplay contamination); without an official window it degrades to the whole round and records a limitation;
+- when bb.json is missing, the geometric features (ang_radius_med/dist_med) are set absent and a limitation is recorded;
+  the 30cm fallback is not used;
+- activity counts apply churn filtering (lives <200ms are dropped): scenario-spawned objects would inflate raw counts;
+- angular-velocity rot differences drop samples with dt>0.2s; horizontal differences wrap ±180°;
+- geometric projection shares the math of telemetry_signals (its readers and angle functions are reused directly, not rewritten).
 
-阈值（final_0831 六局实测量级，非生产阈值；验收对照表见 Progress）：
-- hold_frac>0.6 或 cpm<30 → tracking：Controlsphere 0.981/2.0、HumStrafe
-  0.904/5.8；点击类 0.17-0.22/95-142；
-- moving_time_share>0.5 → dynamic：pasu 0.504，其余点击类 ≤0.42；
-  注意该分支必须先于 alive_mean 并发格分支——地图物件把 pasu 的 alive_mean
-  抬到 9.97（>1wall6targets 的 7.95），alive 先行会把 dynamic 误判为 static；
-- alive_mean>4 → static_clicking 并发格：bean 4.98、1wall 7.95；
-- precision 子域（lt1>0.7 且 cv<0.4 且 ang_radius<1° 且 dist>3000）：
-  1wall 1.0/0.178/0.898°/3826 全中；bean 的 ang_radius 1.235° 恰好落出；
-- speed 子域（甩枪）：任务原条件 err_p10>3° 且 cv>0.6 在 final_0831 无命中
-  样本（Valorant 2.49°/0.304），实测可分离的甩枪签名是点击时刻误差
-  err_at_click_p50（Valorant 5.13° vs 点击类 ≤0.67°），两条路径取或；
-- 持续火力分支内的转火判定（0906 方向修正，0901/0904 实测 n=1/类）：
-  计分结构先验一票否决 + 行为签名。官方计分结构对未命中/时间流失罚分的
-  场景（Humanoid Strafe 系：ScorePerTime=1.0 → .perf score 事件逐秒 -1 负
-  delta）按住扫射持续失分，理性玩法是打完即停——转火结构不成立，直接落
-  tracking；计分中性场景（TileFrenzy 系：ScorePerKill=1.0，.perf score 事件
-  零负 delta，miss 上百不扣分）切靶期扫射零代价，按死扫是理性策略——
-  官方杀率 >=0.2/s → target_switching（TileFrenzy 1.41/s vs HumStrafe
-  0.087/s、Controlsphere 0）；官方窗未采用时退位给误差锯齿率
-  err_spike_rate_per_s >= 0.3/s 兜底（TileFrenzy 0.91/s，纯跟枪 0，
-  HumStrafe <=0.24/s；弱证据通道保留 hold>=0.97 按死门槛——0904 HumStrafe
-  fallback 轮 r7/r8 实测无门槛会误翻）。未收录场景（先验 None）退化为
-  行为签名判定；
-- 9b5886a 的 hold_frac>=0.97 硬门槛已撤销：转火局打失误也会松手，硬 hold
-  门槛误伤真转火；"中间松没松手"是两类图计分规则差异的行为投影，不是类别
-  边界；
-- 旧 bearing_delta_at_kill_med>60° → target_switching 分支已拆除：0901 实测
-  该签名反向（poll addr 池化+物件抖动产生伪消亡，Controlsphere 0 杀被它打出
-  75.96°>60°，真转火 TileFrenzy 仅 51.53°）；特征保留在束内只作诊断；
-- clicks_per_kill>1.5 且 err_at_click_p50<1° → reclick（血厚）；
-- tracking 且官方 kills∈{None,0} → invincible 变体：合同 baseline dispatch
-  只允许 descriptive_only，变体以 limitation 表达（claim_ceiling 不再降）。
+Thresholds (magnitudes measured on six final_0831 rounds, not production thresholds; for the acceptance table see Progress):
+- hold_frac>0.6 or cpm<30 → tracking: Controlsphere 0.981/2.0, HumStrafe
+  0.904/5.8; clicking types 0.17-0.22/95-142;
+- moving_time_share>0.5 → dynamic: pasu 0.504, other clicking types ≤0.42;
+  note this branch must come before the alive_mean concurrency-grid branch — map objects push pasu's alive_mean
+  up to 9.97 (>1wall6targets' 7.95), so checking alive first would misjudge dynamic as static;
+- alive_mean>4 → static_clicking concurrency grid: bean 4.98, 1wall 7.95;
+- precision subdomain (lt1>0.7 and cv<0.4 and ang_radius<1° and dist>3000):
+  1wall 1.0/0.178/0.898°/3826 all hit; bean's ang_radius of 1.235° falls just outside;
+- speed subdomain (flick): the task's original condition err_p10>3° and cv>0.6 has no matching
+  sample in final_0831 (Valorant 2.49°/0.304); the empirically separable flick signature is the click-time error
+  err_at_click_p50 (Valorant 5.13° vs clicking types ≤0.67°); the two paths are OR-ed;
+- target-switch decision inside the sustained-fire branch (0906 direction correction; measured 0901/0904, n=1 per class):
+  scoring-structure prior with a one-vote veto + behavioral signature. Scenarios whose official scoring penalizes misses/elapsed time
+  (Humanoid Strafe family: ScorePerTime=1.0 → .perf score events with a -1 negative
+  delta every second) keep losing points under hold-to-spray, and the rational play is to stop once the target is down — the target-switch structure does not hold, so they fall straight to
+  tracking; score-neutral scenarios (TileFrenzy family: ScorePerKill=1.0, .perf score events
+  with zero negative deltas, hundreds of misses without deductions) make spraying during target switches free, so holding fire down is the rational strategy —
+  official kill rate >=0.2/s → target_switching (TileFrenzy 1.41/s vs HumStrafe
+  0.087/s, Controlsphere 0); when the official window is not adopted it defers to the error-spike rate
+  err_spike_rate_per_s >= 0.3/s as a fallback (TileFrenzy 0.91/s, pure tracking 0,
+  HumStrafe <=0.24/s; the weak-evidence channel keeps the hold>=0.97 held-down threshold — on the 0904 HumStrafe
+  fallback rounds r7/r8 it was measured to flip wrongly without the threshold). Uncatalogued scenarios (prior None) degrade to
+  behavioral-signature judgment;
+- the hold_frac>=0.97 hard threshold of 9b5886a has been revoked: target-switching rounds also release the button on misses, so a hard hold
+  threshold wrongly hurts real target switching; "whether the button was released in between" is the behavioral projection of the scoring-rule difference between the two scenario types, not a class
+  boundary;
+- the old bearing_delta_at_kill_med>60° → target_switching branch has been removed: measured in 0901,
+  that signature points the wrong way (poll addr pooling + object jitter produce fake disappearances; Controlsphere with 0 kills scored
+  75.96°>60° on it, while real target switching in TileFrenzy only got 51.53°); the feature stays in the bundle for diagnostics only;
+- clicks_per_kill>1.5 and err_at_click_p50<1° → reclick (high HP);
+- tracking with official kills∈{None,0} → invincible variant: the contract baseline dispatch
+  only allows descriptive_only; the variant is expressed as a limitation (claim_ceiling is no longer lowered).
 """
 
 from __future__ import annotations
@@ -66,7 +66,7 @@ from typing import Any
 
 import numpy as np
 
-# 与 telemetry_signals 同源的旁车读取与几何数学（复用而非重写）。
+# Sidecar reading and geometry math shared with telemetry_signals (reused, not rewritten).
 from .telemetry_signals import (
     _LIFE_FRAME_EPSILON_S,
     _build_radius_lookup,
@@ -79,7 +79,7 @@ from .telemetry_signals import (
 
 SCENARIO_OBSERVED_PROFILE_SCHEMA_VERSION = "scenario_observed_profile.v1"
 
-# ---- 判别树阈值（final_0831 实测量级，非生产阈值） ----
+# ---- Discrimination-tree thresholds (final_0831 measured magnitudes, not production thresholds) ----
 HOLD_FRAC_TRACKING_MAX = 0.6
 CLICKS_PER_MIN_TRACKING_MAX = 30.0
 MOVING_TIME_SHARE_DYNAMIC_MIN = 0.5
@@ -91,17 +91,17 @@ DIST_PRECISION_MIN_CM = 3000.0
 ERR_AT_CLICK_FLICK_MIN_DEG = 2.0
 ERR_P10_FLICK_MIN_DEG = 3.0
 INTER_CLICK_CV_FLICK_MIN = 0.6
-# 持续火力分支内转火判定（0906 方向修正；0901/0904 实测，n=1/类，非生产阈值）：
-# - 计分结构先验一票否决（下方 SCENARIO_SCORING_PRIOR）：罚分结构不得判转火；
-# - 官方杀率主签名：TileFrenzy 1.41/s 在上 7 倍，HumStrafe 0.087/s 在下 2.3 倍；
-# - 误差锯齿兜底（官方窗未采用时）：TileFrenzy 0.91/s，HumStrafe <=0.24/s，
-#   纯跟枪（Controlsphere）0；
-# - 9b5886a 的 hold_frac>=0.97 硬门槛已从杀率主签名撤销：真转火打失误也会
-#   松手（TileFrenzy hold 0.981、HumStrafe 0.9455 的差距是计分规则差异的
-#   行为投影，不是类别边界），硬 hold 门槛误伤；误翻由计分结构先验拦截。
-# - 锯齿兜底保留按死形态门槛（0904 实测回归依据）：无官方窗的弱证据场景里，
-#   HumStrafe 0904 局的旁车 fallback 轮（r7/r8）hold 0.97+、锯齿 0.3+/s，
-#   无门槛会误翻成转火——弱证据通道保守，强证据（官方杀率）才放宽。
+# Target-switch decision inside the sustained-fire branch (0906 direction correction; measured 0901/0904, n=1 per class, not production thresholds):
+# - scoring-structure prior with a one-vote veto (SCENARIO_SCORING_PRIOR below): penalty structures must not be judged as target switching;
+# - official kill rate main signature: TileFrenzy 1.41/s is 7x above, HumStrafe 0.087/s is 2.3x below;
+# - error-spike fallback (when the official window is not adopted): TileFrenzy 0.91/s, HumStrafe <=0.24/s,
+#   pure tracking (Controlsphere) 0;
+# - the hold_frac>=0.97 hard threshold of 9b5886a has been removed from the kill-rate main signature: real target switching also releases
+#   the button on misses (the gap between TileFrenzy hold 0.981 and HumStrafe 0.9455 is the behavioral projection of the scoring-rule
+#   difference, not a class boundary), so a hard hold threshold does harm; wrong flips are blocked by the scoring-structure prior.
+# - the error-spike fallback keeps the held-down shape threshold (basis: 0904 measured regression): in weak-evidence scenarios without an official window,
+#   the sidecar fallback rounds (r7/r8) of the HumStrafe 0904 session had hold 0.97+ and spikes 0.3+/s,
+#   and without the threshold would wrongly flip to target switching — the weak-evidence channel stays conservative; only strong evidence (official kill rate) relaxes it.
 KILL_RATE_SWITCH_MIN_PER_S = 0.2
 ERR_SPIKE_RATE_SWITCH_MIN = 0.3
 HELD_SWITCH_SAWTOOTH_MIN_HOLD_FRAC = 0.97
@@ -109,44 +109,44 @@ ERR_SPIKE_EXCURSION_MIN_DEG = 15.0
 CLICKS_PER_KILL_RECLICK_MIN = 1.5
 ERR_AT_CLICK_RECLICK_MAX_DEG = 1.0
 
-# ---- 特征口径参数 ----
-CHURN_MIN_LIFE_S = 0.2          # 生命<200ms 剔除
-_LIFE_GAP_SPLIT_S = 1.0         # 轮帧 addr 断流 >1s 视为一条生命结束
-OMEGA_DT_MAX_S = 0.2            # rot 差分 dt 上限
-CLICK_NEIGHBORHOOD_S = 0.06     # 点击时刻 ±60ms 邻近样本
-NONCLICK_RADIUS_S = 0.25        # 非点击期 = 距最近 L_down >250ms
-MOVING_SPEED_MIN_CM_S = 15.0    # 目标速度阈值
-MIN_FEATURE_WINDOW_S = 5.0      # 判别窗低于该时长不产出特征结论
-_TIMEOUT_CENSOR_EPS_S = 0.05    # 生命止于数据末端视为 timeout/删失，非击杀
-_FLIP_SPEED_MIN_DEG_S = 30.0    # 方向翻转计入阈值（>30°/s）
+# ---- Feature convention parameters ----
+CHURN_MIN_LIFE_S = 0.2          # drop lives <200ms
+_LIFE_GAP_SPLIT_S = 1.0         # a round-frame addr gap >1s ends a life
+OMEGA_DT_MAX_S = 0.2            # upper bound of the rot-difference dt
+CLICK_NEIGHBORHOOD_S = 0.06     # samples within ±60ms of the click time
+NONCLICK_RADIUS_S = 0.25        # non-click period = >250ms from the nearest L_down
+MOVING_SPEED_MIN_CM_S = 15.0    # target speed threshold
+MIN_FEATURE_WINDOW_S = 5.0      # no feature conclusions when the discrimination window is shorter than this
+_TIMEOUT_CENSOR_EPS_S = 0.05    # a life ending at the data end counts as timeout/censored, not a kill
+_FLIP_SPEED_MIN_DEG_S = 30.0    # direction-flip counting threshold (>30°/s)
 
 WINDOW_OFFICIAL = "official_pairing_window"
 WINDOW_FULL_ROUND = "full_round_fallback"
 LIMITATION_FULL_ROUND_FALLBACK = "observed_window_full_round_fallback"
 LIMITATION_GEOMETRY_ABSENT = "observed_bb_absent_geometry_features_absent"
 
-# ---- 场景级计分结构先验（"未命中惩罚结构"，0906 方向修正） ----
-# 键为 casefold 场景名；值：True = 罚分结构（计分对未命中/时间流失罚分），
-# False = 中性结构（击杀是唯一得分源），未收录场景无先验（退化为行为签名）。
-# 依据（.sce 官方计分字段 + .perf 逐事件 score 负 delta 实测，2026-08-31/09-01/09-04 真机）：
-# - TileFrenzy 0901/0904：.sce ScorePerKill=1.0、无罚分字段；.perf score 事件
-#   负 delta 0 个（59/59 正，miss 181/185 不扣分）→ 中性，转火结构成立；
-# - Humanoid Strafe 0904 / Humanoid Strafe Flat 0831：.sce ScorePerTime=1.0
-#   （时间罚分；ScoreLossPerMiss 显式 0），.perf score 事件逐秒 -1 负 delta
-#   （各 13 个）→ 罚分结构，按住扫射持续失分，转火结构不成立；
-# - Controlsphere 0831/0901（未收录对照）：score 负 delta 0 个、纯伤害分，
-#   0 杀由杀率签名挡转火，无需先验。
+# ---- Scenario-level scoring-structure prior ("miss-penalty structure", 0906 direction correction) ----
+# Keys are casefolded scenario names; values: True = penalty structure (scoring penalizes misses/elapsed time),
+# False = neutral structure (kills are the only score source); uncatalogued scenarios have no prior (degrade to behavioral signatures).
+# Basis (.sce official scoring fields + measured negative score deltas of .perf events, real machine 2026-08-31/09-01/09-04):
+# - TileFrenzy 0901/0904: .sce ScorePerKill=1.0, no penalty fields; .perf score events
+#   with 0 negative deltas (59/59 positive, misses 181/185 not deducted) → neutral, target-switch structure holds;
+# - Humanoid Strafe 0904 / Humanoid Strafe Flat 0831: .sce ScorePerTime=1.0
+#   (time penalty; ScoreLossPerMiss explicitly 0), .perf score events with a -1 negative delta every second
+#   (13 each) → penalty structure, hold-to-spray keeps losing points, target-switch structure does not hold;
+# - Controlsphere 0831/0901 (uncatalogued control): 0 negative score deltas, pure damage score,
+#   0 kills, so the kill-rate signature blocks target switching; no prior needed.
 SCENARIO_SCORING_PRIOR = {
     "tile frenzy 180 strafing tracking": False,
     "humanoid strafe": True,
     "humanoid strafe flat": True,
 }
-# 罚分结构下的持续火力判定依据（machine-readable basis 后缀）。
+# Basis of the sustained-fire decision under a penalty structure (machine-readable basis suffix).
 BASIS_SCORING_PENALIZES_FIRE = "sustained_hold_scoring_penalizes_fire"
 
 
 def scenario_scoring_penalizes_fire(display_name: str | None) -> bool | None:
-    """场景级计分结构先验查询；未收录/空名返回 None（无先验）。"""
+    """Scenario-level scoring-structure prior lookup; uncatalogued/empty names return None (no prior)."""
     if not isinstance(display_name, str) or not display_name.strip():
         return None
     return SCENARIO_SCORING_PRIOR.get(display_name.strip().casefold())
@@ -188,7 +188,7 @@ def _percentile(sorted_values: Sequence[float], share: float) -> float | None:
 
 
 def _median_sorted(sorted_values: Sequence[float]) -> float | None:
-    """statistics.median 同式（奇取中、偶取两中均值），接受已排序 numpy 数组。"""
+    """Same formula as statistics.median (middle value for odd counts, mean of the two middle values for even); accepts a sorted numpy array."""
     count = len(sorted_values)
     if count == 0:
         return None
@@ -209,9 +209,9 @@ def _dying_bearing_deg(
     *,
     neighborhood_s: float = 0.25,
 ) -> float | None:
-    """死亡目标在死亡时刻附近的方位角（度）；选取口径与
-    _ObservedWorld.dying_target_bearing_deg 一致（覆盖判定按该 addr 任一
-    过滤后生命窗，最近采样优先，同距取更早 view；插值限定在死亡生命窗内）。"""
+    """Bearing (degrees) of the dying target near the death time; the selection convention matches
+    _ObservedWorld.dying_target_bearing_deg (coverage is judged on any filtered life window of that addr,
+    nearest sample first, earlier view on ties; interpolation is restricted to the dying life window)."""
     lo = int(np.searchsorted(window_view_t, life_t1 - neighborhood_s, side="left"))
     hi = int(np.searchsorted(window_view_t, life_t1 + neighborhood_s, side="right"))
     if hi <= lo:
@@ -236,7 +236,7 @@ def _dying_bearing_deg(
 
 
 def _view_direction(rot: Sequence[float]) -> tuple[float, float, float]:
-    """UE4 约定（rot[0]=pitch, rot[1]=yaw）的视线单位向量（与 telemetry_signals 同源）。"""
+    """View-direction unit vector under the UE4 convention (rot[0]=pitch, rot[1]=yaw) (same source as telemetry_signals)."""
     pitch = math.radians(float(rot[0]))
     yaw = math.radians(float(rot[1]))
     return (
@@ -256,7 +256,7 @@ def _load_button_edges(
     round_number: int,
     inputs_name: str | None = None,
 ) -> tuple[list[float], list[float]]:
-    """inputs_NN.jsonl 的 L_down/L_up 逐发沿时刻（源 t 域，秒），各自升序。"""
+    """Per-shot L_down/L_up edge times of inputs_NN.jsonl (source t domain, seconds), each ascending."""
     downs: list[float] = []
     ups: list[float] = []
     for record in _read_jsonl(round_dir / (inputs_name or f"inputs_{round_number:02d}.jsonl")):
@@ -279,9 +279,9 @@ def _load_button_edges(
 def _presence_lives(
     positions: Mapping[int, Sequence[tuple[float, float, float, float]]],
 ) -> list[tuple[int, float, float]]:
-    """轮帧 addr 连续在场段 -> [(addr, t_start, t_end)]（不做 churn 过滤）。
+    """Contiguous presence segments of round-frame addrs -> [(addr, t_start, t_end)] (no churn filtering).
 
-    addr 会被 cleaner 池化复用（非身份），按断流拆段才接近真实生命窗。
+    addrs are pooled and reused by the cleaner (they are not identities); only splitting on gaps approximates the real life windows.
     """
     lives: list[tuple[int, float, float]] = []
     for addr, points in positions.items():
@@ -306,7 +306,7 @@ def _interp_life_arrays(
     life_t0: float,
     life_t1: float,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray] | None:
-    """生命窗内的点段（t/x/y/z 数组）；切片口径与 _interp_in_life 的 segment 一致。"""
+    """Point segment within a life window (t/x/y/z arrays); the slicing convention matches the segment of _interp_in_life."""
     t_arr, xs, ys, zs = addr_arrays
     lo = np.searchsorted(t_arr, life_t0 - _LIFE_FRAME_EPSILON_S, side="left")
     hi = np.searchsorted(t_arr, life_t1 + _LIFE_FRAME_EPSILON_S, side="right")
@@ -322,11 +322,11 @@ def _interp_segment_xyz(
     seg_y: np.ndarray,
     seg_z: np.ndarray,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """生命点段内向量化线性插值（与 _interp_in_life 同算术、同 clamp 语义）。
+    """Vectorized linear interpolation within a life point segment (same arithmetic and clamp semantics as _interp_in_life).
 
-    t < 首点 → 精确取首点；t >= 末点 → 精确取末点；相邻点同刻 → 取前点
-    （weight=0，与旧版 span<=0 分支一致）；插值算式同为
-    left + (right - left) * ((t - left) / span)。
+    t < first point → exactly the first point; t >= last point → exactly the last point; adjacent points at the same time → the earlier point
+    (weight=0, consistent with the old span<=0 branch); the interpolation formula is likewise
+    left + (right - left) * ((t - left) / span).
     """
     count = int(seg_t.shape[0])
     if count == 1:
@@ -352,13 +352,13 @@ def _interp_segment_xyz(
 
 
 class _ObservedWorld:
-    """一轮旁车在判别窗内的轻量查询视图（生命窗内插值/最近目标/活性计数）。
+    """Lightweight query view of one round's sidecar within the discrimination window (life-window interpolation / nearest target / activity counts).
 
-    numpy 向量化实现：每条生命一次 searchsorted 切出 view 区间与点段，一次
-    算术批量完成插值/角误差/距离归约（旧版逐帧×逐生命 bisect + list-slice
-    在冻结环境被按操作数放大 ~100 倍，是主要热点）。对外行为（lives /
-    alive_at / alive_mean / dying_target_bearing_deg / radius_at）不变；
-    alive_at 改为按需构建（扁平 (view, life) 对数组 + 缓存）。
+    numpy-vectorized implementation: per life, one searchsorted cuts out the view interval and point segment, and one
+    batch of arithmetic completes interpolation/angular error/distance reductions (the old per-frame × per-life bisect + list-slice
+    was amplified ~100x by operation count in the frozen environment and was the main hotspot). External behavior (lives /
+    alive_at / alive_mean / dying_target_bearing_deg / radius_at) is unchanged;
+    alive_at is now built on demand (flat (view, life) pair arrays + cache).
     """
 
     def __init__(
@@ -399,7 +399,7 @@ class _ObservedWorld:
             flat = np.array(points, dtype=np.float64)
             self._addr_arrays[addr] = (flat[:, 0], flat[:, 1], flat[:, 2], flat[:, 3])
 
-        # 逐生命批量归约：存活计数 / 最小角误差（NaN=无存活目标）/ 最近距离。
+        # Per-life batch reductions: alive counts / minimum angular error (NaN = no living target) / nearest distance.
         alive_counts = np.zeros(view_count, dtype=np.int64)
         min_err = np.full(view_count, np.nan)
         min_dist = np.full(view_count, np.nan)
@@ -460,7 +460,7 @@ class _ObservedWorld:
         life_t1: float,
         t: float,
     ) -> tuple[float, float, float] | None:
-        """与 telemetry_signals._interpolate_in_life 同口径：只在一条生命窗内插值。"""
+        """Same convention as telemetry_signals._interpolate_in_life: only interpolate within one life window."""
         points = self._positions.get(addr, ())
         lo = bisect.bisect_left(points, (life_t0 - _LIFE_FRAME_EPSILON_S,))
         hi = bisect.bisect_right(points, (life_t1 + _LIFE_FRAME_EPSILON_S, math.inf))
@@ -513,10 +513,10 @@ class _ObservedWorld:
         *,
         neighborhood_s: float = 0.25,
     ) -> float | None:
-        """死亡目标在死亡时刻附近的方位角（度）。
+        """Bearing (degrees) of the dying target near the death time.
 
-        在死亡时刻 ±neighborhood_s 内找该目标仍存活（生命窗未结束）的最近
-        view 采样——死亡时刻之后的 view 目标已消失，不能用作击杀方位。
+        Within ±neighborhood_s of the death time, find the nearest view sample in which the target is still alive (its life window has not ended)
+        — in views after the death time the target is already gone and cannot be used as the kill bearing.
         """
         best: tuple[float, float] | None = None
         for index, frame_t, pos, rot in window_views:
@@ -545,7 +545,7 @@ def _min_angular_error_deg(
     view_pos: Sequence[float],
     view_rot: Sequence[float],
 ) -> float | None:
-    """准心->最近存活目标的 3D 角误差（px 投影同源几何的角度域等价形式）。"""
+    """3D angular error from the crosshair -> the nearest living target (the angular-domain equivalent of the px-projection geometry)."""
     forward = _view_direction(view_rot)
     best: float | None = None
     for _addr, x, y, z in world.alive_at(view_index):
@@ -571,10 +571,10 @@ def compute_observed_features(
     window: tuple[float, float],
     official_kills: int | None,
 ) -> dict[str, float | None]:
-    """判别窗内的全部观测特征；不可计算的特征置 None（absent 语义）。
+    """All observed features within the discrimination window; features that cannot be computed are set to None (absent semantics).
 
-    热路径 numpy 向量化：view/目标点一次入数组，逐生命 searchsorted 切片后
-    批量插值与误差归约（见 _ObservedWorld）；各特征口径与逐点实现一致。
+    The hot path is numpy-vectorized: views/target points go into arrays once, then after per-life searchsorted slicing
+    interpolation and error reductions run in batch (see _ObservedWorld); each feature's convention matches the point-by-point implementation.
     """
     t_lo, t_hi = window
     duration = t_hi - t_lo
@@ -592,7 +592,7 @@ def compute_observed_features(
     window_downs = [t for t in downs if t_lo <= t <= t_hi]
     window_ups = [t for t in ups if t_lo <= t <= t_hi]
 
-    # ---- 火控 ----
+    # ---- Fire control ----
     hold_spans: list[float] = []
     current_down: float | None = None
     for edge_t, kind in sorted(
@@ -605,7 +605,7 @@ def compute_observed_features(
             hold_spans.append(max(0.0, edge_t - current_down))
             current_down = None
     if current_down is not None:
-        # 按住删失于窗末：只计窗内时长。
+        # Hold censored at the window end: only count the in-window duration.
         hold_spans.append(max(0.0, t_hi - current_down))
     features["hold_frac"] = _round(
         sum(min(span, duration) for span in hold_spans) / duration
@@ -620,7 +620,7 @@ def compute_observed_features(
         else None
     )
 
-    # ---- 点击时刻误差（±60ms 邻近样本，误差取邻近最优） ----
+    # ---- Click-time error (samples within ±60ms; error takes the best nearby value) ----
     click_errors: list[float] = []
     for click_t in window_downs:
         near_lo = int(np.searchsorted(
@@ -641,7 +641,7 @@ def compute_observed_features(
             sum(1 for error in click_errors if error < 1.0) / len(click_errors)
         )
 
-    # ---- 休息位误差（非点击期误差下沿 p10） ----
+    # ---- Resting-position error (lower edge p10 of the non-click-period error) ----
     if window_downs:
         downs_arr = np.array(window_downs, dtype=np.float64)
         insertion = np.searchsorted(downs_arr, window_view_t)
@@ -657,10 +657,10 @@ def compute_observed_features(
     rest_errors = np.sort(rest_values[~np.isnan(rest_values)])
     features["err_p10"] = _round(_percentile(rest_errors, 0.1), 3)
 
-    # ---- 误差锯齿率（持续火力转火的遥测兜底签名，0901 实证） ----
-    # 逐帧“准心->最近存活目标最小角误差”序列中 >15° excursion 次数/s；
-    # 口径与 heldfire_analysis.py 研究脚本一致（>15° 进入、<=15° 退出计一次，
-    # 窗末仍未退出的 excursion 不计；无存活目标帧跳过）。
+    # ---- Error-spike rate (telemetry fallback signature for target switching under sustained fire, validated in 0901) ----
+    # Number of >15° excursions per second in the per-frame "crosshair -> nearest living target minimum angular error" series;
+    # the convention matches the heldfire_analysis.py research script (entering at >15° and exiting at <=15° counts once,
+    # excursions not yet exited at the window end are not counted; frames without a living target are skipped).
     valid_errors = window_min_err[~np.isnan(window_min_err)]
     err_spikes = 0
     if valid_errors.size >= 2:
@@ -669,7 +669,7 @@ def compute_observed_features(
     if valid_errors.size:
         features["err_spike_rate_per_s"] = _round(err_spikes / duration, 4)
 
-    # ---- 节奏 ----
+    # ---- Rhythm ----
     gaps = [
         later - earlier
         for earlier, later in zip(window_downs, window_downs[1:])
@@ -680,7 +680,7 @@ def compute_observed_features(
             statistics.pstdev(gaps) / statistics.mean(gaps)
         )
 
-    # ---- 角速度（rot 差分，dt>0.2s 丢弃；3D 角差自带 yaw wrap ±180 语义） ----
+    # ---- Angular velocity (rot differences, dt>0.2s dropped; the 3D angular difference carries its own yaw wrap ±180 semantics) ----
     fwd_window = world.view_fwd[view_lo:view_hi]
     yaw_window = world.view_yaw[view_lo:view_hi]
     dt = np.diff(window_view_t)
@@ -695,7 +695,7 @@ def compute_observed_features(
         )
         omega_all = np.degrees(np.arccos(np.clip(dot, -1.0, 1.0))) / dt
         omegas = np.sort(omega_all[pair_ok])
-        # view_yaw 已是弧度；wrap ±180 语义与 _wrap_pi 同式。
+        # view_yaw is already in radians; the wrap ±180 semantics are the same formula as _wrap_pi.
         dyaw = np.degrees(
             np.mod(
                 yaw_window[1:] - yaw_window[:-1] + math.pi,
@@ -708,7 +708,7 @@ def compute_observed_features(
         if signs.size:
             flips = int(np.count_nonzero(signs[1:] != signs[:-1]))
     features["omega_p99"] = _round(_percentile(omegas, 0.99), 2)
-    # omegas 为空（views 断流超过 dt 上限）置 None：absent 语义，不得 ZeroDivisionError。
+    # omegas empty (views gap longer than the dt upper bound) → None: absent semantics, must not raise ZeroDivisionError.
     features["omega_frac_20_200"] = (
         _round(
             int(np.count_nonzero((omegas >= 20.0) & (omegas <= 200.0))) / omegas.size
@@ -718,17 +718,17 @@ def compute_observed_features(
     )
     features["dir_flips_per_s"] = _round(flips / duration, 4)
 
-    # ---- 活性（churn 过滤后） ----
+    # ---- Activity (after churn filtering) ----
     features["alive_mean"] = _round(
         world.alive_mean(range(view_lo, view_hi)), 3
     )
 
-    # ---- 击杀方位角差 ----
-    # kill 时点取非删失生命窗的结束（删失 = 活到数据末端，timeout/换局），
-    # 方位角取"刚死亡的目标"在死亡时刻附近仍可见的最近采样。
-    # deaths≠kills 的计数红线只约束 kills 数值（clicks_per_kill 用官方 kills），
-    # 这里只取击杀时刻的方位序列；无存活佐证（官方 kills 缺失）时分支仍要求
-    # bearing 强信号。
+    # ---- Kill bearing difference ----
+    # The kill time is the end of a non-censored life window (censored = lived until the data end, timeout/round change);
+    # the bearing is the nearest sample near the death time in which the "just-died target" is still visible.
+    # The deaths≠kills counting red line only constrains the kills value (clicks_per_kill uses the official kills);
+    # here we only take the bearing sequence at kill times; without corroborating evidence (official kills missing) the branch still requires
+    # a strong bearing signal.
     data_end = float(window_view_t[-1])
     window_view_pos = world.view_pos[view_lo:view_hi]
     addr_lives: dict[int, list[tuple[float, float]]] = {}
@@ -753,13 +753,13 @@ def compute_observed_features(
             statistics.median(bearing_deltas), 2
         )
 
-    # ---- 几何（bb 缺失 → absent，不用 30cm 兜底） ----
+    # ---- Geometry (bb missing → absent; the 30cm fallback is not used) ----
     if radius_windows:
         dist_ok = ~np.isnan(window_min_dist) & (window_min_dist > 0)
         dists = np.sort(window_min_dist[dist_ok])
         if dists.size:
             features["dist_med"] = _round(_median_sorted(dists), 1)
-        # radius_at 的“列表序首个命中窗”语义：倒序刷写让更早的窗保留优先级。
+        # The "first matching window in list order" semantics of radius_at: writing in reverse lets earlier windows keep priority.
         radius_at_t = np.full(window_view_t.shape[0], np.nan)
         for win_lo, win_hi, radius in reversed(radius_windows):
             radius_at_t[(window_view_t >= win_lo) & (window_view_t <= win_hi)] = radius
@@ -770,7 +770,7 @@ def compute_observed_features(
             )
             features["ang_radius_med"] = _round(_median_sorted(angular_radii), 3)
 
-    # ---- 目标运动（过滤后生命的轮帧差分，cm/s） ----
+    # ---- Target motion (round-frame differences of filtered lives, cm/s) ----
     speeds_parts: list[np.ndarray] = []
     for addr, life_start, life_end in world.lives:
         arrays = world._addr_arrays.get(addr)
@@ -815,19 +815,19 @@ def decide_scenario_family_verdict(
     official_window_duration_s: float | None = None,
     official_scoring_penalizes_fire: bool | None = None,
 ) -> dict[str, Any] | None:
-    """判别树：按序短路；全部不满足 → None（瀑布走下一级）。
+    """Discrimination tree: evaluated in order with short-circuiting; none satisfied → None (the waterfall moves to the next level).
 
-    official_window_duration_s：官方配对窗时长（秒，裁剪前）。仅持续火力
-    分支的转火杀率用它做分母——pairing meta 的 kills 是挑战级总数，归属于
-    官方窗而非被轮数据裁剪后的子窗（HumStrafe：10 杀/114.96s=0.087/s；
-    若除以 12-21s 子轮窗会虚高 5-9 倍越过阈值）。官方窗未采用（回退全轮）
-    时 kills 不可归因到本轮判别窗，杀率置 None，只走锯齿兜底。
+    official_window_duration_s: duration of the official pairing window (seconds, before clipping). Only the target-switch kill rate
+    of the sustained-fire branch uses it as the denominator — the pairing meta kills are a challenge-level total that belongs to
+    the official window, not to the sub-window clipped by the round data (HumStrafe: 10 kills/114.96s=0.087/s;
+    dividing by a 12-21s sub-round window would inflate it 5-9x past the threshold). When the official window is not adopted (fallback to the whole round)
+    the kills cannot be attributed to this round's discrimination window, so the kill rate is None and only the spike fallback runs.
 
-    official_scoring_penalizes_fire：官方计分结构对未命中/时间流失是否罚分
-    （场景级先验，scenario_scoring_penalizes_fire 查询）。True = 罚分结构
-    （如 Humanoid Strafe 的 ScorePerTime 逐秒 -1）：按住扫射持续失分，转火
-    结构不成立，一票否决落回 tracking；False = 中性（如 TileFrenzy：miss
-    不扣分）；None = 未收录场景，退化为行为签名判定。
+    official_scoring_penalizes_fire: whether the official scoring structure penalizes misses/elapsed time
+    (scenario-level prior, looked up via scenario_scoring_penalizes_fire). True = penalty structure
+    (e.g. Humanoid Strafe's ScorePerTime -1 every second): hold-to-spray keeps losing points, the target-switch
+    structure does not hold, and the one-vote veto falls back to tracking; False = neutral (e.g. TileFrenzy: misses
+    are not deducted); None = uncatalogued scenario, degrading to behavioral-signature judgment.
     """
     hold_frac = features.get("hold_frac")
     clicks_per_min = features.get("clicks_per_min")
@@ -860,17 +860,17 @@ def decide_scenario_family_verdict(
             "zero_kill_variant": zero_kill_variant,
         }
 
-    # 1. 持续火力（held-fire）：先查计分结构先验一票否决，再查转火行为签名
-    #    （0901 实证，n=1/类，阈值处注释有样本量 caveat），无签名才落
-    #    continuous_tracking（含 invincible 零杀变体）。
+    # 1. Sustained fire (held-fire): first check the scoring-structure prior veto, then the target-switch behavioral signature
+    #    (validated in 0901, n=1 per class; the threshold comments carry a sample-size caveat); only without a signature does it fall to
+    #    continuous_tracking (including the invincible zero-kill variant).
     tracking_reason: dict[str, float | None] | None = None
     if hold_frac is not None and hold_frac > HOLD_FRAC_TRACKING_MAX:
         tracking_reason = {"hold_frac": hold_frac}
     elif clicks_per_min is not None and clicks_per_min < CLICKS_PER_MIN_TRACKING_MAX:
         tracking_reason = {"clicks_per_min": clicks_per_min}
     if tracking_reason is not None:
-        # 计分结构先验一票否决（0906 方向修正）：罚分结构下按住扫射持续失分，
-        # 理性玩法是打完即停——即使行为上全程按死、杀率不高，也不得判转火。
+        # Scoring-structure prior veto (0906 direction correction): under a penalty structure hold-to-spray keeps losing points,
+        # and the rational play is to stop once the target is down — even if behaviorally the button is held the whole time and the kill rate is low, it must not be judged as target switching.
         if official_scoring_penalizes_fire is True:
             return verdict(
                 "continuous_tracking",
@@ -878,9 +878,9 @@ def decide_scenario_family_verdict(
                 basis_values=tracking_reason,
                 zero_kill_variant=official_kills in (None, 0),
             )
-        # 主签名：官方杀率 >=0.2/s（计分中性或无先验时）。按住火力且目标持续
-        # 死亡——每次死亡必然伴随一次切靶（因果签名）。不设 hold 上限门槛：
-        # 真转火打失误也会松手（9b5886a 硬门槛已撤销）。
+        # Main signature: official kill rate >=0.2/s (when scoring is neutral or there is no prior). Fire is held and targets keep
+        # dying — every death necessarily comes with a target switch (causal signature). No upper hold threshold:
+        # real target switching also releases the button on misses (the 9b5886a hard threshold has been revoked).
         kill_rate = (
             official_kills / official_window_duration_s
             if official_kills is not None and official_window_duration_s
@@ -893,10 +893,10 @@ def decide_scenario_family_verdict(
                 basis_values={"official_kill_rate_per_s": kill_rate},
                 target_count_model="sequential",
             )
-        # 兜底签名：官方杀率缺失（官方窗未采用）时用误差锯齿率——只需
-        # views+targets，无击杀时刻依赖。弱证据通道保留按死形态门槛：
-        # 0904 HumStrafe 局的 fallback 轮（无官方窗、先验未接线时）hold
-        # 0.97+ 且锯齿超阈，无门槛会误翻（0904 r7/r8 实测回归）。
+        # Fallback signature: when the official kill rate is missing (official window not adopted), use the error-spike rate — it only needs
+        # views+targets and does not depend on kill times. The weak-evidence channel keeps the held-down shape threshold:
+        # the fallback rounds of the 0904 HumStrafe session (no official window, prior not wired yet) had hold
+        # 0.97+ and spikes above threshold, and would flip wrongly without the threshold (0904 r7/r8 measured regression).
         err_spike_rate = features.get("err_spike_rate_per_s")
         if (
             kill_rate is None
@@ -924,7 +924,7 @@ def decide_scenario_family_verdict(
         and dist is not None and dist > DIST_PRECISION_MIN_CM
     )
 
-    # 2. dynamic：目标持续运动（final_0831 校准：必须先于并发格分支）
+    # 2. dynamic: targets keep moving (final_0831 calibration: must come before the concurrency-grid branch)
     if moving_share is not None and moving_share > MOVING_TIME_SHARE_DYNAMIC_MIN:
         return verdict(
             "dynamic_clicking",
@@ -932,7 +932,7 @@ def decide_scenario_family_verdict(
             basis_values={"moving_time_share": moving_share},
         )
 
-    # 3. static_clicking 并发格（命中 precision 条件时细化子域）
+    # 3. static_clicking concurrency grid (refine the subdomain when the precision condition matches)
     if alive_mean is not None and alive_mean > ALIVE_MEAN_CONCURRENT_MIN:
         return verdict(
             "static_clicking",
@@ -943,7 +943,7 @@ def decide_scenario_family_verdict(
             target_count_model="concurrent",
         )
 
-    # 4. static_clicking + precision 子域（远、小、静目标）
+    # 4. static_clicking + precision subdomain (far, small, stationary targets)
     if precision_match:
         return verdict(
             "static_clicking",
@@ -958,8 +958,8 @@ def decide_scenario_family_verdict(
             model="static",
         )
 
-    # 5. 点击家族 + speed 子域（甩枪风格）：点击时刻尚未到位，或任务原条件
-    #    （休息位误差大 + 节奏散）。
+    # 5. Clicking family + speed subdomain (flick style): not yet on target at click time, or the task's original condition
+    #    (large resting-position error + scattered rhythm).
     flick_by_click_error = (
         err_at_click is not None and err_at_click > ERR_AT_CLICK_FLICK_MIN_DEG
     )
@@ -979,11 +979,11 @@ def decide_scenario_family_verdict(
             },
         )
 
-    # 6. reclick（血厚）：多发才一杀且点击时已到位。原 bearing_delta>60° →
-    #    target_switching 分支已拆除（0901 实测签名反向：poll addr 池化与物件
-    #    抖动产生的伪消亡使 Controlsphere 0 杀打出 75.96°>60°，而真转火
-    #    TileFrenzy 仅 51.53°）；bearing_delta_at_kill_med 特征保留在束内仅作
-    #    诊断，不进入任何判定分支。
+    # 6. reclick (high HP): several shots per kill and already on target when clicking. The old bearing_delta>60° →
+    #    target_switching branch has been removed (0901 measured the signature pointing the wrong way: fake disappearances from poll addr pooling and object
+    #    jitter made Controlsphere with 0 kills score 75.96°>60°, while real target switching in
+    #    TileFrenzy only got 51.53°); the bearing_delta_at_kill_med feature stays in the bundle for
+    #    diagnostics only and does not enter any decision branch.
     if (
         clicks_per_kill is not None and clicks_per_kill > CLICKS_PER_KILL_RECLICK_MIN
         and err_at_click is not None and err_at_click < ERR_AT_CLICK_RECLICK_MAX_DEG
@@ -1007,14 +1007,14 @@ def build_scenario_observed_profile(
     official_kills: int | None = None,
     official_scoring_penalizes_fire: bool | None = None,
 ) -> dict[str, Any]:
-    """冻结旁车目录 -> scenario_observed_profile.v1（特征束 + 判别结论）。
+    """Frozen sidecar directory -> scenario_observed_profile.v1 (feature bundle + discrimination verdict).
 
-    official_window_epoch_ms：官方挑战窗（canonical epoch ms，snapshot 的
-    canonical_time_window），经 merge_manifest.alignment.s_epoch_of_t0 映射到
-    旁车 t 域；official_window_t：已折算好的 t 域窗口（bb.json window_t 同域，
-    供测试/上游直算）。两者都缺或映射后过短 → 全轮 + limitation。
-    official_scoring_penalizes_fire：场景级计分结构先验（bool|None），透传
-    判别树的转火一票否决，见 decide_scenario_family_verdict。
+    official_window_epoch_ms: the official challenge window (canonical epoch ms, the snapshot's
+    canonical_time_window), mapped into the sidecar t domain via merge_manifest.alignment.s_epoch_of_t0;
+    official_window_t: an already converted t-domain window (same domain as bb.json window_t,
+    for tests/upstream direct computation). Both missing or too short after mapping → whole round + limitation.
+    official_scoring_penalizes_fire: scenario-level scoring-structure prior (bool|None), passed through to
+    the discrimination tree's target-switch veto, see decide_scenario_family_verdict.
     """
     directory = Path(round_dir)
     if official_kills is not None and (isinstance(official_kills, bool) or official_kills < 0):
@@ -1084,8 +1084,8 @@ def build_scenario_observed_profile(
         window=window_t,
         official_kills=official_kills,
     )
-    # 官方窗被采用时，pairing 挑战级 kills 才可归因（转火杀率分母用裁剪前的
-    # 官方窗时长）；回退全轮时置 None，见 decide docstring 的归因规则。
+    # Only when the official window is adopted can the pairing challenge-level kills be attributed (the target-switch kill-rate denominator uses the
+    # pre-clipping official window duration); when falling back to the whole round it is None, see the attribution rule in decide's docstring.
     verdict = decide_scenario_family_verdict(
         features,
         official_kills=official_kills,
@@ -1118,7 +1118,7 @@ def build_scenario_observed_profile(
     }
 
 
-# --- 合同校验（scenario_profiles 与测试复用；bounded、path-free） ---
+# --- Contract validation (reused by scenario_profiles and tests; bounded, path-free) ---
 
 _WINDOW_FIELDS = {"kind", "official_window_t", "t_start", "t_end", "duration_s"}
 _VERDICT_FIELDS = {
@@ -1142,7 +1142,7 @@ def _finite_number(value: object) -> bool:
 
 
 def validate_scenario_observed_profile(value: object) -> dict[str, Any] | None:
-    """校验 scenario_observed_profile.v1；不合法返回 None（该层静默让位）。"""
+    """Validate scenario_observed_profile.v1; returns None when invalid (this layer silently steps aside)."""
     if not isinstance(value, Mapping) or set(value) != _PROFILE_FIELDS:
         return None
     if value.get("schema_version") != SCENARIO_OBSERVED_PROFILE_SCHEMA_VERSION:

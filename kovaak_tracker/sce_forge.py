@@ -1,32 +1,32 @@
-"""SCE 生成器本体（scenario-forge 写侧）：处方 → 合法 .sce → 回读自检 → 落盘。
+"""SCE generator core (the scenario-forge write side): prescription → valid .sce → read-back self-check → write to disk.
 
-产品模块。生成器与读回器（``kovaak_tracker.sce_reading``）闭环互证：每次生成
-都用 sce_reading 解析回读，逐键比对处方，全对才放行；未通过自检的字节绝不落盘。
+Product module. The generator and the reader (``kovaak_tracker.sce_reading``) verify each other in a closed loop: every generation
+is parsed back with sce_reading and compared key by key against the prescription, and released only if everything matches; bytes that fail the self-check are never written to disk.
 
-格式与知识出处（拷贝进本文件，不 import .zcode 下任何文件）：
-- .sce 文本格式：逐键拷贝自本机真实场景 ``Humanoid Strafe.sce``
-  （GameVersion 2.0.5.3，Reflex 文本版 [Map Data]），并对少量键做中性化覆盖
-  （见 _CHARACTER_PROFILE_TEMPLATE 注释）；键序即该真实文件的键序。
-- [Map Data] 几何与出生网格格式：拷贝自 ``1wall 6targets small.sce`` 的
-  封闭立方体房间（内径 ±1024uu）与 PlayerSpawn 实体写法；CameraPath 块取自
-  ``Reactive Flick.sce``（无悬空实体引用的形态）。
-- 处方参数与难度递进语法：``.zcode/route-mining/generation-rules.md`` v0.3
-  （规则 R1.1/R2.1/R3.6/R4.1/R9.3/R8.3/R9.5/R4.1-IR，出处以各预设函数注释标注）。
-- 能力域命名：``.zcode/route-mining/capability-vocabulary.md`` v1.3。
-- 空间分布档判据：parameter-distributions.md D6（宽 >1500uu=拉枪链 /
-  窄 <500uu=快速微调 / 中等 500–1500uu；无出生网格由 Dodge dist 承担）。
+Format and knowledge sources (copied into this file; nothing under .zcode is imported):
+- .sce text format: copied key by key from the real local scenario ``Humanoid Strafe.sce``
+  (GameVersion 2.0.5.3, Reflex text [Map Data]), with neutralizing overrides on a few keys
+  (see the _CHARACTER_PROFILE_TEMPLATE comments); the key order is that of the real file.
+- [Map Data] geometry and spawn-grid format: copied from ``1wall 6targets small.sce``'s
+  closed cube room (inner radius ±1024uu) and PlayerSpawn entity notation; the CameraPath block is taken from
+  ``Reactive Flick.sce`` (the form without dangling entity references).
+- Prescription parameters and difficulty-progression syntax: ``.zcode/route-mining/generation-rules.md`` v0.3
+  (rules R1.1/R2.1/R3.6/R4.1/R9.3/R8.3/R9.5/R4.1-IR; sources noted in each preset function's comments).
+- Capability-domain naming: ``.zcode/route-mining/capability-vocabulary.md`` v1.3.
+- Spatial distribution tier criteria: parameter-distributions.md D6 (wide >1500uu = long-flick chains /
+  narrow <500uu = fast micro-adjustment / medium 500–1500uu; without a spawn grid the Dodge dist carries it).
 
-键名勘误（配方书骨架名 → .sce 真实键，与 sce_reading 读回键一致）：
-- 骨架名 ``Character Profile.GroundMaxSpeed`` → 真实键 ``MaxSpeed``
-- 骨架名 ``Character Profile.GroundAcceleration`` → 真实键 ``Acceleration``
+Key-name errata (recipe-book skeleton name → real .sce key, consistent with the keys sce_reading reads back):
+- skeleton name ``Character Profile.GroundMaxSpeed`` → real key ``MaxSpeed``
+- skeleton name ``Character Profile.GroundAcceleration`` → real key ``Acceleration``
 
-目录发现：本模块不硬编码任何机器路径。``forge_and_write`` 接受显式
-``scenarios_dir`` 或 ``install_dir``；两者都缺时回退 ``KOVAAK_INSTALL_DIR``
-env（与 ``webapp/backend/config.py::resolve_kovaak_install_dir`` 同一 override
-契约）。安装根 → 场景目录的 join（``FPSAimTrainer/Saved/SaveGames/Scenarios``）
-与 ``sce_reading.read_scenario_reading_from_dirs`` 现有发现逻辑同规。依赖方向
-保持 webapp → kovaak_tracker（Coach 接线层后续负责传
-``config.resolve_kovaak_install_dir()`` 的结果）。
+Directory discovery: this module hardcodes no machine paths. ``forge_and_write`` accepts an explicit
+``scenarios_dir`` or ``install_dir``; when both are missing it falls back to the ``KOVAAK_INSTALL_DIR``
+env (the same override contract as ``webapp/backend/config.py::resolve_kovaak_install_dir``).
+The install root → scenario directory join (``FPSAimTrainer/Saved/SaveGames/Scenarios``)
+follows the existing discovery logic of ``sce_reading.read_scenario_reading_from_dirs``. The dependency direction
+stays webapp → kovaak_tracker (the Coach wiring layer is later responsible for passing
+the result of ``config.resolve_kovaak_install_dir()``).
 """
 from __future__ import annotations
 
@@ -41,24 +41,24 @@ from kovaak_tracker import sce_reading
 FORGE_SCHEMA_VERSION = "sce_forge.v1"
 
 AC_PREFIX = "AC"
-#: 变向周期阶梯语法：每档 -0.1s（generation-rules 通用纪律 2 / R1.1）
+#: Direction-change period ladder syntax: -0.1s per tier (generation-rules general discipline 2 / R1.1)
 DEFAULT_LR_STEP_PER_TIER = -0.1
-#: 阶梯下限（反应极限带内，R1.1 末档 0.15；0.05 以下归读靶域）
+#: Ladder floor (inside the reaction-limit band; the last R1.1 tier is 0.15; below 0.05 belongs to the target-reading domain)
 LR_FLOOR = 0.05
 
 # ---------------------------------------------------------------------------
-# 文件内部 profile 引用名（非显示名；显示名 = .sce 文件名 = header Name）
+# Internal profile reference names in the file (not display names; display name = .sce file name = header Name)
 # ---------------------------------------------------------------------------
 _PLAYER_CHAR = "player"
 _TARGET_CHAR = "target"
 _TARGET_BOT = "target"
-# 不变量（2026-10-10 真机定罪）：AddedBots 引用的 Bots/<_TARGET_BOT>.bot 文件内部
-# 写死了 DodgeProfileNames/AimingProfileNames/CharacterProfile——生成器的 dodge 必须
-# 命名为 "Mimic" 才能被它解析；对不上时整个挑战构建中止（空场，连地图都不建）。
+# Invariant (proven on a real machine 2026-10-10): the Bots/<_TARGET_BOT>.bot file referenced by AddedBots internally
+# hardcodes DodgeProfileNames/AimingProfileNames/CharacterProfile — the generator's dodge must be
+# named "Mimic" to be resolved by it; on a mismatch the whole challenge build aborts (empty level, not even the map is built).
 _DODGE_PROFILE = "Mimic"
 _WEAPON_PROFILE = "ac gun"
-#: 与 Bots/target.bot 逐字节一致的自举内容（CRLF 无 BOM）：用户机器上没有这个
-# .bot 文件时由 forge_and_write 写入，已存在则绝不覆盖。
+#: Bootstrap content byte-identical to Bots/target.bot (CRLF, no BOM): written by forge_and_write when the user's machine
+# lacks this .bot file; never overwritten if it already exists.
 _BOT_FILE_LINES = (
     "Name=target",
     "DodgeProfileNames=Mimic",
@@ -90,77 +90,77 @@ _BOTS_SUBPATH = Path("FPSAimTrainer") / "Saved" / "SaveGames" / "Bots"
 
 
 class ForgeError(ValueError):
-    """处方不合法或目录来源缺失。"""
+    """Invalid prescription or missing directory source."""
 
 
 class SelfCheckError(ForgeError):
-    """生成→回读自检未全对；带逐键明细。生成器绝不放行这种字节。"""
+    """The generate→read-back self-check did not fully pass; carries per-key details. The generator never releases such bytes."""
 
 
 class ForgeWriteError(ForgeError):
-    """写入阶段失败（目录来源缺失 / 目标文件已存在）。"""
+    """Failure in the write phase (missing directory source / target file already exists)."""
 
 
 # ---------------------------------------------------------------------------
-# 处方输入结构
+# Prescription input structure
 # ---------------------------------------------------------------------------
 
 @dataclass(frozen=True)
 class ForgePrescription:
-    """生成一张 .sce 所需的完整处方。
+    """The complete prescription needed to generate one .sce.
 
-    参数值即"预期写进文件并被 sce_reading 读回的值"（自检的比对基准）。
-    难度档：``difficulty_tier``（1 起步），变向周期阶梯按 ``lr_step_per_tier``
-    （默认 -0.1s/档）在预设函数内折算进 ``lr_time_change``；阶梯只对靶真的在动
-    的处方有训练含义（静态靶 MaxSpeed=0 时 LR 档不生效，为惰性）。
+    Parameter values are "the values expected to be written into the file and read back by sce_reading" (the self-check baseline).
+    Difficulty tier: ``difficulty_tier`` (starting at 1); the direction-change period ladder is converted into ``lr_time_change``
+    inside the preset functions per ``lr_step_per_tier`` (default -0.1s/tier); the ladder only has training meaning for prescriptions whose target actually moves
+    (for a static target with MaxSpeed=0 the LR tier has no effect and is inert).
     """
 
-    # 身份
-    name: str                     # 中文基名（显示名由 naming_scheme 组装）
-    rule_id: str                  # 配方书规则 ID，如 "R1.1"
-    domain: str                   # 能力域（capability-vocabulary v1.3 域名）
+    # Identity
+    name: str                     # readable base name (the display name is assembled by naming_scheme)
+    rule_id: str                  # recipe-book rule ID, e.g. "R1.1"
+    domain: str                   # capability domain (capability-vocabulary v1.3 domain name)
     difficulty_tier: int = 1
     lr_step_per_tier: float = DEFAULT_LR_STEP_PER_TIER
 
-    # 目标（Character Profile 主靶）
+    # Target (Character Profile main target)
     target_radius: float = 45.0
     target_shape: str = "Spheroid"          # Spheroid / Cylindrical / Cuboid
-    target_height: float = 90.0             # Cylindrical/Cuboid 用；Spheroid 写直径
+    target_height: float = 90.0             # used by Cylindrical/Cuboid; Spheroid writes the diameter
     target_has_head: bool = False
     target_head_radius: float = 0.0
     target_max_health: float = 300.0
-    target_max_speed: float = 0.0           # 真实键 MaxSpeed（骨架名 GroundMaxSpeed）
-    target_acceleration: float = 0.0        # 真实键 Acceleration（骨架名 GroundAcceleration）
+    target_max_speed: float = 0.0           # real key MaxSpeed (skeleton name GroundMaxSpeed)
+    target_acceleration: float = 0.0        # real key Acceleration (skeleton name GroundAcceleration)
     target_movement_type: str = "Base"      # Base / None
     target_gravity: float = 0.0
     target_jump_velocity: float = 0.0
     target_health_regen_per_sec: float = 0.0
     target_health_regen_delay: float = 0.0
-    target_respawn: tuple[float, float] = (1.0, 1.0)   # Min/MaxRespawnDelay（序列接续节奏）
+    target_respawn: tuple[float, float] = (1.0, 1.0)   # Min/MaxRespawnDelay (sequence continuation rhythm)
 
-    # 变向（Dodge Profile）
+    # Direction change (Dodge Profile)
     toggle_left_right: bool = True
-    lr_time_change: tuple[float, float] = (0.4, 0.8)   # 已折算难度档的有效值
-    fb_time_change: tuple[float, float] | None = None  # None=不处方（模板默认档）
+    lr_time_change: tuple[float, float] = (0.4, 0.8)   # effective value with the difficulty tier already applied
+    fb_time_change: tuple[float, float] | None = None  # None = not prescribed (template default tier)
     jump_frequency: float = 0.0
     crouch_frequency: float = 0.0
     damage_reaction: bool = False
     damage_reaction_threshold: float = 0.0
     target_distance: tuple[float, float] = (750.0, 2500.0)
 
-    # 武器（玩家武器 Weapon Profile）
+    # Weapon (player weapon Weapon Profile)
     weapon_category: str = "FullyAuto"      # FullyAuto / SemiAuto
     time_between_shots: float = 0.01
     damage_per_shot: float = 1.0
     magazine_max: int = 0
-    ammo_per_shot: int = 1                  # 单发成本（改良换弹三键之一，纪律 10）
+    ammo_per_shot: int = 1                  # per-shot cost (one of the three improved-reload keys, discipline 10)
     ammo_reloaded_on_kill: int = 0
     headshot_multiplier: float = 2.0
 
-    # 计分（header）
+    # Scoring (header)
     score_per_kill: float = 0.0
     score_per_damage: float = 0.0
-    score_per_hit: float = 0.0              # 按命中计分（R9.5 gauntlet，官方原文 §1.8）
+    score_per_hit: float = 0.0              # score per hit (R9.5 gauntlet, official text §1.8)
     score_per_time: float = 0.0
     score_to_win: float = 0.0
     score_mult_accuracy: bool = False
@@ -170,22 +170,22 @@ class ForgePrescription:
     timelimit: float = 60.0
     timescale: float = 1.0
 
-    # S5 基准型 FOV 头（纪律 19）：true → LockFOVRange=true/103.0/140.0/Clamped Horizontal
+    # S5 baseline FOV header (discipline 19): true → LockFOVRange=true/103.0/140.0/Clamped Horizontal
     lock_fov_s5: bool = False
-    # 同屏多靶关碰撞（纪律 22）：≥2 同屏靶默认开；序列单活靶保持 false
+    # Disable collision among multiple on-screen targets (discipline 22): on by default for ≥2 on-screen targets; a sequential single live target keeps false
     disable_character_collision: bool = False
 
-    # 空间分布档（D6）：narrow / medium / wide / none
+    # Spatial distribution tier (D6): narrow / medium / wide / none
     space_tier: str = "none"
     bot_instances: int = 1
 
-    # KovaaK 列表标签与说明
+    # KovaaK list tags and description
     game_tag: str = "Tracking"
     aim_type_tag: str = "Tracking"
     aim_sub_type_tag: str = "Both"
     description: str = ""
 
-    # 自检预期（sce_reading 折算语义）
+    # Self-check expectations (sce_reading conversion semantics)
     expected_semantics: str = "continuous_tracking"
 
     @property
@@ -196,7 +196,7 @@ class ForgePrescription:
 def _lr_ladder(
     base: tuple[float, float], tier: int, step: float = DEFAULT_LR_STEP_PER_TIER
 ) -> tuple[float, float]:
-    """变向周期阶梯：每档 step（官方语法 -0.1s），下限 LR_FLOOR。"""
+    """Direction-change period ladder: step per tier (official syntax -0.1s), floored at LR_FLOOR."""
     shift = step * (max(tier, 1) - 1)
     min_lr = round(max(base[0] + shift, LR_FLOOR), 4)
     max_lr = round(max(base[1] + shift, min_lr), 4)
@@ -204,8 +204,8 @@ def _lr_ladder(
 
 
 # ---------------------------------------------------------------------------
-# .sce 模板（逐键拷贝自本机真实场景 Humanoid Strafe.sce，键序=原文件键序；
-# %name% 形态为参数占位）
+# .sce template (copied key by key from the real local scenario Humanoid Strafe.sce, key order = original file key order;
+# %name% forms are parameter placeholders)
 # ---------------------------------------------------------------------------
 
 _HEADER_TEMPLATE: list[tuple[str, str]] = [
@@ -276,8 +276,8 @@ _HEADER_TEMPLATE: list[tuple[str, str]] = [
     ('DistScoreCondAcceptTime', '0.2'),
     ('ScoreLossPerMiss', '%score_loss_per_miss%'),
     ('MultSqrtAcc', 'false'),
-    # FOV 锁定（纪律 19）：默认 false + 60/120（lock=false 模板默认对，写了未启用）；
-    # lock_fov_s5=true → S5 基准型头 true/103.0/140.0/Clamped Horizontal（官方原文 §1.2）
+    # FOV lock (discipline 19): default false + 60/120 (the lock=false template default pair; written but not enabled);
+    # lock_fov_s5=true → S5 baseline header true/103.0/140.0/Clamped Horizontal (official text §1.2)
     ('LockFOVRange', '%lock_fov_range%'),
     ('LockedFOVMin', '%locked_fov_min%'),
     ('LockedFOVMax', '%locked_fov_max%'),
@@ -343,12 +343,12 @@ _BOT_PROFILE_TEMPLATE: list[tuple[str, str]] = [
     ('UseMinimumRespawnTime', 'true'),
 ]
 
-# 中性化覆盖（相对 Humanoid Strafe 敌方角色模板，理由）：
-# - MeshHitDetection=false：命中判定走 MainBB 包络（true 会绕开 MainBBRadius，
-#   靶半径处方失义）；WHJ SmoothStrafeSphere 靶角色同值。
-# - CharacterModel=None + MainBBHide=false：几何靶形态（1w6ts/WHJ 靶同值）。
-# - StrafeSpeedMult/ForwardSpeedBias=1.0、TerminalVelocity=0：去掉 HS 特有
-#   加成，让 MaxSpeed 语义保真（自检按 MaxSpeed 直读）。
+# Neutralizing overrides (relative to the Humanoid Strafe enemy character template, with reasons):
+# - MeshHitDetection=false: hit detection uses the MainBB envelope (true would bypass MainBBRadius,
+#   making the target-radius prescription meaningless); the WHJ SmoothStrafeSphere target character has the same value.
+# - CharacterModel=None + MainBBHide=false: geometric target form (same values as the 1w6ts/WHJ targets).
+# - StrafeSpeedMult/ForwardSpeedBias=1.0, TerminalVelocity=0: remove the HS-specific
+#   bonuses so the MaxSpeed semantics stay faithful (the self-check reads MaxSpeed directly).
 _CHARACTER_PROFILE_TEMPLATE: list[tuple[str, str]] = [
     ('Name', '%char_name%'),
     ('MaxHealth', '%max_health%'),
@@ -449,7 +449,7 @@ _CHARACTER_PROFILE_TEMPLATE: list[tuple[str, str]] = [
     ('FlightVelocityDown', '800.0'),
     ('FlightAccelDown', '800.0'),
     ('IsFlyUpOnJumpAndCrouch', 'false'),
-    # 同屏多靶关碰撞（纪律 22；键序取自 VT Pasu Novice S5 真实文件同位置）
+    # Collision off for multiple on-screen targets (discipline 22; key position taken from the same spot in the real VT Pasu Novice S5 file)
     ('DisableCharacterCollision', '%disable_character_collision%'),
     ('LifeStealPercent', '0.0'),
     ('AbilityGlobalCooldown', '0.0'),
@@ -520,8 +520,8 @@ _DODGE_PROFILE_TEMPLATE: list[tuple[str, str]] = [
     ('LOSReactKillBotTimerMax', '0.75'),
 ]
 
-# 武器弹道保真（R7.5/纪律 19）：Spread 全键留模板向量、UsePerShotRecoil=false、
-# CanAimDownSight=false、HitscanRadius=0——非仿真场景一律默认关。
+# Weapon ballistics fidelity (R7.5/discipline 19): Spread keeps all template vector keys, UsePerShotRecoil=false,
+# CanAimDownSight=false, HitscanRadius=0 — all off by default for non-simulation scenarios.
 _WEAPON_PROFILE_TEMPLATE: list[tuple[str, str]] = [
     ('Name', _WEAPON_PROFILE),
     ('Type', 'Hitscan'),
@@ -710,7 +710,7 @@ _WEAPON_PROFILE_TEMPLATE: list[tuple[str, str]] = [
 
 
 # ---------------------------------------------------------------------------
-# 文本渲染
+# Text rendering
 # ---------------------------------------------------------------------------
 
 def _bool(value: bool) -> str:
@@ -718,7 +718,7 @@ def _bool(value: bool) -> str:
 
 
 def _num(value: float | int) -> str:
-    """数值格式化：repr(float) 保证字节→浮点精确回读（自检逐键比对的前提）。"""
+    """Number formatting: repr(float) guarantees exact bytes→float read-back (the prerequisite of the per-key self-check)."""
     return repr(float(value))
 
 
@@ -732,17 +732,17 @@ def _render(template: list[tuple[str, str]], params: dict[str, str]) -> str:
 
 
 # ---------------------------------------------------------------------------
-# [Map Data]：封闭立方体房间 + 出生网格（几何写法拷贝自 1wall 6targets small）
+# [Map Data]: closed cube room + spawn grid (geometry notation copied from 1wall 6targets small)
 # ---------------------------------------------------------------------------
 
-#: 房间几何（1w6ts cube 内径 ±1024uu、壁厚 64、地板顶面 y=-1024；出生点 y=-32）
+#: Room geometry (1w6ts cube inner radius ±1024uu, wall thickness 64, floor top y=-1024; spawn point y=-32)
 _FLOOR_TOP = -1024.0
 _SPAWN_Y = -32.0
 _ROOM = 1024.0
 _WALL_OUT = 1088.0
 
-#: 出生网格档（D6 判据：窄 <500 / 中等 500–1500 / 宽 >1500；跨度=max(xs)-min(xs)）。
-#: 坐标为 X/Z 网格点（不含恒在原点的玩家出生点）。
+#: Spawn-grid tiers (D6 criteria: narrow <500 / medium 500–1500 / wide >1500; span = max(xs)-min(xs)).
+#: Coordinates are X/Z grid points (excluding the player spawn point, which is always at the origin).
 _SPAWN_GRIDS: dict[str, list[tuple[float, float]]] = {
     "narrow": [(x, z) for x in (-120.0, 120.0) for z in (-120.0, 120.0)],       # span 240
     "medium": [(x, z) for x in (-480.0, 0.0, 480.0) for z in (-480.0, 0.0, 480.0)],  # span 960
@@ -755,10 +755,10 @@ _BRUSH_FACE_INDICES = ((0, 1, 2, 3), (6, 5, 4, 7), (2, 1, 5, 6), (0, 3, 7, 4), (
 
 
 def _box_brush(x0: float, x1: float, y0: float, y1: float, z0: float, z1: float) -> str:
-    """轴对齐盒刷。顶点枚举规则逐字对齐 1wall 6targets small 真实刷块：
-    先 max-Y 平面后 min-Y 平面，面内序 (x0,z1),(x1,z1),(x1,z0),(x0,z0)，再配
-    _BRUSH_FACE_INDICES。平面序写反会翻转全部面法线——房间内侧背面剔除后
-    不可见且无碰撞（2026-10-08 真机验证过的失败态），改此函数必须跑 winding 回归。"""
+    """Axis-aligned box brush. The vertex enumeration rule matches the real brushes of 1wall 6targets small verbatim:
+    first the max-Y plane, then the min-Y plane, in-plane order (x0,z1),(x1,z1),(x1,z0),(x0,z0), then paired with
+    _BRUSH_FACE_INDICES. Writing the planes in reverse flips all face normals — after back-face culling inside the room
+    they are invisible and have no collision (a failure state verified on a real machine 2026-10-08); any change to this function must run the winding regression."""
     vertices = (
         (x0, y1, z1), (x1, y1, z1), (x1, y1, z0), (x0, y1, z0),
         (x0, y0, z1), (x1, y0, z1), (x1, y0, z0), (x0, y0, z0),
@@ -790,11 +790,11 @@ def _spawn_entity(x: float, y: float, z: float) -> str:
 
 
 def _map_data_blob(space_tier: str) -> str:
-    """生成 [Map Data] 段。space_tier=none → 0 靶位出生点的无网格形态（D6：44% 场景，
-    分布轴由 Dodge dist 承担；真实样本 Aimerz+ Week #7 - Suavetrack——注意其仍内嵌地图，
-    2026-10-08 真机证实 KovaaK 不做 MapName 回退，无 [Map Data] 即空场）。"""
+    """Generate the [Map Data] section. space_tier=none → the grid-less form with 0 target spawn points (D6: 44% of scenarios,
+    the distribution axis is carried by Dodge dist; real sample Aimerz+ Week #7 - Suavetrack — note it still embeds a map;
+    confirmed on a real machine 2026-10-08 that KovaaK does no MapName fallback, so no [Map Data] = empty level)."""
     lines = ["[Map Data]", "reflex map version 8", "global"]
-    # WorldSpawn（三张真实场景逐字同构）
+    # WorldSpawn (verbatim isomorphic across three real scenarios)
     lines += [
         "\tentity",
         "\t\ttype WorldSpawn",
@@ -802,9 +802,9 @@ def _map_data_blob(space_tier: str) -> str:
         "\t\tUInt8 playersMin 1",
         "\t\tUInt8 playersMax 16",
     ]
-    # 封闭房间 = 26 块刷子拼的空心立方体，与 1wall 6targets small 同构：
-    # 外廓按 ±1024 切三段（内段 [-1024,1024]、外段 [1024,1088]/[-1088,-1024]），
-    # 27 组合去中心 = 6 面板 + 12 边 + 8 角。
+    # Closed room = a hollow cube assembled from 26 brushes, isomorphic to 1wall 6targets small:
+    # each axis of the outline is cut into three bands at ±1024 (inner band [-1024,1024], outer bands [1024,1088]/[-1088,-1024]),
+    # 27 combinations minus the center = 6 face panels + 12 edges + 8 corners.
     def _band(index: int) -> tuple[float, float]:
         if index < 0:
             return (-_WALL_OUT, -_ROOM)
@@ -821,16 +821,16 @@ def _map_data_blob(space_tier: str) -> str:
                 y0, y1 = _band(iy)
                 z0, z1 = _band(iz)
                 lines.append(_box_brush(x0, x1, y0, y1, z0, z1))
-    # CameraPath（Reactive Flick 形态：无悬空实体引用）
+    # CameraPath (Reactive Flick form: no dangling entity references)
     lines += [
         "\tentity",
         "\t\ttype CameraPath",
         "\t\tUInt8 posLerp 2",
         "\t\tUInt8 angleLerp 2",
     ]
-    # 出生网格：玩家恒在原点（首个实体），靶位按档铺网格；原点去重防玩家与靶同点。
-    # none 档一个出生点实体都不写（对齐真实无网格样本 Aimerz+：连玩家出生点都没有，
-    # 玩家由游戏默认落点、靶位由 Dodge dist 承担——写了出生点会被读侧判成网格分布）。
+    # Spawn grid: the player is always at the origin (first entity), target spots tile the grid per tier; the origin is deduplicated so player and target never share a point.
+    # The none tier writes no spawn-point entity at all (matching the real grid-less sample Aimerz+: not even a player spawn point;
+    # the player uses the game's default landing spot and target spots are carried by Dodge dist — writing spawn points would make the reader judge it as a grid distribution).
     if space_tier != "none":
         coords = [(0.0, 0.0)]
         for point in _SPAWN_GRIDS.get(space_tier, []):
@@ -842,7 +842,7 @@ def _map_data_blob(space_tier: str) -> str:
 
 
 # ---------------------------------------------------------------------------
-# 生成
+# Generation
 # ---------------------------------------------------------------------------
 
 def _character_params(
@@ -875,25 +875,25 @@ def _character_params(
 
 
 def forge_sce_text(prescription: ForgePrescription, *, name: str) -> bytes:
-    """从处方生成 .sce 字节（UTF-8 无 BOM、CRLF，与真实 .sce 一致）。只生成不写盘。"""
+    """Generate .sce bytes from a prescription (UTF-8 without BOM, CRLF, matching real .sce files). Only generates; does not write to disk."""
     if prescription.space_tier not in ("narrow", "medium", "wide", "none"):
-        raise ForgeError(f"未知空间分布档: {prescription.space_tier!r}")
+        raise ForgeError(f"Unknown spatial distribution tier: {prescription.space_tier!r}")
     if prescription.difficulty_tier < 1:
-        raise ForgeError(f"难度档必须 >=1，收到 {prescription.difficulty_tier}")
+        raise ForgeError(f"Difficulty tier must be >=1, got {prescription.difficulty_tier}")
     if prescription.bot_instances < 1:
-        raise ForgeError(f"bot 实例数必须 >=1，收到 {prescription.bot_instances}")
+        raise ForgeError(f"bot instance count must be >=1, got {prescription.bot_instances}")
     if prescription.disable_character_collision and prescription.bot_instances < 2:
         raise ForgeError(
-            "disable_character_collision 是同屏多靶纪律（generation-rules v0.3 纪律 22）："
-            f"仅对同屏 >=2 靶有意义，收到 bot_instances={prescription.bot_instances}"
+            "disable_character_collision is the multi-target on-screen discipline (generation-rules v0.3 discipline 22): "
+            f"it only makes sense for >=2 on-screen targets, got bot_instances={prescription.bot_instances}"
         )
 
     bots = [f"{_TARGET_BOT}.bot"] * prescription.bot_instances
     if prescription.lock_fov_s5:
-        # S5 基准型 FOV 头：6/6 在库 S5 场景实测 103–140 Clamped Horizontal（纪律 19）
+        # S5 baseline FOV header: 6/6 in-library S5 scenarios measured 103–140 Clamped Horizontal (discipline 19)
         fov_params = {"lock_fov_range": "true", "locked_fov_min": "103.0", "locked_fov_max": "140.0"}
     else:
-        # 默认不锁：60/120 是 lock=false 的模板默认对（写了未启用，勿当特化档引用）
+        # Unlocked by default: 60/120 is the lock=false template default pair (written but not enabled; do not cite it as a specialized tier)
         fov_params = {"lock_fov_range": "false", "locked_fov_min": "60.0", "locked_fov_max": "120.0"}
     header_params = {
         "name": name,
@@ -920,12 +920,12 @@ def forge_sce_text(prescription: ForgePrescription, *, name: str) -> bytes:
         "difficulty_tag": "3",
         "description": (
             prescription.description
-            or f"Aiming Cookie 处方场景 {prescription.rule_id} "
-               f"{prescription.tier_label}档（sce_forge）"
+            or f"Aiming Cookie prescription scenario {prescription.rule_id} "
+               f"Tier {prescription.tier_label} (sce_forge)"
         ),
     }
 
-    fb = prescription.fb_time_change or (1.5, 1.5)  # 模板默认档（不处方时）
+    fb = prescription.fb_time_change or (1.5, 1.5)  # template default tier (when not prescribed)
     dodge_params = {
         "max_target_distance": _num(prescription.target_distance[1]),
         "min_target_distance": _num(prescription.target_distance[0]),
@@ -974,7 +974,7 @@ def forge_sce_text(prescription: ForgePrescription, *, name: str) -> bytes:
         weapon_names=f"{_WEAPON_PROFILE};;;;;;;",
         respawn=(0.1, 0.1),
         movement_type="Base",
-        max_speed=0.0,   # 站桩站位（1w6ts 玩家角色同形态）
+        max_speed=0.0,   # stationary stance (same form as the 1w6ts player character)
         acceleration=0.0,
         bb_type="Cylindrical",
         bb_height=185.0,
@@ -985,7 +985,7 @@ def forge_sce_text(prescription: ForgePrescription, *, name: str) -> bytes:
         regen_delay=0.0,
         gravity=0.0,
         jump_velocity=0.0,
-        disable_collision=False,   # 玩家角色恒 false（S5 真实文件同值）
+        disable_collision=False,   # always false for the player character (same value as the real S5 files)
     )
 
     parts = [_render(_HEADER_TEMPLATE, header_params)]
@@ -998,18 +998,18 @@ def forge_sce_text(prescription: ForgePrescription, *, name: str) -> bytes:
         ("Weapon Profile", _render(_WEAPON_PROFILE_TEMPLATE, weapon_params)),
     ):
         parts.append(f"[{section_name}]\r\n{body}")
-    # 全档位一律内嵌地图：KovaaK 不做 MapName 回退（2026-10-08 真机证实——
-    # 无 [Map Data] 的场景进入后空场），none 档嵌的是 0 靶位出生点的空房间。
+    # Every tier embeds the map: KovaaK does no MapName fallback (confirmed on a real machine 2026-10-08 —
+    # a scenario without [Map Data] loads into an empty level); the none tier embeds an empty room with 0 target spawn points.
     parts.append(_map_data_blob(prescription.space_tier))
     return ("\r\n\r\n".join(parts) + "\r\n").encode("utf-8")
 
 
 # ---------------------------------------------------------------------------
-# dry-run 自检（铁律）：生成字节 → sce_reading 回读 → 逐键比对处方
+# Dry-run self-check (iron rule): generated bytes → sce_reading read-back → per-key comparison against the prescription
 # ---------------------------------------------------------------------------
 
 def self_check(data: bytes, prescription: ForgePrescription, *, name: str) -> dict[str, Any]:
-    """回读比对。全对 → 报告 dict（ok=True）；任何一键不符 → SelfCheckError 带明细。"""
+    """Read-back comparison. All match → report dict (ok=True); any key mismatch → SelfCheckError with details."""
     checks: list[dict[str, Any]] = []
 
     def check(key: str, expected: Any, actual: Any) -> None:
@@ -1019,19 +1019,19 @@ def self_check(data: bytes, prescription: ForgePrescription, *, name: str) -> di
     descriptor = sce_reading.build_scenario_reading_descriptor(data, display_name=name)
     if descriptor["availability"] != "available":
         raise SelfCheckError(
-            f"[{name}] 回读失败（availability={descriptor['availability']}，"
-            f"reason={descriptor.get('reason')}）；未写盘"
+            f"[{name}] read-back failed (availability={descriptor['availability']}, "
+            f"reason={descriptor.get('reason')}); not written to disk"
         )
 
     facts = descriptor["parameter_facts"]
     check("bot_count", prescription.bot_instances, facts["bot_count"])
     targets = facts["targets"]
     if not targets:
-        raise SelfCheckError(f"[{name}] 回读无活动靶配置；未写盘")
+        raise SelfCheckError(f"[{name}] read-back has no active target config; not written to disk")
     character = targets[0]["character"] or {}
     dodge = targets[0]["dodge"] or {}
 
-    # —— 靶参数（Character Profile）——
+    # —— Target parameters (Character Profile) ——
     check("target.main_bb_radius", float(prescription.target_radius), character.get("main_bb_radius"))
     check(
         "target.main_bb_type",
@@ -1051,12 +1051,12 @@ def self_check(data: bytes, prescription: ForgePrescription, *, name: str) -> di
         [float(prescription.target_respawn[0]), float(prescription.target_respawn[1])],
         character.get("respawn_delay_s"),
     )
-    # 注：sce_reading 事实层未暴露的键不入回读比对面（HealthRegenDelay 先例），
-    # 由 tests/test_sce_forge.py 文本级断言覆盖：HealthRegenDelay、ScorePerHit、
-    # AmmoPerShot、LockFOVRange 系（103–140 Clamped Horizontal）、
-    # DisableCharacterCollision。
+    # Note: keys not exposed by the sce_reading fact layer are not part of the read-back comparison surface (HealthRegenDelay precedent);
+    # they are covered by text-level assertions in tests/test_sce_forge.py: HealthRegenDelay, ScorePerHit,
+    # AmmoPerShot, the LockFOVRange family (103–140 Clamped Horizontal),
+    # DisableCharacterCollision.
 
-    # —— 变向（Dodge Profile）——
+    # —— Direction change (Dodge Profile) ——
     check("dodge.toggle_left_right", prescription.toggle_left_right, dodge.get("toggle_left_right"))
     check(
         "dodge.lr_time_change",
@@ -1075,7 +1075,7 @@ def self_check(data: bytes, prescription: ForgePrescription, *, name: str) -> di
         dodge.get("target_distance"),
     )
 
-    # —— 武器（玩家武器链）——
+    # —— Weapon (player weapon chain) ——
     weapon = facts["player_weapon"] or {}
     check("weapon.category", prescription.weapon_category, weapon.get("category"))
     check(
@@ -1096,7 +1096,7 @@ def self_check(data: bytes, prescription: ForgePrescription, *, name: str) -> di
         weapon.get("headshot_multiplier"),
     )
 
-    # —— 计分（header）——
+    # —— Scoring (header) ——
     scoring = facts["scoring"]
     check("scoring.score_per_kill", float(prescription.score_per_kill), scoring["score_per_kill"])
     check("scoring.score_per_damage", float(prescription.score_per_damage), scoring["score_per_damage"])
@@ -1117,7 +1117,7 @@ def self_check(data: bytes, prescription: ForgePrescription, *, name: str) -> di
     check("scoring.timelimit", float(prescription.timelimit), scoring["time_limit_s"])
     check("scoring.timescale", float(prescription.timescale), scoring["timescale"])
 
-    # —— 空间分布档（D6）——
+    # —— Spatial distribution tier (D6) ——
     space = descriptor["space"]
     if prescription.space_tier == "none":
         check("space.basis", "dodge_target_distance", space["basis"])
@@ -1130,11 +1130,11 @@ def self_check(data: bytes, prescription: ForgePrescription, *, name: str) -> di
         expected_span = _GRID_EXPECTED_SPAN[prescription.space_tier]
         check("space.tier", prescription.space_tier, space["tier"])
         check("space.max_span_uu", expected_span, space["max_span_uu"])
-        # 玩家原点出生点 + 网格去重后的靶位点（原点不重复算，与 _map_data_blob 写侧一致）
+        # Player origin spawn point + deduplicated grid target spots (the origin is not counted twice, consistent with the _map_data_blob write side)
         grid_points = [p for p in _SPAWN_GRIDS[prescription.space_tier] if p != (0.0, 0.0)]
         check("space.spawn_count", len(grid_points) + 1, space["spawn_count"])
 
-    # —— 训练语义闭环（生成器×读回器互证）——
+    # —— Training-semantics closed loop (generator × reader mutual verification) ——
     check("training.semantics", prescription.expected_semantics, descriptor["training"]["semantics"])
 
     failed = [c for c in checks if not c["ok"]]
@@ -1156,10 +1156,10 @@ def self_check(data: bytes, prescription: ForgePrescription, *, name: str) -> di
     }
     if failed:
         detail = "\n".join(
-            f"  {c['key']}: 预期 {c['expected']!r} ≠ 实际 {c['actual']!r}" for c in failed
+            f"  {c['key']}: expected {c['expected']!r} ≠ actual {c['actual']!r}" for c in failed
         )
         raise SelfCheckError(
-            f"[{name}] 自检 {len(failed)}/{len(checks)} 项不符，字节未放行：\n{detail}"
+            f"[{name}] self-check: {len(failed)}/{len(checks)} items mismatched, bytes not released:\n{detail}"
         )
     return report
 
@@ -1167,60 +1167,60 @@ def self_check(data: bytes, prescription: ForgePrescription, *, name: str) -> di
 def forge_sce_text_checked(
     prescription: ForgePrescription, *, name: str
 ) -> tuple[bytes, dict[str, Any]]:
-    """生成 + 自检一体入口：自检不过直接 raise（供调用方在写盘前使用）。"""
+    """Generate + self-check in one entry point: a failed self-check raises directly (for callers to use before writing to disk)."""
     data = forge_sce_text(prescription, name=name)
     report = self_check(data, prescription, name=name)
     return data, report
 
 
 # ---------------------------------------------------------------------------
-# 命名规范（AC- 前缀；三候选样式）
+# Naming convention (AC- prefix; three candidate styles)
 # ---------------------------------------------------------------------------
 
-#: rule_id → (ASCII 短码, 中文名)。中文基名即 ForgePrescription.name。
+#: rule_id → (ASCII short code, readable name). The readable base name is ForgePrescription.name.
 RULE_LABELS: dict[str, tuple[str, str]] = {
-    "R1.1": ("VarResp", "变向响应"),
-    "R2.1": ("UniStrafe", "单向平滑"),
-    "R3.6": ("SpaceWide", "空间拉枪"),
-    "R4.1": ("MicroDrift", "微调慢漂"),
-    "R9.3": ("RegenPress", "回血压输出"),
-    "R8.3": ("SurvTime", "生存计分"),
-    # v0.3 新增：R9.5=gauntlet 计时器；R4.1-IR=R4.1 弹药经济的官方改良换弹变体
-    # （-IR 后缀锚定 R4.1/纪律 10 三键辨析，非独立新规则编号）
-    "R9.5": ("Gauntlet", "gauntlet 计时"),
-    "R4.1-IR": ("ImprReload", "改良换弹"),
+    "R1.1": ("VarResp", "Reactive Change"),
+    "R2.1": ("UniStrafe", "One-Way Smooth"),
+    "R3.6": ("SpaceWide", "Wide-Space Flicks"),
+    "R4.1": ("MicroDrift", "Micro-Adjust Slow Drift"),
+    "R9.3": ("RegenPress", "Regen Pressure"),
+    "R8.3": ("SurvTime", "Survival Scoring"),
+    # New in v0.3: R9.5 = gauntlet timer; R4.1-IR = the official improved-reload variant of R4.1's ammo economy
+    # (the -IR suffix anchors to the R4.1/discipline 10 three-key distinction; not an independent new rule number)
+    "R9.5": ("Gauntlet", "Gauntlet Timer"),
+    "R4.1-IR": ("ImprReload", "Improved Reload"),
 }
 
 _NAMING_NOTES = {
-    "code": "ASCII 短码（AC-VarResp-A1）：KovaaK 列表按字母序聚在 AC- 前缀下，"
-            "与现有产品场景名正则（^[A-Za-z0-9][A-Za-z0-9 _.-]*$）兼容，检索/遥测最稳。",
-    "cn_tier": "中文+档位（AC 变向响应 A1档）：KovaaK 列表里一眼可读规则与难度，"
-               "同名重复生成会冲突（需先删旧档）。",
-    "cn_dated": "中文+档位+日期（AC 变向响应 A1档·20261007）：同处方可重复生成不互撞，"
-                "列表按日期区分训练批次。",
+    "code": "ASCII short code (AC-VarResp-A1): the KovaaK list groups these alphabetically under the AC- prefix; "
+            "compatible with the existing product scenario-name regex (^[A-Za-z0-9][A-Za-z0-9 _.-]*$), the most robust for search/telemetry.",
+    "cn_tier": "Readable name + tier (AC Reactive Change Tier A1): rule and difficulty readable at a glance in the KovaaK list; "
+               "regenerating the same name conflicts (delete the old file first).",
+    "cn_dated": "Readable name + tier + date (AC Reactive Change Tier A1·20261007): the same prescription can be regenerated without collisions; "
+                "the list separates training batches by date.",
 }
 
 
 def naming_scheme(
     candidate: ForgePrescription, style: str = "code", *, date: date_cls | None = None
 ) -> str:
-    """处方 → KovaaK 显示名（= .sce 文件名 stem）。默认 code 样式。"""
-    code, cn = RULE_LABELS.get(candidate.rule_id, ("Custom", candidate.name or "处方"))
+    """Prescription → KovaaK display name (= .sce file-name stem). The default is the code style."""
+    code, cn = RULE_LABELS.get(candidate.rule_id, ("Custom", candidate.name or "Prescription"))
     tier = candidate.tier_label
     if style == "code":
         return f"{AC_PREFIX}-{code}-{tier}"
     if style == "cn_tier":
-        return f"{AC_PREFIX} {cn} {tier}档"
+        return f"{AC_PREFIX} {cn} Tier {tier}"
     if style == "cn_dated":
         day = date or date_cls.today()
-        return f"{AC_PREFIX} {cn} {tier}档·{day:%Y%m%d}"
-    raise ForgeError(f"未知命名样式: {style!r}（可选 code / cn_tier / cn_dated）")
+        return f"{AC_PREFIX} {cn} Tier {tier}·{day:%Y%m%d}"
+    raise ForgeError(f"Unknown naming style: {style!r} (options: code / cn_tier / cn_dated)")
 
 
 def naming_candidates(
     candidate: ForgePrescription, *, date: date_cls | None = None
 ) -> list[dict[str, str]]:
-    """三个候选命名样例（code / cn_tier / cn_dated），各附 KovaaK 列表效果说明。"""
+    """Three candidate naming samples (code / cn_tier / cn_dated), each with a note on how it looks in the KovaaK list."""
     return [
         {"style": style, "name": naming_scheme(candidate, style, date=date), "note": _NAMING_NOTES[style]}
         for style in ("code", "cn_tier", "cn_dated")
@@ -1228,17 +1228,17 @@ def naming_candidates(
 
 
 # ---------------------------------------------------------------------------
-# 写入
+# Writing
 # ---------------------------------------------------------------------------
 
 def _resolve_scenarios_dir(
     *, scenarios_dir: Path | str | None, install_dir: Path | str | None
 ) -> Path:
-    """目录来源优先级：显式 scenarios_dir > 显式 install_dir > KOVAAK_INSTALL_DIR env。
+    """Directory source priority: explicit scenarios_dir > explicit install_dir > KOVAAK_INSTALL_DIR env.
 
-    不做任何机器路径硬编码；安装根→场景目录的 join 与
-    sce_reading.read_scenario_reading_from_dirs 的现有发现逻辑同规。Coach 接线层
-    传 webapp.backend.config.resolve_kovaak_install_dir() 的结果即可。
+    No machine paths are hardcoded; the install root → scenario directory join follows
+    the existing discovery logic of sce_reading.read_scenario_reading_from_dirs. The Coach wiring layer
+    just passes the result of webapp.backend.config.resolve_kovaak_install_dir().
     """
     if scenarios_dir:
         return Path(scenarios_dir)
@@ -1249,19 +1249,19 @@ def _resolve_scenarios_dir(
             root = Path(override)
     if root is None:
         raise ForgeWriteError(
-            "未提供 KovaaK 场景目录来源：请传 scenarios_dir 或 install_dir"
-            "（Coach 接线层传 config.resolve_kovaak_install_dir() 的结果），"
-            "或设置 KOVAAK_INSTALL_DIR 环境变量"
+            "No KovaaK scenario directory source provided: pass scenarios_dir or install_dir "
+            "(the Coach wiring layer passes the result of config.resolve_kovaak_install_dir()), "
+            "or set the KOVAAK_INSTALL_DIR environment variable"
         )
     return root / _SCENARIOS_SUBPATH
 
 
 def _ensure_bot_file(scenarios_dir: Path) -> Path | None:
-    """确保 Bots/<_TARGET_BOT>.bot 存在（缺失才写，绝不覆盖）。
+    """Ensure Bots/<_TARGET_BOT>.bot exists (written only if missing, never overwritten).
 
-    .sce 的 AddedBots 按 bot 文件名解析到 <install>/FPSAimTrainer/Saved/SaveGames/Bots/；
-    用户机器上没有该文件时场景无法构建（2026-10-10 真机教训的同族风险）。
-    返回写入路径；已存在返回 None。
+    The .sce's AddedBots resolve by bot file name to <install>/FPSAimTrainer/Saved/SaveGames/Bots/;
+    when the user's machine lacks this file the scenario cannot be built (the same family of risk as the 2026-10-10 real-machine lesson).
+    Returns the written path; returns None if it already exists.
     """
     bots_dir = scenarios_dir.parent / "Bots"
     bot_path = bots_dir / f"{_TARGET_BOT}.bot"
@@ -1280,11 +1280,11 @@ def forge_and_write(
     name_style: str = "code",
     date: date_cls | None = None,
 ) -> dict[str, Any]:
-    """生成 → 回读自检 → 写入 KovaaK 场景目录（AC- 前缀命名，已存在拒绝覆盖）。
+    """Generate → read-back self-check → write into the KovaaK scenario directory (AC- prefix naming; refuses to overwrite existing files).
 
-    顺带确保引用的 Bots/<_TARGET_BOT>.bot 存在（缺失才写）。
-    返回 ``{"path", "name", "self_check_report", "bot_file_written"}``。
-    任何一步失败都不产生场景文件。
+    Also ensures the referenced Bots/<_TARGET_BOT>.bot exists (written only if missing).
+    Returns ``{"path", "name", "self_check_report", "bot_file_written"}``.
+    A failure at any step produces no scenario file.
     """
     name = naming_scheme(prescription, name_style, date=date)
     data, report = forge_sce_text_checked(prescription, name=name)
@@ -1293,8 +1293,8 @@ def forge_and_write(
     path = target_dir / f"{name}.sce"
     if path.exists():
         raise ForgeWriteError(
-            f"拒绝覆盖已存在的场景文件：{path}（如需更换请先手动删除旧档，"
-            "生成器不做静默覆盖）"
+            f"Refusing to overwrite an existing scenario file: {path} (to replace it, delete the old file manually first; "
+            "the generator never overwrites silently)"
         )
     target_dir.mkdir(parents=True, exist_ok=True)
     path.write_bytes(data)
@@ -1308,22 +1308,22 @@ def forge_and_write(
 
 
 # ---------------------------------------------------------------------------
-# 内置配方书规则（generation-rules.md v0.3 拷贝改写；出处见各函数注释）
+# Built-in recipe-book rules (copied and adapted from generation-rules.md v0.3; sources in each function's comments)
 # ---------------------------------------------------------------------------
 
 def forge_R1_1(difficulty_tier: int = 1) -> ForgePrescription:
-    """R1.1 变向密度降档（跟不上变向的第一处方）。
+    """R1.1 direction-change density step-down (the first prescription for failing to keep up with direction changes).
 
-    出处：generation-rules v0.3 G1/R1.1【坐实链 C60】【档位统计 -0.1s/档 主导语法】。
-    骨架典型值（Humanoid Strafe / Ground Plaza / rA STRAFETRACK）：MinLR 0.4/MaxLR 0.8
-    起步、每档 -0.1s 递进；HP300+伤害计分让"在靶时间"成为唯一得分路径；
-    受击变向 false 保节奏纯净（纪律 4：不用运行时自适应）。
-    速度/加速骨架未指定 → 取 tracking 中速带 v1100（D2 p50）+ 常用 a9000。
+    Source: generation-rules v0.3 G1/R1.1 [confirmed chain C60] [tier stats: -0.1s/tier dominant syntax].
+    Typical skeleton values (Humanoid Strafe / Ground Plaza / rA STRAFETRACK): start at MinLR 0.4/MaxLR 0.8,
+    progressing -0.1s per tier; HP300 + damage scoring make "time on target" the only scoring path;
+    direction change on hit = false keeps the rhythm pure (discipline 4: no runtime adaptation).
+    Speed/acceleration skeleton unspecified → use the tracking mid-speed band v1100 (D2 p50) + the common a9000.
     """
     return ForgePrescription(
         name=RULE_LABELS["R1.1"][1],
         rule_id="R1.1",
-        domain="变向响应",
+        domain="Reactive Change",
         difficulty_tier=difficulty_tier,
         target_radius=45.0,
         target_shape="Spheroid",
@@ -1336,34 +1336,34 @@ def forge_R1_1(difficulty_tier: int = 1) -> ForgePrescription:
         weapon_category="FullyAuto",
         time_between_shots=0.01,
         damage_per_shot=1.0,
-        score_per_damage=3.0,      # ScorePerDamage=3+Win1000 = tracking 打分标准型（纪律 7）
+        score_per_damage=3.0,      # ScorePerDamage=3+Win1000 = standard tracking scoring type (discipline 7)
         score_to_win=1000.0,
-        timelimit=60.0,            # 60s 基准（纪律 6）
-        space_tier="none",         # tracking 半数无出生网格（D6）
+        timelimit=60.0,            # 60s baseline (discipline 6)
+        space_tier="none",         # half of tracking scenarios have no spawn grid (D6)
         game_tag="Tracking",
         aim_type_tag="Tracking",
         aim_sub_type_tag="Reactivity",
         description=(
-            f"Aiming Cookie R1.1 变向阶梯 A{difficulty_tier}档："
-            f"LR {_lr_ladder((0.4, 0.8), difficulty_tier)} 每档-0.1s；"
-            "伤害计分3.0/Win1000；hp300 r45 v1100。出处 generation-rules v0.3 R1.1"
+            f"Aiming Cookie R1.1 direction-change ladder Tier A{difficulty_tier}: "
+            f"LR {_lr_ladder((0.4, 0.8), difficulty_tier)} -0.1s per tier; "
+            "damage scoring 3.0/Win1000; hp300 r45 v1100. Source: generation-rules v0.3 R1.1"
         ),
         expected_semantics="continuous_tracking",
     )
 
 
 def forge_R2_1(difficulty_tier: int = 1) -> ForgePrescription:
-    """R2.1 单向化（删除变向变量）。
+    """R2.1 one-way conversion (remove the direction-change variable).
 
-    出处：generation-rules v0.3 G2/R2.1【坐实链 C51 Smooth Thin LR1000-1000 / SYW】。
-    长周期档 LR 1000-1000 把变向变量删掉，误差只剩速度匹配与张力。
-    阶梯不适用（变向已删除，tier 只作标记）；血量取 SYW 变体 hp200（Thin 系 hp1
-    一发杀会引入击杀重置干扰，取同规则 SYW 形态）。
+    Source: generation-rules v0.3 G2/R2.1 [confirmed chain C51 Smooth Thin LR1000-1000 / SYW].
+    The long-period tier LR 1000-1000 removes the direction-change variable, leaving only speed matching and tension as error sources.
+    The ladder does not apply (direction changes are removed; tier is only a label); health uses the SYW variant hp200 (the Thin family's hp1
+    one-shot kill would introduce kill-reset interference, so the SYW form of the same rule is used).
     """
     return ForgePrescription(
         name=RULE_LABELS["R2.1"][1],
         rule_id="R2.1",
-        domain="平滑跟枪",
+        domain="Smooth Tracking",
         difficulty_tier=difficulty_tier,
         target_radius=20.0,
         target_shape="Spheroid",
@@ -1371,7 +1371,7 @@ def forge_R2_1(difficulty_tier: int = 1) -> ForgePrescription:
         target_max_health=200.0,
         target_max_speed=850.0,
         target_acceleration=9000.0,
-        lr_time_change=(1000.0, 1000.0),   # 长周期档写法；60/99 同义
+        lr_time_change=(1000.0, 1000.0),   # long-period tier notation; 60/99 are equivalent
         target_distance=(750.0, 2500.0),
         weapon_category="FullyAuto",
         time_between_shots=0.01,
@@ -1383,68 +1383,68 @@ def forge_R2_1(difficulty_tier: int = 1) -> ForgePrescription:
         aim_type_tag="Tracking",
         aim_sub_type_tag="Smoothness",
         description=(
-            "Aiming Cookie R2.1 单向化：LR 1000-1000 删除变向变量，"
-            "只考速度匹配与张力。出处 generation-rules v0.3 R2.1（C51/SYW）"
+            "Aiming Cookie R2.1 one-way: LR 1000-1000 removes the direction-change variable, "
+            "testing only speed matching and tension. Source: generation-rules v0.3 R2.1 (C51/SYW)"
         ),
         expected_semantics="continuous_tracking",
     )
 
 
 def forge_R3_6(difficulty_tier: int = 1) -> ForgePrescription:
-    """R3.6 空间分布分岔——宽分布分支（拉枪链）。
+    """R3.6 spatial distribution fork — wide-distribution branch (long-flick chains).
 
-    出处：generation-rules v0.3 G3/R3.6【档位统计 space_axis_stats；坐实链 C22】。
-    宽分布（span>1500uu）小靶=长距离拉枪链考纲；载体形态取 1wall 6targets small
-    （hp1 一发杀+kill10×准确率乘算+6 靶位+SemiAuto 0.1s 点击计价），
-    出生网格 span 1840uu（1w6ts 系 1856–1920 同档）。LR 阶梯对静态靶惰性
-    （MaxSpeed=0 变向不生效），保留 Mimic 形态基档。
+    Source: generation-rules v0.3 G3/R3.6 [tier stats space_axis_stats; confirmed chain C22].
+    Wide distribution (span>1500uu) + small targets = the long-distance flick-chain syllabus; the carrier form is 1wall 6targets small
+    (hp1 one-shot kill + kill10×accuracy multiplier + 6 target spots + SemiAuto 0.1s click pricing),
+    spawn-grid span 1840uu (same tier as the 1w6ts family's 1856–1920). The LR ladder is inert for static targets
+    (MaxSpeed=0, direction changes have no effect); the Mimic base-tier form is kept.
     """
     return ForgePrescription(
         name=RULE_LABELS["R3.6"][1],
         rule_id="R3.6",
-        domain="静态定位",
+        domain="Static Positioning",
         difficulty_tier=difficulty_tier,
         target_radius=60.0,
         target_shape="Spheroid",
         target_height=120.0,
-        target_max_health=1.0,     # 一发杀档（纪律 8：hp1 配 dmg1）
+        target_max_health=1.0,     # one-shot-kill tier (discipline 8: hp1 paired with dmg1)
         target_max_speed=0.0,
         target_acceleration=0.0,
-        lr_time_change=_lr_ladder((0.2, 0.5), difficulty_tier),  # 惰性（静态靶）
-        target_distance=(750.0, 2500.0),   # 1w6ts Mimic 带（与网格距离一致）
+        lr_time_change=_lr_ladder((0.2, 0.5), difficulty_tier),  # inert (static target)
+        target_distance=(750.0, 2500.0),   # 1w6ts Mimic band (consistent with grid distances)
         weapon_category="SemiAuto",
         time_between_shots=0.1,
         damage_per_shot=1.0,
         score_per_kill=10.0,
-        score_to_win=1.0,          # 无终点计时赛写法（纪律 11）
-        score_mult_accuracy=True,  # kill10×准确率：落点质量计价
+        score_to_win=1.0,          # no-finish timed-run notation (discipline 11)
+        score_mult_accuracy=True,  # kill10×accuracy: prices landing quality
         timelimit=60.0,
-        space_tier="wide",         # 宽分布=拉枪链考纲（span 1840 > 1500）
-        bot_instances=6,           # 1w6ts AddedBots 6 靶形态
+        space_tier="wide",         # wide distribution = long-flick-chain syllabus (span 1840 > 1500)
+        bot_instances=6,           # 1w6ts AddedBots 6-target form
         game_tag="Mouse Control",
         aim_type_tag="Clicking",
         aim_sub_type_tag="Precision",
         description=(
-            "Aiming Cookie R3.6 空间分岔·宽分布：span1840 拉枪链+kill10×准确率+一发杀。"
-            "出处 generation-rules v0.3 R3.6（C22/1w6ts 形态）"
+            "Aiming Cookie R3.6 spatial fork · wide distribution: span1840 long-flick chains + kill10×accuracy + one-shot kill. "
+            "Source: generation-rules v0.3 R3.6 (C22/1w6ts form)"
         ),
         expected_semantics="static_clicking",
     )
 
 
 def forge_R4_1(difficulty_tier: int = 1) -> ForgePrescription:
-    """R4.1 纯指尖场（慢漂+多发杀+限弹杀后回弹）。
+    """R4.1 pure fingertip scenario (slow drift + multi-hit kills + limited ammo with post-kill refund).
 
-    出处：generation-rules v0.3 G4/R4.1【坐实链 C123/XN42 Floating Heads Timing
-    400%】。LR 10-10 单向慢漂 + v300/a100000 即停即走 + r20/hp36 多发杀 +
-    mag3+AmmoReloadedOnKill=3（弹药击杀回弹真键）——微调窗口被计分结构强制存在。
-    空间分布按 R4.5 纪律取窄网格（微调场默认窄分布形态，Reactive Flick
-    dist 0/0 形态）；击杀计分取最小 kill1。
+    Source: generation-rules v0.3 G4/R4.1 [confirmed chain C123/XN42 Floating Heads Timing
+    400%]. LR 10-10 one-way slow drift + v300/a100000 instant stop-and-go + r20/hp36 multi-hit kills +
+    mag3+AmmoReloadedOnKill=3 (the real ammo-refund-on-kill key) — the scoring structure forces a micro-adjustment window to exist.
+    Spatial distribution uses a narrow grid per the R4.5 discipline (micro-adjustment scenarios default to a narrow-distribution form, the Reactive Flick
+    dist 0/0 form); kill scoring uses the minimum kill1.
     """
     return ForgePrescription(
         name=RULE_LABELS["R4.1"][1],
         rule_id="R4.1",
-        domain="微调",
+        domain="Micro Adjust",
         difficulty_tier=difficulty_tier,
         target_radius=20.0,
         target_shape="Spheroid",
@@ -1453,7 +1453,7 @@ def forge_R4_1(difficulty_tier: int = 1) -> ForgePrescription:
         target_max_speed=300.0,
         target_acceleration=100000.0,
         lr_time_change=_lr_ladder((10.0, 10.0), difficulty_tier),
-        target_distance=(0.0, 0.0),   # 窄网格形态：靶位全由出生网格承担（Reactive Flick 同款）
+        target_distance=(0.0, 0.0),   # narrow-grid form: target spots come entirely from the spawn grid (same as Reactive Flick)
         weapon_category="SemiAuto",
         time_between_shots=0.1,
         damage_per_shot=1.0,
@@ -1461,31 +1461,31 @@ def forge_R4_1(difficulty_tier: int = 1) -> ForgePrescription:
         ammo_reloaded_on_kill=3,
         score_per_kill=1.0,
         timelimit=60.0,
-        space_tier="narrow",          # 窄簇 span 240 < 500（R4.5 纪律）
+        space_tier="narrow",          # narrow cluster span 240 < 500 (R4.5 discipline)
         game_tag="Mouse Control",
         aim_type_tag="Clicking",
         aim_sub_type_tag="Micro Adjust",
         description=(
-            "Aiming Cookie R4.1 纯指尖场：LR10-10 慢漂+r20/hp36 多发杀+mag3 杀后回弹3。"
-            "出处 generation-rules v0.3 R4.1（C123 FHT 形态）"
+            "Aiming Cookie R4.1 pure fingertip scenario: LR10-10 slow drift + r20/hp36 multi-hit kills + mag3 with refund 3 per kill. "
+            "Source: generation-rules v0.3 R4.1 (C123 FHT form)"
         ),
         expected_semantics="dynamic_clicking",
     )
 
 
 def forge_R9_3(difficulty_tier: int = 1) -> ForgePrescription:
-    """R9.3 回血压输出密度（持续性计价）。
+    """R9.3 regen-pressure output density (sustained pricing).
 
-    出处：generation-rules v0.3 G9/R9.3【坐实键值 C81/KL20/KL46，原册 0.3s 笔误
-    已修正】。真实键值：HealthRegenDelay=0.03s + HealthRegenPerSec=62.5/s +
-    hp55/r27.5（domiSwitch Easy）——回血快于单发伤害就必须连续命中。
-    运动/计分骨架未指定 → tracking 标准型（v700 + ScorePerDamage3+Win1000 +
-    全自动激光），LR 阶梯同 R1.1 语法。
+    Source: generation-rules v0.3 G9/R9.3 [confirmed key values C81/KL20/KL46; the original manual's 0.3s typo
+    has been corrected]. Real key values: HealthRegenDelay=0.03s + HealthRegenPerSec=62.5/s +
+    hp55/r27.5 (domiSwitch Easy) — when regen outpaces single-shot damage, hits must be continuous.
+    Movement/scoring skeleton unspecified → standard tracking type (v700 + ScorePerDamage3+Win1000 +
+    full-auto laser), LR ladder with the same syntax as R1.1.
     """
     return ForgePrescription(
         name=RULE_LABELS["R9.3"][1],
         rule_id="R9.3",
-        domain="压力与节奏",
+        domain="Pressure & Pacing",
         difficulty_tier=difficulty_tier,
         target_radius=27.5,
         target_shape="Spheroid",
@@ -1508,31 +1508,31 @@ def forge_R9_3(difficulty_tier: int = 1) -> ForgePrescription:
         aim_type_tag="Tracking",
         aim_sub_type_tag="Reactivity",
         description=(
-            "Aiming Cookie R9.3 回血压输出：hp55+回血0.03s/62.5每秒（真实键值，"
-            "原册0.3s系笔误），停顿即见回血缺口。出处 generation-rules v0.3 R9.3"
+            "Aiming Cookie R9.3 regen pressures output: hp55 + regen 0.03s/62.5 per second (real key values; "
+            "the original manual's 0.3s was a typo); any pause shows a regen gap. Source: generation-rules v0.3 R9.3"
         ),
         expected_semantics="continuous_tracking",
     )
 
 
 def forge_R8_3(difficulty_tier: int = 1) -> ForgePrescription:
-    """R8.3 生存型计分（反应跟枪基础）。
+    """R8.3 survival-type scoring (reactive-tracking foundation).
 
-    出处：generation-rules v0.3 G8/R8.3【坐实链 KL12/C60 Ground Plaza
-    ScorePerTime；档位统计 时间×1+Win1000】。ScorePerTime=1.0+ScoreToWin=1000+
-    无敌靶多 bot——离开=立即停分，考"持续接触"。
-    运动/靶参数取 Ground Plaza 形态的 tracking 中速带基档；3 bot 同屏
-    （多 bot=视线分配变异位，D6 补遗）；空间取中等网格。
+    Source: generation-rules v0.3 G8/R8.3 [confirmed chain KL12/C60 Ground Plaza
+    ScorePerTime; tier stats time×1+Win1000]. ScorePerTime=1.0+ScoreToWin=1000+
+    invincible multi-bot targets — leaving = scoring stops immediately; tests "sustained contact".
+    Movement/target parameters use the tracking mid-speed base tier of the Ground Plaza form; 3 bots on screen
+    (multiple bots = the gaze-allocation variation slot, D6 addendum); space uses a medium grid.
     """
     return ForgePrescription(
         name=RULE_LABELS["R8.3"][1],
         rule_id="R8.3",
-        domain="读靶",
+        domain="Target Reading",
         difficulty_tier=difficulty_tier,
         target_radius=45.0,
         target_shape="Spheroid",
         target_height=90.0,
-        target_max_health=300.0,   # 无敌靶，血量不参与结算
+        target_max_health=300.0,   # invincible target; health takes no part in scoring
         target_max_speed=1100.0,
         target_acceleration=9000.0,
         lr_time_change=_lr_ladder((0.4, 0.8), difficulty_tier),
@@ -1550,127 +1550,127 @@ def forge_R8_3(difficulty_tier: int = 1) -> ForgePrescription:
         aim_type_tag="Tracking",
         aim_sub_type_tag="Reactivity",
         description=(
-            "Aiming Cookie R8.3 生存型计分：ScorePerTime1.0+Win1000+无敌靶，"
-            "离开=停分。出处 generation-rules v0.3 R8.3（Ground Plaza 形态）"
+            "Aiming Cookie R8.3 survival-type scoring: ScorePerTime1.0 + Win1000 + invincible targets; "
+            "leaving = scoring stops. Source: generation-rules v0.3 R8.3 (Ground Plaza form)"
         ),
         expected_semantics="continuous_tracking",
     )
 
 
 def forge_R9_5(difficulty_tier: int = 1, target_duration_s: float = 19.0) -> ForgePrescription:
-    """R9.5 gauntlet 计时器（负回血=固定时长靶，v0.3 新增）。
+    """R9.5 gauntlet timer (negative regen = fixed-duration targets; new in v0.3).
 
-    出处：generation-rules v0.3 G9/R9.5【官方原文：Voltaic S5 blog §1.8——
+    Source: generation-rules v0.3 G9/R9.5 [official text: Voltaic S5 blog §1.8 —
     "the duration of each target is fixed, with the target's health decaying
     automatically and the player being scored on the number of hits … not have
-    any filler targets"】＋【对表：VT PGT Novice S5 .sce 原文逐键核对
-    （intent-crosscheck §1.1 #8）】。
-    机关：HealthRegenPerSec=-100（负回血=计时器）× MaxHealth=100×target_duration_s
-    → 每靶存活时长=可指定的 target_duration_s（官方 Novice 档 1900÷100=恰 19s）；
-    ScorePerHit=1.0 按命中计分；respawn 1.48s 序列接续。
-    靶行为取 PGT Bounce 1：r32/v800/a900/固定JV1750/grav1.0/LR3–4/jumpF1.0/
-    dist1300–2000；LR 阶梯按 -0.1s/档从该基档递进。
-    S5 基准型 FOV 头（103–140 Clamped Horizontal）默认开启（纪律 19）；
-    序列制单活靶 → 碰撞保持 false（纪律 22 同屏/序列分工）。
+    any filler targets"] + [cross-check: the VT PGT Novice S5 .sce original verified key by key
+    (intent-crosscheck §1.1 #8)].
+    Mechanism: HealthRegenPerSec=-100 (negative regen = timer) × MaxHealth=100×target_duration_s
+    → each target's lifetime = the configurable target_duration_s (official Novice tier 1900÷100 = exactly 19s);
+    ScorePerHit=1.0 scores per hit; respawn 1.48s for sequence continuation.
+    Target behavior from PGT Bounce 1: r32/v800/a900/fixed JV1750/grav1.0/LR3–4/jumpF1.0/
+    dist1300–2000; the LR ladder progresses -0.1s per tier from this base tier.
+    The S5 baseline FOV header (103–140 Clamped Horizontal) is on by default (discipline 19);
+    sequential single live target → collision stays false (discipline 22 on-screen/sequence split).
     """
     if target_duration_s <= 0:
-        raise ForgeError(f"每靶存活时长必须 >0，收到 {target_duration_s}")
+        raise ForgeError(f"Per-target lifetime must be >0, got {target_duration_s}")
     regen = -100.0
     return ForgePrescription(
         name=RULE_LABELS["R9.5"][1],
         rule_id="R9.5",
-        domain="压力与节奏",
+        domain="Pressure & Pacing",
         difficulty_tier=difficulty_tier,
-        target_radius=32.0,        # PGT Bounce 1（小于同层 Aether/Ground，佐证"small goats"）
+        target_radius=32.0,        # PGT Bounce 1 (smaller than Aether/Ground in the same layer, supporting "small goats")
         target_shape="Spheroid",
         target_height=64.0,
-        target_max_health=round(abs(regen) * target_duration_s, 4),   # 时长=血量÷|regen|
+        target_max_health=round(abs(regen) * target_duration_s, 4),   # duration = health ÷ |regen|
         target_max_speed=800.0,
         target_acceleration=900.0,
         target_gravity=1.0,
-        target_jump_velocity=1750.0,                                   # 固定 JV 档（min=max）
+        target_jump_velocity=1750.0,                                   # fixed JV tier (min=max)
         target_health_regen_per_sec=regen,
         target_health_regen_delay=0.0,
-        target_respawn=(1.48, 1.48),   # PGT 原文键：序列接续节奏
+        target_respawn=(1.48, 1.48),   # PGT original key: sequence continuation rhythm
         lr_time_change=_lr_ladder((3.0, 4.0), difficulty_tier),        # PGT Long Strafes Jumping
         jump_frequency=1.0,
         target_distance=(1300.0, 2000.0),
         weapon_category="FullyAuto",
         time_between_shots=0.01,
         damage_per_shot=1.0,
-        score_per_hit=1.0,         # 按命中计分（命中数=唯一得分路径）
-        score_to_win=1.0,          # 无终点计时赛写法（纪律 11）
+        score_per_hit=1.0,         # score per hit (hit count = the only scoring path)
+        score_to_win=1.0,          # no-finish timed-run notation (discipline 11)
         timelimit=60.0,
-        lock_fov_s5=True,          # S5 基准型 FOV 头（纪律 19 官方原文 §1.2）
-        space_tier="none",         # PGT 靶位由地图 json 提供；forge 侧分布轴由 dist 承担（D6）
+        lock_fov_s5=True,          # S5 baseline FOV header (discipline 19, official text §1.2)
+        space_tier="none",         # PGT target spots come from the map json; on the forge side the distribution axis is carried by dist (D6)
         game_tag="Tracking",
         aim_type_tag="Tracking",
         aim_sub_type_tag="Precision",
         description=(
-            f"Aiming Cookie R9.5 gauntlet 计时器 A{difficulty_tier}档：负回血-100/s×"
-            f"血量{round(abs(regen) * target_duration_s, 4)}=每靶{target_duration_s}s，"
-            "ScorePerHit 按命中计分。出处 generation-rules v0.3 R9.5"
-            "（官方原文 S5 blog §1.8 + PGT S5 指纹逐值）"
+            f"Aiming Cookie R9.5 gauntlet timer Tier A{difficulty_tier}: negative regen -100/s × "
+            f"health {round(abs(regen) * target_duration_s, 4)} = {target_duration_s}s per target, "
+            "ScorePerHit scores per hit. Source: generation-rules v0.3 R9.5 "
+            "(official text S5 blog §1.8 + PGT S5 fingerprint value by value)"
         ),
         expected_semantics="continuous_tracking",
     )
 
 
 def forge_R4_1_IR(difficulty_tier: int = 1) -> ForgePrescription:
-    """R4.1-IR 改良换弹（R4.1 弹药经济的官方高阶形态，三键组占位）。
+    """R4.1-IR improved reload (the official advanced form of R4.1's ammo economy; placeholder for the three-key group).
 
-    出处：generation-rules v0.3 纪律 10（弹药经济三键辨析）＋【官方原文：
+    Source: generation-rules v0.3 discipline 10 (ammo-economy three-key distinction) + [official text:
     Voltaic S5 blog §1.1——"you start with 100 ammo in a clip … it costs 30
     ammo to shoot, and a hit refunds 37 ammo … at least two consecutive misses
-    is always required to trigger a reload"（VT ww5t Intermediate S5）】。
-    弹药三键=官方值：MagazineMax=100 / AmmoPerShot=30 / AmmoReloadedOnKill=37
-    （回补>成本）。**改良换弹要求 MagazineMax>0 才生效**——mag=0 时 AmmoPerShot/
-    AmmoReloadedOnKill 是躺尸对（S5 Pasu/Pentashot 陷阱，纪律 10 方法论警示）。
-    载体=ww5t 型静态点击（宽墙 5 靶同屏，§1.7 多靶关碰撞）；ScoreMultAccuracy
-    保持 false——官方声明改良换弹与平方根精度计分二选一（§1.1）。
-    非弹药参数（r50/clicking p50、hp1 一发杀、kill10）为 1w6ts 系骨架档，
-    待 S5 ww5t 文件到手回填（intent-crosscheck 裁决案 #5）。
+    is always required to trigger a reload" (VT ww5t Intermediate S5)].
+    Three ammo keys = official values: MagazineMax=100 / AmmoPerShot=30 / AmmoReloadedOnKill=37
+    (refund > cost). **Improved reload only takes effect with MagazineMax>0** — with mag=0, AmmoPerShot/
+    AmmoReloadedOnKill are a dormant pair (the S5 Pasu/Pentashot trap; discipline 10 methodology warning).
+    Carrier = ww5t-type static clicking (wide wall, 5 targets on screen, §1.7 multi-target collision off); ScoreMultAccuracy
+    stays false — the official statement says improved reload and square-root accuracy scoring are mutually exclusive (§1.1).
+    Non-ammo parameters (r50/clicking p50, hp1 one-shot kill, kill10) are 1w6ts-family skeleton tiers,
+    to be backfilled once the S5 ww5t file is obtained (intent-crosscheck ruling case #5).
     """
     return ForgePrescription(
         name=RULE_LABELS["R4.1-IR"][1],
         rule_id="R4.1-IR",
-        domain="静态定位",
+        domain="Static Positioning",
         difficulty_tier=difficulty_tier,
-        target_radius=50.0,        # clicking 靶 p50（D3）；ww5t "small to medium" 待实值回填
+        target_radius=50.0,        # clicking target p50 (D3); ww5t "small to medium" pending real-value backfill
         target_shape="Spheroid",
         target_height=100.0,
-        target_max_health=1.0,     # 一发杀档（纪律 8：hp1 配 dmg1）
+        target_max_health=1.0,     # one-shot-kill tier (discipline 8: hp1 paired with dmg1)
         target_max_speed=0.0,
         target_acceleration=0.0,
-        lr_time_change=_lr_ladder((0.2, 0.5), difficulty_tier),   # 惰性（静态靶）
+        lr_time_change=_lr_ladder((0.2, 0.5), difficulty_tier),   # inert (static target)
         target_distance=(750.0, 2500.0),
         weapon_category="SemiAuto",
         time_between_shots=0.1,
         damage_per_shot=1.0,
-        magazine_max=100,          # 官方 clip 值（blog §1.1）
-        ammo_per_shot=30,          # miss 净扣 30%
-        ammo_reloaded_on_kill=37,  # hit 净返 7%（回补>成本）
+        magazine_max=100,          # official clip value (blog §1.1)
+        ammo_per_shot=30,          # a miss nets -30%
+        ammo_reloaded_on_kill=37,  # a hit nets +7% back (refund > cost)
         score_per_kill=10.0,
         score_to_win=1.0,
-        score_mult_accuracy=False, # 改良换弹与平方根计分二选一（blog §1.1）
+        score_mult_accuracy=False, # improved reload and square-root scoring are mutually exclusive (blog §1.1)
         timelimit=60.0,
-        lock_fov_s5=True,          # S5 基准家族 6/6 锁 103–140（纪律 19 官方源头）
-        disable_character_collision=True,   # 同屏 5 靶 → 关碰撞（纪律 22，blog §1.7）
-        space_tier="wide",         # ww5t 宽墙（span>1500 拉枪链档）
+        lock_fov_s5=True,          # S5 baseline family 6/6 locked to 103–140 (discipline 19, official source)
+        disable_character_collision=True,   # 5 targets on screen → collision off (discipline 22, blog §1.7)
+        space_tier="wide",         # ww5t wide wall (span>1500 long-flick-chain tier)
         bot_instances=5,
         game_tag="Mouse Control",
         aim_type_tag="Clicking",
         aim_sub_type_tag="Speed",
         description=(
-            "Aiming Cookie R4.1-IR 改良换弹：mag100/耗30/返37（至少两 miss 才换弹），"
-            "宽墙 5 靶关碰撞。出处 generation-rules v0.3 纪律 10"
-            "（官方原文 S5 blog §1.1 + §1.7）"
+            "Aiming Cookie R4.1-IR improved reload: mag100/cost30/refund37 (at least two misses before a reload), "
+            "wide wall with 5 targets and collision off. Source: generation-rules v0.3 discipline 10 "
+            "(official text S5 blog §1.1 + §1.7)"
         ),
         expected_semantics="static_clicking",
     )
 
 
-#: 规则 ID → 预设工厂
+#: Rule ID → preset factory
 FORGE_PRESETS: dict[str, Callable[..., ForgePrescription]] = {
     "R1.1": forge_R1_1,
     "R2.1": forge_R2_1,

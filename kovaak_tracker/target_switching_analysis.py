@@ -72,13 +72,13 @@ def _samples(value: Any, field: str) -> list[dict[str, float | int]]:
 def _point_at(
     samples: Sequence[Mapping[str, float | int]], time_ms: int,
 ) -> tuple[float, float] | None:
-    """样本序列在 time_ms 处的 (x, y)：精确命中取样本点，落在相邻两点之间
-    线性插值，窗外返回 None。
+    """(x, y) of the sample sequence at time_ms: an exact hit takes the sample point, a time between two adjacent points
+    is linearly interpolated, and outside the window None is returned.
 
-    [perf 2026-10-11] 旧实现逐样本线性扫（精确一段 + 相邻对一段），
-    O(T×N)——每链每 transition 反复调用。所有调用方的样本都经
-    ``_samples`` / ``_visual_chain_samples`` 校验为严格递增整数时间戳，
-    二分与线性扫描在键唯一有序的前提下逐步等价（插值算式不变）。
+    [perf 2026-10-11] The old implementation scanned linearly sample by sample (one pass for exact matches + one for adjacent pairs),
+    O(T×N) — called repeatedly for every transition of every chain. All callers' samples are
+    validated by ``_samples`` / ``_visual_chain_samples`` as strictly increasing integer timestamps, so
+    binary search and linear scan are step-by-step equivalent given unique, ordered keys (the interpolation formula is unchanged).
     """
     index = bisect.bisect_left(
         samples, time_ms, key=lambda sample: int(sample["canonical_time_ms"]),
@@ -93,7 +93,7 @@ def _point_at(
         return None
     left = samples[index - 1]
     left_time = int(left["canonical_time_ms"])
-    # 二分落点下必有 left_time < time_ms < right_time（严格递增、无重复）。
+    # At the binary-search landing point left_time < time_ms < right_time must hold (strictly increasing, no duplicates).
     ratio = (time_ms - left_time) / (right_time - left_time)
     return (
         float(left["x"]) + (float(right["x"]) - float(left["x"])) * ratio,

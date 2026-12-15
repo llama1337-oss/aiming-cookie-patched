@@ -9,12 +9,12 @@ from .diagnosis import CoachDiagnosis
 
 # radar dims: (key, label, inverted?). inverted = lower-is-better (so we flip).
 _RADAR_DIMS = [
-    ("decel_frac", "减速占比", True),
-    ("linearity", "制动线性度", True),
-    ("sparc", "减速平滑", False),
-    ("reverse_ratio", "反向加速", True),
-    ("path_efficiency", "路径效率", False),
-    ("peak_speed_deg", "峰值速度", False),
+    ("decel_frac", "Deceleration fraction", True),
+    ("linearity", "Braking linearity", True),
+    ("sparc", "Deceleration smoothness", False),
+    ("reverse_ratio", "Reverse acceleration", True),
+    ("path_efficiency", "Path efficiency", False),
+    ("peak_speed_deg", "Peak speed", False),
 ]
 
 
@@ -50,8 +50,8 @@ def build_figures(diagnosis: CoachDiagnosis) -> dict:
         "issue_list": _issue_list(diagnosis),
     }
     if is_tracking:
-        figs["radar"] = _tracking_placeholder("雷达图（tracking 暂不适用）")
-        figs["decel_curve"] = _tracking_placeholder("减速曲线（tracking 暂不适用）")
+        figs["radar"] = _tracking_placeholder("Radar chart (not yet applicable to tracking)")
+        figs["decel_curve"] = _tracking_placeholder("Deceleration curve (not yet applicable to tracking)")
     else:
         figs["radar"] = _radar(diagnosis)
         figs["decel_curve"] = _decel_curve(diagnosis)
@@ -71,9 +71,9 @@ def _isnan(x):
 
 def _profile_card(diagnosis):
     p = diagnosis.profile
-    tags = "、".join(p.secondary_tags) if p.secondary_tags else "无"
-    return (f"画像：{p.label}（匹配度 {p.confidence:.2f}）\n"
-            f"次要特征：{tags}")
+    tags = ", ".join(p.secondary_tags) if p.secondary_tags else "None"
+    return (f"Profile: {p.label} (match {p.confidence:.2f})\n"
+            f"Secondary traits: {tags}")
 
 
 def _radar(diagnosis):
@@ -83,9 +83,9 @@ def _radar(diagnosis):
     for key, _label, inv in _RADAR_DIMS:
         v = _med(diagnosis.summary, key)
         self_vals.append(_normalize(v, key, inv))
-    fig.add_trace(go.Scatterpolar(r=self_vals, theta=cats, fill="toself", name="你"))
+    fig.add_trace(go.Scatterpolar(r=self_vals, theta=cats, fill="toself", name="You"))
     fig.update_layout(polar=dict(radialaxis=dict(range=[0, 1])), showlegend=False,
-                      title="指标雷达（归一化，外=好）")
+                      title="Metric radar (normalized, outer = better)")
     return fig
 
 
@@ -110,24 +110,24 @@ def _decel_curve(diagnosis):
     fig = go.Figure()
     tau = np.linspace(0, 1, 50)
     mj = 30 * tau ** 2 * (1 - tau) ** 2 / max(30 * 0.5 ** 2 * 0.5 ** 2, 1e-9)
-    fig.add_trace(go.Scatter(x=tau, y=mj, name="理想 min-jerk", mode="lines"))
-    fig.update_layout(title="减速段速度曲线（理想 vs 实际见录像）",
-                      xaxis_title="归一化时间", yaxis_title="归一化速度")
+    fig.add_trace(go.Scatter(x=tau, y=mj, name="Ideal min-jerk", mode="lines"))
+    fig.update_layout(title="Deceleration-phase speed curve (ideal vs. actual: see the recording)",
+                      xaxis_title="Normalized time", yaxis_title="Normalized speed")
     return fig
 
 
 def _comparison(diagnosis):
     if not diagnosis.comparison:
-        return go.Figure().update_layout(title="对比（无参考数据）")
+        return go.Figure().update_layout(title="Comparison (no reference data)")
     rows = diagnosis.comparison
     metrics = [r["metric"] for r in rows]
     self_v = [r["self"] for r in rows]
     ref_v = [r["ref"] for r in rows]
     fig = go.Figure(data=[
-        go.Bar(name="你", x=metrics, y=self_v, marker_color="#636"),
-        go.Bar(name="参考", x=metrics, y=ref_v, marker_color="#aaa"),
+        go.Bar(name="You", x=metrics, y=self_v, marker_color="#636"),
+        go.Bar(name="Reference", x=metrics, y=ref_v, marker_color="#aaa"),
     ])
-    fig.update_layout(barmode="group", title="指标对比（self vs 参考）")
+    fig.update_layout(barmode="group", title="Metric comparison (self vs reference)")
     return fig
 
 
@@ -139,4 +139,4 @@ def _issue_list(diagnosis):
             lines.append(f"    {rc.level}: {rc.text}")
         for p in i.prescriptions:
             lines.append(f"    → {p.scenario}: {p.reason}")
-    return "\n".join(lines) if lines else "无明显问题"
+    return "\n".join(lines) if lines else "No notable issues"

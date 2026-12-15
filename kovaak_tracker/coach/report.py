@@ -20,11 +20,11 @@ def _is_tracking_summary(summary) -> bool:
 
 
 def _expand_anchor_prescriptions(findings, meta) -> None:
-    """施工单⑥：把能力域级处方按标准答案锚点表扩成场景级处方（就地改写）。
+    """Work order ⑥: expand capability-domain-level prescriptions into scenario-level prescriptions via the standard-answer anchor table (rewritten in place).
 
-    三路接力：本机已装优先 → 未装标注需订阅 → 无对症保留域处方并提示
-    定制/search。install_dir 缺省时全部标 unverified（fail-open，绝不伪造
-    "本机已装"）。
+    Three-way relay: locally installed first → not installed, marked as needing a subscription → no matching anchor keeps the domain prescription and suggests
+    custom/search. When install_dir is missing everything is marked unverified (fail-open; never fabricate
+    "locally installed").
     """
     from .labels import catalog
 
@@ -78,7 +78,7 @@ def build_report(summary, reference_summary=None, meta=None, *, include_figures:
             from .visualization import build_figures
             figures = build_figures(diagnosis)
         except Exception as e:
-            notes.append(f"图表不可用: {e}")
+            notes.append(f"Chart unavailable: {e}")
 
     report = CoachReport(
         diagnosis=diagnosis, figures=figures, narration=None, notes=notes,

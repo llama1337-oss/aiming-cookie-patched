@@ -1,20 +1,20 @@
-"""B3 i18n 诊断文案目录：zh/en 两侧同构 catalog，键＝稳定 signal/archetype id。
+"""B3 i18n diagnosis copy catalogs: isomorphic zh/en catalogs, keys = stable signal/archetype ids.
 
-catalog 成员（两侧必须同名同键集，测试锁定）：
-- PLAIN_MEANINGS / FINDING_DIAGNOSES / FINDING_PRESCRIPTIONS：advice.py 静态
-  回退 Finding 的 plain_language_meaning、diagnosis 模板与处方。
-  FINDING_PRESCRIPTIONS 自施工单⑥起只保留"信号→能力域处方"层（不指向图名）。
-- CAPABILITY_DOMAINS：能力域 id → 展示名（capability-vocabulary 九域）。
-- SPEED_PLAIN_MEANINGS / SPEED_FINDING_DIAGNOSES / SPEED_FINDING_PRESCRIPTIONS：
-  施工单⑤速度吞吐判读档下 reverse_ratio 的改写文案。
-- TRACKING_*：advice_tracking.py 回退 Finding 同上（含条件片段模板）。
-- VERIFICATION：_finalize 填充的可比条件/复测/停止规则（不直接上屏，随
-  issue/prescription 落盘进 overview 语料）。
-- PRIORITY_REASONS / UNCLASSIFIED：diagnosis.py 硬编码的优先级理由与未分类。
-- ARCHETYPE_LABELS / ROOT_CAUSES：profiles.py 冻结回退的画像 label 与根因
-  三元组（zh 侧直接引用 profiles 常量，不复制第二份）。
+Catalog members (both sides must have the same names and the same key sets; locked by tests):
+- PLAIN_MEANINGS / FINDING_DIAGNOSES / FINDING_PRESCRIPTIONS: plain_language_meaning, diagnosis
+  templates and prescriptions of the advice.py static fallback Findings.
+  Since work order ⑥, FINDING_PRESCRIPTIONS keeps only the "signal → capability-domain prescription" layer (no scenario names).
+- CAPABILITY_DOMAINS: capability-domain id → display name (the nine capability-vocabulary domains).
+- SPEED_PLAIN_MEANINGS / SPEED_FINDING_DIAGNOSES / SPEED_FINDING_PRESCRIPTIONS:
+  rewritten reverse_ratio copy under the work order ⑤ speed-throughput reading scope.
+- TRACKING_*: same as above for the advice_tracking.py fallback Findings (including conditional fragment templates).
+- VERIFICATION: comparable conditions / retest / stop rules filled by _finalize (not shown on screen directly;
+  persisted with the issue/prescription into the overview corpus).
+- PRIORITY_REASONS / UNCLASSIFIED: priority reasons and the unclassified label hardcoded in diagnosis.py.
+- ARCHETYPE_LABELS / ROOT_CAUSES: profile labels and root-cause triples of the profiles.py frozen fallback
+  (the zh side references the profiles constants directly instead of keeping a second copy).
 
-zh 文案＝现行中文逐字搬运（golden 契约要求与迁移前逐字节一致）。
+zh copy = the existing Chinese copy carried over verbatim (the golden contract requires byte-for-byte equality with pre-migration output).
 """
 from __future__ import annotations
 

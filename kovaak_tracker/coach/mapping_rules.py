@@ -111,7 +111,7 @@ FAMILIES = ("continuous_tracking", "dynamic_clicking", "target_switching")
 # knowledge_registry._ENTRY_ID_RE.
 _ENTRY_REF_RE = re.compile(r"^knowledge:[a-z][a-z0-9]*(?:[._-][a-z0-9]+)+@[1-9][0-9]*$")
 
-# Same口径 as knowledge_registry._PATH_RE/_SECRET_RE (that module is read-only
+# Same convention as knowledge_registry._PATH_RE/_SECRET_RE (that module is read-only
 # for this work package; keep the copies in sync deliberately).
 _PATH_RE = re.compile(r"^(?:/|\\|~/|\.\.[/\\]|[A-Za-z]:[/\\]|file://)", re.I)
 _SECRET_RE = re.compile(
@@ -121,7 +121,7 @@ _SECRET_RE = re.compile(
 
 # Smuggling defense: mapping content is data and must never carry behavior
 # instructions. Registry-derived markers (credentials/payloads) match as
-# substrings, same口径 as knowledge_registry. Instruction-like names match
+# substrings, same convention as knowledge_registry. Instruction-like names match
 # whole key segments only (split on non-alphanumerics), so the legitimate
 # schema field "prescriptions" is not tripped by its "script" substring.
 _FORBIDDEN_KEY_MARKERS = (
@@ -1182,7 +1182,7 @@ def dispatch_static(summary, reference=None, settings=None, locale="zh-CN", scen
     latest call are readable via :func:`last_static_diagnostics`.
     ``scenario_reading`` is the optional scenario reading descriptor; when its
     scope is speed_throughput, :func:`advice.apply_reading_scope` rewrites the
-    reverse_ratio judgment on BOTH tracks (施工单⑤，engine/built-in 一致).
+    reverse_ratio judgment on BOTH tracks (work order ⑤, engine/built-in consistent).
     B3 i18n: *locale* picks the official mapping variant file and the
     built-in fallback catalog (pack mapping keeps pack-authored copy).
     """
@@ -1334,7 +1334,7 @@ def _entry_number(value: Any) -> float | None:
 def _is_worse_than_baseline(
     current: float, baseline: float, direction: str,
 ) -> bool:
-    """Same口径 as the frozen tracking built-in: ``higher``/``lower``
+    """Same convention as the frozen tracking built-in: ``higher``/``lower``
     compare signed values (equal never counts as worse),
     ``absolute_higher`` compares magnitudes."""
     if direction == "higher":
@@ -1383,7 +1383,7 @@ def _evidence_rows(analysis: Mapping[str, Any]) -> list[Mapping[str, Any]]:
 
 
 def _observable_switch_chain(row: Mapping[str, Any]) -> bool:
-    """Same口径 as the frozen switching built-in: classification decides when
+    """Same convention as the frozen switching built-in: classification decides when
     present, row_kind is the fallback."""
     classification = row.get("classification")
     if classification == "stats_bounded_switch_chain":

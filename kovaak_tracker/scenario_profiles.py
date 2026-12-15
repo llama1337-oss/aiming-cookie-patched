@@ -21,9 +21,9 @@ from .telemetry_scenario_features import (
 REGISTRY_SCHEMA_VERSION = "scenario_profile_registry.v1"
 MANIFEST_SCHEMA_VERSION = "launch_scenario_manifest.v1"
 RESOLUTION_SCHEMA_VERSION = "scenario_resolution.v1"
-# telemetry_observed 层：冻结旁车观测特征 + 判别树（candidate，插在本地 .sce
-# 之后、challenge_shape 之前）。特征/判别实现在 telemetry_scenario_features，
-# 这里只做合同校验与 resolution 组装。
+# telemetry_observed layer: frozen sidecar observed features + decision tree (candidate; inserted after the local .sce
+# and before challenge_shape). The feature/decision implementation lives in telemetry_scenario_features;
+# this module only does contract validation and resolution assembly.
 TELEMETRY_OBSERVED_CLASSIFICATION_SOURCE = "telemetry_observed"
 _OBSERVED_CANDIDATE_LIMITATION = "telemetry_observed_is_a_statistical_candidate_not_an_identity"
 _OBSERVED_TRACKING_ZERO_KILL_LIMITATION = "telemetry_observed_tracking_without_attributed_kills"
@@ -89,9 +89,9 @@ _FAMILY_BASELINE_LIMITATIONS = [
     "outcome_association_unavailable",
     "scenario_prescription_unavailable",
 ]
-# [边界收紧 2026-10-11] 家族基线判型规则是稳定合同：backend（analysis_service）
-# 按审计 B1 走公有名消费，不再 import 私有符号；私有名保留为模块内/既有
-# 测试的兼容别名（同一对象，非拷贝）。
+# [Boundary tightening 2026-10-11] The family-baseline typing rule is a stable contract: the backend (analysis_service)
+# consumes it via the public names per audit B1 and no longer imports private symbols; the private names remain as compatibility aliases
+# for in-module/existing tests (the same object, not a copy).
 FAMILY_BASELINE_LIMITATIONS = _FAMILY_BASELINE_LIMITATIONS
 # Challenge-shape v1: the winning discriminator is the FIRE MODE read from
 # the Raw Input button bitmask (state samples, not edges). Real runs: tapping
@@ -612,13 +612,13 @@ def active_scenario_profile_refs(
     return registry_refs & manifest_refs
 
 
-# 1002 拍板（点点）：场景支持名单退役——能力跟家族与数据走，不跟 review
-# 状态走。未复核身份只保留来源 limitation（candidate/unknown），不再扣减
-# 分析器能力。static 的 native 档与 baseline 同为输入运动学，不在此授予。
-# [2026-10-05] target_switching 加入完整分析器授予：遥测真值动作层分析器
-# （switching_analysis，registry switching.transition-and-arrival 合同）不再
-# 依赖已退役的逐场景标定视觉 episode producer；分发层仍要求作业声明可用
-# 外部遥测源（worker._scenario_dispatch），无遥测源的局保持 baseline 回退。
+# Diandian's call on 1002: the scenario support list is retired — capability follows the family and the data, not the review
+# status. Unreviewed identities only keep the source limitation (candidate/unknown) and no longer reduce
+# analyzer capability. The static native tier, like baseline, is input kinematics and is not granted here.
+# [2026-10-05] target_switching gets the full-analyzer grant: the telemetry ground-truth action-layer analyzer
+# (switching_analysis, registry switching.transition-and-arrival contract) no longer
+# depends on the retired per-scenario calibrated visual episode producer; the dispatch layer still requires the job to declare an available
+# external telemetry source (worker._scenario_dispatch); rounds without a telemetry source keep the baseline fallback.
 _FAMILY_FULL_ANALYZER_BY_FAMILY = {
     "dynamic_clicking": "dynamic_clicking.v1",
     "continuous_tracking": "continuous_tracking.v1",
@@ -676,7 +676,7 @@ def _family_baseline_resolution(
     }
 
 
-# [边界收紧 2026-10-11] 公有名：backend 跨层消费走这里（同一函数对象）。
+# [Boundary tightening 2026-10-11] Public name: cross-layer consumption by the backend goes through here (same function object).
 family_baseline_resolution = _family_baseline_resolution
 
 
@@ -734,9 +734,9 @@ def name_evidence_for_display_name(
 ) -> dict[str, Any] | None:
     """Name-clue evidence for classification arbitration (self-describing).
 
-    无线索名与关键词命中严格区分：matched_keywords 只列真正命中的家族关键词
-    （static_clicking 是默认落点，不产生「命中」）；candidate_family 为 None
-    表示名字不构成任何家族线索。唯一 registry 名字匹配仍优先于关键词。
+    Clue-less names and keyword hits are strictly distinguished: matched_keywords only lists family keywords that actually hit
+    (static_clicking is the default landing spot and does not produce a "hit"); candidate_family being None
+    means the name provides no family clue at all. A unique registry name match still takes precedence over keywords.
     """
     safe_display_name = _optional_display_name(display_name) if display_name is not None else None
     if safe_display_name is None:
@@ -1054,8 +1054,8 @@ def resolve_scenario_profile(
 ) -> dict[str, Any]:
     """Identify the aim family and dispatch its pipeline for any scenario.
 
-    [2026-10-04 拍板] reviewed registry 精选档案层已整体退役：分类不再有
-    「只有手挑过的 hash 才享受的精确通道」，任何陌生场景都走同一条泛化瀑布。
+    [2026-10-04 decision] The reviewed-registry curated profile layer has been retired entirely: classification no longer has
+    "an exact channel reserved for hand-picked hashes"; every unfamiliar scenario goes through the same generalized waterfall.
     Resolution levels: local `.sce` structure, the telemetry-observed feature
     tree, the Stats-derived challenge shape, a display-name candidate, or the
     unresolved default. The registry remains a display-name→family knowledge

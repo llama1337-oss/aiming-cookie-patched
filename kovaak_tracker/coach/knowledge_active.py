@@ -25,8 +25,8 @@ from . import knowledge_registry
 CONFIG_SCHEMA_VERSION = "knowledge_config.v1"
 ACTIVE_OFFICIAL = "official"
 
-# B3 i18n：官方 mapping 的 locale 平行变体（official.v1.en.json）。只翻译 copy
-# 字段；schema/规则/阈值/ref 不动（coach_mapping.v1 冻结合同不变）。
+# B3 i18n: locale-parallel variant of the official mapping (official.v1.en.json). Only the copy
+# fields are translated; schema/rules/thresholds/refs are untouched (the coach_mapping.v1 frozen contract is unchanged).
 _RESOURCE_ROOT = os.environ.get("AIMING_COOKIE_RESOURCE_ROOT", "").strip()
 _OFFICIAL_MAPPING_PATH = (
     Path(_RESOURCE_ROOT) / "knowledge" / "mapping" / "official.v1.json"
@@ -142,8 +142,8 @@ def _resolve(locale: str = "zh-CN") -> ActiveKnowledge:
     if not registry_path.is_file():
         _record_fallback(f"active knowledge pack registry is missing: {active}")
         return _official(locale)
-    # Pack 模式：mapping 是包作者的内容（zh 语料，与 registry 同一拍板不翻译）；
-    # en 请求读 pack mapping 原文，由前端缺省透传显示。
+    # Pack mode: the mapping is the pack author's content (zh corpus; per the same decision as the registry, not translated);
+    # en requests read the pack mapping as-is, and the frontend passes it through for display by default.
     mapping_path = pack_dir / "mapping.json"
     pack_version = entry.get("pack_version")
     return ActiveKnowledge(
@@ -180,8 +180,8 @@ def load_active_mapping(locale: str = "zh-CN") -> tuple[dict[str, Any] | None, s
     """(mapping doc, fallback reason). A missing file -> (None, None): the
     built-in frozen rules are the normal fallback, not a degradation.
 
-    B3 i18n：official 模式按 *locale* 选平行变体文件（en 缺文件回落 zh）；
-    pack 模式的 mapping 是包内容，不按 locale 切换。
+    B3 i18n: official mode picks the parallel variant file by *locale* (en falls back to zh if the file is missing);
+    in pack mode the mapping is pack content and does not switch by locale.
     """
     global _last_fallback_reason
     _last_fallback_reason = None

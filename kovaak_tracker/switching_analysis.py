@@ -1,48 +1,48 @@
 """Deterministic target-switching analysis over external telemetry truth.
 
-遥测真值动作层 target_switching 分析器。知识库合同（knowledge/coach/
-registry.v14.json ``switching.transition-and-arrival@3``）把一次转火拆成
-previous_outcome / leave / transition / next_target_acquired / settle 的
-事件链（``event.switch_chain``）；本模块从遥测真值逐链计算 registry 指标：
+Telemetry ground-truth action-layer target_switching analyzer. The knowledge base contract (knowledge/coach/
+registry.v14.json ``switching.transition-and-arrival@3``) splits one target switch into an
+event chain of previous_outcome / leave / transition / next_target_acquired / settle
+(``event.switch_chain``); this module computes the registry metrics chain by chain from telemetry ground truth:
 
-- ``target_switching.transition_time_ms``（``metric:inter_target_transition``）：
-  leave（权威击杀 N = 下一目标生命窗 t_end 的前一击杀）→ acquire（准星
-  首次进入下一目标到位锥，``ACQUISITION_CONE_DEG``）。cue 信号
-  ``switch transition slow``。
-- ``target_switching.settle_duration_ms``（``metric:next_target_acquisition``）：
-  acquire → settle（持续贴合到击杀的最后接触段起点；中途掉出再进会拉长
-  该值）。cue 信号 ``switch arrival error high``。
-- ``target_switching.transition_distance_px`` / 行级 ``transition_path_length_px``
-  / ``target_switching.path_efficiency``（``metric:distance_conditioned_path``）：
-  离开时刻相对误差向量 → 到位时刻相对误差向量的位移，与相对路径长之比。
+- ``target_switching.transition_time_ms`` (``metric:inter_target_transition``):
+  leave (authoritative kill N = the kill preceding the next target's life-window t_end) → acquire (the crosshair
+  first enters the next target's arrival cone, ``ACQUISITION_CONE_DEG``). Cue signal
+  ``switch transition slow``.
+- ``target_switching.settle_duration_ms`` (``metric:next_target_acquisition``):
+  acquire → settle (start of the last contact segment that stays on through the kill; dropping out and re-entering midway lengthens
+  this value). Cue signal ``switch arrival error high``.
+- ``target_switching.transition_distance_px`` / row-level ``transition_path_length_px``
+  / ``target_switching.path_efficiency`` (``metric:distance_conditioned_path``):
+  displacement from the relative error vector at leave time → the relative error vector at arrival time, and its ratio to the relative path length.
 
-registry 引用但按其自身口径**不产出数值**的指标：
+Metrics referenced by the registry that, by its own convention, **produce no value**:
 
-- ``metric:first_shot_error``：点击沿不可靠（inputs L_down 沿丢失，P1-B
-  已知缺陷）→ ``target_switching.first_shot_latency_ms`` 等首发相关记录
-  显式 unavailable + limitation。
+- ``metric:first_shot_error``: click edges are unreliable (inputs L_down edges get lost, the known P1-B
+  defect) → first-shot-related records such as ``target_switching.first_shot_latency_ms`` are
+  explicitly unavailable + limitation.
 
-双输入源融合（合同 ``.zcode/fusion-spec-1005.md`` §二.1，``input_fusion``）：
-payload 携带可选 ``press_edges``（遥测 inputs L_down 沿优先 + trace
-buttons 沿回填/交叉验证的融合沿序列，adapter 组装）时：
+Dual-input-source fusion (contract ``.zcode/fusion-spec-1005.md`` §2.1, ``input_fusion``):
+when the payload carries the optional ``press_edges`` (fused edge sequence: telemetry inputs L_down edges first + trace
+buttons edges backfilling/cross-validating, assembled by the adapter):
 
-- 点射类局（沿 > 1）逐链出 ``first_shot_latency_ms`` = acquire → 链窗内
-  首个融合按压沿，行携带 ``first_shot_press_source`` 来源标注；
-- 按住型（沿 <= 1，如 TF180 的 LG 打法）显式 unavailable，limitation
-  ``first_shot_press_and_hold_weapon``（数据前提不满足，非数据坏）；
-- 交叉验证残差（|telemetry − trace|）与 trace 回填计数进指标 limitation。
+- tap-fire rounds (edges > 1) emit ``first_shot_latency_ms`` per chain = acquire → the first fused press edge within
+  the chain window, and the row carries the ``first_shot_press_source`` source annotation;
+- press-and-hold (edges <= 1, e.g. the LG play style in TF180) is explicitly unavailable with the limitation
+  ``first_shot_press_and_hold_weapon`` (the data premise is not met; the data is not bad);
+- cross-validation residuals (|telemetry − trace|) and the trace backfill count go into the metric limitation.
 
-无 ``press_edges`` 时保持既有占位语义（P1-B 缺陷口径），逐字段不变。
-- ``metric:target_switching.selection_error_ratio``：场景未暴露
-  expected-target rule（``switching.selection-observable-only@3``："Selection
-  is analyzable only when the scenario exposes an expected-target rule"）
-  → 结果级 limitation ``selection evidence unavailable``，不发布选靶论断。
+Without ``press_edges`` the existing placeholder semantics (the P1-B defect convention) are kept, field by field unchanged.
+- ``metric:target_switching.selection_error_ratio``: the scenario does not expose an
+  expected-target rule (``switching.selection-observable-only@3``: "Selection
+  is analyzable only when the scenario exposes an expected-target rule")
+  → result-level limitation ``selection evidence unavailable``; no target-selection claim is published.
 
-真值来源（worker adapter 组装，见 ``target_switching_telemetry_input.v1``）：
-权威击杀 = 目标生命窗 t_end；准星-目标几何 = 遥测 producer 投影的 px 域
-样本（虚拟 1920x1080 视口，公式与 CV 时代 ``target_switching_analysis``
-逐字节一致，Coach 映射 / history 基线零改动消费）。计算确定性、无机制
-推断。
+Ground-truth sources (assembled by the worker adapter, see ``target_switching_telemetry_input.v1``):
+authoritative kill = target life-window t_end; crosshair-target geometry = px-domain samples projected by the telemetry producer
+(virtual 1920x1080 viewport; the formula is byte-for-byte identical to the CV-era ``target_switching_analysis``,
+so Coach mapping / history baselines consume it with zero changes). The computation is deterministic, with no mechanism
+inference.
 """
 
 from __future__ import annotations
@@ -68,21 +68,21 @@ from .target_switching_analysis import (
 ANALYSIS_VERSION = "target_switching.v1"
 SCHEMA_VERSION = "target_switching_analysis.v1"
 INPUT_SCHEMA_VERSION = "target_switching_telemetry_input.v1"
-# 到位判定锥（deg）：准星-目标角 separation <= 锥角即视为贴合（acquire/
-# settle/contact）。定值而非 visible_radius 磁盘：冻结副本普遍缺 bb.json，
-# producer 的 30cm 兜底半径自带"不可作几何依据" limitation；定锥保证
-# transition_time_ms / settle_duration_ms 跨 run 同口径可比（metric 版本
-# 的一部分，改动需升版本）。3.0° 的依据：run 54095 实测死亡近旁最小夹角
-# p50=0.87° / p95=2.41° / max=3.72°（对齐验收 tracking_aim 同几何），3°
-# 覆盖 96% 击杀且比典型转火角距（中位 ~30°）紧一个数量级。
+# Arrival cone (deg): crosshair-target angular separation <= cone angle counts as contact (acquire/
+# settle/contact). A fixed value rather than a visible_radius disk: frozen copies commonly lack bb.json, and
+# the producer's 30cm fallback radius carries its own "not usable as a geometric basis" limitation; a fixed cone keeps
+# transition_time_ms / settle_duration_ms comparable under the same convention across runs (part of the metric
+# version; changing it requires a version bump). Basis for 3.0°: run 54095 measured minimum near-death angle
+# p50=0.87° / p95=2.41° / max=3.72° (same geometry as the alignment acceptance tracking_aim); 3°
+# covers 96% of kills and is an order of magnitude tighter than the typical target-switch angular distance (median ~30°).
 ACQUISITION_CONE_DEG = 3.0
-# 击杀近旁接触窗：末次贴合必须落在击杀前该窗口内（views ~21ms 采样 + 生命
-# 窗 ~32ms 量化；口径与对齐验收 death_aim_check 的死亡前 200ms 窗一致）。
+# Kill-proximity contact window: the last contact must fall within this window before the kill (views ~21ms sampling + life
+# window ~32ms quantization; the convention matches the 200ms pre-death window of the alignment acceptance death_aim_check).
 KILL_CONTACT_PROXIMITY_MS = 200
-# 虚拟视口（producer 投影合同）；px -> 角度的反演与投影同一焦距公式。
+# Virtual viewport (producer projection contract); the px -> angle inversion uses the same focal-length formula as the projection.
 _VIEWPORT_WIDTH_PX = 1920
 _VIEWPORT_HEIGHT_PX = 1080
-# event_bundle.v1 的硬上限（analysis_evidence._MAX_LIST 同值）。
+# Hard limit of event_bundle.v1 (same value as analysis_evidence._MAX_LIST).
 _EVENT_BUNDLE_LIMIT = 512
 
 _CLICK_ANCHOR_STATUSES = {"reliable", "unreliable"}
@@ -98,8 +98,8 @@ def _angular_separation_deg(
     crosshair: Mapping[str, float | int],
     focal_px: float,
 ) -> float:
-    """准星-目标角 separation（deg），与对齐验收 tracking_aim 同一口径：
-    dyaw = atan(dx_px/f)、dpitch = atan(dy_px/f)，hypot 平面近似。"""
+    """Crosshair-target angular separation (deg), same convention as the alignment acceptance tracking_aim:
+    dyaw = atan(dx_px/f), dpitch = atan(dy_px/f), planar hypot approximation."""
     dyaw = atan((float(sample["x"]) - float(crosshair["x"])) / focal_px)
     dpitch = atan((float(crosshair["y"]) - float(sample["y"])) / focal_px)
     return degrees(hypot(dyaw, dpitch))
@@ -115,13 +115,13 @@ def _inside_states(
 ) -> list[tuple[int, bool]]:
     """(t, inside) on the view sampling clock for one target life window.
 
-    inside = 准星-目标角 separation <= ACQUISITION_CONE_DEG（到位锥）。
+    inside = crosshair-target angular separation <= ACQUISITION_CONE_DEG (arrival cone).
     """
     states: list[tuple[int, bool]] = []
     for sample in samples:
         time_ms = int(sample["canonical_time_ms"])
-        # 闭窗下界与旧视觉链口径一致（leave 时刻已在锥内 → transition 为 0，
-        # 是事实而非异常）。
+        # The closed-window lower bound matches the old visual-chain convention (already inside the cone at leave time → transition is 0,
+        # which is a fact, not an anomaly).
         if not start_ms <= time_ms <= end_ms:
             continue
         crosshair = crosshair_by_time.get(time_ms)
@@ -136,16 +136,16 @@ def _inside_states(
 
 
 def _within_viewport(x: float, y: float) -> bool:
-    """px 几何只在探测器可见域（虚拟视口内）有意义：CV 时代视口外的目标
-    没有轨迹样本，几何自然不可得；遥测投影的 px 在大偏角处被 tan 放大，
-    必须显式守卫（180° 场景目标可距准星 80°+）。"""
+    """px geometry is only meaningful within the detector's visible domain (inside the virtual viewport): in the CV era, targets outside the viewport
+    had no trajectory samples, so geometry was naturally unavailable; telemetry-projected px is amplified by tan at large off-axis angles,
+    so it must be guarded explicitly (in 180° scenarios a target can be 80°+ away from the crosshair)."""
     return (
         0.0 <= x <= _VIEWPORT_WIDTH_PX and 0.0 <= y <= _VIEWPORT_HEIGHT_PX
     )
 
 
 def _contact_runs(states: Sequence[tuple[int, bool]]) -> list[list[int]]:
-    """Contiguous inside runs split on >gap between samples (50ms, 同旧管线)."""
+    """Contiguous inside runs split on >gap between samples (50ms, same as the old pipeline)."""
     runs: list[list[int]] = []
     current: list[int] = []
     for time_ms, inside in states:
@@ -221,8 +221,8 @@ def _authoritative_kills(
         right["kill_index"] <= left["kill_index"]
         for left, right in zip(kills, kills[1:])
     ):
-        # 权威击杀的 kill_index 按时间序授予（adapter 合同）；乱序序列视为
-        # 被篡改/拼错的输入，fail-closed。
+        # kill_index of authoritative kills is assigned in time order (adapter contract); an out-of-order sequence is treated as
+        # tampered/mis-assembled input and fails closed.
         raise TargetSwitchingAnalysisError("authoritative kill indexes are not time-ordered")
     return kills
 
@@ -375,11 +375,11 @@ def build_switching_chains_from_telemetry_v1(
 ) -> list[dict[str, Any]]:
     """Pair consecutive authoritative kills into observable switching chains.
 
-    每段链 = 权威击杀 N（leave）→ 权威击杀 N+1（下一受害目标的生命窗终点）。
-    acquire/settle 由下一目标生命窗内、views 采样时刻的到位锥接触状态给出：
-    acquire = 首个接触 run 起点；settle = 末端（击杀近旁）接触 run 的起点。
-    departure 几何要求下一受害目标在 leave 时刻已出生（可插值）；spawn 等待
-    段几何不可得，按库口径降级 partial（不臆造 departure 点）。
+    Each chain segment = authoritative kill N (leave) → authoritative kill N+1 (end of the next victim target's life window).
+    acquire/settle come from the arrival-cone contact state at views sample times within the next target's life window:
+    acquire = start of the first contact run; settle = start of the terminal (near-kill) contact run.
+    departure geometry requires the next victim target to have spawned by leave time (interpolable); in the spawn-wait
+    segment geometry is unavailable and degrades to partial per the library convention (no fabricated departure point).
     """
     analysis_ref = _ref(analysis_ref, "analysis_ref")
     fov = _number(
@@ -437,7 +437,7 @@ def build_switching_chains_from_telemetry_v1(
         next_track = current["target_track_ref"]
         birth_ms = current["target_birth_ms"]
         window_start = max(leave_time, birth_ms)
-        # 只取下一生命窗内的样本（同 tid 的更早生命不得污染 departure 几何）。
+        # Only take samples within the next life window (earlier lives of the same tid must not pollute departure geometry).
         life_samples = [
             sample for sample in tracks[next_track]
             if birth_ms <= int(sample["canonical_time_ms"]) <= next_death
@@ -456,7 +456,7 @@ def build_switching_chains_from_telemetry_v1(
             if next_death - run[-1] <= KILL_CONTACT_PROXIMITY_MS
         ]
         if not runs or not terminal_runs:
-            # 击杀近旁无可观察贴合：链不可证（不臆造接触）。
+            # No observable contact near the kill: the chain cannot be proven (no fabricated contact).
             limitations.append("switch_contact_unobservable")
             chains.append({
                 "episode_ref": f"{analysis_ref}:telemetry-switch-chain:{current['kill_index']}",
@@ -623,8 +623,8 @@ def analyze_target_switching_telemetry_v1(payload: Mapping[str, Any]) -> dict[st
     click_anchor_status = payload.get("click_anchor_status")
     if click_anchor_status not in _CLICK_ANCHOR_STATUSES:
         raise TargetSwitchingAnalysisError("click_anchor_status is invalid")
-    # 融合按压沿（可选；adapter 组装的 input_fusion 产物）。两字段必须成对
-    # 出现；出现即接管 first_shot_latency 的出值/按住型语义。
+    # Fused press edges (optional; input_fusion artifact assembled by the adapter). The two fields must appear
+    # as a pair; when present they take over the value emission/press-and-hold semantics of first_shot_latency.
     raw_press_edges = payload.get("press_edges")
     raw_press_validation = payload.get("press_edge_validation")
     if (raw_press_edges is None) != (raw_press_validation is None):
@@ -637,9 +637,9 @@ def analyze_target_switching_telemetry_v1(payload: Mapping[str, Any]) -> dict[st
         _fused_press_validation(raw_press_validation)
         if raw_press_validation is not None else None
     )
-    # 证据绑定合同（extend_analysis_evidence_with_target_switching_v1）：
-    # 结果必须携带 producer 的 signal_bundle / sample_sets 引用，证据提交时
-    # 与已入库的视觉证据逐字匹配（篡改 fail-closed）。
+    # Evidence-binding contract (extend_analysis_evidence_with_target_switching_v1):
+    # the result must carry the producer's signal_bundle / sample_sets references, which at evidence submission are
+    # matched verbatim against the already-stored visual evidence (tampering fails closed).
     source_signal_bundle = payload.get("source_signal_bundle")
     if not isinstance(source_signal_bundle, Mapping):
         raise TargetSwitchingAnalysisError("source_signal_bundle is required")
@@ -716,7 +716,7 @@ def analyze_target_switching_telemetry_v1(payload: Mapping[str, Any]) -> dict[st
         first_shot_latency = None
         first_shot_source = None
         if press_edges is not None and full_chain:
-            # 链窗 [acquire, next_outcome] 内首个融合按压沿（含击杀瞬间）。
+            # The first fused press edge within the chain window [acquire, next_outcome] (including the kill instant).
             for edge_index, edge in enumerate(press_edges, 1):
                 if acquire_time <= edge["time_ms"] <= next_death:
                     first_shot_event_ref = (
@@ -787,8 +787,8 @@ def analyze_target_switching_telemetry_v1(payload: Mapping[str, Any]) -> dict[st
             return state_ref
 
         candidates = episode["candidate_track_refs"]
-        # 权威击杀事件本身即 previous_outcome 锚（registry observation_refs 的
-        # event.previous_outcome），不另发重复状态事件。
+        # The authoritative kill event itself is the previous_outcome anchor (event.previous_outcome of the registry observation_refs),
+        # so no duplicate state event is emitted.
         state("leave_previous", leave_time, [episode["previous_target_track_ref"]])
         if candidates:
             state("candidate_visible", leave_time, candidates)
@@ -833,8 +833,8 @@ def analyze_target_switching_telemetry_v1(payload: Mapping[str, Any]) -> dict[st
     observable_event_refs = [row["event_ref"] for row in observable_rows]
     segment_refs = [spec["id"] for spec in segment_specs]
     condition_ref = "condition:target_switching:telemetry_truth_chain"
-    # registry 口径：无 expected-target rule 时 selection 论断不产出
-    # （switching.selection-observable-only@3，信号原文作 limitation）。
+    # Registry convention: without an expected-target rule, no selection claim is produced
+    # (switching.selection-observable-only@3; the signal's original text becomes the limitation).
     base_limitations = [
         "selection evidence unavailable",
         "acquisition_cone_fixed_default",
@@ -847,10 +847,10 @@ def analyze_target_switching_telemetry_v1(payload: Mapping[str, Any]) -> dict[st
         return [row[field] for row in observable_rows]
 
     if press_edges is not None:
-        # 融合沿接管 first_shot：点射局逐链出值（acquire → 链窗内首沿）；
-        # 按住型（沿 <= 1）显式 unavailable + press-and-hold 语义 limitation
-        # （数据前提不满足，非数据坏）。残差与回填计数进 limitation（规格
-        # §二.1"不一致残差进 limitation、指标记录注明来源"）。
+        # Fused edges take over first_shot: tap-fire rounds emit a value per chain (acquire → first edge within the chain window);
+        # press-and-hold (edges <= 1) is explicitly unavailable + a press-and-hold semantics limitation
+        # (the data premise is not met; the data is not bad). Residuals and the backfill count go into the limitation (spec
+        # §2.1 "inconsistency residuals go into the limitation; metric records note their source").
         fusion_limitations = ["first_shot_press_source_fused_telemetry_preferred"]
         if len(press_edges) <= 1:
             fusion_limitations.append("first_shot_press_and_hold_weapon")
@@ -929,9 +929,9 @@ def analyze_target_switching_telemetry_v1(payload: Mapping[str, Any]) -> dict[st
         },
         "limitations": list(row["limitations"]),
     } for row in rows]
-    # event_bundle.v1 硬上限 512：权威击杀 > 链行 > 状态事件（leave →
-    # acquire → settle → transition → candidate_visible 整组取舍，与 producer
-    # 的优先级截断同思路）；截断记 limitation，行/指标不受影响。
+    # event_bundle.v1 hard limit 512: authoritative kills > chain rows > state events (leave →
+    # acquire → settle → transition → candidate_visible kept or dropped as a whole group, the same idea as the producer's
+    # priority truncation); truncation is recorded as a limitation; rows/metrics are unaffected.
     selected_events: list[dict[str, Any]] = [
         *kill_events.values(),
         *row_events,

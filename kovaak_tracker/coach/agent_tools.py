@@ -1,12 +1,12 @@
 """Coach agent tools: bounded schema definitions + handler functions.
 
-每个 tool = 一个 OpenAI function schema + 一个 Python handler。数据型 tool
-(diagnosis / meta) 用闭包绑定本次会话 context；知识型 tool 调
-:mod:`knowledge_registry` 按需取预备切片。
+Each tool = one OpenAI function schema + one Python handler. Data tools
+(diagnosis / meta) bind this session's context via closures; knowledge tools call
+:mod:`knowledge_registry` to fetch prepared slices on demand.
 
-设计参考 docs/superpowers/specs/2026-07-05-aiming-coach-agent-design.md §3。
-所有 tool 只返回**预备好的片段**（不返回 LLM 生成内容）——防幻觉铁律落到
-tool 层。
+Design reference: docs/superpowers/specs/2026-07-05-aiming-coach-agent-design.md §3.
+Every tool returns only **prepared fragments** (never LLM-generated content) — the anti-hallucination iron rule enforced at
+the tool layer.
 """
 from __future__ import annotations
 
@@ -47,8 +47,8 @@ _NO_PARAMS = {"type": "object", "properties": {}, "required": []}
 def schema_get_diagnosis() -> dict[str, Any]:
     return _schema(
         "coach_get_diagnosis",
-        "取本次诊断的完整 JSON payload（profile + issues + comparison + meta）。"
-        "诊断是 ground truth，不可修改——本 tool 仅用于回查字段。",
+        "Get the full JSON payload of this diagnosis (profile + issues + comparison + meta). "
+        "The diagnosis is ground truth and must not be modified — this tool is only for looking up fields.",
         _NO_PARAMS,
     )
 
@@ -56,7 +56,7 @@ def schema_get_diagnosis() -> dict[str, Any]:
 def schema_get_meta() -> dict[str, Any]:
     return _schema(
         "coach_get_meta",
-        "取本次分析的 meta 信息（cm_per_360 / fps / 参考来源 / 录制时间等）。",
+        "Get this analysis's meta information (cm_per_360 / fps / reference source / recording time, etc.).",
         _NO_PARAMS,
     )
 
@@ -64,7 +64,7 @@ def schema_get_meta() -> dict[str, Any]:
 def schema_list_signals() -> dict[str, Any]:
     return _schema(
         "coach_list_signals",
-        "列出本次诊断里出现、且可调 coach_fetch_knowledge 检索社区知识的 signal key。",
+        "List the signal keys that appear in this diagnosis and can be used with coach_fetch_knowledge to retrieve community knowledge.",
         _NO_PARAMS,
     )
 
@@ -72,14 +72,14 @@ def schema_list_signals() -> dict[str, Any]:
 def schema_fetch_knowledge() -> dict[str, Any]:
     return _schema(
         "coach_fetch_knowledge",
-        "按 signal 取社区归因 + 可操作提示（来自社区知识库注册表）。讲解每条 issue 前"
-        "建议先调一次拿社区措辞。",
+        "Get community attribution + actionable tips for a signal (from the community knowledge base registry). "
+        "Calling it once before explaining each issue is recommended, to get the community wording.",
         {
             "type": "object",
             "properties": {
                 "signal": {
                     "type": "string",
-                    "description": "Signal key，必须用 coach_list_signals 返回的 key 之一。",
+                    "description": "Signal key; must be one of the keys returned by coach_list_signals.",
                 },
             },
             "required": ["signal"],
@@ -301,8 +301,8 @@ def make_get_meta(diagnosis: CoachDiagnosis) -> Callable[[], dict[str, Any]]:
 def make_list_signals(diagnosis: CoachDiagnosis) -> Callable[[], dict[str, Any]]:
     def _handler() -> dict[str, Any]:
         sigs = sorted({i.signal for i in diagnosis.issues if i.signal})
-        # 与 make_fetch_knowledge 的 valid_signals 同源（当前注册表）——
-        # 报告的 key 必须和 fetch 实际能查到的一致，不再走 v1 兼容清单。
+        # Same source as make_fetch_knowledge's valid_signals (the current registry) —
+        # the reported keys must match what fetch can actually look up; the v1 compatibility list is no longer used.
         data = load_registry()
         known = sorted({
             item

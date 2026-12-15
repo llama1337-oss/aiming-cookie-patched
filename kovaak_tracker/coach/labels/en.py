@@ -1,11 +1,11 @@
-"""en-US 诊断文案目录（B3 i18n；键集与 zh.py 完全一致，测试锁定）。
+"""en-US diagnosis copy catalog (B3 i18n; key set identical to zh.py, locked by tests).
 
-英文措辞对齐知识库口径：描述性观察 + 不超出证据的因果表述；处方场景名
-（pasu / 1w4ts Voltaic 等）保持社群原名不译。
+English wording follows the knowledge base's conventions: descriptive observations + causal statements
+that do not go beyond the evidence; prescription scenario names (pasu / 1w4ts Voltaic, etc.) keep their original community names untranslated.
 """
 from __future__ import annotations
 
-# advice.py 静态回退：signal -> plain_language_meaning。
+# advice.py static fallback: signal -> plain_language_meaning.
 PLAIN_MEANINGS = {
     "decel_frac high": "Deceleration takes a long time after the peak speed",
     "decel_frac low": "Little time is left for continuous deceleration after the peak speed",
@@ -21,7 +21,7 @@ PLAIN_MEANINGS = {
     "sensitivity high": "The current cm/360 is small; whether it affects control still needs an experiment",
 }
 
-# advice.py 静态回退：signal -> Finding.diagnosis 模板（str.format 插值）。
+# advice.py static fallback: signal -> Finding.diagnosis template (str.format interpolation).
 FINDING_DIAGNOSES = {
     "decel_frac high": (
         "Deceleration takes {decel_frac_pct:.0f}% of the whole flick — "
@@ -188,7 +188,7 @@ SPEED_FINDING_PRESCRIPTIONS = {
     ),
 }
 
-# _finalize_uncalibrated_findings 填充的可比条件/复测/停止规则。
+# Comparable conditions / retest / stop rules filled by _finalize_uncalibrated_findings.
 VERIFICATION = {
     "comparable_requirements": ["same scenario", "same settings", "same evidence quality"],
     "insufficient_evidence_behavior": (
@@ -202,7 +202,7 @@ VERIFICATION = {
     ),
 }
 
-# advice_tracking.py 回退：signal -> plain_language_meaning。
+# advice_tracking.py fallback: signal -> plain_language_meaning.
 TRACKING_PLAIN_MEANINGS = {
     "accuracy low": "This recording spends a small share of time with the crosshair on target",
     "loss count high": "This recording has many tracking interruptions",
@@ -213,7 +213,7 @@ TRACKING_PLAIN_MEANINGS = {
     "ptc high": "Acceleration error is high relative to spatial error on miss segments",
 }
 
-# advice_tracking.py 回退：signal -> Finding.diagnosis 模板与条件片段。
+# advice_tracking.py fallback: signal -> Finding.diagnosis templates and conditional fragments.
 TRACKING_DIAGNOSES = {
     "accuracy low": (
         "On-target rate {on_target_pct:.1f}% is below the current experience "
@@ -309,14 +309,14 @@ TRACKING_VERIFICATION = {
     ),
 }
 
-# diagnosis.py 硬编码（前端 contracts.ts 的 boilerplate 识别集合同步维护）。
+# Hardcoded in diagnosis.py (kept in sync with the frontend contracts.ts boilerplate recognition set).
 PRIORITY_REASONS = {
     "watch": "Priority watch item for this run",
     "fix": "Priority fix item for this run",
 }
 UNCLASSIFIED = "Unclassified"
 
-# profiles.py 冻结回退的画像 label 与根因三元组（en 翻译；zh 侧引用常量）。
+# Profile labels and root-cause triples of the profiles.py frozen fallback (en translation; the zh side references the constants).
 ARCHETYPE_LABELS = {
     "long_decel": "Hard-accel / long-decel profile",
     "decel_jitter": "Deceleration-jitter profile",

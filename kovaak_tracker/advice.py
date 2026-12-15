@@ -103,8 +103,8 @@ def _finalize_uncalibrated_findings(
 ) -> list[Finding]:
     """Attach an actionable explanation while keeping initial thresholds honest.
 
-    B3 i18n：填充文案按 *locale* 从 ``coach/labels`` 目录取；zh-CN 与迁移前
-    逐字节一致（golden 契约）。
+    B3 i18n: the filled-in copy is taken from the ``coach/labels`` catalog by *locale*; zh-CN is byte-for-byte
+    identical to pre-migration output (golden contract).
     """
     from .coach.labels import catalog
 
@@ -119,7 +119,7 @@ def _finalize_uncalibrated_findings(
         finding.plain_language_meaning = cat.PLAIN_MEANINGS.get(
             finding.signal, finding.diagnosis
         )
-        finding.expected_result = "；".join(directions)
+        finding.expected_result = "; ".join(directions)
         finding.verification = {
             "comparable_requirements": list(cat.VERIFICATION["comparable_requirements"]),
             "success_signals": directions,
@@ -183,7 +183,7 @@ def advise(
     ``scenario_reading`` is the optional scenario reading descriptor
     (``sce_reading.build_scenario_reading_descriptor`` shape); when its
     reading scope is speed_throughput, the reverse_ratio judgment takes the
-    pacing-cost branch (施工单⑤) instead of the terminal-control framing.
+    pacing-cost branch (work order ⑤) instead of the terminal-control framing.
     B3 i18n: finding copy comes from the ``coach/labels`` catalog for *locale*.
     """
     from .coach.labels import catalog
@@ -320,11 +320,11 @@ def advise(
 def _speed_throughput_reverse_finding(
     reverse: float, locale: str = "zh-CN",
 ) -> Finding:
-    """速度吞吐判读档下的 reverse_ratio 改写 finding（施工单⑤）。
+    """reverse_ratio rewrite finding under the speed-throughput reading scope (work order ⑤).
 
-    文案/处方来自 labels 的 SPEED_* 层（metronome-pacing-method 口径 + 既有
-    "练果断加速、提速"同向处方）；经统一 finalize 补全契约字段后，把
-    plain_language_meaning 覆写为速度档语义。此档下 settle/停稳类处方绝迹。
+    Copy/prescriptions come from the labels SPEED_* layer (metronome-pacing-method convention + the existing
+    same-direction prescription "commit to acceleration, build speed"); after the unified finalize fills in the
+    contract fields, plain_language_meaning is overwritten with the speed-scope semantics. settle/stop-steady prescriptions are absent in this scope.
     """
     from .coach.labels import catalog
 
@@ -353,17 +353,17 @@ def apply_reading_scope(
     scenario_reading: dict | None,
     locale: str = "zh-CN",
 ) -> list[Finding]:
-    """按场景读图判读档改写 findings（施工单⑤；幂等，整字段替换）。
+    """Rewrite findings according to the scenario-reading scope (work order ⑤; idempotent, whole-field replacement).
 
-    - speed_throughput 档：reverse_ratio 触发阈值升为
-      ``reverse_high_speed_throughput``（小幅反向修正=快中带控，不触发），
-      超阈值时以节奏代价框架整字段替换该 finding——肯定吞吐有余量、
-      处方=节拍配速+果断提速，settle/停稳类处方绝迹。
-    - precision_terminal / generic / 描述符缺失 → 原样返回（精瞄语义与
-      未接读图的旧数据维持既有判读，不全局封禁）。
+    - speed_throughput scope: the reverse_ratio trigger threshold is raised to
+      ``reverse_high_speed_throughput`` (small reverse corrections = fast-but-controlled, no trigger);
+      above the threshold the finding is replaced whole-field with the pacing-cost framing — affirming that throughput has headroom,
+      prescription = metronome pacing + committed speed-up; settle/stop-steady prescriptions are absent.
+    - precision_terminal / generic / missing descriptor → returned unchanged (precision-aim semantics and
+      old data without scenario reading keep the existing judgment; no global ban).
 
-    供 :func:`advise` 与 ``mapping_rules.dispatch_static``（映射引擎路径）
-    共用，保证两条静态判读轨道行为一致。
+    Shared by :func:`advise` and ``mapping_rules.dispatch_static`` (the mapping-engine path),
+    so the two static judgment tracks behave identically.
     """
     from .sce_reading import (
         READING_SCOPE_SPEED_THROUGHPUT,

@@ -86,7 +86,7 @@ ACCEPTED_MAPPING_SCHEMAS = frozenset({mapping_rules.MAPPING_SCHEMA_VERSION})
 # C2 rule 2: the third-party claim ceiling. Official-only source levels.
 FORBIDDEN_SOURCE_LEVELS = frozenset({"product_contract", "coach_first_party"})
 
-# Same口径 as knowledge_registry/_PATH_RE and mapping_rules/_PATH_RE.
+# Same convention as knowledge_registry/_PATH_RE and mapping_rules/_PATH_RE.
 _PATH_RE = re.compile(r"^(?:/|\\|~/|\.\.[/\\]|[A-Za-z]:[/\\]|file://)", re.I)
 _SECRET_RE = re.compile(
     r"(?i)(?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|"

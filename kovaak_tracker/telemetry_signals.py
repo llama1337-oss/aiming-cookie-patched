@@ -1,30 +1,30 @@
 """External telemetry producer for the shared visual signal contract.
 
-外部遥测 producer（SIDECARS 合同，见 FPSAimTrainer analysis/external/SIDECARS.md）：
-读取真值旁车目录（round_NN / views_NN / inputs_NN / bb.json / merge_manifest.json），
-把角度域真值投影到虚拟 1920x1080 视口（px 域），按共享的 visual_result 合同输出给分析器、证据存储、前端和 Coach。
+External telemetry producer (SIDECARS contract, see FPSAimTrainer analysis/external/SIDECARS.md):
+reads the ground-truth sidecar directory (round_NN / views_NN / inputs_NN / bb.json / merge_manifest.json),
+projects the angular-domain ground truth onto a virtual 1920x1080 viewport (px domain), and outputs it via the shared visual_result contract to the analyzers, evidence store, frontend and Coach.
 
-投影数学（已实证链路，参照 merge_channels.kill_click_check 与 SIDECARS §4）：
-- UE4 rot 顺序为 pitch、yaw、roll（度）。按 pitch/yaw 构建相机正交基，
-  将目标相对相机的向量分解为向右 x、向上 y、向前 z。
-- 水平 fov 对应焦距 f = (W/2)/tan(hfov/2)，屏幕坐标为
-  (W/2 + f*x/z, H/2 - f*y/z)。角半径 atan2(bb_radius_cm, distance) 乘 f 得像素半径。
-- 视锥按相机空间的 atan2(x,z)、atan2(y,z) 判断，保留目标半径与视口相交的样本。
+Projection math (an empirically validated pipeline; see merge_channels.kill_click_check and SIDECARS §4):
+- UE4 rot order is pitch, yaw, roll (degrees). Build an orthonormal camera basis from pitch/yaw and
+  decompose the target-relative-to-camera vector into right x, up y, forward z.
+- The horizontal fov gives focal length f = (W/2)/tan(hfov/2); screen coordinates are
+  (W/2 + f*x/z, H/2 - f*y/z). The angular radius atan2(bb_radius_cm, distance) times f gives the pixel radius.
+- The view frustum is tested with camera-space atan2(x,z), atan2(y,z); samples whose target radius intersects the viewport are kept.
 
-fov 用该轮 views 流的稳健值（中位；views 有少量 fov 撕裂帧），全轮统一投影；
-量化取整后编入 visual quality profile ref（不同 fov 的 px/rad 尺度不可比）。
+fov uses the robust value of the round's views stream (median; views has a few fov-tearing frames), one projection for the whole round;
+it is rounded and encoded into the visual quality profile ref (px/rad scales at different fovs are not comparable).
 
-时间域：旁车 t 为源文件相对秒；本切片不查 KovaaKRun，canonical ms 由入参
-canonical_window 直接给定：canonical_ms = window_start + (t - t_origin)*1000。
-t_origin：源目录入口取 rounds_index 该轮 t_start；冻结入口优先取本局 meta 的
-origin_t（[fix 2026-10-05e] worker 用对齐回执锚换算的帧域局窗起点，producer
-只消费不推导），缺失回退 t_start（frozen_round_meta 透传，不读共享索引）、
-再回退轮帧首帧 t。
+Time domain: the sidecar t is source-file-relative seconds; this slice does not query KovaaKRun, and canonical ms is given directly by the
+canonical_window argument: canonical_ms = window_start + (t - t_origin)*1000.
+t_origin: the source-directory entry uses this round's t_start from rounds_index; the frozen entry prefers this round's meta
+origin_t ([fix 2026-10-05e] the frame-domain round-window start converted by the worker from the alignment receipt anchor; the producer
+only consumes it and never derives it), falling back to t_start when missing (passed through by frozen_round_meta, without reading the shared index),
+and then to the t of the first round frame.
 
-文件名布局：默认消费源目录（round_NN / views_NN / inputs_NN）；Aiming Cookie
-侧的冻结副本（{DATA_ROOT}/external/ext-<id>/）把轮帧固定重命名为 round.jsonl，
-views/inputs 保留源文件名，故入口提供 analysis_ref / file_names 显式覆盖，
-供 worker 侧按 ExternalTelemetryRun 精确映射，不改投影数学。
+File-name layout: by default the source directory is consumed (round_NN / views_NN / inputs_NN); Aiming Cookie's
+frozen copies ({DATA_ROOT}/external/ext-<id>/) rename the round frames to a fixed round.jsonl,
+while views/inputs keep their source file names, so the entry point offers explicit analysis_ref / file_names overrides
+for the worker side to map precisely per ExternalTelemetryRun, without changing the projection math.
 """
 
 from __future__ import annotations
@@ -66,11 +66,11 @@ def _read_json(path: Path) -> dict | None:
 
 
 def _read_jsonl_with_malformed_count(path: Path) -> tuple[list[dict], int]:
-    """读 JSONL，返回 (records, unusable_lines)。
+    """Read JSONL and return (records, unusable_lines).
 
-    [rb P1-5 2026-10-11] 旧实现坏行静默 continue：round.jsonl 损坏行覆盖的
-    时段被下游当作"死亡间隙"，无法与真死亡区分（静默错误数据）。坏行/非对
-    象行计数上浮，由调用方记 limitation，绝不静默吞。
+    [rb P1-5 2026-10-11] The old implementation silently `continue`d on bad lines: the periods covered by corrupt round.jsonl lines
+    were treated downstream as "death gaps" and could not be told apart from real deaths (silently wrong data). The count of bad/non-object
+    lines is surfaced so the caller records a limitation; they are never silently swallowed.
     """
     records: list[dict] = []
     unusable = 0
@@ -95,16 +95,16 @@ def _read_jsonl_with_malformed_count(path: Path) -> tuple[list[dict], int]:
 
 
 def _read_jsonl(path: Path) -> list[dict]:
-    """兼容包装：只取 records（坏行计数见 _read_jsonl_with_malformed_count）。"""
+    """Compatibility wrapper: only takes records (for the bad-line count see _read_jsonl_with_malformed_count)."""
     return _read_jsonl_with_malformed_count(path)[0]
 
 
 def _focal_length_px(horizontal_fov_deg: float) -> float:
-    """rectilinear 针孔焦距：f = (W/2)/tan(hfov/2)。
+    """Rectilinear pinhole focal length: f = (W/2)/tan(hfov/2).
 
-    KovaaK fov 为水平 fov（UE POV.FOV）；焦距对横竖轴相同（同一相机），
-    px = f*tan(角度)，比线性角度投影更贴近游戏实际渲染（中心区线性值
-    系统性偏大 ~15%）。"""
+    The KovaaK fov is the horizontal fov (UE POV.FOV); the focal length is the same for both axes (same camera),
+    px = f*tan(angle), which matches the game's actual rendering better than a linear angle projection (linear values in the center region
+    are systematically ~15% too large)."""
     return (VIEWPORT_WIDTH_PX / 2.0) / math.tan(math.radians(horizontal_fov_deg) / 2.0)
 
 
@@ -146,7 +146,7 @@ def _is_in_front(
     camera_pos: Sequence[float],
     rot: Sequence[float],
 ) -> bool:
-    """目标是否在相机前方（前向点积 > 0），避免绕 ±yaw wrap 投影出镜像坐标。"""
+    """Whether the target is in front of the camera (forward dot product > 0), to avoid mirrored coordinates from projecting across the ±yaw wrap."""
     return _camera_coordinates(target, camera_pos, _camera_rotation(rot))[2] > 0
 
 
@@ -158,7 +158,7 @@ def project_world_to_viewport(
     horizontal_fov_deg: float,
     target_radius_cm: float,
 ) -> tuple[float, float, float]:
-    """世界坐标 -> 虚拟视口 (px_x, px_y, px_radius)。目标在相机后方时抛 ValueError。"""
+    """World coordinates -> virtual viewport (px_x, px_y, px_radius). Raises ValueError when the target is behind the camera."""
     x, y, depth = _camera_coordinates(target, camera_pos, _camera_rotation(rot))
     if not _projectable_depth(x, y, depth):
         raise ValueError("target is behind the camera or on its plane")
@@ -192,11 +192,11 @@ def _load_round_target_positions(
     *,
     return_malformed_count: bool = False,
 ) -> tuple[dict[int, list[tuple[float, float, float, float]]], float | None] | tuple[dict[int, list[tuple[float, float, float, float]]], float | None, int]:
-    """round_NN.jsonl -> addr -> 按时间排序的 [(t, x, y, z)]；附带首帧 t。
+    """round_NN.jsonl -> addr -> time-sorted [(t, x, y, z)]; also returns the first frame's t.
 
-    [rb P1-5 2026-10-11] return_malformed_count=True 时追加坏行计数
-    （坏行不再静默当死亡间隙）；缺省 False 保持既有调用形状不变
-    （.zcode 冻结校验锚等外部消费方不感知）。"""
+    [rb P1-5 2026-10-11] With return_malformed_count=True the bad-line count is appended
+    (bad lines are no longer silently treated as death gaps); the default False keeps the existing call shape unchanged
+    (external consumers such as the .zcode frozen-validation anchors are unaware of it)."""
     positions: dict[int, list[tuple[float, float, float, float]]] = {}
     first_t: float | None = None
     records, malformed = _read_jsonl_with_malformed_count(
@@ -234,9 +234,9 @@ def _load_views(
     *,
     return_malformed_count: bool = False,
 ) -> list[tuple[float, tuple[float, ...], tuple[float, ...], float | None]] | tuple[list[tuple[float, tuple[float, ...], tuple[float, ...], float | None]], int]:
-    """views_NN.jsonl -> 按时间排序的 [(t, pos, rot, fov)]。
+    """views_NN.jsonl -> time-sorted [(t, pos, rot, fov)].
 
-    [rb P1-5 2026-10-11] return_malformed_count=True 时追加坏行计数。"""
+    [rb P1-5 2026-10-11] With return_malformed_count=True the bad-line count is appended."""
     frames: list[tuple[float, tuple[float, ...], tuple[float, ...], float | None]] = []
     records, malformed = _read_jsonl_with_malformed_count(
         round_dir / (views_name or f"views_{round_number:02d}.jsonl")
@@ -266,9 +266,9 @@ def _load_click_times(
     *,
     return_malformed_count: bool = False,
 ) -> list[float] | tuple[list[float], int]:
-    """inputs_NN.jsonl 的 L_down 逐发沿时刻（源 t 域，秒），升序。
+    """Per-shot L_down edge times of inputs_NN.jsonl (source t domain, seconds), ascending.
 
-    [rb P1-5 2026-10-11] return_malformed_count=True 时追加坏行计数。"""
+    [rb P1-5 2026-10-11] With return_malformed_count=True the bad-line count is appended."""
     clicks: list[float] = []
     records, malformed = _read_jsonl_with_malformed_count(
         round_dir / (inputs_name or f"inputs_{round_number:02d}.jsonl")
@@ -294,14 +294,14 @@ def _load_round_index_entry(
     manifest: dict | None,
     round_number: int,
 ) -> tuple[dict | None, list[str]]:
-    """定位 rounds_index.json 并取该轮条目；找不到返回 (None, limitations)。
+    """Locate rounds_index.json and take this round's entry; returns (None, limitations) when not found.
 
-    final_0831 的 rounds_index 在旁车目录上一级；verify0831 在会话目录。
-    merge_manifest 的 rounds_index/round_dir 字段是绝对路径，按 basename 匹配。
-    basename 不匹配即 fail-closed 返回 None：共享索引是活文件（后续导入会
-    覆盖），按 (round, file) 兜底"唯一命中"会把新局身份误认成旧局——该兜底
-    已退役，冻结路径的身份由 frozen_round_meta 透传（见 build_telemetry_
-    visual_result）。
+    The rounds_index of final_0831 is one level above the sidecar directory; for verify0831 it is in the session directory.
+    The rounds_index/round_dir fields of merge_manifest are absolute paths and are matched by basename.
+    A basename mismatch fails closed and returns None: the shared index is a live file (later imports
+    overwrite it), and a (round, file) "unique hit" fallback would mistake a new round's identity for an old one — that fallback
+    is retired; on the frozen path the identity is passed through by frozen_round_meta (see build_telemetry_
+    visual_result).
     """
     limitations: list[str] = []
     candidates: list[Path] = []
@@ -340,16 +340,16 @@ def _load_round_index_entry(
 
 
 def _frozen_round_meta_entry(frozen_round_meta: Mapping) -> dict:
-    """冻结本局 meta（targets/t_start/origin_t）-> 等价 rounds_index 该轮条目。
+    """Frozen per-round meta (targets/t_start/origin_t) -> the equivalent rounds_index entry for this round.
 
-    共享 rounds_index 是活文件，后续导入会覆盖它；(round, file) 命中会把
-    新局身份误认成旧局，因此冻结路径只认入库时随本局保存的身份：
-    addr_hex 按 16 进制解析；条目/生命窗解析失败跳过（与 index 条目同款
-    容错）；t_start 缺失时不写入，由调用方回退轮帧首帧 t。
-    [fix 2026-10-05e] origin_t（帧域局窗起点，worker 用对齐回执锚换算）优先
-    于 t_start 作 canonical 映射原点——t_start 是采集窗起点带局前垫，直接
-    当原点会把 canonical 窗整体偏早（run 54095 实测偏早 7.88s：丢局末击杀、
-    混入局前自然收尾段误判 kill）。缺失时回退 t_start 现行为。
+    The shared rounds_index is a live file that later imports overwrite; a (round, file) hit would mistake
+    a new round's identity for an old one, so the frozen path only trusts the identity saved with this round at ingestion:
+    addr_hex is parsed as hexadecimal; entries/life windows that fail to parse are skipped (same
+    tolerance as index entries); when t_start is missing it is not written, and the caller falls back to the first round frame's t.
+    [fix 2026-10-05e] origin_t (frame-domain round-window start, converted by the worker from the alignment receipt anchor) takes precedence
+    over t_start as the canonical mapping origin — t_start is the capture-window start including pre-round padding, so using it directly
+    as the origin would shift the whole canonical window early (run 54095 measured 7.88s early: the end-of-round kill was lost and
+    the natural pre-round wind-down segment got mixed in and misjudged as a kill). When missing, it falls back to the current t_start behavior.
     """
     entry: dict = {"targets": []}
     raw_targets = frozen_round_meta.get("targets")
@@ -388,9 +388,9 @@ def _frozen_round_meta_entry(frozen_round_meta: Mapping) -> dict:
 def _build_radius_lookup(
     round_dir: Path,
 ) -> tuple[list[tuple[float, float, float]], float, list[str]]:
-    """bb.json -> ([(lo_t, hi_t, radius_cm)], fallback_radius_cm, limitations)。
+    """bb.json -> ([(lo_t, hi_t, radius_cm)], fallback_radius_cm, limitations).
 
-    bb.challenges[].window_t 为轮 t 域；bots 半径不一致时取中位并记 limitation。
+    bb.challenges[].window_t is in the round t domain; when bot radii disagree the median is taken and a limitation is recorded.
     """
     limitations: list[str] = []
     bb = _read_json(round_dir / "bb.json")
@@ -436,8 +436,8 @@ def _build_radius_lookup(
 def _radius_at(
     windows: Sequence[tuple[float, float, float]], fallback: float, t: float,
 ) -> tuple[float, bool]:
-    """(radius, measured)。measured=False 表示 t 未被任何 bb 窗覆盖，radius 是
-    兜底常数——只可用于通道域发射，不可作为测量域几何依据。"""
+    """(radius, measured). measured=False means t is not covered by any bb window and radius is the
+    fallback constant — usable only for channel-domain emission, never as a measurement-domain geometric basis."""
     for lo, hi, radius in windows:
         if lo <= t <= hi:
             return radius, True
@@ -450,7 +450,7 @@ def _interpolate_in_life(
     life_end: float,
     t: float,
 ) -> tuple[float, float, float] | None:
-    """在一条生命窗内的轮帧之间线性插值目标位置；窗外（死亡间隙）返回 None。"""
+    """Linearly interpolate the target position between round frames within one life window; outside the window (death gap) returns None."""
     lo = bisect.bisect_left(points, (life_start - _LIFE_FRAME_EPSILON_S,))
     hi = bisect.bisect_right(points, (life_end + _LIFE_FRAME_EPSILON_S, math.inf))
     if lo >= hi:
@@ -482,15 +482,15 @@ def build_telemetry_visual_result(
     file_names: Mapping[str, str] | None = None,
     frozen_round_meta: Mapping | None = None,
 ) -> dict:
-    """真值旁车目录 -> 与 CV 路径同形的 visual_result（px 域，虚拟 1920x1080）。
+    """Ground-truth sidecar directory -> visual_result with the same shape as the CV path (px domain, virtual 1920x1080).
 
-    analysis_ref / file_names：Aiming Cookie worker 侧冻结副本入口——
-    analysis_ref 绑定到 analysis:{job_id}（family adapter 与证据提交按它校验），
-    file_names 显式映射冻结文件名（round.jsonl / views_NN.jsonl / inputs_NN.jsonl）。
-    frozen_round_meta：冻结路径的本局身份（入库 meta 的 targets/t_start 透传）。
-    传入时不读任何 rounds_index——共享索引是活文件（后续导入会覆盖），(round,
-    file) 命中会把新局身份误认成旧局；targets 缺失走整轮兜底，绝不回读共享
-    索引。缺省值保持源目录布局与派生 ref，纯源目录消费方不受影响。
+    analysis_ref / file_names: entry point for the frozen copies on the Aiming Cookie worker side —
+    analysis_ref binds to analysis:{job_id} (the family adapter and evidence submission validate against it),
+    file_names explicitly maps the frozen file names (round.jsonl / views_NN.jsonl / inputs_NN.jsonl).
+    frozen_round_meta: this round's identity on the frozen path (targets/t_start passed through from the ingested meta).
+    When given, no rounds_index is read at all — the shared index is a live file (later imports overwrite it), and a (round,
+    file) hit would mistake a new round's identity for an old one; missing targets use the whole-round fallback, never re-reading the shared
+    index. The defaults keep the source-directory layout and derived refs, so pure source-directory consumers are unaffected.
     """
     round_dir = Path(round_dir)
     window_start = int(canonical_window[0])
@@ -935,14 +935,14 @@ def build_telemetry_visual_result(
 
 
 def build_telemetry_quality_profile_v2(*, selector: dict) -> dict:
-    """v2 形状的最小 visual quality profile（producer_id=external_telemetry）。
+    """Minimal visual quality profile in v2 shape (producer_id=external_telemetry).
 
-    CV 视频检测已退役、世界投影是唯一正源：px 域真值由该投影定义，检测对
-    真值的误差按构造为零，无 producer 级降级披露（status=accepted）；单局
-    数据质量问题（画外/间隙等）只记运行时 quality 的 limitations，不进
-    profile，避免 runtime/profile 口径不一。
-    profile_ref 编入量化 fov（四舍五入取整防抖动）：px/rad 尺度随 fov 变化，
-    不同 fov 的 run 在 history_trends 的 ref 精确匹配下不可比。
+    CV video detection is retired and world projection is the only authoritative source: the px-domain ground truth is defined by that projection, so the detection
+    error against ground truth is zero by construction, and there is no producer-level degradation disclosure (status=accepted); per-round
+    data quality issues (off-screen/gaps, etc.) are only recorded as runtime quality limitations, not in the
+    profile, to avoid a runtime/profile convention mismatch.
+    profile_ref encodes the quantized fov (rounded to an integer against jitter): the px/rad scale changes with fov,
+    so runs with different fovs are not comparable under the exact ref match of history_trends.
     """
     from .visual_signal_contract import build_visual_quality_profile_v2
 
