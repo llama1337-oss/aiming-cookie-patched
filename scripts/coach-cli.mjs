@@ -3,8 +3,8 @@
  * Coach CLI — drive the Coach agent from the terminal, no browser needed.
  *
  * Usage:
- *   node scripts/coach-cli.mjs "帮我看看这一局"            # 新 session（自动分配）
- *   node scripts/coach-cli.mjs "继续刚才的" --session 12   # 续用 session 12
+ *   node scripts/coach-cli.mjs "Take a look at this run for me"   # new session (auto-assigned)
+ *   node scripts/coach-cli.mjs "Continue from before" --session 12   # reuse session 12
  *
  * Prints the reply and a compact list of the tools Coach actually invoked.
  * Env: COACH_SIDECAR_URL (default http://127.0.0.1:8765).
@@ -30,7 +30,7 @@ function parseArgs(argv) {
 async function main() {
   const { sessionId, content } = parseArgs(process.argv.slice(2));
   if (!content) {
-    console.error('usage: node scripts/coach-cli.mjs "消息" [--session N | --new]');
+    console.error('usage: node scripts/coach-cli.mjs "message" [--session N | --new]');
     process.exit(1);
   }
 
@@ -58,7 +58,7 @@ async function main() {
 
     console.log(`=== status: ${state.status} ===\n`);
     if (state.partial_text) console.log(state.partial_text);
-    else console.log("(无回复文本)");
+    else console.log("(no reply text)");
     if (state.error) console.log(`\n[error] ${JSON.stringify(state.error)}`);
 
     const tools = (state.events ?? [])
@@ -67,12 +67,12 @@ async function main() {
         const p = e.payload ?? {};
         return `- ${p.command_name ?? p.tool_name ?? e.code}  [${p.state ?? e.code}]`;
       });
-    if (tools.length) console.log(`\n=== 工具调用 (${tools.length}) ===\n${tools.join("\n")}`);
-    else console.log("\n(本轮没有调用任何工具)");
+    if (tools.length) console.log(`\n=== Tool calls (${tools.length}) ===\n${tools.join("\n")}`);
+    else console.log("\n(no tools were called this turn)");
 
     process.exit(0);
   }
-  console.error("timeout: 两分钟内未结束");
+  console.error("timeout: did not finish within two minutes");
   process.exit(1);
 }
 

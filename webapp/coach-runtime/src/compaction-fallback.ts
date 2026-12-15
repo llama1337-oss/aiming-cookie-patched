@@ -2,50 +2,50 @@ import { loadPiAgent } from "./pi-source.ts";
 import { COMPACTION_CLEANUP_CUSTOM_INSTRUCTIONS } from "./compaction-cleanup.ts";
 
 /**
- * 怪物会话 compaction 分块摘要兜底（1002 事故修复，commit B）。
+ * Chunked summarization fallback for monster-session compaction (incident 1002 fix, commit B).
  *
- * 背景：pi 的 compact() 把待压缩历史序列化成**单次** LLM 摘要调用。
- * 触发修复（turn.ts shouldCompactNow）救活判定后，滑窗时代遗留的
- * 62 万 tokens 级会话首次压缩时，序列化 prompt 自身就远超同模型窗口
- * （128K）→ 摘要调用 400 → compaction 失败 → 全量历史照发 → 用户死循环。
+ * Background: pi's compact() serializes the history to compact into a **single** LLM summary call.
+ * Once the trigger fix (turn.ts shouldCompactNow) restored the compaction decision, sessions left over
+ * from the sliding-window era at ~620K tokens hit their first compaction with a serialized prompt
+ * far beyond the same model's window (128K) → summary call 400 → compaction fails → full history resent → user stuck in a loop.
  *
- * 机制：pi 0.83 的 session_before_compact hook 允许在 harness 发起原生
- * 摘要调用之前接管（SessionBeforeCompactResult.compaction，agent-harness
- * compact() 的 provided 分支）。本模块在待压缩总量超过安全阈值时，把
- * 历史按消息边界切块、逐块调 pi 自己的 generateSummaryWithUsage（原生
- * 支持 previousSummary 链式 UPDATE），末端产出即最终摘要；未超阈值返回
- * undefined，行为与 pi 原生单次调用完全一致。
+ * Mechanism: pi 0.83's session_before_compact hook allows taking over before the harness issues the native
+ * summary call (SessionBeforeCompactResult.compaction, the provided branch of agent-harness
+ * compact()). When the total to compact exceeds a safety threshold, this module splits the
+ * history at message boundaries and calls pi's own generateSummaryWithUsage per chunk (natively
+ * supports previousSummary chained UPDATE); the final output is the final summary. Below the threshold it returns
+ * undefined, behaving exactly like pi's native single call.
  *
- * 忠实镜像原生 compact() 的产物形状：summary 末尾追加 read/modified 文件
- * 清单标签、CompactResult 带 usage（记账=真实消耗）与 details（后续压缩
- * 的文件台账不中断）。split-turn 的 turnPrefixMessages 并入链式分块——
- * 原生的专用 Turn Context 小节在超窗场景保不住（generateTurnPrefixSummary
- * 未从 pi-agent-core 导出），并入链式是可接受的保真降级。
+ * Faithfully mirrors the output shape of native compact(): the summary ends with read/modified file
+ * list tags, and CompactResult carries usage (accounting = real consumption) and details (so the file ledger for later
+ * compactions is not broken). split-turn's turnPrefixMessages are merged into the chained chunks;
+ * the native dedicated Turn Context section cannot survive in over-window cases (generateTurnPrefixSummary
+ * is not exported from pi-agent-core), so merging into the chain is an acceptable fidelity downgrade.
  */
 
-/** 摘要调用重试（与 turn.ts harness 构造的 compaction retry 同款，审计#19）。 */
+/** Summary call retries (same as the compaction retry built by the turn.ts harness, audit #19). */
 const SUMMARY_RETRY = { enabled: true, maxRetries: 2, baseDelayMs: 1_000 };
 
-/** 单块超过该估算（tokens）才走分块；否则 undefined → pi 原生单次摘要。
- * 96K + 20K keepRecent + 摘要 prompt 在 128K 窗内仍有余量。 */
+/** Chunking is used only when the single-chunk estimate (tokens) exceeds this; otherwise undefined → pi native single summary.
+ * 96K + 20K keepRecent + summary prompt still leaves headroom within a 128K window. */
 const DEFAULT_THRESHOLD_TOKENS = 96_000;
-/** 每块的目标估算（tokens）：序列化后 + 系统提示 + previousSummary 链
- * （前块摘要会进下一块 prompt）远小于 128K 窗。 */
+/** Target estimate per chunk (tokens): serialized content + system prompt + previousSummary chain
+ * (the previous chunk's summary goes into the next chunk's prompt) stays well under the 128K window. */
 const DEFAULT_CHUNK_TOKENS = 48_000;
 
 export interface CompactionFallbackOptions {
-  /** pi Models 实例；摘要调用走 models.completeSimple（测试经此注入 fake）。 */
+  /** pi Models instance; summary calls go through models.completeSimple (tests inject a fake here). */
   models: unknown;
-  /** pi Model（与对话同模型，镜像原生 compact 行为）。 */
+  /** pi Model (same model as the chat, mirroring native compact behavior). */
   model: unknown;
   thinkingLevel?: unknown;
-  /** 消息级 token 估算（turn.ts 的 CJK 感知实现）；测试可注入。 */
+  /** Per-message token estimate (CJK-aware implementation from turn.ts); injectable in tests. */
   estimateMessage: (message: unknown) => number;
   thresholdTokens?: number;
   chunkTokens?: number;
 }
 
-/** pi CompactionPreparation 的局部形状（hook 事件携带）。 */
+/** Partial shape of pi CompactionPreparation (carried by the hook event). */
 interface PreparationLike {
   firstKeptEntryId: string;
   messagesToSummarize: unknown[];
@@ -57,7 +57,7 @@ interface PreparationLike {
   fileOps?: { read?: Set<string>; written?: Set<string>; edited?: Set<string> };
 }
 
-/** pi Usage 的局部形状（分块 usage 汇总用）。 */
+/** Partial shape of pi Usage (for aggregating per-chunk usage). */
 interface UsageLike {
   input: number;
   output: number;
@@ -122,14 +122,14 @@ function addUsage(first: UsageLike, second: UsageLike): UsageLike {
   return sum;
 }
 
-/** 镜像 pi computeFileLists：written∪edited 为 modified，read 减之。 */
+/** Mirrors pi computeFileLists: written ∪ edited is modified; read minus those. */
 function computeFileLists(fileOps: PreparationLike["fileOps"]): { readFiles: string[]; modifiedFiles: string[] } {
   const modified = new Set([...(fileOps?.edited ?? []), ...(fileOps?.written ?? [])]);
   const readFiles = [...(fileOps?.read ?? [])].filter((f) => !modified.has(f)).sort();
   return { readFiles, modifiedFiles: [...modified].sort() };
 }
 
-/** 镜像 pi formatFileOperations 的输出格式（后续压缩的台账兼容）。 */
+/** Mirrors pi formatFileOperations output format (ledger compatibility for later compactions). */
 function formatFileOperations(readFiles: string[], modifiedFiles: string[]): string {
   const sections: string[] = [];
   if (readFiles.length > 0) sections.push(`<read-files>\n${readFiles.join("\n")}\n</read-files>`);
@@ -138,8 +138,8 @@ function formatFileOperations(readFiles: string[], modifiedFiles: string[]): str
   return `\n\n${sections.join("\n\n")}`;
 }
 
-/** 块内截断的最坏折算系数：全 CJK 时 1 字符 ≈ 0.7 token，字符预算按
- * 此一次到位（chunkTokens / 0.7），避免截断后仍超块的迭代。 */
+/** Worst-case conversion factor for in-chunk truncation: all-CJK text is ~0.7 token per char, so the char budget
+ * is computed once from this (chunkTokens / 0.7), avoiding iterations where truncation still overflows the chunk. */
 const CJK_WORST_TOKENS_PER_CHAR = 0.7;
 
 function truncationMarker(cutChars: number): string {
@@ -147,12 +147,12 @@ function truncationMarker(cutChars: number): string {
 }
 
 /**
- * 单条消息自身超过块上限时的块内截断兜底（业界通行防线：Aider/
- * OpenHands/Letta/pi 对超长消息都在其所属块内截断，保留头部并标注，
- * 不整块放弃）。pi 的 serializeConversation 已按 2000 字符截 toolResult，
- * 这里只管用户/助手手打正文超长的情况：只截 text/thinking 文本，
- * image/toolCall 等非文本块原样保留；截断的是摘要 prompt 用的副本，
- * 会话数据本身零改动。
+ * In-chunk truncation fallback when a single message alone exceeds the chunk limit (industry-standard defense: Aider/
+ * OpenHands/Letta/pi all truncate oversized messages within their chunk, keeping the head and marking it,
+ * rather than dropping the whole chunk). pi's serializeConversation already truncates toolResult at 2000 chars,
+ * so this only handles oversized user/assistant typed text: only text/thinking content is truncated,
+ * non-text blocks like image/toolCall are kept as-is; what is truncated is the copy used for the summary prompt,
+ * the session data itself is untouched.
  */
 function truncateMessageForChunk(
   message: unknown,
@@ -162,7 +162,7 @@ function truncateMessageForChunk(
   if (typeof message !== "object" || message === null) return message;
   if (estimateMessage(message) <= chunkTokens) return message;
   const record = message as { content?: unknown };
-  // 预算留 100 字符余量给尾注 marker 自身。
+  // Reserve 100 chars of the budget for the trailing marker itself.
   const budgetChars = Math.max(200, Math.floor(chunkTokens / CJK_WORST_TOKENS_PER_CHAR) - 100);
 
   if (typeof record.content === "string") {
@@ -181,7 +181,7 @@ function truncateMessageForChunk(
     if (typeof block !== "object" || block === null) return block;
     const b = block as { type?: unknown; text?: unknown; thinking?: unknown };
     const key = typeof b.text === "string" ? "text" : typeof b.thinking === "string" ? "thinking" : null;
-    if (!key) return block; // 非文本块（image/toolCall）原样保留
+    if (!key) return block; // Keep non-text blocks (image/toolCall) as-is
     const text = b[key] as string;
     const remaining = budgetChars - used;
     if (remaining <= 0 || text.length > remaining) {
@@ -201,8 +201,8 @@ function truncateMessageForChunk(
   return { ...record, content: blocks };
 }
 
-/** 按消息边界切块：累计估算超过 chunkTokens 就开新块；单条消息自身
- * 超过块上限时先做块内截断（保留头部 + 标注），不整块放弃。 */
+/** Split at message boundaries: start a new chunk when the cumulative estimate exceeds chunkTokens; when a single message
+ * alone exceeds the chunk limit, truncate it in-chunk first (keep head + mark) rather than dropping the whole chunk. */
 function chunkMessages(
   messages: unknown[],
   chunkTokens: number,
@@ -227,8 +227,8 @@ function chunkMessages(
 }
 
 /**
- * 在 harness 上注册 session_before_compact 兜底。harness.on 是 pi 0.83
- * 的 hook 注册面（0.99 升级时随 harness 适配层改 events.on，逻辑不变）。
+ * Register the session_before_compact fallback on the harness. harness.on is pi 0.83's
+ * hook registration surface (on the 0.99 upgrade it becomes events.on via the harness adapter layer; logic unchanged).
  */
 export function registerCompactionFallback(
   harness: {
@@ -253,7 +253,7 @@ export function registerCompactionFallback(
     let totalEstimate = 0;
     for (const message of messages) totalEstimate += Math.max(1, options.estimateMessage(message));
 
-    // 未超阈值：返回 undefined，走 pi 原生单次摘要（与今天行为一致）。
+    // Below threshold: return undefined and use pi native single summary (same as current behavior).
     if (totalEstimate <= thresholdTokens) return undefined;
 
     const { generateSummaryWithUsage, DEFAULT_COMPACTION_SETTINGS } = (await loadPiAgent()) as {
@@ -285,16 +285,16 @@ export function registerCompactionFallback(
         options.model,
         DEFAULT_COMPACTION_SETTINGS.reserveTokens,
         event.signal,
-        // 清洗指令（2026-10-07）：调用方没传 customInstructions（如 pi 内部
-        // 触发的压缩）时兜底注入，保证每块摘要都带剔除规则。
+        // Cleanup instructions (2026-10-07): when the caller passes no customInstructions (e.g. pi-internal
+        // triggered compaction), inject them as a fallback so every chunk summary carries the stripping rules.
         event.customInstructions ?? COMPACTION_CLEANUP_CUSTOM_INSTRUCTIONS,
         summary,
         options.thinkingLevel,
         SUMMARY_RETRY,
       );
       if (!result.ok) {
-        // 抛错 → harness.compact() 整体失败 → turn.ts 现有 catch 落日志、
-        // 不拦对话（与原生摘要失败同语义）。
+        // Throw → harness.compact() fails as a whole → existing catch in turn.ts logs it,
+        // without blocking the chat (same semantics as a native summary failure).
         throw new Error(
           `Chunked compaction summary failed (chunk ${chunks.indexOf(chunk) + 1}/${chunks.length}): ${result.error?.message ?? "unknown"}`,
         );

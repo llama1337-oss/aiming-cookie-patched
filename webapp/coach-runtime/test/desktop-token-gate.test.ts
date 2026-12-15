@@ -1,8 +1,8 @@
 /**
- * 桌面令牌闸门 + CORS 白名单回显（ARCHITECTURE「本次启动 token」）。
+ * Desktop token gate + CORS allowlist echo (ARCHITECTURE “per-launch token”).
  *
- * 覆盖：healthz 豁免、无 token/错 token/env 未配置 fail-closed、SSE query
- * token 兜底、OPTIONS 预检不设闸、ACAO 只对白名单 Origin 回显。
+ * Covers: healthz exemption, fail-closed on no token/wrong token/env not configured, SSE query
+ * token fallback, OPTIONS preflight not gated, ACAO echoed only for allowlisted Origins.
  */
 import assert from "node:assert/strict";
 import http from "node:http";
@@ -161,20 +161,20 @@ test("ACAO is echoed only for whitelisted origins", async () => {
 
 test("the SSE stream route accepts the same token via query parameter", async () => {
   await withServer(async (server) => {
-    // 无 token：闸门 401（先于路由，run 不存在也看不到 404）。
+    // No token: gate returns 401 (before routing, so a missing run never shows 404).
     const denied = await request(server, "GET", "/v1/agent-runs/nope/stream");
     assert.equal(denied.statusCode, 401);
-    // 错 token query：仍然 401。
+    // Wrong token in query: still 401.
     const wrong = await request(server, "GET", "/v1/agent-runs/nope/stream?desktop_token=bad");
     assert.equal(wrong.statusCode, 401);
-    // 正确 query token：过闸进入路由（run 不存在 → 404 而非 401）。
+    // Correct query token: passes the gate into routing (missing run -> 404, not 401).
     const allowed = await request(
       server,
       "GET",
       `/v1/agent-runs/nope/stream?desktop_token=${encodeURIComponent(DESKTOP_TEST_TOKEN)}`,
     );
     assert.equal(allowed.statusCode, 404);
-    // query token 兜底仅限 /stream 路由：其他路径不带头仍是 401。
+    // Query token fallback is limited to /stream routes: other paths without the header still get 401.
     const otherRoute = await request(
       server,
       "GET",

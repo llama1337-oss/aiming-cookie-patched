@@ -60,7 +60,7 @@ async function installCoachCards(page: Page): Promise<void> {
         messages: [{
           id: 1,
           role: "assistant",
-          content: "减速阶段偏长，而且末段出现了反向修正。先看关键数据，再结合视频确认发生的位置。",
+          content: "Deceleration phase runs long, and a reverse correction appears at the end. Check the key data first, then use the video to confirm where it happens.",
           created_at: "2026-08-10T00:00:00Z",
           legacy_session_id: null,
           cards: [
@@ -79,14 +79,14 @@ test.describe("Coach-first desktop screenshot baselines", () => {
   test("onboarding 1280 light", async ({ page }) => {
     await prepare(page, { theme: "light", width: 1280, height: 820 });
     await page.goto("/onboarding");
-    await expect(page.getByRole("heading", { name: "连接模型服务" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Connect a model service" })).toBeVisible();
     await expect(page).toHaveScreenshot("onboarding-1280-light.png", { animations: "disabled" });
   });
 
   test("onboarding 1280 dark", async ({ page }) => {
     await prepare(page, { theme: "dark", width: 1280, height: 820 });
     await page.goto("/onboarding");
-    await expect(page.getByRole("heading", { name: "连接模型服务" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Connect a model service" })).toBeVisible();
     await expect(page).toHaveScreenshot("onboarding-1280-dark.png", { animations: "disabled" });
   });
 
@@ -104,13 +104,13 @@ test.describe("Coach-first desktop screenshot baselines", () => {
     await expect(page).toHaveScreenshot("coach-conversation-1920-light.png", { animations: "disabled" });
   });
 
-  // 讲解卡片已下线：现行形态是「本次讨论」分析栏（task6-discussion-chip
-  // 按钮，title=打开视频讲解）+ 点击打开 Coach 视频讲解面板。
+  // The walkthrough card is retired: the current form is the “this discussion” analysis bar (task6-discussion-chip
+  // button, title=Open the video walkthrough) + clicking opens the Coach video walkthrough panel.
   test("Coach discussion analysis bar 1280 dark", async ({ page }) => {
     await prepare(page, { theme: "dark", width: 1280, height: 820, scenario: apiScenario({ analysis: seekableAnalysis() }) });
     await installCoachCards(page);
     await page.goto("/");
-    await expect(page.locator('button[title="打开视频讲解"]')).toBeVisible();
+    await expect(page.locator('button[title="Open the video walkthrough"]')).toBeVisible();
     await expect(page).toHaveScreenshot("coach-analysis-bar-1280-dark.png", { animations: "disabled" });
   });
 
@@ -118,15 +118,15 @@ test.describe("Coach-first desktop screenshot baselines", () => {
     await prepare(page, { theme: "dark", width: 1920, height: 1080, scenario: apiScenario({ analysis: seekableAnalysis() }) });
     await installCoachCards(page);
     await page.goto("/");
-    await page.locator('button[title="打开视频讲解"]').click();
-    await expect(page.getByRole("region", { name: "Coach 视频讲解" })).toBeVisible();
+    await page.locator('button[title="Open the video walkthrough"]').click();
+    await expect(page.getByRole("region", { name: "Coach video walkthrough" })).toBeVisible();
     await expect(page).toHaveScreenshot("coach-video-1920-dark.png", { animations: "disabled" });
   });
 
   test("History 1280 light", async ({ page }) => {
     await prepare(page, { desktop: true, theme: "light", width: 1280, height: 820 });
     await page.goto("/history");
-    await expect(page.locator(".task4-page-title", { hasText: "历史" })).toBeVisible();
+    await expect(page.locator(".task4-page-title", { hasText: "History" })).toBeVisible();
     await expect(page).toHaveScreenshot("history-1280-light.png", { animations: "disabled", fullPage: true });
   });
 
@@ -140,16 +140,16 @@ test.describe("Coach-first desktop screenshot baselines", () => {
   test("Settings 1280 dark", async ({ page }) => {
     await prepare(page, { desktop: true, theme: "dark", width: 1280, height: 820 });
     await page.goto("/settings");
-    await expect(page.locator(".task6-settings-nav-title", { hasText: "设置" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "退出设置" })).toBeVisible();
+    await expect(page.locator(".task6-settings-nav-title", { hasText: "Settings" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Exit settings" })).toBeVisible();
     await expect(page).toHaveScreenshot("settings-1280-dark.png", { animations: "disabled", fullPage: true });
   });
 
   test("Settings 1920 light", async ({ page }) => {
     await prepare(page, { desktop: true, theme: "light", width: 1920, height: 1080 });
     await page.goto("/settings");
-    // 设置页重设计后旧 .task6-settings-layout 骨架退役：与 1280 用例同锚（左栏标题）。
-    await expect(page.locator(".task6-settings-nav-title", { hasText: "设置" })).toBeVisible();
+    // After the settings page redesign the old .task6-settings-layout skeleton is retired: same anchor as the 1280 case (left-column title).
+    await expect(page.locator(".task6-settings-nav-title", { hasText: "Settings" })).toBeVisible();
     await expect(page).toHaveScreenshot("settings-1920-light.png", { animations: "disabled", fullPage: true });
   });
 

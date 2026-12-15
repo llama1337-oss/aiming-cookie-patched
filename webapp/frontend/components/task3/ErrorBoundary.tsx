@@ -8,7 +8,7 @@ import { Button, ErrorState } from "@/ui/primitives";
 
 type ErrorBoundaryProps = {
   children: ReactNode;
-  /** 重试时透传给 fallback 的回调（预留，可选） */
+  /** Callback passed through to the fallback on retry (reserved, optional) */
   label?: string;
 };
 
@@ -17,8 +17,8 @@ type ErrorBoundaryState = {
 };
 
 /**
- * 组件树级错误边界：接住子树渲染期异常，避免整窗白屏。
- * 接不住事件回调与异步任务里的错误（React 边界机制本身不覆盖）。
+ * Component-tree error boundary: catches render-time exceptions in the subtree so the whole window does not go blank.
+ * Cannot catch errors in event handlers or async tasks (React boundaries do not cover those by design).
  */
 export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
   state: ErrorBoundaryState = { hasError: false };
@@ -28,7 +28,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
   }
 
   componentDidCatch(error: Error): void {
-    // 保留错误与栈，方便用户截图报障；同时写入前端错误通道供诊断包收。
+    // Keep the error and stack so users can screenshot them for bug reports; also write to the frontend error channel for the diagnostics bundle to collect.
     console.error(error);
     logFrontendError("error-boundary", error.stack || `${error.name}: ${error.message}`);
   }

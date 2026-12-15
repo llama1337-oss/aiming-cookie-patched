@@ -1,30 +1,30 @@
-// Coach 消息块字符守卫（显示层兜底）：模型流损坏时正文会出现成片 █（U+2588）
-// 或 U+FFFD 替换符。管流内的熔断/自动恢复在 coach-runtime 侧（逐段阈值 200）；
-// 这里是显示层的第二道兜底，针对已落库的存量与自动恢复漏网的回复——渲染时
-// 派生计算，不持久化、不写 session 投影层。两套阈值分层不共用：
-// 64 是显示层兜存量，200 是管流内。
+// Coach message block-character guard (display-layer fallback): when the model stream is corrupted, the body shows long stretches of █ (U+2588)
+// or U+FFFD replacement characters. In-stream circuit breaking/auto-recovery lives on the coach-runtime side (per-segment threshold 200);
+// this is the second, display-layer fallback, targeting already-persisted legacy replies and replies that slipped past auto-recovery. It is
+// derived at render time, not persisted, and never written to the session projection layer. The two thresholds are layered and not shared:
+// 64 is the display layer covering legacy data, 200 is in-stream.
 
-/** 连续块字符 run 的命中阈值：█/U+FFFD 合并计数（同一损坏指纹）。 */
+/** Hit threshold for a consecutive block-character run: █/U+FFFD counted together (same corruption fingerprint). */
 export const COACH_DISPLAY_GUARD_MIN_BLOCK_RUN = 64;
 
-/** 密度路径的最低文本长度：更短的文本即使占比高也不算损坏（避免误伤短回复）。 */
+/** Minimum text length for the density path: shorter text is never flagged as corrupted even at a high ratio (avoids false positives on short replies). */
 export const COACH_DISPLAY_GUARD_DENSITY_MIN_CHARS = 120;
 
-/** 密度路径阈值：块字符占非空白字符比例 ≥30% 判损坏。 */
+/** Density path threshold: block characters at ≥30% of non-whitespace characters means corrupted. */
 export const COACH_DISPLAY_GUARD_DENSITY_THRESHOLD = 0.3;
 
 /**
- * 出站 FFFD 拦截阈值：输入法故障常产生零星 U+FFFD，≥2 个才拦（单个可能是
- * 用户有意粘贴的字符，不替用户做主）。
+ * Outbound FFFD blocking threshold: input method glitches often produce stray U+FFFD; block only at ≥2 (a single one may be
+ * a character the user pasted on purpose, so do not decide for the user).
  */
 export const COACH_SEND_MIN_REPLACEMENT_CHARS = 2;
 
 export interface CoachDisplayGuardResult {
   hit: boolean;
   maxRun: number;
-  /** 块字符占非空白字符的比例（0..1；分母为 0 时记 0）。 */
+  /** Ratio of block characters to non-whitespace characters (0..1; 0 when the denominator is 0). */
   density: number;
-  /** 原文长度（埋点用，避免调用方重复取 length）。 */
+  /** Original text length (for telemetry events, so callers need not read length again). */
   len: number;
 }
 
@@ -32,7 +32,7 @@ function isBlockChar(char: string): boolean {
   return char === "\u2588" || char === "\uFFFD";
 }
 
-/** 出站文本的 U+FFFD 计数（sendText 汇聚点用，挡输入法故障输入）。 */
+/** U+FFFD count in outbound text (used at the sendText convergence point to block input method glitch input). */
 export function countReplacementChars(text: string): number {
   let count = 0;
   for (const char of text) {
@@ -42,9 +42,9 @@ export function countReplacementChars(text: string): number {
 }
 
 /**
- * 检测一条回复是否呈流损坏形态。判据（命中任一即 hit）：
- * a) 连续 [\u2588\uFFFD] run（两种字符合并计数）≥ 64；
- * b) 文本 ≥120 字符且 [\u2588\uFFFD] 占非空白字符 ≥30%。
+ * Detect whether a reply looks like stream corruption. Criteria (any match is a hit):
+ * a) a consecutive [\u2588\uFFFD] run (both characters counted together) ≥ 64;
+ * b) text ≥120 characters and [\u2588\uFFFD] at ≥30% of non-whitespace characters.
  */
 export function detectCorruptedReply(text: string): CoachDisplayGuardResult {
   let maxRun = 0;
@@ -61,7 +61,7 @@ export function detectCorruptedReply(text: string): CoachDisplayGuardResult {
       if (!/\s/.test(char)) nonWhitespaceChars += 1;
     }
   }
-  // 块字符本身也是非空白字符，计入分母。
+  // Block characters are themselves non-whitespace, so they count toward the denominator.
   const nonWsTotal = nonWhitespaceChars + blockChars;
   const density = nonWsTotal === 0 ? 0 : blockChars / nonWsTotal;
   const hit =

@@ -28,12 +28,12 @@ test.after(() => {
 
 test("session-repo creates, persists and reads Pi sessions", async () => {
   const session = await ensureSession(1);
-  await session.appendMessage({ role: "user", content: [{ type: "text", text: "你好" }], timestamp: Date.now() });
-  await session.appendMessage({ role: "assistant", content: [{ type: "text", text: "回复" }], timestamp: Date.now() });
+  await session.appendMessage({ role: "user", content: [{ type: "text", text: "Hello" }], timestamp: Date.now() });
+  await session.appendMessage({ role: "assistant", content: [{ type: "text", text: "Reply" }], timestamp: Date.now() });
   const messages = await readSessionMessages(1);
   assert.deepEqual(messages.map((m) => [m.role, m.content]), [
-    ["user", "你好"],
-    ["assistant", "回复"],
+    ["user", "Hello"],
+    ["assistant", "Reply"],
   ]);
   assert.ok((await listSessionIds()).includes(1));
 });
@@ -44,16 +44,16 @@ test("nextSessionIdSync allocates past existing sessions", async () => {
   assert.equal(nextSessionIdSync(), 6);
 });
 
-test("nextSessionIdSync allocates past archived meta left by deletes (0911 审计 §12.4)", async () => {
-  // 删除流＝JSONL 删、meta 归档保留：92 号会话删除后只剩 92.meta.json，
-  // 分配器不得复用 92（撞号会把归档 meta 覆盖回 active）。
+test("nextSessionIdSync allocates past archived meta left by deletes (0911 audit §12.4)", async () => {
+  // Delete flow = JSONL deleted, meta archived and kept: after session 92 is deleted only 92.meta.json remains,
+  // so the allocator must not reuse 92 (a collision would overwrite the archived meta back to active).
   const dir = getConversationsDir();
   mkdirSync(dir, { recursive: true });
   writeFileSync(
     join(dir, "92.meta.json"),
     JSON.stringify({
       id: 92,
-      title: "验证用",
+      title: "For verification",
       title_source: null,
       status: "archived",
       created_at: new Date().toISOString(),
@@ -63,15 +63,15 @@ test("nextSessionIdSync allocates past archived meta left by deletes (0911 审�
   );
   await ensureSession(91);
   assert.equal(nextSessionIdSync(), 93);
-  // 归档 meta 原样：没有被新分配覆盖回 active。
+  // Archived meta unchanged: not overwritten back to active by the new allocation.
   const archived = JSON.parse(readFileSync(join(dir, "92.meta.json"), "utf8")) as { status: string };
   assert.equal(archived.status, "archived");
 });
 
 test("createCoachSession + detail preserve the frontend shape", async () => {
-  const created = await createCoachSession("test-owner", "会话标题");
+  const created = await createCoachSession("test-owner", "Session title");
   assert.equal(created.status, "active");
-  assert.equal(created.title, "会话标题");
+  assert.equal(created.title, "Session title");
   const detail = await getCoachSessionDetail("test-owner", created.id);
   assert.ok(Array.isArray(detail.messages));
   assert.equal(detail.message_count, 0);
@@ -84,26 +84,26 @@ test("legacy plain JSONL conversation is migrated on first access", async () => 
   mkdirSync(dir, { recursive: true });
   writeFileSync(
     join(dir, "42.jsonl"),
-    JSON.stringify({ role: "user", content: "旧消息", timestamp: Date.now() }) + "\n" +
-      JSON.stringify({ role: "assistant", content: "旧回复", timestamp: Date.now() }) + "\n",
+    JSON.stringify({ role: "user", content: "Old message", timestamp: Date.now() }) + "\n" +
+      JSON.stringify({ role: "assistant", content: "Old reply", timestamp: Date.now() }) + "\n",
     "utf8",
   );
   await ensureSession(42);
   const messages = await readSessionMessages(42);
   assert.deepEqual(messages.map((m) => [m.role, m.content]), [
-    ["user", "旧消息"],
-    ["assistant", "旧回复"],
+    ["user", "Old message"],
+    ["assistant", "Old reply"],
   ]);
   assert.ok(existsSync(join(dir, "--coach--")));
 });
 
 test("wrapped session skips the duplicate current user message", async () => {
   const session = await ensureSession(100);
-  await session.appendMessage({ role: "user", content: [{ type: "text", text: "你好" }], timestamp: Date.now() });
+  await session.appendMessage({ role: "user", content: [{ type: "text", text: "Hello" }], timestamp: Date.now() });
   const wrapped = wrapCoachSession(session, []);
   const ctx = await wrapped.buildContext();
   assert.equal(ctx.messages.length, 0);
-  await wrapped.appendMessage({ role: "user", content: [{ type: "text", text: "你好" }], timestamp: Date.now() });
+  await wrapped.appendMessage({ role: "user", content: [{ type: "text", text: "Hello" }], timestamp: Date.now() });
   const msgs = await readSessionMessages(100);
   assert.equal(msgs.length, 1);
 });
@@ -137,18 +137,18 @@ test("wrapped session persists assistant text even when the provider errored mid
   // so the UI showed a reply the persisted session never kept.
   await wrapped.appendMessage({
     role: "assistant",
-    content: [{ type: "text", text: "被中断前已经生成的正文" }],
+    content: [{ type: "text", text: "Body text generated before the interruption" }],
     timestamp: Date.now(),
     stopReason: "error",
   });
   const msgs = await readSessionMessages(103);
   assert.equal(msgs.length, 2);
-  assert.equal(msgs[1].content, "被中断前已经生成的正文");
+  assert.equal(msgs[1].content, "Body text generated before the interruption");
 });
 
 test("wrapped session keeps the full history in buildContext (no count window)", async () => {
-  // 2026-09-24：40 条滑窗已移除——滑窗每轮前移一条，DeepSeek 前缀缓存全量
-  // 作废（见 turn.ts 缓存注）。长上下文由 pi token 级 compaction 管理。
+  // 2026-09-24: the 40-entry sliding window was removed — it shifted by one entry each turn, fully invalidating
+  // the DeepSeek prefix cache (see cache note in turn.ts). Long context is managed by pi token-level compaction.
   const session = await ensureSession(102);
   for (let i = 0; i < 50; i++) {
     await session.appendMessage({ role: "user", content: [{ type: "text", text: `u${i}` }], timestamp: Date.now() });
@@ -178,9 +178,9 @@ test("wrapped session keeps full tool results so the prompt-cache prefix stays s
       isError: false,
       timestamp: stamp,
     });
-  // 对话 + 4 条巨型 toolResult（共 ~600K 字符，远超原 400K 清除阈值）。
-  // 2026-09-19 拍板：清除机制已移除——清除会打碎上下文前缀、前缀缓存全量
-  // 作废。巨型 toolResult 全量原样保留，对话文本一条不丢。
+  // Conversation + 4 huge toolResults (~600K chars total, far above the old 400K clearing threshold).
+  // 2026-09-19 decision: the clearing mechanism was removed — clearing breaks the context prefix and fully
+  // invalidates the prefix cache. Huge toolResults are kept fully intact, and no conversation text is lost.
   await append("user", "u0");
   await append("assistant", "a0");
   await giantToolResult("call-G", "G");
@@ -202,17 +202,17 @@ test("wrapped session keeps full tool results so the prompt-cache prefix stays s
   const roles = ctx.messages.map((m) => (m as { role?: string }).role ?? "");
   const serialized = JSON.stringify(ctx.messages);
 
-  // 全部 4 条巨型 toolResult 原样保留，永不注入占位符。
+  // All 4 huge toolResults are kept intact; placeholders are never injected.
   assert.ok(serialized.includes("GGGG"), "oldest oversized tool result stays intact");
   assert.ok(serialized.includes("HHHH"), "tool result H stays intact");
   assert.ok(serialized.includes("IIII"), "tool result I stays intact");
   assert.ok(serialized.includes("JJJJ"), "tool result J stays intact");
   assert.ok(!serialized.includes("cleared"), "no placeholder is ever injected");
-  // 对话文本一条不丢。
+  // No conversation text is lost.
   for (const t of ["u0", "a0", "u1", "a1", "u2", "a2", "u3", "a3", "u4", "a4"]) {
     assert.ok(serialized.includes(`"${t}"`), `conversation text ${t} must survive`);
   }
-  // 条数与角色序列不变，天然无孤立 tool 开头。
+  // Entry count and role sequence unchanged, so naturally no orphaned leading tool message.
   assert.equal(roles.filter((r) => r === "toolResult").length, 4);
   assert.equal(roles[0], "user");
   assert.equal(roles[roles.length - 1], "assistant");

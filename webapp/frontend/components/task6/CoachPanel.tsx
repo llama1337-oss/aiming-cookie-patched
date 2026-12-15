@@ -2562,7 +2562,7 @@ export function CoachPanel({
               void stop();
               return;
             }
-            // ↑ 翻发送历史（item 5）：空草稿或正在翻页时接管
+            // ↑ Browse send history (item 5): takes over when the draft is empty or already browsing
             if (!event.shiftKey && event.key === "ArrowUp" && (draft.trim() === "" || historyIndexRef.current !== null)) {
               event.preventDefault();
               navigateSentHistory("up");

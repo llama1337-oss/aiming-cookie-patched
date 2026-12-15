@@ -13,7 +13,7 @@ import { createSidecarServer } from "../src/sidecar-server.ts";
 import { DESKTOP_TEST_TOKEN } from "./desktop-token-env.ts";
 import { streamAssistant } from "./pi-fake-stream.ts";
 
-// 路由 owner 与直建 run 的 owner 保持一致（ownerIdFromRequest 读 x-user-id）。
+// Route owner matches the owner of directly created runs (ownerIdFromRequest reads x-user-id).
 const TEST_OWNER_ID = "http-test-owner";
 
 function request(
@@ -64,14 +64,14 @@ async function close(server: http.Server): Promise<void> {
 }
 
 test("POST /v1/agent-runs answers 409 session_busy for a concurrent same-session turn (P1-11)", async () => {
-  // 占用 run：streamFn 挂起保持 running。
+  // Occupying run: streamFn hangs to keep it running.
   let release: (() => void) | null = null;
   const blocked = new Promise<void>((resolve) => { release = resolve; });
-  const busy = createAgentRun(TEST_OWNER_ID, "占用的一问", {
+  const busy = createAgentRun(TEST_OWNER_ID, "Occupying question", {
     sessionId: 9101,
     streamFn: async () => {
       await blocked;
-      return streamAssistant([{ type: "text", text: "好" }], "stop");
+      return streamAssistant([{ type: "text", text: "OK" }], "stop");
     },
   });
   const server = createSidecarServer();
@@ -79,7 +79,7 @@ test("POST /v1/agent-runs answers 409 session_busy for a concurrent same-session
   try {
     const res = await request(server, "POST", "/v1/agent-runs", JSON.stringify({
       schema_version: "coach_agent_run_request.v1",
-      content: "并发的第二问",
+      content: "Concurrent second question",
       session_id: 9101,
     }));
     assert.equal(res.statusCode, 409);
@@ -92,7 +92,7 @@ test("POST /v1/agent-runs answers 409 session_busy for a concurrent same-session
 });
 
 test("GET /v1/agent-runs/:ref supports the events_since cursor (TS-1)", async () => {
-  const run = createAgentRun(TEST_OWNER_ID, "增量一问", {
+  const run = createAgentRun(TEST_OWNER_ID, "Incremental question", {
     sessionId: 9102,
     streamFn: async () => streamAssistant([], "error"),
   });

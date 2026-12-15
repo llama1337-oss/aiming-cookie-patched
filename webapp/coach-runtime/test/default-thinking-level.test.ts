@@ -3,22 +3,22 @@ import { describe, it } from "node:test";
 
 import { defaultThinkingLevel } from "../src/turn.ts";
 
-describe("defaultThinkingLevel（推理模型默认次顶级思考档）", () => {
-  it("内置 deepseek 推理模型开 high", () => {
+describe("defaultThinkingLevel (reasoning models default to the second-highest thinking level)", () => {
+  it("Built-in deepseek reasoning model enables high", () => {
     assert.equal(
       defaultThinkingLevel({ provider: "deepseek", reasoning: true, baseUrl: "https://api.deepseek.com" }),
       "high",
     );
   });
 
-  it("自定义 deepseek.com 兼容端点的推理模型同样开 high", () => {
+  it("Custom deepseek.com-compatible endpoint reasoning model also enables high", () => {
     assert.equal(
       defaultThinkingLevel({ provider: "my-proxy", reasoning: true, baseUrl: "https://api.deepseek.com/v1" }),
       "high",
     );
   });
 
-  it("opencode-go 等其它推理模型也统一开 high（元数据与 deepseek 同款）", () => {
+  it("Other reasoning models such as opencode-go also uniformly enable high (same metadata as deepseek)", () => {
     assert.equal(defaultThinkingLevel({ provider: "opencode-go", reasoning: true }), "high");
     assert.equal(
       defaultThinkingLevel({ provider: "openai", reasoning: true, baseUrl: "https://api.openai.com/v1" }),
@@ -26,7 +26,7 @@ describe("defaultThinkingLevel（推理模型默认次顶级思考档）", () =>
     );
   });
 
-  it("非推理模型不开，维持默认 off", () => {
+  it("Non-reasoning models do not enable it; stays at Default off", () => {
     assert.equal(defaultThinkingLevel({ provider: "deepseek", reasoning: false }), undefined);
     assert.equal(defaultThinkingLevel({ provider: "openai", reasoning: false }), undefined);
     assert.equal(defaultThinkingLevel(null), undefined);

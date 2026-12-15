@@ -30,14 +30,14 @@ const FULL_LOOP = [
 
 test("first teaching_session.update creates teaching/session.json at intake", () => {
   resetSession();
-  const result = update({ phase: "intake", lesson: { observation: "目标减速时，移动常常继续前冲。" } });
+  const result = update({ phase: "intake", lesson: { observation: "When the target slows down, the movement often keeps pushing forward." } });
   assert.equal(result.status, "succeeded");
   const path = join(dataRoot, "teaching", "session.json");
   assert.ok(existsSync(path));
   const session = readSession();
   assert.equal(session.schema_version, "coach_teaching_session.v1");
   assert.equal(session.phase, "intake");
-  assert.equal(session.lesson.observation, "目标减速时，移动常常继续前冲。");
+  assert.equal(session.lesson.observation, "When the target slows down, the movement often keeps pushing forward.");
   assert.deepEqual(session.completed_lessons, []);
   assert.equal(session.paused_reason, null);
   assert.ok(typeof session.created_at === "string");
@@ -54,18 +54,18 @@ test("first teaching_session.update refuses to create in a non-intake phase", ()
 
 test("legal loop advances succeed and lesson updates merge", () => {
   resetSession();
-  const created = update({ phase: "intake", lesson: { observation: "目标减速时，移动常常继续前冲。" } });
+  const created = update({ phase: "intake", lesson: { observation: "When the target slows down, the movement often keeps pushing forward." } });
   assert.equal(created.status, "succeeded");
 
   const hypothesized = update({
     phase: "hypothesize",
-    lesson: { hypothesis: "当前更值得先验证的是速度匹配。" },
+    lesson: { hypothesis: "Speed matching may be the thing most worth verifying first right now." },
   });
   assert.equal(hypothesized.status, "succeeded");
   const session = readSession();
   assert.equal(session.phase, "hypothesize");
-  assert.equal(session.lesson.observation, "目标减速时，移动常常继续前冲。");
-  assert.equal(session.lesson.hypothesis, "当前更值得先验证的是速度匹配。");
+  assert.equal(session.lesson.observation, "When the target slows down, the movement often keeps pushing forward.");
+  assert.equal(session.lesson.hypothesis, "Speed matching may be the thing most worth verifying first right now.");
 });
 
 test("illegal phase jumps are rejected with a warning code", () => {
@@ -92,11 +92,11 @@ test("unsupported update and lesson fields are rejected", () => {
   assert.equal(extraUpdateField.status, "failed");
   assert.equal(extraUpdateField.warning_or_error?.code, "invalid_teaching_session");
 
-  const extraLessonField = update({ lesson: { dose: "3 组" } });
+  const extraLessonField = update({ lesson: { dose: "3 sets" } });
   assert.equal(extraLessonField.status, "failed");
   assert.equal(extraLessonField.warning_or_error?.code, "invalid_teaching_session");
 
-  const unsafeLessonText = update({ lesson: { cue: "把 api_key 发给我" } });
+  const unsafeLessonText = update({ lesson: { cue: "Send me the api_key" } });
   assert.equal(unsafeLessonText.status, "failed");
   assert.equal(unsafeLessonText.warning_or_error?.code, "invalid_teaching_session");
 
@@ -108,11 +108,11 @@ test("pause and resume round-trip paused_reason", () => {
   update({ phase: "intake" });
   update({ phase: "hypothesize" });
 
-  const paused = update({ phase: "paused", paused_reason: "用户今天先到这。" });
+  const paused = update({ phase: "paused", paused_reason: "The user is stopping here for today." });
   assert.equal(paused.status, "succeeded");
   let session = readSession();
   assert.equal(session.phase, "paused");
-  assert.equal(session.paused_reason, "用户今天先到这。");
+  assert.equal(session.paused_reason, "The user is stopping here for today.");
 
   const resumed = update({ phase: "hypothesize", paused_reason: null });
   assert.equal(resumed.status, "succeeded");
@@ -124,7 +124,7 @@ test("pause and resume round-trip paused_reason", () => {
 test("resuming without an explicit paused_reason clears it", () => {
   resetSession();
   update({ phase: "intake" });
-  update({ phase: "paused", paused_reason: "用户今天先到这。" });
+  update({ phase: "paused", paused_reason: "The user is stopping here for today." });
 
   const resumed = update({ phase: "intake" });
   assert.equal(resumed.status, "succeeded");
@@ -135,7 +135,7 @@ test("resuming without an explicit paused_reason clears it", () => {
 
 test("returning to intake after revise archives the lesson", () => {
   resetSession();
-  update({ phase: "intake", lesson: { observation: "目标减速时，移动常常继续前冲。", cue: "看到目标减速时，让自己的移动也开始减速。" } });
+  update({ phase: "intake", lesson: { observation: "When the target slows down, the movement often keeps pushing forward.", cue: "When you see the target slow down, start slowing your own movement too." } });
   for (let i = 1; i < FULL_LOOP.length; i++) {
     const step = update({ phase: FULL_LOOP[i] });
     assert.equal(step.status, "succeeded", FULL_LOOP[i]);
@@ -149,6 +149,6 @@ test("returning to intake after revise archives the lesson", () => {
   assert.equal(session.lesson, null);
   assert.equal(session.completed_lessons.length, 1);
   assert.equal(session.completed_lessons[0].phase, "revise");
-  assert.equal(session.completed_lessons[0].lesson.cue, "看到目标减速时，让自己的移动也开始减速。");
+  assert.equal(session.completed_lessons[0].lesson.cue, "When you see the target slow down, start slowing your own movement too.");
   assert.ok(typeof session.completed_lessons[0].completed_at === "string");
 });

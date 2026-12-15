@@ -22,18 +22,18 @@ saveProfile({
   credential: { type: "api_key", key: "domain-mapping-run-key" },
 });
 
-// 回归锁：turn 响应的 error 没有 domain 字段（是 category/code）。此前读
-// error.domain 恒为 undefined，流中断这类网络失败被折叠成 "model"。
+// Regression lock: the turn response error has no domain field (it uses category/code). Previously reading
+// error.domain was always undefined, so network failures like stream interruptions were collapsed into "model".
 test("a stream-interrupted turn failure maps to the network domain", async () => {
   const sessionId = 81;
   await ensureSession(sessionId);
 
-  // stopReason "error" 让 turn 走 provider_stream_interrupted 失败路径
-  // （半截正文 + retryable），对应真实 provider 流中途断开的第一种形态。
+  // stopReason "error" sends the turn down the provider_stream_interrupted failure path
+  // (partial body + retryable), matching the first form of a real provider stream disconnecting midway.
   const streamFn: StreamFn = async () =>
-    streamAssistant([{ type: "text", text: "回复只说到一半" }], "error");
+    streamAssistant([{ type: "text", text: "The reply stopped halfway" }], "error");
 
-  const created = createAgentRun("domain-owner", "网络抖动的一问", { sessionId, streamFn });
+  const created = createAgentRun("domain-owner", "A question during network jitter", { sessionId, streamFn });
   await waitForTask(created.run_ref);
 
   const failed = getAgentRun("domain-owner", created.run_ref);

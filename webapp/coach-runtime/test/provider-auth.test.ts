@@ -53,7 +53,7 @@ test("auth capabilities project every pinned Pi provider without product filteri
   );
   assert.deepEqual(
     capabilities.providers.find((provider) => provider.provider_id === "google-vertex")?.auth_modes,
-    // 0.83.0 起 Pi 目录为 Vertex 增补了 api_key 登录通道。
+    // Since 0.83.0 the Pi catalog adds an api_key login channel for Vertex.
     ["api_key", "ambient"],
   );
   assert.deepEqual(
@@ -390,9 +390,9 @@ test("login failures record a structured line via writeLog while UI message stay
     const started = await manager.start({ action: "login", provider_id: provider.id, mode: "oauth" });
     const failed = await waitFor(manager, started.id, (operation) => operation.status === "failed");
     assert.equal(failed.error?.code, "login_failed");
-    // sanitized 契约：UI message 保持固定文案，不透出 provider 错误自由文本
+    // sanitized contract: the UI message keeps fixed copy and does not leak provider error free text
     assert.equal(failed.error?.message, "Authentication login failed");
-    // 真实原因走 writeLog（生产=coach-error.log，随报障包带出）
+    // The real cause goes through writeLog (production = coach-error.log, shipped with the bug report bundle)
     assert.equal(lines.length, 1);
     assert.ok(lines[0]!.includes("[provider-auth]"));
     const payload = JSON.parse(lines[0]!.slice(lines[0]!.indexOf("{"))) as Record<string, string>;

@@ -1,17 +1,17 @@
 /**
- * Aiming Cookie 会员档（WP-C）：deep-link 换票、JWT 保管、`/api/me` 拉取、退出登录。
+ * Aiming Cookie membership (WP-C): deep-link ticket exchange, JWT custody, `/api/me` fetch, sign-out.
  *
- * 契约事实源：`Desktop\accounts\INTERFACE.md` v2（§1 JWT、§2 换票三步、§3 deep-link
- * 九条校验、§7.1-8 `/api/me` 冻结 schema）。本模块是客户端侧唯一的会员状态入口：
+ * Contract source of truth: `Desktop\accounts\INTERFACE.md` v2 (§1 JWT, §2 three-step exchange, §3 deep-link
+ * nine checks, §7.1-8 `/api/me` frozen schema). This module is the only client-side entry for membership state:
  *
- * - **权益永不从 URL 推断**（§3.3-6）：deep-link 只带一次性 ticket 与 device_code，
- *   会员/百分比一律来自 exchange 响应或 `/api/me`。
- * - **dc 绑定校验**（§3.3-4）：只有 URL 里的 `dc` 等于本地待用 device_code 才接受
- *   ticket；不匹配或本地无 dc（转发的链接）一律丢弃 ticket，降级为「无 ticket」。
- * - **一次性**（§3.3-5）：exchange 成功后立刻清空本地待用 dc；同一 ticket 再次到达
- *   （single-instance 转发、浏览器重试）不得重复 exchange，返回 `already_consumed`。
- * - JWT 存进 provider 凭据仓（`config/provider.json` 的 relay 档 credential，
- *   沿用既有明文本地合同），前端全程不接触 JWT 明文。
+ * - **Entitlements are never inferred from the URL** (§3.3-6): the deep-link carries only a one-time ticket and device_code;
+ *   membership/percentages always come from the exchange response or `/api/me`.
+ * - **dc binding check** (§3.3-4): a ticket is accepted only if the URL `dc` equals the local pending device_code;
+ *   on mismatch or no local dc (a forwarded link) the ticket is discarded and treated as “no ticket”.
+ * - **One-time** (§3.3-5): after a successful exchange the local pending dc is cleared immediately; if the same ticket
+ *   arrives again (single-instance forwarding, browser retry) it must not be exchanged again; return `already_consumed`.
+ * - The JWT is stored in the provider credential store (relay profile credential in `config/provider.json`,
+ *   following the existing plaintext local contract); the frontend never touches the plaintext JWT.
  */
 
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
@@ -32,18 +32,18 @@ import {
   type StoredProviderProfile,
 } from "./provider-store.ts";
 
-/** accounts Worker 域名（契约 §0）。测试与本地 mock 经环境变量换基址。 */
+/** accounts Worker domain (contract §0). Tests and local mocks override the base URL via env var. */
 export const ACCOUNTS_BASE_URL = (process.env.AC_ACCOUNTS_BASE_URL ?? "https://accounts.example.invalid").replace(/\/+$/, "");
 
 /**
- * UI 态夹具（规划 §4.2 的「/api/me 三份 fixture」）：dev/联调期用
- * `AC_MEMBER_FIXTURE=<scenario>` 打开，会员读取全部走本地常量、零网络，
- * 让 ①②②c④⑧⑨ 各态可以在没有 accounts Worker 的情况下逐个走查。
- * 生产构建不带这个环境变量 → 行为与不存在完全一致。
+ * UI state fixtures (the “three /api/me fixtures” in plan §4.2): enabled during dev/integration with
+ * `AC_MEMBER_FIXTURE=<scenario>`; all membership reads use local constants with zero network,
+ * so states ①②②c④⑧⑨ can each be walked through without an accounts Worker.
+ * Production builds do not set this env var → behavior is identical to it not existing.
  *
- * 场景：`member`（Standard 62%）· `canceled`（已取消未到期 + 加油包 100%）
- * · `booster`（已到期 + 加油包 45%）· `lost`（双池皆空）· `dunning`（扣款失败）
- * · `free`（已登录未订阅）· `byok`（未登录，纯 BYOK）。
+ * Scenarios: `member` (Standard 62%) · `canceled` (canceled, not yet expired + top-up pack 100%)
+ * · `booster` (expired + top-up pack 45%) · `lost` (both pools empty) · `dunning` (payment failed)
+ * · `free` (signed in, not subscribed) · `byok` (not signed in, pure BYOK).
  */
 const MEMBER_FIXTURE = process.env.AC_MEMBER_FIXTURE ?? "";
 
@@ -115,7 +115,7 @@ function fixtureMe(): MemberMe | null {
 
 const MEMBER_STATE_FILE = "member.json";
 const MEMBER_STATE_SCHEMA = 1;
-/** 已消费 ticket 的保留条数：只用于去重（§3.3-5），不参与任何权益判定。 */
+/** Number of consumed tickets retained: used only for dedup (§3.3-5), never for any entitlement decision. */
 const CONSUMED_TICKET_LIMIT = 20;
 const HTTP_TIMEOUT_MS = 20_000;
 
@@ -135,13 +135,13 @@ export type MemberMe = {
   current_pool: "sub" | "boost" | null;
   boost_buyable: boolean;
   server_time: string;
-  /** 验证闸试用态（契约 §7.1-8 v2.1）：宽松透传——字段不齐 = null，前端 fail-open。 */
+  /** Verification gate trial state (contract §7.1-8 v2.1): lenient passthrough — incomplete fields = null, frontend fails open. */
   trial: {
     active: boolean;
     analyses_remaining: number;
     questions_remaining: number;
     verified_at: string | null;
-    /** 在途试用发货单（accounts §7.1-8 v2.2 增量；缺省 = 未知，不参与判定）。 */
+    /** In-flight trial shipment (accounts §7.1-8 v2.2 increment; absent = unknown, not used in decisions). */
     provisioning?: boolean;
   } | null;
 };
@@ -151,11 +151,11 @@ export type MemberExchangeResult =
   | { ok: false; code: MemberExchangeErrorCode; message: string };
 
 export type MemberExchangeErrorCode =
-  /** ticket 与 dc 未成对出现，或本地无待用 dc（转发的链接）→ 按「无 ticket」处理。 */
+  /** ticket and dc not paired, or no local pending dc (forwarded link) → treat as “no ticket”. */
   | "no_ticket"
-  /** 本机保存的待用 device_code 与 URL 不符（§3.3-4）→ 丢弃 ticket。 */
+  /** Locally saved pending device_code does not match the URL (§3.3-4) → discard ticket. */
   | "dc_mismatch"
-  /** 同一 ticket 已经消费过（§3.3-5）→ 幂等，不重复 exchange。 */
+  /** The same ticket was already consumed (§3.3-5) → idempotent, no repeat exchange. */
   | "already_consumed"
   | "invalid_ticket"
   | "ticket_expired"
@@ -165,12 +165,12 @@ export type MemberExchangeErrorCode =
   | "network_error";
 
 /**
- * 轮询兜底结果（1009 野外案立项，RFC 8628 device flow 形态）：deep-link 被浏览器
- * 吞掉（协议弹窗拒掉/策略拦截）时，等待页定期询问 dc 是否已认领的自救通道。
- * - `pending`：网站上还没完成登录 → 前端继续轮询；
- * - `done`：认领完成、JWT 已入仓（与 exchange 成功同一落库路径）→ 前端推进向导；
- * - `stopped`：终态（dc 失效/票过期/本地无待用 dc）→ 前端停止轮询并给出指引；
- * - `error`：网络抖动 → 前端**继续**轮询（下一轮可能就好，这正是本通道要救的场景）。
+ * Polling fallback result (opened for field case 1009, RFC 8628 device flow style): when the deep-link is swallowed
+ * by the browser (protocol prompt declined/blocked by policy), the waiting page periodically asks whether the dc was claimed.
+ * - `pending`: sign-in not yet completed on the website → frontend keeps polling;
+ * - `done`: claim complete, JWT stored (same persist path as a successful exchange) → frontend advances the wizard;
+ * - `stopped`: terminal (dc invalid/ticket expired/no local pending dc) → frontend stops polling and shows guidance;
+ * - `error`: network jitter → frontend **keeps** polling (next round may succeed; this is exactly what this channel rescues).
  */
 export type MemberPollResult =
   | { outcome: "pending" }
@@ -192,7 +192,7 @@ function emptyMemberState(): MemberStateFile {
   return { schema_version: MEMBER_STATE_SCHEMA, pending: null, consumed_tickets: [] };
 }
 
-/** 读取本地会员交互状态；缺失/损坏按空态自愈（deep-link 是常态丢事件，不报错）。 */
+/** Read local membership interaction state; missing/corrupt self-heals to empty (deep-links routinely drop events, no error). */
 export function loadMemberState(): MemberStateFile {
   const path = memberStatePath();
   if (!existsSync(path)) return emptyMemberState();
@@ -261,7 +261,7 @@ async function requestJson(
   }
 }
 
-/** 已存 JWT（relay 档 credential）。null = 未登录或凭据缺失。 */
+/** Stored JWT (relay profile credential). null = not signed in or credential missing. */
 export function storedMemberJwt(): string | null {
   if (fixtureMe()) return "fixture-member-jwt";
   const store = loadProviderStore();
@@ -272,24 +272,24 @@ export function storedMemberJwt(): string | null {
     : null;
 }
 
-/** fixture 走查模式是否开启（AC_MEMBER_FIXTURE）：usage-reporter 据此跳过真实网络。 */
+/** Whether fixture walkthrough mode is on (AC_MEMBER_FIXTURE): usage-reporter skips real network based on this. */
 export function memberFixtureActive(): boolean {
   return fixtureMe() !== null;
 }
 
-/** relay 档在档案库中的 id（不存在返回 null）。 */
+/** id of the relay profile in the profile store (null if absent). */
 export function relayProfileId(): number | null {
   const store = loadProviderStore();
   return store.profiles.find((profile) => profile.provider_id === AIMING_COOKIE_RELAY_PROVIDER_ID)?.id ?? null;
 }
 
-/** 档显示名兜底：与 provider-models 的目录名保持同源文案。 */
+/** Fallback profile display name: same copy source as the provider-models catalog name. */
 const AIMING_COOKIE_RELAY_PROVIDER_NAME_FALLBACK = "Aiming Cookie";
 
 /**
- * 把 JWT 写进 relay 档凭据（不存在则建）。首个档案自动成为当前档；已有当前档
- * 时不动它——已配过 BYOK 的用户登录会员后仍按自己选的档跑（②c 退出登录切回）。
- * 返回档 id。
+ * Write the JWT into the relay profile credential (create it if absent). The first profile becomes current automatically;
+ * if a current profile already exists it is left alone — users who configured BYOK keep running their chosen profile after
+ * signing in (②c switches back on sign-out). Returns the profile id.
  */
 export function storeMemberJwt(jwt: string): number {
   const store = loadProviderStore();
@@ -315,7 +315,7 @@ export function storeMemberJwt(jwt: string): number {
   return entry.id;
 }
 
-/** 清掉 relay 档凭据；返回退出登录后的回落档（有 BYOK 时自动切它）。 */
+/** Clear the relay profile credential; returns the fallback profile after sign-out (auto-switches to BYOK if available). */
 export function clearMemberJwt(): { relay_id: number | null; fallback_profile_id: number | null } {
   const store = loadProviderStore();
   const relay = store.profiles.find((profile) => profile.provider_id === AIMING_COOKIE_RELAY_PROVIDER_ID);
@@ -327,7 +327,7 @@ export function clearMemberJwt(): { relay_id: number | null; fallback_profile_id
   return { relay_id: relay.id, fallback_profile_id: fallback };
 }
 
-/** 第一个仍带凭据的非 relay 档案（BYOK 回落目标）；没有则 null（Coach 置灰）。 */
+/** First non-relay profile still holding a credential (BYOK fallback target); null if none (Coach greyed out). */
 function activeUsableProfileId(store: ProviderProfileStore, excludeId: number | null): number | null {
   const candidate = store.profiles.find(
     (profile) => profile.id !== excludeId
@@ -338,8 +338,8 @@ function activeUsableProfileId(store: ProviderProfileStore, excludeId: number | 
 }
 
 /**
- * 换票第一步（契约 §2）：起 device_code 并保存为「本地待用 dc」——
- * deep-link 的 dc 绑定校验（§3.3-4）就靠这份本地记录。
+ * Exchange step one (contract §2): create a device_code and save it as the “local pending dc” —
+ * the deep-link dc binding check (§3.3-4) relies on this local record.
  */
 export async function startMemberLogin(): Promise<
   { ok: true; device_code: string; login_url: string; expires_in: number } | { ok: false; message: string }
@@ -349,7 +349,7 @@ export async function startMemberLogin(): Promise<
     if (status !== 200 || !isRecord(body)
       || typeof body.device_code !== "string" || !body.device_code
       || typeof body.login_url !== "string" || !body.login_url) {
-      return { ok: false, message: `登录会话创建失败（HTTP ${status}）` };
+      return { ok: false, message: `Failed to create sign-in session (HTTP ${status})` };
     }
     const state = loadMemberState();
     state.pending = {
@@ -365,15 +365,15 @@ export async function startMemberLogin(): Promise<
       expires_in: typeof body.expires_in === "number" ? body.expires_in : 600,
     };
   } catch {
-    return { ok: false, message: "无法连接账号服务，请检查网络后重试。" };
+    return { ok: false, message: "Cannot reach the account service. Check your network and try again." };
   }
 }
 
 /**
- * 换票第二步（契约 §2/§3.3）：ticket + dc 换 JWT。
+ * Exchange step two (contract §2/§3.3): exchange ticket + dc for a JWT.
  *
- * 全部拒绝路径都返回结构化 code，绝不抛异常——收不到 deep-link、ticket 过期、
- * dc 不匹配都是常态（§3.3-7），调用方一律降级为「用本地 JWT 拉 /api/me」。
+ * Every rejection path returns a structured code and never throws — missed deep-links, expired tickets,
+ * and dc mismatches are routine (§3.3-7); callers always fall back to “fetch /api/me with the local JWT”.
  */
 export async function exchangeMemberTicket(input: {
   ticket?: string | null;
@@ -382,20 +382,20 @@ export async function exchangeMemberTicket(input: {
   const ticket = typeof input.ticket === "string" ? input.ticket.trim() : "";
   const dc = typeof input.dc === "string" ? input.dc.trim() : "";
   const state = loadMemberState();
-  // §3.3-3：ticket 与 dc 必须成对；只有一个 → 忽略 ticket。
+  // §3.3-3: ticket and dc must be paired; only one present → ignore the ticket.
   if (!ticket || !dc) {
-    return { ok: false, code: "no_ticket", message: "没有可用的登录票据。" };
+    return { ok: false, code: "no_ticket", message: "No usable sign-in ticket." };
   }
-  // §3.3-5：同一 ticket 重复到达（single-instance 转发/浏览器重试）不重复 exchange。
+  // §3.3-5: the same ticket arriving again (single-instance forwarding/browser retry) is not exchanged again.
   if (state.consumed_tickets.includes(ticket)) {
-    // 不再无声吞（RC1 修复要求）：留观测痕迹，但不记 ticket/dc 明文。
+    // No longer swallowed silently (RC1 fix requirement): leave an observability trace, but never log ticket/dc in plaintext.
     console.warn("[member-auth] drop ticket: already consumed");
-    return { ok: false, code: "already_consumed", message: "这条登录票据已经处理过。" };
+    return { ok: false, code: "already_consumed", message: "This sign-in ticket has already been processed." };
   }
-  // §3.3-4：dc 绑定校验（防会话固定）——本地没有待用 dc、或 dc 不符 → 丢弃 ticket。
+  // §3.3-4: dc binding check (prevents session fixation) — no local pending dc, or dc mismatch → discard ticket.
   if (!state.pending || state.pending.device_code !== dc) {
     console.warn(`[member-auth] drop ticket: dc mismatch (pending=${state.pending ? "set" : "none"})`);
-    return { ok: false, code: "dc_mismatch", message: "登录票据与发起设备不匹配，已忽略。" };
+    return { ok: false, code: "dc_mismatch", message: "Sign-in ticket does not match the originating device; ignored." };
   }
 
   let status: number;
@@ -408,34 +408,34 @@ export async function exchangeMemberTicket(input: {
     status = result.status;
     body = result.body;
   } catch {
-    return { ok: false, code: "network_error", message: "无法连接账号服务，请稍后重试。" };
+    return { ok: false, code: "network_error", message: "Cannot reach the account service. Please try again later." };
   }
 
   if (status !== 200 || !isRecord(body) || typeof body.jwt !== "string" || !body.jwt) {
-    // 失败也要把这条 ticket 记成已消费：浏览器的 410/401 重试不应连续打服务端。
+    // Mark the ticket consumed even on failure: browser 410/401 retries should not keep hitting the server.
     state.consumed_tickets = [...state.consumed_tickets, ticket].slice(-CONSUMED_TICKET_LIMIT);
     if (status === 404) {
       saveMemberState(state);
-      return { ok: false, code: "device_code_invalid", message: "登录会话不存在，请重新发起登录。" };
+      return { ok: false, code: "device_code_invalid", message: "Sign-in session not found. Please start sign-in again." };
     }
     if (status === 401) {
       saveMemberState(state);
-      return { ok: false, code: "invalid_ticket", message: "登录票据无效，请重新发起登录。" };
+      return { ok: false, code: "invalid_ticket", message: "Invalid sign-in ticket. Please start sign-in again." };
     }
     if (status === 410) {
-      // 410 既覆盖 device_code 过期/已 claim，也覆盖 ticket 过期；文案按客户端能
-      // 采取的动作给（重新走一遍登录），不区分服务端细分原因。
+      // 410 covers device_code expired/already claimed as well as ticket expired; the copy reflects the action the client
+      // can take (go through sign-in again), without distinguishing server-side reasons.
       saveMemberState(state);
-      return { ok: false, code: "ticket_expired", message: "登录票据已过期，请重新发起登录。" };
+      return { ok: false, code: "ticket_expired", message: "Sign-in ticket expired. Please start sign-in again." };
     }
     saveMemberState(state);
-    return { ok: false, code: "network_error", message: `登录未完成（HTTP ${status}）。` };
+    return { ok: false, code: "network_error", message: `Sign-in not completed (HTTP ${status}).` };
   }
 
   const user = isRecord(body.user) ? body.user : {};
   const jwt = body.jwt;
   storeMemberJwt(jwt);
-  // §3.3-5：exchange 成功即清空本地待用 dc，并记录 ticket 已消费。
+  // §3.3-5: on successful exchange, clear the local pending dc and record the ticket as consumed.
   const next = loadMemberState();
   next.pending = null;
   next.consumed_tickets = [...next.consumed_tickets, ticket].slice(-CONSUMED_TICKET_LIMIT);
@@ -453,14 +453,14 @@ export async function exchangeMemberTicket(input: {
 }
 
 /**
- * 轮询兜底（1009 野外案立项）：等待页定期用本地待用 dc 询问 accounts（§2 poll 端点），
- * claim 完成 → 直接换 JWT 入仓（与 exchange 成功同一落库语义：清 pending）。
- * 绝不抛异常；网络失败返回 `error` 让前端继续轮询——瞬态抖动正是本通道要救的场景。
+ * Polling fallback (opened for field case 1009): the waiting page periodically queries accounts with the local pending dc (§2 poll endpoint);
+ * once claimed → exchange the JWT and store it directly (same persist semantics as a successful exchange: clear pending).
+ * Never throws; network failures return `error` so the frontend keeps polling — transient jitter is exactly what this channel rescues.
  */
 export async function pollMemberTicket(): Promise<MemberPollResult> {
   const state = loadMemberState();
   if (!state.pending) {
-    return { outcome: "stopped", code: "no_pending", message: "没有进行中的登录，请重新发起。" };
+    return { outcome: "stopped", code: "no_pending", message: "No sign-in in progress. Please start again." };
   }
   let status: number;
   let body: unknown;
@@ -470,7 +470,7 @@ export async function pollMemberTicket(): Promise<MemberPollResult> {
       body: { device_code: state.pending.device_code },
     }));
   } catch {
-    return { outcome: "error", code: "network_error", message: "账号服务暂时不可达，将继续重试。" };
+    return { outcome: "error", code: "network_error", message: "Account service is temporarily unreachable; will keep retrying." };
   }
 
   if (status === 200 && isRecord(body) && body.status === "pending") {
@@ -494,20 +494,20 @@ export async function pollMemberTicket(): Promise<MemberPollResult> {
     };
   }
   if (status === 404) {
-    // 行已删：多半是 deep-link 已在别处消费（或 dc 从未存在）。前端会以 /api/me 复核。
-    // 1018：终态即清本地 pending——全局轮询兜底常驻后，死 dc 不清会让每次轮询
-    // 都出网打服务端（404/410 不会再有不同结果）；清掉后轮询落到 no_pending 本地短路。
+    // Row deleted: most likely the deep link was already consumed elsewhere (or the dc never existed). The frontend re-checks via /api/me.
+    // 1018: clear the local pending on terminal state — with the global polling fallback always running, an uncleared dead dc would make every poll
+    // hit the server over the network (404/410 will never yield a different result); once cleared, polling short-circuits locally to no_pending.
     clearStalePending();
-    return { outcome: "stopped", code: "device_code_invalid", message: "登录会话已失效，请重新发起登录。" };
+    return { outcome: "stopped", code: "device_code_invalid", message: "Login session is no longer valid. Please start the login again." };
   }
   if (status === 410) {
     clearStalePending();
-    return { outcome: "stopped", code: "ticket_expired", message: "登录已过期，请重新发起登录。" };
+    return { outcome: "stopped", code: "ticket_expired", message: "Login has expired. Please start the login again." };
   }
-  return { outcome: "error", code: "network_error", message: `登录查询异常（HTTP ${status}），将继续重试。` };
+  return { outcome: "error", code: "network_error", message: `Login query failed (HTTP ${status}); will keep retrying.` };
 }
 
-/** poll 终态（404/410）后清掉本地待用 dc：这条登录流已死，保留只会让轮询持续出网。 */
+/** After a terminal poll result (404/410), clear the locally pending dc: this login flow is dead, and keeping it only makes polling keep hitting the network. */
 function clearStalePending(): void {
   const next = loadMemberState();
   if (!next.pending) return;
@@ -515,14 +515,14 @@ function clearStalePending(): void {
   saveMemberState(next);
 }
 
-/** `/api/me`（契约 §7.1-8）：会员状态的唯一数据源。401 → 静默降级未登录。 */
+/** `/api/me` (contract §7.1-8): the single source of truth for membership status. 401 → silently degrade to logged out. */
 export async function fetchMemberMe(): Promise<
   { ok: true; me: MemberMe } | { ok: false; code: "unauthorized" | "unavailable"; message: string }
 > {
   const fixture = fixtureMe();
   if (fixture) return { ok: true, me: fixture };
   const jwt = storedMemberJwt();
-  if (!jwt) return { ok: false, code: "unauthorized", message: "尚未登录 Aiming Cookie。" };
+  if (!jwt) return { ok: false, code: "unauthorized", message: "Not signed in to Aiming Cookie." };
   let status: number;
   let body: unknown;
   try {
@@ -530,11 +530,11 @@ export async function fetchMemberMe(): Promise<
     status = result.status;
     body = result.body;
   } catch {
-    return { ok: false, code: "unavailable", message: "无法连接账号服务，请稍后重试。" };
+    return { ok: false, code: "unavailable", message: "Cannot reach the account service. Please try again later." };
   }
-  if (status === 401) return { ok: false, code: "unauthorized", message: "登录状态已过期。" };
+  if (status === 401) return { ok: false, code: "unauthorized", message: "Login session has expired." };
   if (status !== 200 || !isRecord(body)) {
-    return { ok: false, code: "unavailable", message: `会员状态暂时不可用（HTTP ${status}）。` };
+    return { ok: false, code: "unavailable", message: `Membership status is temporarily unavailable (HTTP ${status}).` };
   }
   const poolsRaw = isRecord(body.pools) ? body.pools : {};
   const pool = (value: unknown): MemberMe["pools"]["sub"] => {
@@ -559,8 +559,8 @@ export async function fetchMemberMe(): Promise<
         analyses_remaining: trialRaw.analyses_remaining,
         questions_remaining: trialRaw.questions_remaining,
         verified_at: typeof trialRaw.verified_at === "string" ? trialRaw.verified_at : null,
-        // 在途试用发货单（trial-provision-race §3.4）：宽松透传——非布尔 =
-        // undefined（字段缺失时 fail-open 不注入，前端已按 undefined 容错）。
+        // In-flight trial provisioning order (trial-provision-race §3.4): lenient passthrough — non-boolean =>
+        // undefined (when the field is missing, fail open and do not inject; the frontend already tolerates undefined).
         provisioning: trialRaw.provisioning === true ? true : trialRaw.provisioning === false ? false : undefined,
       }
     : null;
@@ -589,8 +589,8 @@ export async function fetchMemberMe(): Promise<
 }
 
 /**
- * `/api/trial-events`（契约 §7.1-15）：验证闸计数上报。幂等与扣减下限都在服务端，
- * 客户端只关心送达；失败由前端 pending 补报兜底，这里不做重试。
+ * `/api/trial-events` (contract §7.1-15): verification gate count reporting. Idempotency and the deduction floor are both server-side;
+ * the client only cares about delivery. Failures fall back to the frontend pending re-report, so no retry here.
  */
 export async function reportTrialEvent(
   type: "analysis_done" | "question_answered",
@@ -598,7 +598,7 @@ export async function reportTrialEvent(
   { ok: true } | { ok: false; code: "unauthorized" | "bad_request" | "unavailable"; message: string }
 > {
   const jwt = storedMemberJwt();
-  if (!jwt) return { ok: false, code: "unauthorized", message: "尚未登录 Aiming Cookie。" };
+  if (!jwt) return { ok: false, code: "unauthorized", message: "Not signed in to Aiming Cookie." };
   let status: number;
   try {
     const result = await requestJson("/api/trial-events", {
@@ -608,51 +608,51 @@ export async function reportTrialEvent(
     });
     status = result.status;
   } catch {
-    return { ok: false, code: "unavailable", message: "无法连接账号服务。" };
+    return { ok: false, code: "unavailable", message: "Cannot connect to the account service." };
   }
-  if (status === 401) return { ok: false, code: "unauthorized", message: "登录状态已过期。" };
-  if (status === 400) return { ok: false, code: "bad_request", message: "事件类型无效。" };
-  if (status !== 200) return { ok: false, code: "unavailable", message: `上报失败（HTTP ${status}）。` };
+  if (status === 401) return { ok: false, code: "unauthorized", message: "Login session has expired." };
+  if (status === 400) return { ok: false, code: "bad_request", message: "Invalid event type." };
+  if (status !== 200) return { ok: false, code: "unavailable", message: `Report failed (HTTP ${status}).` };
   return { ok: true };
 }
 
 /**
- * 连通测试（契约 §3.2 触发 1 末步 / §2 网关）：拿 JWT 打网关 `/v1/models`。
- * 401 → JWT 失效（引导重登）；其余非 2xx → 连接失败（①b 态3，账号与订阅无损）。
+ * Connectivity test (contract §3.2 trigger 1 final step / §2 gateway): call the gateway `/v1/models` with the JWT.
+ * 401 → JWT invalid (prompt re-login); any other non-2xx → connection failed (①b state 3, account and subscription unaffected).
  */
 export async function testMemberConnection(): Promise<
   { ok: true } | { ok: false; code: "unauthorized" | "unreachable"; message: string }
 > {
   if (fixtureMe()) return { ok: true };
   const jwt = storedMemberJwt();
-  if (!jwt) return { ok: false, code: "unauthorized", message: "没有可用的登录凭证。" };
+  if (!jwt) return { ok: false, code: "unauthorized", message: "No usable login credentials." };
   try {
-    // 网关连通测试只能打会员网关（JWT 是网关签发的）。不能用 relayBaseUrl()：
-    // 打包构建用 --define 把 process.env.AC_RELAY_BASE_URL 内联为中转站直连地址，
-    // 网关 JWT 打中转站必 401 → 恒误报「凭证已失效」（0928 usage-reporter 同族坑）。
+    // The gateway connectivity test must hit the membership gateway (the JWT is issued by the gateway). Cannot use relayBaseUrl():
+    // packaged builds use --define to inline process.env.AC_RELAY_BASE_URL as the relay's direct address,
+    // and a gateway JWT sent to the relay always gets 401 → constant false “credentials invalid” reports (same family of pitfall as 0928 usage-reporter).
     const gatewayBase = (process.env.AC_MEMBER_GATEWAY_BASE_URL ?? MEMBER_GATEWAY_BASE_URL).replace(/\/+$/, "");
     const { status } = await requestJson("/models", {
       method: "GET",
       headers: { Authorization: `Bearer ${jwt}` },
       baseUrl: gatewayBase,
     });
-    if (status === 401) return { ok: false, code: "unauthorized", message: "登录凭证已失效，请重新登录。" };
+    if (status === 401) return { ok: false, code: "unauthorized", message: "Login credentials are no longer valid. Please sign in again." };
     if (status < 200 || status >= 300) {
-      return { ok: false, code: "unreachable", message: `连接测试未通过（HTTP ${status}）。` };
+      return { ok: false, code: "unreachable", message: `Connection test failed (HTTP ${status}).` };
     }
     return { ok: true };
   } catch {
-    return { ok: false, code: "unreachable", message: "网络异常或服务暂不可用。" };
+    return { ok: false, code: "unreachable", message: "Network error or service temporarily unavailable." };
   }
 }
 
-/** 退出登录（④b）：只清会员凭证，档案与其他设置全部保留。 */
+/** Sign out (④b): clears only membership credentials; profiles and all other settings are kept. */
 export function logoutMember(): { ok: true; fallback_profile_id: number | null; relay_profile_id: number | null } {
   const result = clearMemberJwt();
   return { ok: true, fallback_profile_id: result.fallback_profile_id, relay_profile_id: result.relay_id };
 }
 
-/** 测试/诊断用：当前活跃档 id。 */
+/** For tests/diagnostics: the currently active profile id. */
 export function activeProfileId(): number | null {
   const store = loadProviderStore();
   return store.active_id !== null && findStoredProfile(store, store.active_id) ? store.active_id : null;

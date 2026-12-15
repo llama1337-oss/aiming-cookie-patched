@@ -20,11 +20,11 @@ test.after(() => {
   rmSync(dataRoot, { recursive: true, force: true });
 });
 
-// 除「本月汇总」用例外，其余记录一律落在上个月（本地时区的上个月 15 日）：
-// 本月汇总口径只统计当月，这样当前月聚合只由汇总用例自己控制，断言可精确到个位。
+// Except for the "this month summary" case, all records fall in the previous month (the 15th of last month, local time zone):
+// The monthly summary only counts the current month, so current-month aggregation is controlled solely by the summary case and assertions can be exact to the unit.
 const NOW = new Date();
 const PAST_MONTH = new Date(NOW.getFullYear(), NOW.getMonth() - 1, 15, 12, 0, 0 as number);
-/** 上个月内偏移 minutes 的 ISO 时间戳。 */
+/** ISO timestamp offset by minutes within the previous month. */
 function pastStamp(minutes: number): string {
   return new Date(PAST_MONTH.getTime() + minutes * 60_000).toISOString();
 }
@@ -32,7 +32,7 @@ function localMonthKeyOf(date: Date): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
 }
 
-/** 真实 Pi JSONL 的 assistant 行（含 usage），落盘形状与线上文件一致。 */
+/** Assistant line (with usage) of a real Pi JSONL; on-disk shape matches production files. */
 function assistantLine(opts: {
   id: string;
   parentId: string | null;
@@ -69,8 +69,8 @@ function assistantLine(opts: {
   })}\n`;
 }
 
-/** 直接向会话 JSONL 追加原始行：不猜 pi appendMessage 支不支持额外字段，
- *  用真实文件的落盘形状构造数据最稳。 */
+/** Append raw lines directly to the session JSONL: rather than guessing whether pi appendMessage supports extra fields,
+ *  building data in the real file's on-disk shape is most robust. */
 async function appendRaw(sessionId: number, line: string): Promise<void> {
   const session = await openSession(sessionId);
   assert.ok(session, `session ${sessionId} must exist`);
@@ -81,18 +81,18 @@ test("usage records parse assistant usage, sort by time desc and carry the title
   await ensureSession(201);
   await appendRaw(201, assistantLine({ id: "a1", parentId: null, timestamp: pastStamp(0) }));
   await appendRaw(201, assistantLine({ id: "a2", parentId: "a1", timestamp: pastStamp(60) }));
-  // 标题取自会话 meta（readConversationMeta）。
+  // Title comes from session meta (readConversationMeta).
   const meta = readConversationMeta(201);
-  meta.title = "跟枪局复盘";
+  meta.title = "Tracking run review";
   meta.title_source = "auto";
   writeConversationMeta(201, meta);
 
   const out = await listCoachUsageRecords(50);
   const mine = out.records.filter((record) => record.session_id === 201);
   assert.equal(mine.length, 2);
-  // timestamp 降序：a2 在前。
+  // timestamp descending: a2 first.
   assert.deepEqual(mine.map((record) => record.timestamp), [pastStamp(60), pastStamp(0)]);
-  assert.equal(mine[0].session_title, "跟枪局复盘");
+  assert.equal(mine[0].session_title, "Tracking run review");
   assert.equal(mine[0].model, "deepseek-v4-flash");
   assert.equal(mine[0].provider, "relay-station");
   assert.deepEqual(mine[0].usage, {
@@ -108,9 +108,9 @@ test("usage records parse assistant usage, sort by time desc and carry the title
 
 test("assistant entries without usage are skipped; unreported fields stay null", async () => {
   await ensureSession(202);
-  // 无 usage 的 assistant 条目（老会话/无计费 provider）不产生记录。
+  // Assistant entries without usage (old sessions / non-billing providers) produce no record.
   await appendRaw(202, assistantLine({ id: "b1", parentId: null, timestamp: pastStamp(120), usage: null }));
-  // usage 只有部分字段：缺的记 null（provider 没报 ≠ 0）；缺 model/provider 同理。
+  // usage has only some fields: missing ones are null (provider not reporting ≠ 0); same for missing model/provider.
   await appendRaw(202, assistantLine({
     id: "b2",
     parentId: "b1",
@@ -139,7 +139,7 @@ test("a corrupt session file is skipped without breaking the whole list", async 
   const before = (await listCoachUsageRecords(50)).records.length;
   assert.ok(before > 0);
 
-  // 坏会话甲：header 合法、正文有垃圾行——repo.list 列得到，读取 branch 时抛错。
+  // Bad session A: valid header, garbage lines in body — repo.list lists it, reading the branch throws.
   await ensureSession(204);
   const broken = await openSession(204);
   assert.ok(broken);
@@ -148,17 +148,17 @@ test("a corrupt session file is skipped without breaking the whole list", async 
     `${JSON.stringify({ type: "session", version: 3, id: "204", timestamp: pastStamp(300), cwd: "coach" })}\nnot-json{{{\n`,
     "utf8",
   );
-  // 坏会话乙：文件被清空（连 header 都没了）——repo.list 直接跳过，openSession 回 null。
+  // Bad session B: file emptied (no header even) — repo.list skips it, openSession returns null.
   await ensureSession(205);
   const headerless = await openSession(205);
   assert.ok(headerless);
   writeFileSync((await headerless.getMetadata()).path, "", "utf8");
 
   const out = await listCoachUsageRecords(50);
-  assert.equal(out.records.length, before, "坏会话不得改变其余记录数");
+  assert.equal(out.records.length, before, "A bad session must not change the count of other records");
   assert.ok(out.records.some((record) => record.session_id === 203));
   assert.ok(!out.records.some((record) => record.session_id === 204 || record.session_id === 205));
-  assert.ok((await listCoachUsageRecords(50)).records.length > 0, "坏会话不得让整张列表变空");
+  assert.ok((await listCoachUsageRecords(50)).records.length > 0, "A bad session must not empty the whole list");
 });
 
 test("limit truncates the record list but not the month aggregate", async () => {
@@ -173,22 +173,22 @@ test("limit truncates the record list but not the month aggregate", async () => 
   }
   const clipped = await listCoachUsageRecords(3);
   assert.equal(clipped.records.length, 3);
-  // 降序后截断：最新的在前。
+  // Truncate after sorting descending: newest first.
   assert.deepEqual(clipped.records.map((record) => record.timestamp), [
     pastStamp(366),
     pastStamp(365),
     pastStamp(364),
   ]);
 
-  // 缺省 50、上界 clamp 200、下界 clamp 1。
+  // Default 50, upper clamp 200, lower clamp 1.
   assert.ok((await listCoachUsageRecords(9999)).records.length <= 200);
   assert.equal((await listCoachUsageRecords(0)).records.length, 1);
-  // 上月的 7 条不进入本月汇总（汇总只算当月，且不受 limit 影响）。
+  // Last month's 7 records are excluded from this month's summary (summary counts current month only and ignores limit).
   assert.equal(clipped.month.count, 0);
 });
 
 test("month aggregate is empty with a null hit rate while no current-month usage exists", async () => {
-  // 分母 0 → null：所有记录都落在上个月，本月无任何计量。
+  // Denominator 0 → null: all records are in last month, no usage this month.
   const out = await listCoachUsageRecords(50);
   assert.equal(out.month.key, localMonthKeyOf(NOW));
   assert.equal(out.month.count, 0);
@@ -208,14 +208,14 @@ test("month aggregate counts null as 0 and computes cache_hit_rate", async () =>
     timestamp: thisMonth.toISOString(),
     usage: { input: 1000, output: 100, cacheRead: 3000, cacheWrite: 5, totalTokens: 4105 },
   }));
-  // 全 null 记录：本月合计按 0 计入（计数照算），命中率分母仍 4000。
+  // All-null record: counted as 0 in this month's totals (still counted), hit-rate denominator stays 4000.
   await appendRaw(207, assistantLine({
     id: "e1",
     parentId: "e0",
     timestamp: new Date(thisMonth.getTime() + 60_000).toISOString(),
     usage: { input: null, output: null, cacheRead: null, cacheWrite: null, totalTokens: null },
   }));
-  // 上个月的记录不进入本月汇总。
+  // Last month's records are excluded from this month's summary.
   await appendRaw(207, assistantLine({
     id: "e2",
     parentId: "e1",
@@ -229,13 +229,13 @@ test("month aggregate counts null as 0 and computes cache_hit_rate", async () =>
   assert.equal(out.month.input_tokens, 1000);
   assert.equal(out.month.output_tokens, 100);
   assert.equal(out.month.cache_read_tokens, 3000);
-  // cache_read/(input+cache_read) = 3000/4000。
+  // cache_read/(input+cache_read) = 3000/4000.
   assert.equal(out.month.cache_hit_rate, 0.75);
 });
 
 test("sessions never named come back with a null title (frontend i18n fallback)", async () => {
-  // 从未命名的会话：readConversationMeta 兜底「新对话」，记录里必须是 null——
-  // 否则 en-US 界面会漏出中文标题。
+  // Never-named session: readConversationMeta falls back to “New chat”; the record must be null —
+  // otherwise the en-US UI would leak a Chinese title.
   await ensureSession(208);
   await appendRaw(208, assistantLine({ id: "f0", parentId: null, timestamp: pastStamp(480) }));
   const mine = (await listCoachUsageRecords(50)).records.filter((record) => record.session_id === 208);
@@ -254,7 +254,7 @@ test("a session with no usage records at all contributes nothing", async () => {
       id: "g0",
       parentId: null,
       timestamp: pastStamp(540),
-      message: { role: "user", content: [{ type: "text", text: "你好" }], timestamp: Date.now() },
+      message: { role: "user", content: [{ type: "text", text: "Hello" }], timestamp: Date.now() },
     })}\n`,
     "utf8",
   );

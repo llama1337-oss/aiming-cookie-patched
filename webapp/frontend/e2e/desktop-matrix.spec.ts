@@ -24,8 +24,8 @@ test("real Tauri Desktop capability and fixture-backed UI matrix", async () => {
   await page!.goto(`${appUrl}/settings`);
 
   // Verify the WebView renders real Aiming Cookie product content, not just a live process.
-  // v6 起品牌行归 Session rail，Settings 不再显示 logo；改断言设置分区导航这一稳定标记。
-  await expect(page!.getByRole("navigation", { name: "设置导航" })).toBeVisible();
+  // Since v6 the brand row lives in the Session rail and Settings no longer shows the logo; assert the settings section navigation as a stable marker instead.
+  await expect(page!.getByRole("navigation", { name: "Settings navigation" })).toBeVisible();
 
   const actual = await page!.evaluate(async () => {
     type TauriInternals = {
@@ -86,22 +86,22 @@ test("real Tauri Desktop capability and fixture-backed UI matrix", async () => {
 
   // History page shows pending runs for analysis.
   await page!.goto(`${appUrl}/history`);
-  await expect(page!.getByRole("button", { name: "让 Coach 分析" }).first()).toBeVisible();
+  await expect(page!.getByRole("button", { name: "Ask Coach to analyze" }).first()).toBeVisible();
 
   // Coach workspace is the default home surface with Session rail.
   await page!.goto(`${appUrl}/`);
-  await expect(page!.getByRole("navigation", { name: "会话" })).toBeVisible();
+  await expect(page!.getByRole("navigation", { name: "Sessions" })).toBeVisible();
   await expect(page!.locator(".task7-session-rail__brand")).toBeVisible();
 
   // Retired URLs redirect to History (bounded compatibility).
-  // 退役路由是 /tasks 与 /analysis；/analyze 从未是产品路由，不在此断言。
+  // The retired routes are /tasks and /analysis; /analyze was never a product route, so it is not asserted here.
   await page!.goto(`${appUrl}/analysis?id=42`);
   await expect(page!).toHaveURL(/\/history/);
   await page!.goto(`${appUrl}/tasks`);
   await expect(page!).toHaveURL(/\/history/);
 
-  // Settings storage section stays on the product surface（0912 起为「数据与存储」分区）。
+  // Settings storage section stays on the product surface (since 0912 it is the “Data & storage” section).
   await page!.goto(`${appUrl}/settings`);
-  await page!.getByRole("navigation", { name: "设置导航" }).getByRole("button", { name: "数据与存储" }).click();
-  await expect(page!.getByText("本机分析产物、录像与遥测的占用与清理。")).toBeVisible();
+  await page!.getByRole("navigation", { name: "Settings navigation" }).getByRole("button", { name: "Data & storage" }).click();
+  await expect(page!.getByText("Disk usage and cleanup of local analysis artifacts, recordings, and telemetry.")).toBeVisible();
 });

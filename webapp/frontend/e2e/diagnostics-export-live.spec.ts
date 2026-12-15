@@ -36,7 +36,7 @@ test("real Tauri capture diagnostics export writes a valid bundle", async () => 
   expect(typeof bundle.generatedAtUtcMs).toBe("number");
   expect(bundle.targetOs).toBe("windows");
   expect(bundle.appVersion).toBeTruthy();
-  // WGC 采集排障依赖 GPU 型号；真实机器至少有一个适配器。
+  // WGC capture troubleshooting depends on the GPU model; a real machine has at least one adapter.
   const gpuNames = bundle.gpuNames as unknown[] | undefined;
   expect(Array.isArray(gpuNames), "gpu adapter names").toBe(true);
   expect(gpuNames!.length).toBeGreaterThan(0);
@@ -53,14 +53,14 @@ test("real Tauri capture diagnostics export writes a valid bundle", async () => 
   const events = bundle.events as unknown[] | undefined;
   expect(Array.isArray(events), "diagnostic event ring buffer").toBe(true);
   expect(events!.length).toBeGreaterThan(0);
-  // v2：局末结果的磁盘证据必须随包导出（日志尾部 + run 摘要 + 导出回执），
-  // 否则内测排障还得再问用户一轮。
+  // v2: on-disk evidence for end-of-run results must be exported with the bundle (log tail + run summary + export receipt),
+  // otherwise beta troubleshooting needs another round of asking the user.
   expect(Array.isArray(bundle.recentRuns), "recent run summaries").toBe(true);
   expect(Array.isArray(bundle.exportReceipts), "export receipt history").toBe(true);
   for (const receipt of bundle.exportReceipts as Record<string, unknown>[]) {
     expect(receipt.captureSessionId ?? null).toBeNull();
   }
-  // v3：日志健康自检 + coach-error / 轮转日志尾部（缺失时为 null，存在即字符串）。
+  // v3: log health self-check + coach-error / rotated log tail (null when missing, a string when present).
   const logHealth = bundle.logHealth as Record<string, unknown> | undefined;
   expect(logHealth, "log health block").toBeDefined();
   expect(["number", "object"]).toContain(typeof logHealth!.nativeLogAgeSeconds);

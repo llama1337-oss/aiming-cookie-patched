@@ -6,17 +6,17 @@
       "items": [
         {
           "type": "new",
-          "zh": "录像只覆盖部分对局时，也可以回放已录制的片段。",
+          "zh": "When a recording covers only part of a run, you can now play the recorded segment.",
           "en": "When a recording covers only part of a run, you can now play the recorded segment."
         },
         {
           "type": "fix",
-          "zh": "修复再次导入同一局时，重新计算对局起止时间会让已有 MP4 显示为「未录制」的问题。",
+          "zh": "Fixed existing MP4 recordings showing as missing when importing the same run again recalculated its start and end times.",
           "en": "Fixed existing MP4 recordings showing as missing when importing the same run again recalculated its start and end times."
         },
         {
           "type": "fix",
-          "zh": "修复对齐对局数据时，时间窗口校验报错导致分析中断的问题。",
+          "zh": "Fixed a time-window validation error that could interrupt analysis while aligning run data.",
           "en": "Fixed a time-window validation error that could interrupt analysis while aligning run data."
         }
       ]
@@ -27,32 +27,32 @@
       "items": [
         {
           "type": "new",
-          "zh": "轻量分析运行时体积缩小近 60%，对局分析和遥测轮询更快。",
+          "zh": "The analysis runtime is nearly 60% smaller. Run analysis and telemetry polling are faster.",
           "en": "The analysis runtime is nearly 60% smaller. Run analysis and telemetry polling are faster."
         },
         {
           "type": "fix",
-          "zh": "修复 KovaaK's 3.9.15 遥测采集，游戏重启后可自动恢复采集。",
+          "zh": "Fixed telemetry capture for KovaaK's 3.9.15. Capture now reconnects after the game restarts.",
           "en": "Fixed telemetry capture for KovaaK's 3.9.15. Capture now reconnects after the game restarts."
         },
         {
           "type": "fix",
-          "zh": "修复窗口模式录屏的画面尺寸，录制中切换全屏也能保持正确比例。",
+          "zh": "Fixed recording dimensions in windowed mode and preserved the aspect ratio when switching to fullscreen mid-recording.",
           "en": "Fixed recording dimensions in windowed mode and preserved the aspect ratio when switching to fullscreen mid-recording."
         },
         {
           "type": "new",
-          "zh": "Coach 在需要代理连接时可使用 Windows 系统代理，回环请求仍走本机。",
+          "zh": "Coach can use the Windows system proxy when needed. Loopback requests stay local.",
           "en": "Coach can use the Windows system proxy when needed. Loopback requests stay local."
         },
         {
           "type": "fix",
-          "zh": "修正高仰角目标的 3D 投影，并提高对局切窗和边界采样的精度。",
+          "zh": "Corrected 3D projection for targets at steep angles and improved sampling accuracy at round boundaries.",
           "en": "Corrected 3D projection for targets at steep angles and improved sampling accuracy at round boundaries."
         },
         {
           "type": "imp",
-          "zh": "优化历史记录浏览和 Coach 会话切换，连接状态与回复进度更清楚。",
+          "zh": "Improved history navigation and Coach session switching, with clearer connection status and reply progress.",
           "en": "Improved history navigation and Coach session switching, with clearer connection status and reply progress."
         }
       ]
@@ -63,12 +63,12 @@
       "items": [
         {
           "type": "fix",
-          "zh": "修复从旧版本升级后无法启动的问题：部分用户升级后卡在「本地服务未能启动」页面，本次安装会自动清理旧版残留文件，升级后即可正常使用",
+          "zh": "Fixed a startup failure after upgrading from an older version: some users got stuck on a \"local service failed to start\" screen. This installer automatically cleans up leftover files from the previous version, so the app works normally after upgrading",
           "en": "Fixed a startup failure after upgrading from an older version: some users got stuck on a \"local service failed to start\" screen. This installer automatically cleans up leftover files from the previous version, so the app works normally after upgrading"
         },
         {
           "type": "fix",
-          "zh": "安装器更可靠：如果旧版残留文件清理不干净，安装会明确提示并停止，而不是装出一个起不来的版本",
+          "zh": "More reliable installer: if leftover files from the previous version cannot be cleaned up, installation now stops with a clear message instead of producing a build that cannot start",
           "en": "More reliable installer: if leftover files from the previous version cannot be cleaned up, installation now stops with a clear message instead of producing a build that cannot start"
         }
       ]
@@ -79,67 +79,67 @@
       "items": [
         {
           "type": "new",
-          "zh": "官方订阅模型升级：教练现在由 DeepSeek V4.1 Flash 驱动（原 V4 Flash），回答质量与推理能力全面升级，订阅价格不变",
+          "zh": "Official subscription model upgrade: the Coach is now powered by DeepSeek V4.1 Flash (previously V4 Flash), with across-the-board improvements in answer quality and reasoning — at the same subscription price",
           "en": "Official subscription model upgrade: the Coach is now powered by DeepSeek V4.1 Flash (previously V4 Flash), with across-the-board improvements in answer quality and reasoning — at the same subscription price"
         },
         {
           "type": "new",
-          "zh": "Coach 回复支持图表与追问：分析结果可以直接以图表呈现，回复下方新增常用追问按钮，点一下就能继续深入",
+          "zh": "Coach replies now support charts and follow-up questions: analysis results can be shown directly as charts, and common follow-up buttons now appear below replies so one click keeps the conversation going",
           "en": "Coach replies now support charts and follow-up questions: analysis results can be shown directly as charts, and common follow-up buttons now appear below replies so one click keeps the conversation going"
         },
         {
           "type": "new",
-          "zh": "应用内更新可见进度：检查更新后显示下载进度条与实时速度，下载过程心中有数",
+          "zh": "In-app updates now show visible progress: after checking for updates, a download progress bar and live speed are displayed so you always know how the download is going",
           "en": "In-app updates now show visible progress: after checking for updates, a download progress bar and live speed are displayed so you always know how the download is going"
         },
         {
           "type": "new",
-          "zh": "回放时间点跳转优化：点击教练回复里的时间点，从该时刻前 2 秒开始播放；回放中新增 J/L 快退/快进快捷键",
+          "zh": "Improved replay seeking to timestamps: clicking a timestamp in a Coach reply now starts playback 2 seconds earlier; replay also gains J/L shortcuts for rewinding and fast-forwarding",
           "en": "Improved replay seeking to timestamps: clicking a timestamp in a Coach reply now starts playback 2 seconds earlier; replay also gains J/L shortcuts for rewinding and fast-forwarding"
         },
         {
           "type": "new",
-          "zh": "安装包大幅瘦身：体积减半以上，下载更新更快（本地视频分析退役，分析改用遥测与输入数据）",
+          "zh": "The installer is now much smaller: less than half the previous size and faster to download (local video analysis is retired; analysis now uses telemetry and input data)",
           "en": "The installer is now much smaller: less than half the previous size and faster to download (local video analysis is retired; analysis now uses telemetry and input data)"
         },
         {
           "type": "fix",
-          "zh": "Windows 版启动时会请求管理员权限，避免 KovaaK 以管理员运行时无法记录鼠标轨迹或读取训练数据；覆盖安装和卸载也会在需要时请求权限以关闭后台进程",
+          "zh": "Windows now requests administrator permission at startup to prevent missing mouse traces or training data when KovaaK runs as administrator; installation and uninstallation also request permission when needed to close background processes",
           "en": "Windows now requests administrator permission at startup to prevent missing mouse traces or training data when KovaaK runs as administrator; installation and uninstallation also request permission when needed to close background processes"
         },
         {
           "type": "fix",
-          "zh": "登录认证更稳：OAuth/设备码认证遇到网络卡顿时不再无限等待，会自动超时并显示重试倒计时，也可手动立即重试",
+          "zh": "More reliable sign-in: OAuth and device-code authorization no longer wait indefinitely on a stalled network — it times out automatically, shows a retry countdown, and lets you retry immediately",
           "en": "More reliable sign-in: OAuth and device-code authorization no longer wait indefinitely on a stalled network — it times out automatically, shows a retry countdown, and lets you retry immediately"
         },
         {
           "type": "fix",
-          "zh": "回放视频恢复：修复大部分机器「明明录了像却看不到回放」的问题",
+          "zh": "Replay video restored: fixed the issue where most machines recorded video but could not see any replay",
           "en": "Replay video restored: fixed the issue where most machines recorded video but could not see any replay"
         },
         {
           "type": "fix",
-          "zh": "旧局回放修复：纯输入数据的训练局也能正常回放，不再报错",
+          "zh": "Fixed replays for older runs: training runs with only input data now play back normally instead of erroring",
           "en": "Fixed replays for older runs: training runs with only input data now play back normally instead of erroring"
         },
         {
           "type": "fix",
-          "zh": "启动提速：有大量历史记录时，启动后的补跑检查从约 3 分钟缩短到几秒",
+          "zh": "Faster startup: with a large history, the post-launch catch-up check now takes seconds instead of about 3 minutes",
           "en": "Faster startup: with a large history, the post-launch catch-up check now takes seconds instead of about 3 minutes"
         },
         {
           "type": "fix",
-          "zh": "存储占用统计修正：设置页存储数字不再虚高，被隔离的数据单独分类展示",
+          "zh": "Fixed storage usage figures: the number in Settings is no longer inflated, and quarantined data is listed as its own category",
           "en": "Fixed storage usage figures: the number in Settings is no longer inflated, and quarantined data is listed as its own category"
         },
         {
           "type": "fix",
-          "zh": "版本号乱码修复：中文系统上设置页与诊断包的主机版本号不再乱码",
+          "zh": "Fixed garbled version numbers: the host version in Settings and in diagnostic bundles no longer shows mojibake on Chinese-locale systems",
           "en": "Fixed garbled version numbers: the host version in Settings and in diagnostic bundles no longer shows mojibake on Chinese-locale systems"
         },
         {
           "type": "fix",
-          "zh": "数据来源标注更准：遥测正常时不再误标「遥测未配对」",
+          "zh": "More accurate data-source labels: a healthy telemetry link is no longer mislabeled as \"telemetry not paired\"",
           "en": "More accurate data-source labels: a healthy telemetry link is no longer mislabeled as \"telemetry not paired\""
         }
       ]
@@ -150,12 +150,12 @@
       "items": [
         {
           "type": "fix",
-          "zh": "修复部分快节奏射击场景（如 1w1ts）训练数据被误判无效的问题：这些场景的分析此前会退到较慢的兜底路径且证据档降级，现在深度遥测正常启用",
+          "zh": "Fixed an overly strict telemetry check that mis-rejected fast-fire scenarios (e.g. 1w1ts): analysis no longer falls back to the slower path, and full-depth telemetry evidence is restored",
           "en": "Fixed an overly strict telemetry check that mis-rejected fast-fire scenarios (e.g. 1w1ts): analysis no longer falls back to the slower path, and full-depth telemetry evidence is restored"
         },
         {
           "type": "fix",
-          "zh": "修复登录授权后偶发一直转圈的问题：登录确认事件偶尔会在系统跳转中丢失，现在应用会自动轮询登录结果兜底",
+          "zh": "Fixed sign-in occasionally hanging after authorization: the app now polls for the login result as a fallback when the confirmation event gets lost in the OS handoff",
           "en": "Fixed sign-in occasionally hanging after authorization: the app now polls for the login result as a fallback when the confirmation event gets lost in the OS handoff"
         }
       ]
@@ -166,47 +166,47 @@
       "items": [
         {
           "type": "fix",
-          "zh": "修复 xAI（Grok）账号登录失败：应用现在会正确经由系统代理连接登录服务，需要代理的网络下也能正常完成设备码授权",
+          "zh": "Fixed xAI (Grok) sign-in failures: the app now connects to the login service through your system proxy, so device-code authorization works on networks that require one",
           "en": "Fixed xAI (Grok) sign-in failures: the app now connects to the login service through your system proxy, so device-code authorization works on networks that require one"
         },
         {
           "type": "fix",
-          "zh": "登录失败的详细原因现在会写入诊断日志并随报障包带出，方便定位问题",
+          "zh": "Detailed reasons for sign-in failures are now written to the diagnostic log and included in support bundles, making issues easier to pin down",
           "en": "Detailed reasons for sign-in failures are now written to the diagnostic log and included in support bundles, making issues easier to pin down"
         },
         {
           "type": "fix",
-          "zh": "补上 1.4.15 编码修复的漏网环节：训练收尾读取采集输出也可能因系统编码差异崩溃，现已一并修复",
+          "zh": "Completed the 1.4.15 encoding fix: reading collector output during training finalization could still crash on non-Chinese Windows — now fixed as well",
           "en": "Completed the 1.4.15 encoding fix: reading collector output during training finalization could still crash on non-Chinese Windows — now fixed as well"
         },
         {
           "type": "fix",
-          "zh": "修复按局深度遥测冻结切片丢失 flag 步证、导致目标生命边界统计失真的问题",
+          "zh": "Fixed a per-run telemetry freeze bug that dropped flag rows and skewed target life-boundary statistics",
           "en": "Fixed a per-run telemetry freeze bug that dropped flag rows and skewed target life-boundary statistics"
         },
         {
           "type": "fix",
-          "zh": "修复极端时序下训练记录状态可能被旧快照覆盖回退的问题（收尾状态并发写入）",
+          "zh": "Fixed a rare race where a training record's state could be rolled back by a stale snapshot during concurrent finalization writes",
           "en": "Fixed a rare race where a training record's state could be rolled back by a stale snapshot during concurrent finalization writes"
         },
         {
           "type": "fix",
-          "zh": "「停止生成」如实呈现：等待回合真正结束期间显示「正在停止」，不再把仍在生成的回合误标成已停止",
+          "zh": "Honest stop states: while a turn is still winding down the UI shows a stopping state instead of falsely marking it stopped",
           "en": "Honest stop states: while a turn is still winding down the UI shows a stopping state instead of falsely marking it stopped"
         },
         {
           "type": "fix",
-          "zh": "修复排队消息跨会话串台：在 A 会话排队的内容不会再被发送到 B 会话",
+          "zh": "Queued messages no longer leak across sessions — content queued in chat A can no longer be sent to chat B",
           "en": "Queued messages no longer leak across sessions — content queued in chat A can no longer be sent to chat B"
         },
         {
           "type": "fix",
-          "zh": "存储位置迁移有未完成记录时明确阻止再次更改位置，并给出恢复指引（解决文件占用后重启即可续迁）",
+          "zh": "An unfinished storage migration now blocks changing the location again, with clear recovery guidance (free the locked files and restart to resume)",
           "en": "An unfinished storage migration now blocks changing the location again, with clear recovery guidance (free the locked files and restart to resume)"
         },
         {
           "type": "fix",
-          "zh": "遥测合成轨迹的来源与坏行跳过标注现在完整透传到每条指标与总览，不再只留在顶层",
+          "zh": "Provenance notes for telemetry-derived traces (source and skipped rows) now reach every metric and the overview instead of staying top-level only",
           "en": "Provenance notes for telemetry-derived traces (source and skipped rows) now reach every metric and the overview instead of staying top-level only"
         }
       ]
@@ -217,22 +217,22 @@
       "items": [
         {
           "type": "fix",
-          "zh": "自带 Key 直连 Anthropic 新模型（如 claude-haiku-5.5）不再报协议错误：遇到不兼容会自动适配重试",
+          "zh": "BYOK Anthropic users: newer models like claude-haiku-5.5 no longer fail with a protocol error — the app adapts and retries automatically",
           "en": "BYOK Anthropic users: newer models like claude-haiku-5.5 no longer fail with a protocol error — the app adapts and retries automatically"
         },
         {
           "type": "fix",
-          "zh": "修复非中文 Windows 上采集子进程闪退的问题（部分海外用户外置遥测失效的根因）",
+          "zh": "Fixed telemetry collector crashes on non-Chinese Windows systems (root cause of dead external telemetry for some international users)",
           "en": "Fixed telemetry collector crashes on non-Chinese Windows systems (root cause of dead external telemetry for some international users)"
         },
         {
           "type": "fix",
-          "zh": "Coach 新增输出异常防线：检测到模型输出异常时自动降档重试并明确提示；异常回复提供「重新回答」入口",
+          "zh": "New guardrail against corrupted model output: automatic retry with a clear notice, plus a regenerate entry on affected replies",
           "en": "New guardrail against corrupted model output: automatic retry with a clear notice, plus a regenerate entry on affected replies"
         },
         {
           "type": "fix",
-          "zh": "输入内容含异常字符（疑似输入法故障）时会拦截提示重新输入，避免坏数据进入对话",
+          "zh": "Input containing corrupted characters (likely an IME glitch) is caught before sending and returned for retyping",
           "en": "Input containing corrupted characters (likely an IME glitch) is caught before sending and returned for retyping"
         }
       ]
@@ -243,7 +243,7 @@
       "items": [
         {
           "type": "fix",
-          "zh": "启动不再先黑一下：窗口等界面第一帧画好才显示，启动更顺眼",
+          "zh": "No more black flash on startup: the window now appears only after the first frame is painted",
           "en": "No more black flash on startup: the window now appears only after the first frame is painted"
         }
       ]
@@ -254,12 +254,12 @@
       "items": [
         {
           "type": "fix",
-          "zh": "回复被应用重启打断时如实告知并可一键重试：不再显示成「回答已停止」，被打断的回复直接给「重新回答」入口",
+          "zh": "Replies cut off by an app restart are now reported honestly with one-click retry: no more misleading \"reply stopped\" label — interrupted replies get an \"ask again\" button",
           "en": "Replies cut off by an app restart are now reported honestly with one-click retry: no more misleading \"reply stopped\" label — interrupted replies get an \"ask again\" button"
         },
         {
           "type": "fix",
-          "zh": "安装更新或更改存储位置前会检查 Coach 是否正在回复：回复进行中会提示等待，避免重启打断正在生成的回答",
+          "zh": "Installing updates or changing the storage location now checks whether Coach is mid-reply: while a reply is generating, it asks you to wait so a restart won't cut it off",
           "en": "Installing updates or changing the storage location now checks whether Coach is mid-reply: while a reply is generating, it asks you to wait so a restart won't cut it off"
         }
       ]
@@ -270,52 +270,52 @@
       "items": [
         {
           "type": "new",
-          "zh": "新用户开通体验重做：注册后首次使用若额度还在准备中，会显示初始化进度并自动继续，不再误显示「去充值」",
+          "zh": "Redesigned first-run activation: if your trial credit is still being provisioned on first use, an initialization indicator shows and the app resumes automatically instead of wrongly asking you to pay",
           "en": "Redesigned first-run activation: if your trial credit is still being provisioned on first use, an initialization indicator shows and the app resumes automatically instead of wrongly asking you to pay"
         },
         {
           "type": "imp",
-          "zh": "训练记录列表新增诊断类型徽章与结论摘要，一眼看清每局练的是什么、结论是什么",
+          "zh": "Training history rows now show a diagnosis-type badge and a one-line takeaway, so each run's focus and conclusion are visible at a glance",
           "en": "Training history rows now show a diagnosis-type badge and a one-line takeaway, so each run's focus and conclusion are visible at a glance"
         },
         {
           "type": "new",
-          "zh": "分析产物支持总量上限自动清理（默认 10GB，可调可关）：只清理分析产物，录像与原始轨迹永不自动触碰，每次自动清理都在设置中留痕",
+          "zh": "Analysis artifacts now support an auto-cleanup cap (default 10GB, adjustable or off): only analysis artifacts are cleaned — recordings and raw traces are never touched automatically, and every auto-clean is logged in Settings",
           "en": "Analysis artifacts now support an auto-cleanup cap (default 10GB, adjustable or off): only analysis artifacts are cleaned — recordings and raw traces are never touched automatically, and every auto-clean is logged in Settings"
         },
         {
           "type": "fix",
-          "zh": "教练会话文件意外损坏时自动修复：历史对话不再因此丢失（坏内容隔离留证，会话照常打开）",
+          "zh": "Coach session files now self-repair when damaged: history conversations no longer get lost (corrupt content is quarantined as evidence, the session opens normally)",
           "en": "Coach session files now self-repair when damaged: history conversations no longer get lost (corrupt content is quarantined as evidence, the session opens normally)"
         },
         {
           "type": "imp",
-          "zh": "分析提速：省去对同一段视频的重复校验，热点计算向量化；采集录制热路径更省资源",
+          "zh": "Faster analysis: redundant re-verification of the same video removed and hot loops vectorized; the capture/recording hot path uses fewer resources",
           "en": "Faster analysis: redundant re-verification of the same video removed and hot loops vectorized; the capture/recording hot path uses fewer resources"
         },
         {
           "type": "fix",
-          "zh": "关闭窗口立即响应：数据在后台安全收尾（有超时保护），不再出现点了关闭后长时间无响应",
+          "zh": "Closing the window responds instantly: data is finalized safely in the background with timeout guards — no more long unresponsive waits after clicking close",
           "en": "Closing the window responds instantly: data is finalized safely in the background with timeout guards — no more long unresponsive waits after clicking close"
         },
         {
           "type": "fix",
-          "zh": "新手引导「连接成功」提示不再显示为红色错误样式",
+          "zh": "The onboarding success banner no longer renders in the red error style",
           "en": "The onboarding success banner no longer renders in the red error style"
         },
         {
           "type": "fix",
-          "zh": "启动窗口圆角与主界面一致",
+          "zh": "The startup window now has the same rounded corners as the main window",
           "en": "The startup window now has the same rounded corners as the main window"
         },
         {
           "type": "fix",
-          "zh": "启动更抗干扰：杀毒软件拦截等场景不再闪退；各类内部等待加超时保护，不再出现永久卡住",
+          "zh": "More resilient startup: no more crashes when antivirus interferes; internal waits now have timeout guards so nothing hangs forever",
           "en": "More resilient startup: no more crashes when antivirus interferes; internal waits now have timeout guards so nothing hangs forever"
         },
         {
           "type": "fix",
-          "zh": "模型服务授权轮询不再因一次网络抖动卡死；采集输入通道故障可自愈并如实标注",
+          "zh": "Provider authorization polling no longer stalls after a single network hiccup; the capture input channel self-heals and reports honestly",
           "en": "Provider authorization polling no longer stalls after a single network hiccup; the capture input channel self-heals and reports honestly"
         }
       ]
@@ -326,12 +326,12 @@
       "items": [
         {
           "type": "fix",
-          "zh": "修复部分训练图（静态靶连续重生的点击图，如 1wall5targets、beanClick 家族）的准星/目标轨迹数据被误判丢弃的问题：这类图的轨迹现在能正常重建并参与分析",
+          "zh": "Fixed crosshair/target trajectory data being wrongly discarded on static-respawn clicking maps (the 1wall5targets / beanClick family): trajectories on these maps are now rebuilt correctly and feed the analysis",
           "en": "Fixed crosshair/target trajectory data being wrongly discarded on static-respawn clicking maps (the 1wall5targets / beanClick family): trajectories on these maps are now rebuilt correctly and feed the analysis"
         },
         {
           "type": "imp",
-          "zh": "数据自愈再进一步：更早版本误清的鼠标原始数据会继续从本地文件自动找回；存储迁移遗留的「假可用」记录也会被自动修正并如实标注",
+          "zh": "More data self-healing: raw mouse data wrongly dropped by earlier versions keeps recovering from local files automatically, and stale 'available' records left by storage migration are now corrected and honestly labeled",
           "en": "More data self-healing: raw mouse data wrongly dropped by earlier versions keeps recovering from local files automatically, and stale 'available' records left by storage migration are now corrected and honestly labeled"
         }
       ]
@@ -342,7 +342,7 @@
       "items": [
         {
           "type": "fix",
-          "zh": "修复更新或重启后，近期训练局的鼠标原始数据显示「来源不可用」、分析退化成只看成绩和录像的问题；受影响的旧局会在更新后自动恢复，无需重打",
+          "zh": "Fixed raw mouse data showing as unavailable for recent runs after an update or restart, which degraded analyses to scores and video only; affected past runs recover automatically after updating - no need to replay them",
           "en": "Fixed raw mouse data showing as unavailable for recent runs after an update or restart, which degraded analyses to scores and video only; affected past runs recover automatically after updating - no need to replay them"
         }
       ]
@@ -353,12 +353,12 @@
       "items": [
         {
           "type": "fix",
-          "zh": "修复部分电脑上训练分析一直转圈或提示「分析失败」的问题：现在能正常出完整分析",
+          "zh": "Fixed training analysis hanging forever or failing on some PCs - the full analysis now completes",
           "en": "Fixed training analysis hanging forever or failing on some PCs - the full analysis now completes"
         },
         {
           "type": "new",
-          "zh": "分析兼容性升级：不再依赖 KovaaK 的性能记录文件，更多安装形态都能出与官方成绩严格对账的完整分析",
+          "zh": "Broader analysis compatibility: full analyses that reconcile exactly with official KovaaK stats, no longer depending on KovaaK's optional performance record file",
           "en": "Broader analysis compatibility: full analyses that reconcile exactly with official KovaaK stats, no longer depending on KovaaK's optional performance record file"
         }
       ]
@@ -369,12 +369,12 @@
       "items": [
         {
           "type": "new",
-          "zh": "教练连接更稳：网络环境不佳时会自动改用备用线路重新连接，无需你做任何设置",
+          "zh": "The coach now reconnects over a backup route automatically when the network is uncooperative - no setup needed on your side",
           "en": "The coach now reconnects over a backup route automatically when the network is uncooperative - no setup needed on your side"
         },
         {
           "type": "fix",
-          "zh": "修复网络类失败被误报为「模型生成失败」的问题：现在会明确提示是网络原因，并支持一键重试",
+          "zh": "Fixed network failures being misreported as model errors: the app now clearly points to the network and offers one-tap retry",
           "en": "Fixed network failures being misreported as model errors: the app now clearly points to the network and offers one-tap retry"
         }
       ]
@@ -385,7 +385,7 @@
       "items": [
         {
           "type": "fix",
-          "zh": "修复个别电脑上教练对话记录保存失败的问题：记录文件被同步盘或杀毒软件短暂占用时会自动等待重试，对话不再中断",
+          "zh": "Fixed coach conversations failing to save on some machines: when the log file is briefly locked by cloud sync or antivirus, we now wait and retry instead of interrupting the chat",
           "en": "Fixed coach conversations failing to save on some machines: when the log file is briefly locked by cloud sync or antivirus, we now wait and retry instead of interrupting the chat"
         }
       ]
@@ -396,22 +396,22 @@
       "items": [
         {
           "type": "new",
-          "zh": "教练现在会先读懂你这张训练图的设计——练的是什么、怎么计分、目标怎么分布，建议更贴合这张图：速度型图给节奏建议，精瞄型图才讲停稳确认",
+          "zh": "The coach now reads each scenario first - what it trains, how it scores, how targets spread - so advice fits the map: pacing advice on speed scenarios, settle-and-confirm only on precision ones",
           "en": "The coach now reads each scenario first - what it trains, how it scores, how targets spread - so advice fits the map: pacing advice on speed scenarios, settle-and-confirm only on precision ones"
         },
         {
           "type": "new",
-          "zh": "训练推荐更聪明：优先推荐你本机已装的经典标准图，没装才建议订阅，或按你的弱点对症推荐",
+          "zh": "Smarter practice picks: classic standard maps you already have installed come first, then subscription suggestions, or a targeted pick for your weak spot",
           "en": "Smarter practice picks: classic standard maps you already have installed come first, then subscription suggestions, or a targeted pick for your weak spot"
         },
         {
           "type": "new",
-          "zh": "分析里新增这张图的小档案：练什么能力、计分规则、目标分布一目了然",
+          "zh": "Analyses now include a short scenario profile: the skill it trains, its scoring rules, and target layout at a glance",
           "en": "Analyses now include a short scenario profile: the skill it trains, its scoring rules, and target layout at a glance"
         },
         {
           "type": "fix",
-          "zh": "知识库校订：修正个别场景参数的引用错误，教练引用的知识均为核对过的版本",
+          "zh": "Knowledge base revision: a few cited scenario values corrected - what the coach cites is now the verified version",
           "en": "Knowledge base revision: a few cited scenario values corrected - what the coach cites is now the verified version"
         }
       ]
@@ -422,22 +422,22 @@
       "items": [
         {
           "type": "new",
-          "zh": "修复部分电脑上鼠标轨迹与目标数据采不到、动作层分析缺数据的问题：重开游戏后采集照常工作",
+          "zh": "Fixed missing mouse-trace and target data on some machines: capture keeps working across game restarts",
           "en": "Fixed missing mouse-trace and target data on some machines: capture keeps working across game restarts"
         },
         {
           "type": "fix",
-          "zh": "重启应用后重新整理历史对局不再做大量无效分析，历史页出结果更快",
+          "zh": "Re-processing history after an app restart no longer runs piles of useless work — results show up faster",
           "en": "Re-processing history after an app restart no longer runs piles of useless work — results show up faster"
         },
         {
           "type": "new",
-          "zh": "分析的命中判定半径改用官方场景真实数据回填，几何类指标更准",
+          "zh": "Hit-detection radii are now backfilled from real official scenario data, making geometry metrics more accurate",
           "en": "Hit-detection radii are now backfilled from real official scenario data, making geometry metrics more accurate"
         },
         {
           "type": "imp",
-          "zh": "超出采集保留范围的历史对局会在详情里如实标注数据边界",
+          "zh": "Sessions outside the capture retention window are now honestly labeled in their details",
           "en": "Sessions outside the capture retention window are now honestly labeled in their details"
         }
       ]
@@ -448,22 +448,22 @@
       "items": [
         {
           "type": "new",
-          "zh": "多目标移动靶对局（如 Cata IC 长横移）的误差、在靶率等指标修复，数字回到可信范围",
+          "zh": "Metrics for multi-target strafing scenarios (e.g. Cata IC Long Strafes) are fixed and back in a trustworthy range",
           "en": "Metrics for multi-target strafing scenarios (e.g. Cata IC Long Strafes) are fixed and back in a trustworthy range"
         },
         {
           "type": "fix",
-          "zh": "Coach 解读更如实：这局没有典型问题时会明说，不再出现不存在的场景名或自创评级",
+          "zh": "Coach reads results honestly: says clearly when a session has no flagged issues, and no longer invents scenario names or ratings",
           "en": "Coach reads results honestly: says clearly when a session has no flagged issues, and no longer invents scenario names or ratings"
         },
         {
           "type": "fix",
-          "zh": "修正分析报告把正常数据表述为「降级/受限制」的误导说法",
+          "zh": "Removed misleading wording that described normal data as degraded or limited",
           "en": "Removed misleading wording that described normal data as degraded or limited"
         },
         {
           "type": "imp",
-          "zh": "场景推荐不再反复出现训练用样板场景",
+          "zh": "Scenario recommendations no longer repeat dev-template scenarios",
           "en": "Scenario recommendations no longer repeat dev-template scenarios"
         }
       ]
@@ -474,32 +474,32 @@
       "items": [
         {
           "type": "new",
-          "zh": "游戏中途调整窗口大小或切换分辨率，录制不再中断，训练数据照常保留",
+          "zh": "Resizing the game window or switching resolution mid-session no longer interrupts recording — your training data is kept",
           "en": "Resizing the game window or switching resolution mid-session no longer interrupts recording — your training data is kept"
         },
         {
           "type": "fix",
-          "zh": "窗口尺寸变化过的对局，整理结果不再因画面黑边而偏移",
+          "zh": "Analysis results for sessions where the window was resized no longer drift due to letterbox bars",
           "en": "Analysis results for sessions where the window was resized no longer drift due to letterbox bars"
         },
         {
           "type": "fix",
-          "zh": "游戏数据读取被拦截时，现在会说明具体原因（如游戏以管理员运行、杀毒软件拦截）并给出解决办法",
+          "zh": "When game data can't be read, the app now explains why (e.g. KovaaK running as administrator, antivirus interference) and what to do",
           "en": "When game data can't be read, the app now explains why (e.g. KovaaK running as administrator, antivirus interference) and what to do"
         },
         {
           "type": "imp",
-          "zh": "Coach 出错提示更明确：额度用完、网络波动、服务繁忙分开说清楚，额度用完可一键前往充值",
+          "zh": "Coach errors are now clearer: quota exhausted, network hiccups and busy service are explained separately, with a one-click top-up when quota runs out",
           "en": "Coach errors are now clearer: quota exhausted, network hiccups and busy service are explained separately, with a one-click top-up when quota runs out"
         },
         {
           "type": "imp",
-          "zh": "很长的对话会自动整理记忆以保证回答质量，整理期间显示进度提示",
+          "zh": "Very long conversations are compacted automatically to keep reply quality, with a visible progress note while it happens",
           "en": "Very long conversations are compacted automatically to keep reply quality, with a visible progress note while it happens"
         },
         {
           "type": "fix",
-          "zh": "会员页移除了不准确的「自动续费」描述（当前为按月一次性购买）",
+          "zh": "Removed inaccurate auto-renewal wording from the member page (purchases are one-time per month)",
           "en": "Removed inaccurate auto-renewal wording from the member page (purchases are one-time per month)"
         }
       ]
@@ -510,17 +510,17 @@
       "items": [
         {
           "type": "new",
-          "zh": "启动过程看得见了：打开应用先看到启动画面（logo+进度条），启动慢时会提示可能原因，失败时给出明确指引",
+          "zh": "Startup is now visible: a launch screen with logo and progress appears first, slow starts explain why, and failures come with clear guidance",
           "en": "Startup is now visible: a launch screen with logo and progress appears first, slow starts explain why, and failures come with clear guidance"
         },
         {
           "type": "fix",
-          "zh": "修复启动失败时应用「未响应后闪退」的问题：失败不再退出，可一键导出诊断包",
+          "zh": "Fixed the app freezing and crashing on startup failure: it now stays open with a one-click diagnostics export",
           "en": "Fixed the app freezing and crashing on startup failure: it now stays open with a one-click diagnostics export"
         },
         {
           "type": "fix",
-          "zh": "修复部分对局在画面数据缺失时整理直接失败的问题",
+          "zh": "Fixed sessions failing outright when camera frames were missing during processing",
           "en": "Fixed sessions failing outright when camera frames were missing during processing"
         }
       ]
@@ -531,17 +531,17 @@
       "items": [
         {
           "type": "new",
-          "zh": "动作数据整理支持「结果延续」：同一局训练再次整理时，直接沿用之前已成功的结果，不再从头重算反复折腾",
+          "zh": "Session motion-data processing now carries forward: re-processing a session keeps its previously successful result instead of reworking it from scratch",
           "en": "Session motion-data processing now carries forward: re-processing a session keeps its previously successful result instead of reworking it from scratch"
         },
         {
           "type": "fix",
-          "zh": "修复部分对局「整理刚成功、再次整理又失败」的反复问题",
+          "zh": "Fixed sessions flipping from \"processed\" back to \"failed\" when processed again",
           "en": "Fixed sessions flipping from \"processed\" back to \"failed\" when processed again"
         },
         {
           "type": "imp",
-          "zh": "少数处于边界的对局不再被一刀切拒绝，现在能正常出结果",
+          "zh": "A few borderline sessions that were previously rejected outright now process successfully",
           "en": "A few borderline sessions that were previously rejected outright now process successfully"
         }
       ]
@@ -552,42 +552,42 @@
       "items": [
         {
           "type": "new",
-          "zh": "转火类训练的动作分析上线：转火过渡时长（从上一个目标被击杀到准星重新抓住下一个目标）、转火路径效率这类转火专属指标，数值来自真值遥测，不是估算",
+          "zh": "Motion analysis for target-switching scenarios: switch transition time (from one kill to re-acquiring the next target) and switch path efficiency, measured from ground-truth telemetry rather than estimation",
           "en": "Motion analysis for target-switching scenarios: switch transition time (from one kill to re-acquiring the next target) and switch path efficiency, measured from ground-truth telemetry rather than estimation"
         },
         {
           "type": "fix",
-          "zh": "修复部分训练局分析一直停在「排队中」不出结果的问题：静态打靶类场景（如 1wall 6targets small）首次分析即可正常完成，之前卡住过的分析重试即可恢复",
+          "zh": "Fixed analyses getting stuck on \"queued\" and never finishing: static-clicking scenarios (e.g. 1wall 6targets small) now complete on the first try, and previously stuck analyses recover on retry",
           "en": "Fixed analyses getting stuck on \"queued\" and never finishing: static-clicking scenarios (e.g. 1wall 6targets small) now complete on the first try, and previously stuck analyses recover on retry"
         },
         {
           "type": "imp",
-          "zh": "新用户开场引导更顺：打开应用直接进入训练正题，开场不再绕弯子",
+          "zh": "Smoother first-run onboarding: the coach gets straight to training instead of circling",
           "en": "Smoother first-run onboarding: the coach gets straight to training instead of circling"
         },
         {
           "type": "fix",
-          "zh": "会员页面三处修复：开通卡片深浅色配色错乱、连续包月说明与按月购买方式不一致、账户卡片错位",
+          "zh": "Three membership-page fixes: plan-card colors in dark/light themes, continuous-billing wording now matches the actual monthly purchase, and the account card no longer renders misaligned",
           "en": "Three membership-page fixes: plan-card colors in dark/light themes, continuous-billing wording now matches the actual monthly purchase, and the account card no longer renders misaligned"
         },
         {
           "type": "fix",
-          "zh": "动作分析时间对齐修复：所有训练的动作层指标现在对齐到真实对局窗口——此前分析窗口整体偏早约 8 秒，每局的结尾会被截掉、开头混入对局前的数据",
+          "zh": "Motion-analysis time alignment fixed: all motion metrics now align to the real round window — previously the window started about 8 seconds early, cutting off the end of each round and mixing in pre-round data",
           "en": "Motion-analysis time alignment fixed: all motion metrics now align to the real round window — previously the window started about 8 seconds early, cutting off the end of each round and mixing in pre-round data"
         },
         {
           "type": "fix",
-          "zh": "目标轨迹切分修复：击杀数与游戏官方统计逐条一致——此前目标被误切成碎段，击杀数虚增近一半，轨迹贴合类指标随之失真",
+          "zh": "Target track segmentation fixed: kill counts now match the game's official stats line by line — previously targets were over-segmented, inflating kills by nearly half and distorting tracking metrics",
           "en": "Target track segmentation fixed: kill counts now match the game's official stats line by line — previously targets were over-segmented, inflating kills by nearly half and distorting tracking metrics"
         },
         {
           "type": "imp",
-          "zh": "数据质量透明：数据有瑕疵的分析会明确标注哪些指标该谨慎看，教练解读时也会如实说明（\"这一段别当真\"），不再让有水分的数字冒充可信读数",
+          "zh": "Data-quality transparency: analyses with imperfect data now flag which metrics deserve caution, and the coach says so plainly instead of presenting compromised numbers as reliable readings",
           "en": "Data-quality transparency: analyses with imperfect data now flag which metrics deserve caution, and the coach says so plainly instead of presenting compromised numbers as reliable readings"
         },
         {
           "type": "imp",
-          "zh": "场景分类修正：转火类场景（如 Tile Frenzy 180）现在按转火方式分析，给出转火节奏、路径这类它自己的读数，而不是套用跟踪场景的尺子",
+          "zh": "Scenario classification fix: switching-style scenarios (such as Tile Frenzy 180) are now analyzed as switching, with switch cadence and path readings of their own instead of tracking-style yardsticks",
           "en": "Scenario classification fix: switching-style scenarios (such as Tile Frenzy 180) are now analyzed as switching, with switch cadence and path readings of their own instead of tracking-style yardsticks"
         }
       ]
@@ -598,32 +598,32 @@
       "items": [
         {
           "type": "new",
-          "zh": "训练记录的整理进度一目了然：整理中的记录会显示具体在等什么、还排着几局，整理完成后会主动弹提醒——不用再对着「整理中」干等",
+          "zh": "Training-record processing is now visible at a glance: rows show what is still being processed and how many runs are queued, and a notification pops up when everything is ready",
           "en": "Training-record processing is now visible at a glance: rows show what is still being processed and how many runs are queued, and a notification pops up when everything is ready"
         },
         {
           "type": "fix",
-          "zh": "跟枪类训练的动作分析大幅提速并修复偶发失败：不再出现长时间等待后只给基于分数的简化结果，准星与目标的贴合度、误差等动作指标秒级产出，同一局重复分析的结果保持一致",
+          "zh": "Tracking-style motion analysis is dramatically faster and no longer fails intermittently: no more long waits ending in a score-only fallback - crosshair-to-target adherence and error metrics now arrive within seconds, and repeated analysis of the same run gives consistent results",
           "en": "Tracking-style motion analysis is dramatically faster and no longer fails intermittently: no more long waits ending in a score-only fallback - crosshair-to-target adherence and error metrics now arrive within seconds, and repeated analysis of the same run gives consistent results"
         },
         {
           "type": "fix",
-          "zh": "修复部分新用户注册后一直停在登录引导、进不了主界面的问题——浏览器完成注册后返回应用时凭证不再丢失（应用未就绪会自动重试），重开应用重新选择会员档也能接回之前完成的注册",
+          "zh": "Fixed some new users getting stuck on sign-in onboarding: the one-time credential from the browser sign-in is no longer lost — it is retried automatically if the app isn't ready, and reopening the app picks the earlier sign-up back up",
           "en": "Fixed some new users getting stuck on sign-in onboarding: the one-time credential from the browser sign-in is no longer lost — it is retried automatically if the app isn't ready, and reopening the app picks the earlier sign-up back up"
         },
         {
           "type": "fix",
-          "zh": "启动更稳：应用启动时页面加载失败会自动重试，不再偶发白屏；双开应用时不再出现窗口突然变空白的问题",
+          "zh": "More resilient startup: page-load failures now retry instead of leaving a rare blank screen, and launching a second copy no longer blanks the first window",
           "en": "More resilient startup: page-load failures now retry instead of leaving a rare blank screen, and launching a second copy no longer blanks the first window"
         },
         {
           "type": "fix",
-          "zh": "动作层训练诊断修复：跟枪类场景（跟踪/横移目标）现在能正常生成准星与目标关系的动作诊断，不再被误判跳过；同一批训练里个别数据异常的局不再拖累其他局的动作分析",
+          "zh": "Motion-layer diagnostics fixed: tracking-style scenarios now produce crosshair-versus-target motion analysis instead of being skipped, and one faulty round no longer drags down the rest of a session",
           "en": "Motion-layer diagnostics fixed: tracking-style scenarios now produce crosshair-versus-target motion analysis instead of being skipped, and one faulty round no longer drags down the rest of a session"
         },
         {
           "type": "fix",
-          "zh": "修复「目标较大且移动较慢」类训练场景整理不出数据的问题：上一局残留的目标不再被误当作画面残影清理掉，这类场景的数据整理与分析恢复正常",
+          "zh": "Fixed “larger + slowed” style scenarios failing to process their data: targets carried over from the previous run are no longer mistaken for on-screen debris, so these scenarios process and analyze normally again",
           "en": "Fixed “larger + slowed” style scenarios failing to process their data: targets carried over from the previous run are no longer mistaken for on-screen debris, so these scenarios process and analyze normally again"
         }
       ]
@@ -634,12 +634,12 @@
       "items": [
         {
           "type": "fix",
-          "zh": "新用户开通链路修复：官方「Aiming Cookie」档在 Provider 列表置顶首选；登录后客户端自动轮询推进，不再无限等待浏览器返回；试用额度到账后引导按钮自动出现，不再需要重启",
+          "zh": "New-user funnel fixes: the official Aiming Cookie option now leads the provider list; the client polls automatically after sign-in instead of waiting forever; the trial CTA appears on its own once quota lands — no restart needed",
           "en": "New-user funnel fixes: the official Aiming Cookie option now leads the provider list; the client polls automatically after sign-in instead of waiting forever; the trial CTA appears on its own once quota lands — no restart needed"
         },
         {
           "type": "fix",
-          "zh": "设备登录授权有效期从 10 分钟延长到 30 分钟，收验证码更从容",
+          "zh": "Device handoff validity extended from 10 to 30 minutes, leaving ample time for email verification",
           "en": "Device handoff validity extended from 10 to 30 minutes, leaving ample time for email verification"
         }
       ]
@@ -650,7 +650,7 @@
       "items": [
         {
           "type": "fix",
-          "zh": "修复新用户选择「先免费体验」后无法完成初始设置的问题——「进入工作台」按钮不再无法点击",
+          "zh": "Fixed new trial users being unable to finish onboarding after choosing the free trial — the enter-workspace button no longer stays disabled",
           "en": "Fixed new trial users being unable to finish onboarding after choosing the free trial — the enter-workspace button no longer stays disabled"
         }
       ]
@@ -661,37 +661,37 @@
       "items": [
         {
           "type": "fix",
-          "zh": "安全加固：本地模型服务接口现在要求启动级访问令牌，阻断网页对本地凭据的跨源读取",
+          "zh": "Security hardening: the local model-service API now requires a launch-scoped access token, blocking cross-origin credential reads from web pages",
           "en": "Security hardening: the local model-service API now requires a launch-scoped access token, blocking cross-origin credential reads from web pages"
         },
         {
           "type": "fix",
-          "zh": "修复异常会话文件导致训练历史列表无法打开的问题",
+          "zh": "Fixed corrupted session files breaking the training history list",
           "en": "Fixed corrupted session files breaking the training history list"
         },
         {
           "type": "fix",
-          "zh": "修复极端情况下启动白屏的问题——应用现在会自动识别并丢弃异常缓存",
+          "zh": "Fixed a rare startup white-screen: corrupted local cache is now detected and discarded automatically",
           "en": "Fixed a rare startup white-screen: corrupted local cache is now detected and discarded automatically"
         },
         {
           "type": "fix",
-          "zh": "修复更改存储位置时极端情况下数据看似丢失的问题",
+          "zh": "Fixed a rare case where changing the storage location could make data appear missing",
           "en": "Fixed a rare case where changing the storage location could make data appear missing"
         },
         {
           "type": "fix",
-          "zh": "修复遥测帧稀疏时单局分析崩溃的问题",
+          "zh": "Fixed a crash when analyzing runs with sparse telemetry frames",
           "en": "Fixed a crash when analyzing runs with sparse telemetry frames"
         },
         {
           "type": "imp",
-          "zh": "分析准备阶段的视频校验移入后台线程，分析期间界面响应更流畅",
+          "zh": "Video verification during analysis now runs off the main thread for a smoother UI",
           "en": "Video verification during analysis now runs off the main thread for a smoother UI"
         },
         {
           "type": "imp",
-          "zh": "新增 KovaaK 安装指引卡片，界面动效与交互打磨",
+          "zh": "New KovaaK installation guide card, plus interface motion and interaction polish",
           "en": "New KovaaK installation guide card, plus interface motion and interaction polish"
         }
       ]
@@ -702,27 +702,27 @@
       "items": [
         {
           "type": "fix",
-          "zh": "修复部分 Windows 预览版系统下训练视频无法录制的问题",
+          "zh": "Fixed training video recording on certain Windows Insider preview builds",
           "en": "Fixed training video recording on certain Windows Insider preview builds"
         },
         {
           "type": "fix",
-          "zh": "改进虚拟显示器与远程桌面环境下的录制兼容性",
+          "zh": "Improved recording compatibility on virtual displays and remote desktop setups",
           "en": "Improved recording compatibility on virtual displays and remote desktop setups"
         },
         {
           "type": "fix",
-          "zh": "修复超长对话首次继续时全量重发导致的请求失败与消耗暴涨——现在会自动压缩历史后正常继续",
+          "zh": "Fixed very long conversations failing or burning excess quota when first resumed: history is now compacted automatically before sending",
           "en": "Fixed very long conversations failing or burning excess quota when first resumed: history is now compacted automatically before sending"
         },
         {
           "type": "imp",
-          "zh": "录制引擎自愈重启会写入诊断记录，远程排查问题更快",
+          "zh": "Self-healing restarts of the capture engine are now recorded in diagnostics for faster remote troubleshooting",
           "en": "Self-healing restarts of the capture engine are now recorded in diagnostics for faster remote troubleshooting"
         },
         {
           "type": "fix",
-          "zh": "修复新用户在连接模型服务一步被卡住的问题——现在可以先免费体验，完成一局分析验证后再订阅",
+          "zh": "Fixed new users getting stuck on the model-service step: you can now start with the free trial first and subscribe after completing one verification analysis",
           "en": "Fixed new users getting stuck on the model-service step: you can now start with the free trial first and subscribe after completing one verification analysis"
         }
       ]
@@ -733,17 +733,17 @@
       "items": [
         {
           "type": "fix",
-          "zh": "修复 Coach 偶发空回复的问题——现在会自动重试一次，不再需要手动重新提问",
+          "zh": "Coach no longer returns an occasional empty reply: it now retries automatically once, so you don't have to ask again by hand",
           "en": "Coach no longer returns an occasional empty reply: it now retries automatically once, so you don't have to ask again by hand"
         },
         {
           "type": "fix",
-          "zh": "所选模型失效时自动恢复可用并给出处理指引，不再卡在报错上",
+          "zh": "If the selected model becomes unavailable, the app now repairs it automatically and points you to what to do next instead of getting stuck on the error",
           "en": "If the selected model becomes unavailable, the app now repairs it automatically and points you to what to do next instead of getting stuck on the error"
         },
         {
           "type": "imp",
-          "zh": "网关额度类错误的提示文案更清晰，一眼能看出问题所在",
+          "zh": "Error messages for gateway quota issues are now clearer, so you can tell at a glance what went wrong",
           "en": "Error messages for gateway quota issues are now clearer, so you can tell at a glance what went wrong"
         }
       ]
@@ -754,22 +754,22 @@
       "items": [
         {
           "type": "new",
-          "zh": "录屏支持非标准分辨率窗口——高分屏缩放、虚拟显示器等导致窗口宽高为奇数时自动适配，此前这类电脑完全无法录制训练视频",
+          "zh": "Screen recording now supports non-standard window sizes: odd pixel dimensions from display scaling or virtual displays are handled automatically instead of failing",
           "en": "Screen recording now supports non-standard window sizes: odd pixel dimensions from display scaling or virtual displays are handled automatically instead of failing"
         },
         {
           "type": "fix",
-          "zh": "修复采集子进程静默崩溃的问题——崩溃原因会记录进诊断包，游戏重启等临时性故障后自动恢复",
+          "zh": "Telemetry capture subprocesses no longer fail silently: crash reasons are recorded in diagnostics, and transient failures recover automatically",
           "en": "Telemetry capture subprocesses no longer fail silently: crash reasons are recorded in diagnostics, and transient failures recover automatically"
         },
         {
           "type": "imp",
-          "zh": "采集在异常环境（游戏退出瞬间、移动磁盘掉线等）下更稳定，不再空转刷日志",
+          "zh": "Capture is more resilient in adverse conditions such as game-exit races or removable-drive dropouts, without busy-looping",
           "en": "Capture is more resilient in adverse conditions such as game-exit races or removable-drive dropouts, without busy-looping"
         },
         {
           "type": "imp",
-          "zh": "诊断包新增录屏窗口尺寸、编码尺寸、编码器各层失败详情与采集子进程崩溃日志，远程排查更快",
+          "zh": "Diagnostics bundles now include capture window size, encode size, per-layer encoder failure details and capture subprocess crash logs for faster remote troubleshooting",
           "en": "Diagnostics bundles now include capture window size, encode size, per-layer encoder failure details and capture subprocess crash logs for faster remote troubleshooting"
         }
       ]
@@ -780,22 +780,22 @@
       "items": [
         {
           "type": "new",
-          "zh": "训练历史支持整条删除——悬停训练记录点垃圾桶两段确认即可清理不要的记录",
+          "zh": "Training history now supports deleting a record: hover a row and click the trash icon twice to remove it",
           "en": "Training history now supports deleting a record: hover a row and click the trash icon twice to remove it"
         },
         {
           "type": "fix",
-          "zh": "打完一局当场就能深度分析，不用再退出 KovaaK——跟枪等场景的深度诊断数据现在按局实时进入系统",
+          "zh": "Deep analysis is now available right after each run, without quitting KovaaK first",
           "en": "Deep analysis is now available right after each run, without quitting KovaaK first"
         },
         {
           "type": "fix",
-          "zh": "修复部分多显卡/特殊显示环境下录屏建立失败的问题——现在会自动换用其他显卡重试采集",
+          "zh": "Fixed screen capture failing to start on some multi-GPU setups; capture now retries automatically on another GPU",
           "en": "Fixed screen capture failing to start on some multi-GPU setups; capture now retries automatically on another GPU"
         },
         {
           "type": "fix",
-          "zh": "修复自带 Key 直连 DeepSeek 官方端点时对话发送失败的问题",
+          "zh": "Fixed conversations failing when using your own DeepSeek API key on the official endpoint",
           "en": "Fixed conversations failing when using your own DeepSeek API key on the official endpoint"
         }
       ]
@@ -806,17 +806,17 @@
       "items": [
         {
           "type": "fix",
-          "zh": "兼容部分 AMD 老显卡——视频录制初始化失败时自动切换软件编码，不再整体失效",
+          "zh": "Compatibility fix for some older AMD GPUs — recording now falls back to software encoding instead of failing entirely",
           "en": "Compatibility fix for some older AMD GPUs — recording now falls back to software encoding instead of failing entirely"
         },
         {
           "type": "fix",
-          "zh": "修复训练途中调整窗口大小后，之后所有对局都无法分析的问题",
+          "zh": "Fixed all later runs failing to analyze after resizing the game window mid-session",
           "en": "Fixed all later runs failing to analyze after resizing the game window mid-session"
         },
         {
           "type": "fix",
-          "zh": "修复 Steam 正在更新 KovaaK 时启动本软件，导致对局记录丢失的问题",
+          "zh": "Fixed run tracking going silent when the app starts while Steam is updating KovaaK",
           "en": "Fixed run tracking going silent when the app starts while Steam is updating KovaaK"
         }
       ]
@@ -827,27 +827,27 @@
       "items": [
         {
           "type": "new",
-          "zh": "自定义数据存储位置——录像与遥测可一键迁到非系统盘，C 盘不再被占满",
+          "zh": "Custom data location — move recordings and telemetry off your system drive",
           "en": "Custom data location — move recordings and telemetry off your system drive"
         },
         {
           "type": "new",
-          "zh": "用户中心新增「调用记录」——每次 AI 调用的时间、模型与 token 用量一目了然",
+          "zh": "Usage records in Account Center — time, model and tokens for every AI call",
           "en": "Usage records in Account Center — time, model and tokens for every AI call"
         },
         {
           "type": "imp",
-          "zh": "长对话记忆修复——历史不丢、上下文更连贯、回复更省额度",
+          "zh": "Long-conversation memory fix — full history retained with cache-backed replies",
           "en": "Long-conversation memory fix — full history retained with cache-backed replies"
         },
         {
           "type": "fix",
-          "zh": "修复新对话快速连发消息被拆散到多个会话的问题",
+          "zh": "Fixed rapid-fire messages in a new chat being split across sessions",
           "en": "Fixed rapid-fire messages in a new chat being split across sessions"
         },
         {
           "type": "fix",
-          "zh": "修复连通测试误报「登录凭证已失效」的问题",
+          "zh": "Fixed connection test falsely reporting expired credentials",
           "en": "Fixed connection test falsely reporting expired credentials"
         }
       ]
@@ -858,12 +858,12 @@
       "items": [
         {
           "type": "fix",
-          "zh": "顶栏讨论条防遮挡三键",
+          "zh": "Top-bar discussion chips no longer overlap the three window buttons",
           "en": "Top-bar discussion chips no longer overlap the three window buttons"
         },
         {
           "type": "imp",
-          "zh": "安装与更新流程稳定性",
+          "zh": "More stable install and update flow",
           "en": "More stable install and update flow"
         }
       ]
@@ -874,7 +874,7 @@
       "items": [
         {
           "type": "new",
-          "zh": "官方场景库搜索（17.5 万场景模糊匹配）",
+          "zh": "Official scenario library search (fuzzy match across 175k scenarios)",
           "en": "Official scenario library search (fuzzy match across 175k scenarios)"
         }
       ]

@@ -167,16 +167,16 @@ async function searchDuckDuckGo(query: string, fetchImpl: typeof fetch): Promise
       signal: AbortSignal.timeout(WEB_SEARCH_TIMEOUT_MS),
     });
     if (!response.ok) {
-      return buildResult("failed", [], undefined, `DuckDuckGo 返回 HTTP ${response.status}`);
+      return buildResult("failed", [], undefined, `DuckDuckGo returned HTTP ${response.status}`);
     }
     const html = await response.text();
     const items = parseDuckDuckGoHtml(html);
     if (items.length === 0) {
-      return buildResult("failed", [], undefined, "DuckDuckGo 没有返回可解析的结果");
+      return buildResult("failed", [], undefined, "DuckDuckGo returned no parseable results");
     }
     return buildResult("succeeded", items, "duckduckgo");
   } catch (error) {
-    return buildResult("failed", [], undefined, `DuckDuckGo 请求失败（${describeError(error)}）`);
+    return buildResult("failed", [], undefined, `DuckDuckGo request failed (${describeError(error)})`);
   }
 }
 
@@ -210,16 +210,16 @@ async function searchWikipedia(query: string, fetchImpl: typeof fetch): Promise<
       signal: AbortSignal.timeout(WEB_SEARCH_TIMEOUT_MS),
     });
     if (!response.ok) {
-      return buildResult("failed", [], undefined, `Wikipedia 返回 HTTP ${response.status}`);
+      return buildResult("failed", [], undefined, `Wikipedia returned HTTP ${response.status}`);
     }
     const payload = await response.json();
     const items = parseWikipediaSearch(payload);
     if (items.length === 0) {
-      return buildResult("failed", [], undefined, "Wikipedia 没有返回结果");
+      return buildResult("failed", [], undefined, "Wikipedia returned no results");
     }
     return buildResult("succeeded", items, "wikipedia");
   } catch (error) {
-    return buildResult("failed", [], undefined, `Wikipedia 请求失败（${describeError(error)}）`);
+    return buildResult("failed", [], undefined, `Wikipedia request failed (${describeError(error)})`);
   }
 }
 
@@ -230,20 +230,20 @@ async function searchWikipedia(query: string, fetchImpl: typeof fetch): Promise<
 export async function runWebSearch(query: string, fetchImpl: typeof fetch = fetch): Promise<WebSearchOutcome> {
   const trimmed = query.trim();
   if (!trimmed) {
-    throw new Error("web_search 需要非空的 query");
+    throw new Error("web_search requires a non-empty query");
   }
   const bounded = trimmed.slice(0, MAX_QUERY_CHARS);
   const duck = await searchDuckDuckGo(bounded, fetchImpl);
   if (duck.status === "succeeded") return duck;
   const wiki = await searchWikipedia(bounded, fetchImpl);
   if (wiki.status === "succeeded") {
-    return { ...wiki, message: `DuckDuckGo 不可用（${duck.message ?? "未知原因"}），已回退 Wikipedia。` };
+    return { ...wiki, message: `DuckDuckGo unavailable (${duck.message ?? "unknown reason"}); fell back to Wikipedia.` };
   }
   return buildResult(
     "failed",
     [],
     undefined,
-    `联网搜索失败：DuckDuckGo（${duck.message ?? "未知原因"}）与 Wikipedia（${wiki.message ?? "未知原因"}）均未返回结果。`,
+    `Web search failed: neither DuckDuckGo (${duck.message ?? "unknown reason"}) nor Wikipedia (${wiki.message ?? "unknown reason"}) returned results.`,
   );
 }
 
@@ -261,7 +261,7 @@ export function isValidHttpUrl(value: unknown): value is string {
 
 export function truncatePage(text: string, limit = MAX_PAGE_CHARS): string {
   if (text.length <= limit) return text;
-  return `${text.slice(0, limit)}\n\n…[页面内容已截断：原文 ${text.length} 字符，仅保留前 ${limit} 字符]`;
+  return `${text.slice(0, limit)}\n\n...[Page content truncated: original is ${text.length} characters, only the first ${limit} characters kept]`;
 }
 
 /** fetch_page through r.jina.ai. `fetchImpl` is a test seam only. */
@@ -272,7 +272,7 @@ export async function runFetchPage(url: string, fetchImpl: typeof fetch = fetch)
 }> {
   const trimmed = url.trim();
   if (!isValidHttpUrl(trimmed)) {
-    throw new Error("fetch_page 的 url 必须是 http 或 https 地址");
+    throw new Error("fetch_page url must be an http or https address");
   }
   try {
     const response = await fetchImpl(`https://r.jina.ai/${trimmed}`, {
@@ -313,7 +313,7 @@ async function fetchPageDirect(
       return {
         status: "failed",
         text: "",
-        message: `抓取页面失败：r.jina.ai 不可用（HTTP ${readerFailure}），直连目标页返回 HTTP ${response.status}`,
+        message: `Failed to fetch page: r.jina.ai unavailable (HTTP ${readerFailure}), direct request to target page returned HTTP ${response.status}`,
       };
     }
     const contentType = response.headers.get("content-type") ?? "";
@@ -322,14 +322,14 @@ async function fetchPageDirect(
       ? raw.trim()
       : htmlToText(raw);
     if (!text) {
-      return { status: "failed", text: "", message: "抓取页面失败：直连目标页未得到可读正文" };
+      return { status: "failed", text: "", message: "Failed to fetch page: direct request to target page yielded no readable body text" };
     }
     return { status: "succeeded", text: truncatePage(text) };
   } catch (error) {
     return {
       status: "failed",
       text: "",
-      message: `抓取页面失败：r.jina.ai 不可用（${readerFailure}），直连目标页也失败（${describeError(error)}）`,
+      message: `Failed to fetch page: r.jina.ai unavailable (${readerFailure}), direct request to target page also failed (${describeError(error)})`,
     };
   }
 }
@@ -353,7 +353,7 @@ export function htmlToText(html: string): string {
 
 function describeError(error: unknown): string {
   const name = error instanceof Error ? error.name : "";
-  if (name === "TimeoutError") return "超时";
+  if (name === "TimeoutError") return "timeout";
   const message = error instanceof Error ? error.message : String(error);
   return message.slice(0, 80);
 }
@@ -367,14 +367,14 @@ type TypeBuilder = {
 
 function formatSearchText(query: string, outcome: WebSearchOutcome): string {
   if (outcome.status === "failed" || outcome.items.length === 0) {
-    return `${outcome.message ?? "联网搜索没有返回结果。"}（query: ${query}）`;
+    return `${outcome.message ?? "Web search returned no results."} (query: ${query})`;
   }
   const lines = outcome.items.map((item, index) => {
     const snippet = item.snippet ? `\n   ${item.snippet}` : "";
     return `${index + 1}. ${item.title}\n   ${item.url}${snippet}`;
   });
-  const provider = outcome.provider === "wikipedia" ? "Wikipedia（DuckDuckGo 降级）" : "DuckDuckGo";
-  return `搜索「${query}」结果（来源：${provider}，共 ${outcome.items.length} 条）：\n${lines.join("\n")}`;
+  const provider = outcome.provider === "wikipedia" ? "Wikipedia (DuckDuckGo fallback)" : "DuckDuckGo";
+  return `Search results for “${query}” (source: ${provider}, ${outcome.items.length} total):\n${lines.join("\n")}`;
 }
 
 /**
@@ -394,10 +394,10 @@ export async function createWebSearchTools(): Promise<Array<{
     name: "web_search",
     label: "Search the web",
     description:
-      "联网搜索公开资料，返回前 8 条标题、链接与摘要。用户问到本地知识库没有覆盖、或需要官方生态/最新资料（如某场景是否在 KovaaK 商店上架、外设官方参数、社区最新说法）时使用。" +
-      "查询用简短关键词或一句具体问题；不要用它查用户自己的本地数据（用 read/产品命令）。搜索结果只是线索，引用时要注明来源链接。",
+      "Search the web for public information; returns the top 8 titles, links, and snippets. Use when the user asks about something the local knowledge base does not cover, or needs official ecosystem/latest information (e.g. whether a scenario is listed in the KovaaK store, official peripheral specs, latest community opinions). " +
+      "Query with short keywords or one specific question; do not use it to look up the user's own local data (use read/product commands). Search results are only leads; cite source links when quoting them.",
     parameters: Type.Object({
-      query: Type.String({ description: "搜索关键词或问题，非空", minLength: 1, maxLength: MAX_QUERY_CHARS }),
+      query: Type.String({ description: "Search keywords or question, non-empty", minLength: 1, maxLength: MAX_QUERY_CHARS }),
     }),
     execute: async (_id: string, args: Record<string, unknown>) => {
       const query = typeof args.query === "string" ? args.query : "";
@@ -413,17 +413,17 @@ export async function createWebSearchTools(): Promise<Array<{
     name: "fetch_page",
     label: "Fetch a page",
     description:
-      "抓取一个 http/https 网页并返回干净的正文文本（Markdown 形式，截断到约 8000 字符）。用于 web_search 命中后深入读官方页面/商店页/指南页。" +
-      "只传完整 URL；抓取失败会给出可读原因，可换一个结果重试。",
+      "Fetch an http/https web page and return clean body text (Markdown, truncated to about 8000 characters). Use after a web_search hit to read official pages/store pages/guide pages in depth. " +
+      "Pass only a full URL; on failure a readable reason is given, and you can retry with another result.",
     parameters: Type.Object({
-      url: Type.String({ description: "完整的 http 或 https 网页地址", minLength: 1, maxLength: 2000 }),
+      url: Type.String({ description: "Full http or https web page address", minLength: 1, maxLength: 2000 }),
     }),
     execute: async (_id: string, args: Record<string, unknown>) => {
       const url = typeof args.url === "string" ? args.url : "";
       const outcome = await runFetchPage(url);
       const text = outcome.status === "succeeded"
-        ? `页面 ${url} 的正文（已清洗，可能截断）：\n\n${outcome.text}`
-        : `${outcome.message ?? "抓取页面失败。"}（url: ${url}）`;
+        ? `Body text of page ${url} (cleaned, may be truncated):\n\n${outcome.text}`
+        : `${outcome.message ?? "Failed to fetch page."} (url: ${url})`;
       return {
         content: [{ type: "text", text }],
         details: { tool: "fetch_page", status: outcome.status, url },

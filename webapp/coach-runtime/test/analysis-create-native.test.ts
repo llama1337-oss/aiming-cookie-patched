@@ -232,7 +232,7 @@ test("analysis.retry maps a missing session to not_found and bad refs to interna
   );
 
   const originalFetch = globalThis.fetch;
-  globalThis.fetch = (async () => new Response("session 不存在", { status: 404 })) as typeof fetch;
+  globalThis.fetch = (async () => new Response("Session not found", { status: 404 })) as typeof fetch;
   try {
     const missing = await executeNativeAnalysisRetry(
       "analysis.retry", { analysis_ref: "analysis:42" }, "owner-a", "idem-key-2",

@@ -1,5 +1,5 @@
-/* v6（0910）：旧 header（Aiming Coach/可用/训练 chip 行）由 AppShell 共用
-   顶栏取代，样式随之退役。训练 chip 改为面板交换区右上的悬浮胶囊。 */
+/* v6 (0910): the old header (Aiming Coach / available / training chip row) is replaced by the shared AppShell
+   top bar; its styles are retired. The training chip became a floating capsule at the top right of the panel swap area. */
 .task6-coach-shell {
   position: relative;
   display: flex;
@@ -19,11 +19,11 @@
   flex-direction: column;
   align-items: flex-end;
   gap: var(--space-2);
-  /* 给变形容器一个确定的百分比基准（面板压缩时也不越出右缘）。 */
+  /* Give the morphing container a definite percentage basis (does not overflow the right edge even when the panel is compressed). */
   width: min(360px, calc(100% - var(--space-4) * 2));
-  /* 视频面板打开/关闭时整层淡出/淡入（0912 拍板）：display 切换不可过渡，
-     改 opacity+visibility 150ms；隐藏态由 task3.css 的 data-video-open 规则
-     给出，其间 pointer-events 立即失效，不拦截点击。 */
+  /* Whole layer fades out/in when the video panel opens/closes (0912 decision): display toggling cannot transition,
+     so use opacity+visibility 150ms; the hidden state is set by the data-video-open rule in task3.css,
+     during which pointer-events are disabled immediately so clicks are not intercepted. */
   opacity: 1;
   visibility: visible;
   transition:
@@ -31,10 +31,10 @@
     visibility var(--duration-fast) var(--ease-out);
 }
 
-/* 训练 chip 悬浮右上（v6），首屏内容起点落在其下方——否则第一条长气泡
-   与 chip 相撞（0912 实锤）。滚动后内容从 chip 下穿过按悬浮设计保留。
-   floating 与 coach-panel 是 shell 下的兄弟，:has 钉在 shell 上。
-   让位高度 = chip 顶距(16) + chip 高(30) + 内容间距(16)。 */
+/* Training chip floats top right (v6); first-screen content starts below it — otherwise the first long bubble
+   collides with the chip (confirmed 0912). Content passing under the chip after scrolling is kept per the floating design.
+   floating and coach-panel are siblings under shell; :has is pinned on shell.
+   Clearance height = chip top offset (16) + chip height (30) + content gap (16). */
 .task6-coach-shell:has(.task6-coach-floating) .task6-messages {
   padding-block-start: calc(var(--space-4) + 30px + var(--space-4));
 }
@@ -42,18 +42,18 @@
 /* Body */
 
 .task6-coach-panel {
-  /* 版式批3（digests §8）：内容列收敛 ~720px，且只用父容器相对单位——
-     视频面板开启压缩本面板时自动退为全宽，composer 不再被 vw 硬挤窄。 */
+  /* Layout batch 3 (digests §8): content column narrows to ~720px, using only parent-relative units —
+     when the video panel opens and compresses this panel it falls back to full width; composer is no longer squeezed by vw. */
   --task6-coach-content-width: min(100%, 720px);
   position: relative;
   display: flex;
   flex-direction: column;
   width: 100%;
-  /* 0828：滚动容器上移到面板本身——滚动条贯穿全列高（标题区之下直到
-     窗口底）、贴窗口右缘；头部与 composer 改 sticky 悬浮钉住。 */
+  /* 0828: scroll container moved up to the panel itself — scrollbar spans the full column height (below the title area down to
+     the window bottom) and hugs the window's right edge; header and composer become sticky floating pins. */
   overflow-y: auto;
-  /* 工作区主面（0827）：surface——dark 下比侧栏亮一档、light 下暖白，
-     侧栏用 container-low 作衬托面，两主题关系一致。 */
+  /* Workspace main surface (0827): surface — one step brighter than the sidebar in dark, warm white in light;
+     the sidebar uses container-low as a backing surface, same relationship in both themes. */
   background: var(--surface);
   min-height: 0;
   min-width: 0;
@@ -63,10 +63,10 @@
 
 /* Current training */
 
-/* 折叠↔展开 = 同一容器变形长大（0912 拍板，对齐 ZCode 右侧小胶囊→面板）：
-   容器自己 interpolate 宽度（--pop-folded-w，由 useLayoutEffect 量出折叠态
-   头部自然宽）/背景/圆角/阴影，折叠是描边胶囊、展开是 surface 面板；不再是
-   「面板从胶囊下面冒出来」。头部行常驻，面板体在下方做 grid 行高塌缩。 */
+/* Collapsed ↔ expanded = the same container morphing and growing (0912 decision, matching ZCode's right-side small capsule → panel):
+   the container interpolates its own width (--pop-folded-w, measured by useLayoutEffect as the collapsed
+   header's natural width)/background/radius/shadow; collapsed is an outlined capsule, expanded is a surface panel; no longer
+   “a panel popping out from under the capsule”. The header row is always present; the panel body below collapses via grid row height. */
 .task6-training-pop {
   --pop-folded-w: 160px;
   --pop-open-w: min(300px, 100%);
@@ -76,7 +76,7 @@
   max-width: 100%;
   border: 1px solid var(--outline-variant);
   border-radius: 999px;
-  /* 折叠态实底（0912 拍板）：与顶栏其他 chip 同用 container-high；描边保留。 */
+  /* Collapsed solid background (0912 decision): same container-high as other top bar chips; outline kept. */
   background: var(--surface-container-high);
   overflow: hidden;
   transition:
@@ -86,7 +86,7 @@
     border-radius var(--duration-surface) var(--ease-out);
 }
 
-/* 展开态只有背景＋描边（0912 点点：去阴影、去任何橙色光/描边残留）。 */
+/* Expanded state has only background + outline (0912 note: no shadow, no leftover orange glow/outline). */
 .task6-training-pop[data-open] {
   width: var(--pop-open-w);
   border-color: var(--outline-variant);
@@ -94,20 +94,20 @@
   background: var(--surface-container);
 }
 
-/* 折叠态 hover 亮一档（与讨论 chip 同档）；展开态面板本身即浮层，
-   背景由 [data-open] 接管。 */
+/* Collapsed hover is one step brighter (same step as the discussion chip); in expanded state the panel itself is the overlay,
+   background handled by [data-open]. */
 .task6-training-pop:not([data-open]):hover {
   background: var(--surface-container-highest);
 }
 
-/* 键盘可达才画环（与旧 chip :focus-visible 一致）：鼠标点击展开不该常驻橙圈。 */
+/* Draw the ring only for keyboard focus (consistent with the old chip :focus-visible): mouse-click expansion should not leave a persistent orange ring. */
 .task6-training-pop:has(:focus-visible) {
   outline: none;
   outline-offset: 1px;
 }
 
-/* 头部行＝原 chip 按钮：chrome（描边/底色/圆角/阴影）上移到容器，
-   button 退成裸内容行；展开态 space-between 把 caret 顶到右缘。 */
+/* Header row = the former chip button: chrome (outline/background/radius/shadow) moved up to the container,
+   button becomes a bare content row; expanded state uses space-between to push the caret to the right edge. */
 .task6-training-chip {
   display: flex;
   align-items: center;
@@ -115,7 +115,7 @@
   gap: var(--space-1);
   width: 100%;
   min-width: 0;
-  /* 28px + 容器上下描边 2px = 折叠态 30px，与上方让位高度一致。 */
+  /* 28px + container top/bottom outline 2px = 30px collapsed, matching the clearance height above. */
   height: 28px;
   padding: 0 var(--space-3);
   border: 0;
@@ -142,17 +142,17 @@
   white-space: nowrap;
 }
 
-/* 折叠截断（0913 拍板）：不打省略号，尾端 14px 渐隐消失——对齐左栏
-   session 条目动作区 scrim 的「渐变消失」观感。mask 只作用于文字 alpha，
-   折叠/hover/展开三态底色不同也不穿帮；仅折叠态且真截断时启用，
-   短名不该被抹掉尾巴。 */
+/* Collapsed truncation (0913 decision): no ellipsis, the last 14px fades out — matching the “fade away” look of the
+   left column session entry action-area scrim. mask only affects text alpha, so the differing
+   backgrounds of collapsed/hover/expanded never show through; enabled only when collapsed and actually truncated,
+   short names should not get their tails erased. */
 .task6-training-pop:not([data-open])[data-truncated="true"] .task6-training-chip-label {
   text-overflow: clip;
   -webkit-mask-image: linear-gradient(to right, black calc(100% - 14px), transparent 100%);
   mask-image: linear-gradient(to right, black calc(100% - 14px), transparent 100%);
 }
 
-/* caret 合同（与总折叠行一致）：折叠＝向右(-90deg)，展开＝向下(0)。 */
+/* caret contract (consistent with the summary fold row): collapsed = right (-90deg), expanded = down (0). */
 .task6-training-chip-caret {
   flex: none;
   width: 16px;
@@ -194,14 +194,14 @@
 .task6-training-kv dd {
   margin: 0;
   color: var(--on-surface);
-  /* 两行截断：全文走 title 悬浮；面板只做速览不做说明书。 */
+  /* Two-line truncation: full text via title hover; the panel is a quick glance, not a manual. */
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
 
-/* 多条目计划的一行式清单（非当前项）：名字 + 状态，不再展开正文。 */
+/* One-line list for multi-entry plans (non-current items): name + status, body no longer expanded. */
 .task6-training-item-row {
   display: flex;
   align-items: center;
@@ -219,10 +219,10 @@
 }
 
 .task6-training-reveal {
-  /* 展开/收起走 grid 行高塌缩（与 .task6-collapse 同语言，0828 起的仓库
-     共识做法）：两种状态都在文档流内、宽度全程不变，inner 负责裁剪——
-     旧收起法（瞬时切 position:absolute + inset-inline）会让文字在淡出的
-     200ms 里重排成一字一行的竖窄条（0912 逐帧审计实锤）。 */
+  /* Expand/collapse uses grid row-height collapsing (same language as .task6-collapse, the repo
+     consensus since 0828): both states stay in document flow with constant width, inner handles clipping —
+     the old collapse method (instantly switching to position:absolute + inset-inline) made text reflow into a
+     narrow one-character-per-line column during the 200ms fade (confirmed by 0912 frame-by-frame audit). */
   display: grid;
   grid-template-rows: 0fr;
   opacity: 0;
@@ -231,8 +231,8 @@
     opacity var(--duration-surface) var(--ease-out);
 }
 
-/* 展开态：面板体内容比容器形变晚 80ms 淡入（先长壳、再显字）；
-   收起走基态 0 延迟，保证 260ms 内收干净。 */
+/* Expanded: panel body content fades in 80ms after the container morph (grow the shell first, then show text);
+   collapsing uses the base 0 delay so it finishes cleanly within 260ms. */
 .task6-training-reveal[data-state="open"] {
   grid-template-rows: 1fr;
   opacity: 1;
@@ -242,12 +242,12 @@
 .task6-training-reveal-inner {
   min-height: 0;
   overflow: hidden;
-  /* 展开体定高：内容超出就地滚动，浮层永不超出窗口底部
-     （1.0.0 内测反馈：详情长内容把浮层顶出视口）。 */
+  /* Fixed height for the expanded body: overflowing content scrolls in place; the overlay never extends past the window bottom
+     (1.0.0 beta feedback: long detail content pushed the overlay out of the viewport). */
   max-height: min(52vh, 430px);
 }
 
-/* 展开态才允许滚动；收起动画期间保持 hidden 防内容露出。 */
+/* Scrolling allowed only when expanded; stays hidden during the collapse animation so content does not show. */
 .task6-training-reveal[data-state="open"] .task6-training-reveal-inner {
   overflow-y: auto;
 }
@@ -256,7 +256,7 @@
   padding: var(--space-2) var(--space-3) var(--space-3);
 }
 
-/* 空态/不可用态：面板内的简洁文案，不再用蓝框 Notice 窄条。 */
+/* Empty/unavailable state: concise copy inside the panel, no longer a narrow blue Notice strip. */
 .task6-training-pop-empty {
   display: flex;
   flex-direction: column;
@@ -424,9 +424,9 @@
 
 /* Messages */
 
-/* position:relative：划选浮层的定位锚（随滚动内容坐标，scroll 即收起）。
-   0828：滚动上移到 panel（滚动条贯穿全列高、贴窗口右缘），本区只留
-   内容自然高——不设 min-height:0/overflow，长内容撑高驱动 panel 滚动。 */
+/* position:relative: positioning anchor for the selection overlay (follows scrolled content coordinates; closes on scroll).
+   0828: scrolling moved up to the panel (scrollbar spans full column height, hugs the window right edge); this area keeps only
+   its natural content height — no min-height:0/overflow, long content grows and drives panel scrolling. */
 .task6-messages {
   position: relative;
   flex: 1;
@@ -436,13 +436,13 @@
   gap: var(--space-3);
 }
 
-/* 顶部锚定（0827 拍板，回退底部锚定）：消息流从上往下自然排布，不再用
-   auto-margin spacer 把内容压向钉底 composer（旧方案短会话时头部留大空洞）。 */
+/* Top anchoring (0827 decision, reverting bottom anchoring): the message stream flows naturally top-down, no longer using
+   an auto-margin spacer to push content toward the bottom-pinned composer (the old approach left a big gap under the header in short sessions). */
 
-/* 空对话首页（0910 拍板）：占满剩余空间后纵向居中——问候＋居中 composer＋
-   建议 chips；发出首条消息后整个 hero 让位常规消息流。::before 是品牌水印
-   （0910 二轮拍板参考桌面 Agent 客户端起始页）：低透明度大 logo 作背景层，
-   浅色主题下 invert 成深色，pointer-events 放行点击。 */
+/* Empty conversation home (0910 decision): fills remaining space and centers vertically — greeting + centered composer +
+   suggestion chips; after the first message is sent the whole hero yields to the normal message stream. ::before is the brand watermark
+   (0910 second-round decision referencing desktop Agent client start pages): a low-opacity large logo as a background layer,
+   inverted to dark in the light theme, pointer-events let clicks through. */
 .task6-empty-hero {
   position: relative;
   flex: 1;
@@ -458,8 +458,8 @@
 .task6-empty-hero::before {
   content: "";
   position: absolute;
-  /* 定位与原 center 40% 等价（top = 40% − 半个水印高），改为独立尺寸层后
-     mask 渐隐始终对应 logo 自身下缘、与 hero 高度解耦。 */
+  /* Positioning is equivalent to the original center 40% (top = 40% − half the watermark height); as an independently sized layer
+     the mask fade always tracks the logo's own bottom edge, decoupled from hero height. */
   top: calc(40% - min(26%, 190px));
   left: 50%;
   width: min(52%, 380px);
@@ -469,9 +469,9 @@
   opacity: 0.07;
   filter: invert(1);
   pointer-events: none;
-  /* 0910 二轮拍板：仿参考图，水印下缘在输入框上缘附近短暂过渡后消失，
-     不再被 composer 实底硬截。mask 只取 alpha 通道，black/transparent
-     具名关键字不承载视觉颜色，不受"颜色必须 token 化"合同约束。 */
+  /* 0910 second-round decision: following the reference, the watermark's bottom edge briefly fades out near the input's top edge,
+     no longer hard-clipped by the composer's solid background. mask uses only the alpha channel; the black/transparent
+     named keywords carry no visual color and are exempt from the "colors must be tokenized" contract. */
   mask-image: linear-gradient(to bottom, black 58%, transparent 86%);
   -webkit-mask-image: linear-gradient(to bottom, black 58%, transparent 86%);
 }
@@ -481,8 +481,8 @@
 }
 
 .task6-home-greet {
-  /* 0910 二轮拍板：大字号轻字重才像"打招呼"（display-xl 28px 新档），
-     并在 hero gap 之上再拉开与 composer 一档距离（合计 32px）。 */
+  /* 0910 second-round decision: large size with light weight reads like a "greeting" (new display-xl 28px step),
+     and adds one more step of spacing to the composer on top of the hero gap (32px total). */
   position: relative;
   font: 500 var(--text-display-xl)/1.3 var(--font-ui);
   color: var(--on-surface);
@@ -495,7 +495,7 @@
   text-align: left;
 }
 
-/* 首页 hero 的输入卡上下更宽（0910 拍板：更协调的居中比例）。 */
+/* Home hero input card is taller vertically (0910 decision: more balanced centered proportions). */
 .task6-home-composer .task6-composer-input,
 .task6-home-composer .task6-composer-input textarea {
   min-height: 92px;
@@ -507,14 +507,14 @@
   flex-wrap: wrap;
   justify-content: center;
   gap: var(--space-2);
-  /* hero gap 之上再拉一档，composer 与建议 chips 的间隔和
-     greet↔composer 一致（合计 32px，0911 点点）。 */
+  /* One more step on top of the hero gap, so the composer-to-suggestion-chips spacing matches
+     greet↔composer (32px total, 0911 note). */
   margin-top: var(--space-4);
 }
 
-/* hero 入场桥（1002 动效审计）：离场有 WAAPI 飞升、进场却瞬切——
-   greet/composer/chips 复用消息气泡的 task6-enter 补对称入场；chips
-   只整体延一档 40ms，不做逐条级联。reduced-motion 由 theme.css 全局块压平。 */
+/* hero entrance bridge (1002 motion audit): exit had a WAAPI fly-up but entry cut instantly —
+   greet/composer/chips reuse the message bubble task6-enter for a symmetric entrance; chips
+   get a single 40ms delay as a group, no per-item cascade. reduced-motion is flattened by the global block in theme.css. */
 .task6-home-greet,
 .task6-home-composer,
 .task6-home-chips {
@@ -525,13 +525,13 @@
   animation-delay: 40ms;
 }
 
-/* 发出首条的过渡帧：hero 骨架淡出让位；气泡飞升与 composer 滑落由
-   CoachPanel 的 WAAPI 驱动，本动画只负责骨架本身。 */
+/* Transition frame when sending the first message: the hero skeleton fades out to make way; bubble fly-up and composer slide-down are
+   driven by CoachPanel WAAPI, this animation only handles the skeleton itself. */
 .task6-home-leaving {
-  /* 淡出骨架必须脱离布局流（0912 实锤）：过渡帧占流（flex:1 吃满容器）
-     会把首条气泡挤到骨架之后（视口中段），骨架卸载时气泡瞬移数百 px——
-     点点看到的"发送动效乱飞"。absolute 铺满原 flex 区域：视觉不变、
-     布局让位，气泡从第一帧就站在最终位置，与飞行气泡落点无缝衔接。 */
+  /* The fading skeleton must leave layout flow (confirmed 0912): if the transition frame stays in flow (flex:1 fills the container)
+     it pushes the first bubble below the skeleton (mid-viewport), and when the skeleton unmounts the bubble jumps hundreds of px —
+     the "send animation flying around" that was reported. absolute fills the original flex area: visually unchanged,
+     layout yields, and the bubble sits at its final position from the first frame, seamlessly meeting the flying bubble's landing point. */
   position: absolute;
   inset: 0;
   animation: task6-home-leave 200ms var(--ease-out) forwards;
@@ -545,8 +545,8 @@
   }
 }
 
-/* 首条消息的飞行气泡：复用 user 气泡皮肤，定位与位移由 WAAPI 设置；
-   基态 opacity:0 防止定位前的一帧闪现。 */
+/* Flying bubble for the first message: reuses the user bubble skin, position and offset set by WAAPI;
+   base opacity:0 prevents a one-frame flash before positioning. */
 .task6-home-fly {
   position: fixed;
   z-index: 30;
@@ -617,7 +617,7 @@
   color: var(--on-surface);
 }
 
-/* 被停止的半截回复尾标（与停止生成的工作流尾标同一措辞口径）。 */
+/* Tail marker for a stopped partial reply (same wording convention as the stopped-generation workflow tail marker). */
 .task6-message-stopped {
   display: inline-block;
   margin-top: var(--space-1);
@@ -677,18 +677,18 @@
   color: var(--on-surface-variant);
 }
 
-/* ── 受控富渲染（digests §10 批7）＋中文排印 ───────────────────────
-   受限子集＝GFM 表格（≤5 列，超出由解析器降级段落）/有序无序列表/行内
-   加粗。颜色一律 token；排印按 §10 十条用 CSS 原生特性实现（禁 JS 文本
-   变换、禁伪斜体）；聊天列宽维持批 3 定稿的 720px（~42em 一条未采纳）。 */
+/* ── Controlled rich rendering (digests §10 batch 7) + CJK typography ───────────────────────
+   Restricted subset = GFM tables (≤5 columns, extra degraded to paragraphs by the parser)/ordered and unordered lists/inline
+   bold. All colors are tokens; typography follows the ten §10 rules using native CSS features (no JS text
+   transforms, no faux italics); chat column width stays at the 720px finalized in batch 3 (~42em not adopted). */
 
 .task7-rich {
-  /* 排印①：行高 1.75±0.10 */
+  /* Typography ①: line height 1.75±0.10 */
   line-height: 1.75;
-  /* 排印②⑨：CJK×Latin 混排间隙与拼音空隙交原生 text-autospace；
-     不支持的原生层静默忽略（渐进增强），红线：任何 JS 插空格都算违规。 */
+  /* Typography ②⑨: CJK×Latin mixed spacing and pinyin gaps delegated to native text-autospace;
+     unsupported native layers are silently ignored (progressive enhancement). Red line: any JS space insertion is a violation. */
   text-autospace: normal;
-  /* 排印⑥：CJK 禁 break-all；长词/URL 用 anywhere 兜底断行 */
+  /* Typography ⑥: no break-all for CJK; long words/URLs fall back to anywhere for line breaking */
   overflow-wrap: anywhere;
 }
 
@@ -697,18 +697,18 @@
   white-space: pre-wrap;
 }
 
-/* 块间距只在相邻块之间补，不引入顶部悬空 */
+/* Block spacing only between adjacent blocks, no dangling top space */
 .task7-rich > * + * {
   margin-block-start: var(--space-2);
 }
 
-/* 排印④：受控行内加粗固定 600 档（400 正文 ＋ 600 强调两档制） */
+/* Typography ④: controlled inline bold fixed at weight 600 (two-step system: 400 body + 600 emphasis) */
 .task7-rich .task7-rich-bold {
   font-weight: 600;
 }
 
-/* 受控命名链接：解析层只放行联盟域 https（lib/rich-text 白名单），
-   主色＋下划线，hover 走 on-primary-container（M3 明暗各自加深/提亮） */
+/* Controlled named links: the parser only allows affiliate-domain https (lib/rich-text allowlist),
+   primary color + underline, hover uses on-primary-container (M3 darkens/lightens per theme) */
 .task7-rich .task7-link {
   color: var(--primary);
   text-decoration: underline;
@@ -734,8 +734,8 @@
   color: var(--on-surface-variant);
 }
 
-/* 引用块：Coach 的结构化「下一步」等块降级形态（sidecar 若以 `>` 引用块
-   输出即落在这里）；仅底色与内边距区分，内层仍是受限子集。 */
+/* Blockquote: degraded form for Coach structured blocks such as “next step” (if the sidecar outputs a `>`
+   blockquote it lands here); distinguished only by background and padding, inner content is still the restricted subset. */
 .task7-rich-quote {
   margin: 0;
   padding: var(--space-2) var(--space-3);
@@ -749,7 +749,7 @@
   margin-block-start: var(--space-1);
 }
 
-/* 表格：横向滚动容器保护对话列；数值列 tabular-nums（排印⑤） */
+/* Tables: horizontal scroll container protects the chat column; numeric columns use tabular-nums (typography ⑤) */
 .task7-rich-table-scroll {
   max-width: 100%;
   overflow-x: auto;
@@ -786,7 +786,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Time links in Coach messages（@12.3s → 点击跳转视频） */
+/* Time links in Coach messages (@12.3s → click to jump in video) */
 .task6-time-link {
   padding: 0;
   border: 0;
@@ -819,9 +819,9 @@
   cursor: default;
 }
 
-/* 工作流时序流（0828 拍板重构）：思考段与工具段按发生顺序交错；每行＝
-   语义图标 + 内容 + 行尾折叠箭头，无点线装饰。状态用文字与图标色表达——
-   进行中 shimmer + 计时、失败红字、完成淡色时长。 */
+/* Workflow timeline (0828 decision refactor): thinking and tool segments interleave in order of occurrence; each row =
+   semantic icon + content + trailing fold arrow, no dotted-line decoration. Status is expressed by text and icon color —
+   in progress shimmer + timer, failure red text, completion faded duration. */
 
 .task6-work-stream {
   display: flex;
@@ -829,9 +829,9 @@
   padding: 2px 0 var(--space-1);
 }
 
-/* 总折叠行（0912 点点拍板，默认收起）：一行「已工作 m:ss · 当前活动」，
-   展开区走 .task6-collapse 塌缩（与思考块同合同）。视觉弱于消息正文，
-   hover 才提亮。 */
+/* Summary fold row (0912 decision, collapsed by default): one row “Worked m:ss · current activity”,
+   the expanded area uses .task6-collapse collapsing (same contract as the thinking block). Visually weaker than message body,
+   brightens only on hover. */
 .task6-work-summary {
   display: flex;
   align-items: center;
@@ -853,8 +853,8 @@
 
 .task6-work-summary .task6-caret {
   font-size: var(--text-micro);
-  /* 总折叠箭头独立合同（0912 点点）：折叠＝向右，展开＝向下——覆盖
-     .task6-caret 全局的「展开＝向上」180° 旋转。 */
+  /* Independent contract for the summary fold arrow (0912 note): collapsed = right, expanded = down — overriding
+     the global .task6-caret “expanded = up” 180° rotation. */
   transform: rotate(-90deg);
 }
 
@@ -869,9 +869,9 @@
   opacity: 0.75;
 }
 
-/* 工作流条目进场（0912 点点：瞬闪观感差）：淡入＋4px 上浮，180ms。
-   归档块重挂时整批轻浮入，观感同"完成呈现"；流式中的段文本更新不重挂、
-   不重播。reduced-motion 名单见 task3.css。 */
+/* Workflow entry entrance (0912 note: instant flash looked bad): fade in + 4px rise, 180ms.
+   When archived blocks remount the whole batch rises gently, same feel as "completion reveal"; segment text updates while streaming do not remount
+   or replay. reduced-motion list is in task3.css. */
 @keyframes task6-work-row-in {
   from {
     opacity: 0;
@@ -896,10 +896,10 @@
   min-width: 0;
 }
 
-/* 行首语义图标：按 command 映射（读取=文件、查询=库、趋势=图……），
-   固定槽位保证各行文字起点整齐；fail 行随状态转红。
-   margin-top 按条目 11px 行高（16.5px）配 14px 图标的视觉居中值
-   （0911 随字号统一同步重调，此前 3px 是 12px 行高的旧值）。 */
+/* Leading semantic icon: mapped by command (read = file, query = database, trend = chart...),
+   fixed slot keeps text starts aligned across rows; fail rows turn red with status.
+   margin-top is the visual centering value for a 14px icon on the 11px entry line height (16.5px)
+   (retuned at 0911 with the font size unification; the previous 3px was the old value for a 12px line height). */
 .task6-tool-glyph {
   flex: none;
   width: 14px;
@@ -923,13 +923,13 @@
   min-width: 0;
 }
 
-/* 行内明细折叠块换行占满，不与标签挤同一行 */
+/* Inline detail fold block wraps to full width, not squeezed onto the label row */
 .task6-tool-body > .task6-collapse {
   flex-basis: 100%;
 }
 
-/* 折叠箭头在行尾（点点 0828 拍板）：与首行文字垂直对齐。
-   0906 起箭头包进真实按钮成为第二展开热区；热区略大于图标本体。 */
+/* Fold arrow at row end (0828 decision): vertically aligned with the first line of text.
+   Since 0906 the arrow is wrapped in a real button as a second expand hit area; the hit area is slightly larger than the icon. */
 .task6-tool-step > .task6-caret-toggle {
   flex: none;
   display: flex;
@@ -949,16 +949,16 @@
   color: var(--on-surface);
 }
 
-/* 顶层步骤列表与消息正文同缘；组内明细与组行「读取文件」的文字头
-   天然同列（collapse 就在组行文字列内），不再额外加缩进。 */
+/* Top-level step list aligns with the message body edge; in-group details naturally align with the group row's “Read file” text
+   (the collapse is inside the group row's text column), so no extra indentation. */
 .task6-done-list {
   list-style: none;
   margin: 0;
   padding: 0;
 }
 
-/* 条目主文字与「思考过程」标题统一字号字色（0911 点点：工具条目
-   11px 暗色，不再比思考标题大一号亮一档）。 */
+/* Entry main text unified in size and color with the “Thinking” title (0911 note: tool entries are
+   11px dim, no longer one size larger and one step brighter than the thinking title). */
 .task6-tool-label {
   font-size: var(--text-micro);
   color: var(--on-surface-variant);
@@ -971,8 +971,8 @@
   line-height: 1.5;
 }
 
-/* 汇总行主文字同步统一（0901 的 12px 提升随 0911 统一退役）；
-   meta 辅助字段同为 11px 暗。 */
+/* Summary row main text unified too (the 0901 12px bump is retired with the 0911 unification);
+   meta auxiliary fields are likewise 11px dim. */
 .task6-tool-step[data-state="fail"] .task6-tool-meta {
   color: var(--error);
 }
@@ -982,9 +982,9 @@
   font: 400 var(--text-micro)/1.5 var(--font-ui);
 }
 
-/* 未读新内容提示（用户向上阅读时出现，点击回到底部）。
-   0828：滚动上移到 panel 后改挂 composer，钉在其上沿之外——composer
-   悬浮钉底，提示随之恒定可见，不随消息滚走。 */
+/* Unread new content hint (appears when the user scrolls up to read; click returns to bottom).
+   0828: after scrolling moved to the panel it hangs off the composer, pinned just above its top edge — the composer
+   floats pinned to the bottom, so the hint stays constantly visible and does not scroll away with messages. */
 .task6-messages-wrap {
   position: relative;
   flex: 1;
@@ -993,9 +993,9 @@
   flex-direction: column;
 }
 
-/* 会话切换过渡条（1006 点点报"切换慢＋文字闪动"）：切换会话时旧消息原地
-   保留、顶部细条表示目标会话加载中，详情落位后整条随 switchingSession
-   消失。reduced-motion 下退化为静态细条。 */
+/* Session switch progress bar (1006 report: "slow switching + text flicker"): when switching sessions old messages stay
+   in place and a thin top bar indicates the target session is loading; once details land the bar disappears with switchingSession.
+   Under reduced-motion it degrades to a static thin bar. */
 .task6-switch-bar {
   position: absolute;
   inset-block-start: 0;
@@ -1048,8 +1048,8 @@
   box-shadow: none;
   white-space: nowrap;
   z-index: 2;
-  /* 入场桥（1002 动效审计）：随滚动瞬现太生硬；基础 transform 含
-     translateX(-50%)，keyframe 须原样携带避免水平跳位。 */
+  /* Entrance bridge (1002 motion audit): appearing instantly on scroll was too abrupt; the base transform includes
+     translateX(-50%), so the keyframe must carry it unchanged to avoid horizontal jumps. */
   animation: task6-unread-in var(--duration-fast) var(--ease-out) backwards;
 }
 
@@ -1080,10 +1080,10 @@
   51%, 100% { opacity: 0.15; }
 }
 
-/* ── 工作态动效（Coach 回合活动块）────────────────────────────────
-   循环动画按 design-system 规则豁免时长 token 约束；全部在 reduced-motion 下关闭。 */
+/* ── Working-state motion (Coach turn activity block)────────────────────────────────
+   Looping animations are exempt from duration token constraints per design-system rules; all disabled under reduced-motion. */
 
-/* 进行中文本的扫光：background-clip 文字渐变位移，循环一次 1.8s */
+/* Shimmer on in-progress text: background-clip text gradient shift, one cycle 1.8s */
 .task6-shimmer-text {
   background: linear-gradient(
     90deg,
@@ -1103,8 +1103,8 @@
   to { background-position: -200% 0; }
 }
 
-/* 活动步骤圆点与 pending chip 的呼吸：只用 transform/opacity，
-   不引入合同外阴影形状 */
+/* Breathing for the active step dot and pending chip: transform/opacity only,
+   no shadow shapes outside the contract */
 .task6-pulse-dot {
   animation: task6-pulse 1.6s var(--ease-out) infinite;
 }
@@ -1123,9 +1123,9 @@
   background: var(--on-surface);
 }
 
-/* 折叠容器：grid 行高过渡（0828 调研对齐 MIT 系聊天前端共识做法——
-   0fr↔1fr 高度动画 + 淡入，替代瞬时 display:none；可交互性由组件层
-   inert 保证）。inner 必须 overflow:hidden + min-height:0 才能被 0fr 压扁。 */
+/* Collapse container: grid row-height transition (0828 research aligned with the MIT-style chat frontend consensus —
+   0fr↔1fr height animation + fade-in, replacing instant display:none; interactivity is guaranteed by
+   inert at the component layer). inner must have overflow:hidden + min-height:0 to be squashed by 0fr. */
 .task6-collapse {
   display: grid;
   grid-template-rows: 0fr;
@@ -1145,13 +1145,13 @@
   min-height: 0;
 }
 
-/* 思考折叠块 */
+/* Thinking collapse block */
 .task6-think-block {
   padding: var(--space-1) 0;
   font-size: var(--text-caption);
 }
 
-/* 展开指示（0828 调研对齐行业做法）：chevron 随开合旋转，替代文字「· 收起」 */
+/* Expand indicator (0828 research aligned with industry practice): chevron rotates on open/close, replacing the text “· Collapse” */
 .task6-caret {
   flex: none;
   width: 12px;
@@ -1182,7 +1182,7 @@
   color: var(--on-surface);
 }
 
-/* 思考星芒（0828 拍板替代圆点）：流式时呼吸，语义＝认知活动 */
+/* Thinking sparkle (0828 decision, replaces the dot): breathes while streaming, semantics = cognitive activity */
 .task6-think-glyph {
   flex: none;
   width: 13px;
@@ -1195,7 +1195,7 @@
   animation: task6-pulse 1.6s var(--ease-out) infinite;
 }
 
-/* 行尾折叠箭头（点点 0828 拍板）：推到标题行最右 */
+/* Trailing collapse arrow (Diandian 0828 decision): pushed to the far right of the title row */
 .task6-think-head > .task6-caret {
   margin-left: auto;
 }
@@ -1203,10 +1203,10 @@
 .task6-think-body {
   max-height: 240px;
   overflow-y: auto;
-  /* 与标题行「思考过程」的文字头对齐（星芒 13px + 间距 8px），不对齐符号 */
+  /* Aligns with the text start of the title row “Thinking” (sparkle 13px + gap 8px), not with the symbol */
   margin: var(--space-1) 0 0 calc(13px + var(--space-2));
-  /* 辅助层：小一号、淡一档，与正文拉开层级（0828 拍板）。内容走受控富
-     渲染（task7-rich），行高在 rich 上覆写收紧。 */
+  /* Secondary layer: one size smaller, one step dimmer, set apart from body text (0828 decision). Content uses controlled rich
+     rendering (task7-rich); line height is overridden tighter on rich. */
   color: var(--on-surface-variant);
   font-size: var(--text-caption);
   overflow-wrap: anywhere;
@@ -1216,7 +1216,7 @@
   line-height: 1.55;
 }
 
-/* 完成步收敛行的展开控件 */
+/* Expand control for the collapsed row of completed steps */
 .task6-done-toggle {
   display: flex;
   align-items: flex-start;
@@ -1235,7 +1235,7 @@
   color: var(--on-surface);
 }
 
-/* 已完成步骤的可展开摘要：文字同条目统一 11px 暗色，hover 变亮提示可点。 */
+/* Expandable summary of completed steps: text matches entries at 11px dim; brightens on hover to hint clickability. */
 .task6-tool-detail-toggle {
   display: inline-flex;
   align-items: center;
@@ -1282,7 +1282,7 @@
 .task6-suggestion {
   padding: var(--space-2) var(--space-3);
   border: 1px solid var(--outline-variant);
-  /* 0910 拍板：独立交互 chip 升为胶囊档（线框图同款）。 */
+  /* 0910 decision: standalone interactive chips upgraded to the pill tier (same as wireframe). */
   border-radius: 999px;
   background: var(--surface);
   color: var(--on-surface);
@@ -1306,18 +1306,18 @@
   outline-offset: 1px;
 }
 
-/* 本次讨论常驻条：吸顶不随对话流滚动，项目名按钮打开左侧视频。
-   chip 胶囊化（点点 0910 四轮拍板：讨论 chips 与建议 chips 均为 999px）；
-   弱色差无描边：底色取比顶栏亮一档的 container-high，hover 才升 highest。 */
+/* Persistent bar for this discussion: sticky, does not scroll with the conversation; the item-name button opens the left-side video.
+   Chips are pill-shaped (Diandian 0910 round-4 decision: discussion chips and suggestion chips are both 999px);
+   subtle contrast, no border: background uses container-high, one step brighter than the top bar; rises to highest only on hover. */
 .task6-discussion-chip {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
   height: 24px;
-  /* 0918 防遮三键：限宽防长场景名单 chip 独吞顶栏（超出以省略号截断）。 */
+  /* 0918 window-controls guard: cap width so a long scenario-name chip cannot hog the top bar (overflow truncated with ellipsis). */
   max-width: 220px;
   padding: 0 var(--space-2);
-  /* 无边框：button 的 UA 默认 outset 白框会顶出来（0910 四轮验收发现）。 */
+  /* No border: the button UA default outset white frame would show through (found in 0910 round-4 review). */
   border: 0;
   border-radius: 999px;
   background: var(--surface-container-high);
@@ -1328,8 +1328,8 @@
   transition: background var(--duration-fast) var(--ease-out), color var(--duration-fast) var(--ease-out);
 }
 
-/* chip 文本省略（0918）：inline-flex 上 text-overflow 无效，须由内层
-   块级 span 承接；flex 子项设 overflow 后才可被收缩截断。 */
+/* Chip text ellipsis (0918): text-overflow has no effect on inline-flex; it must be carried by an inner
+   block-level span; a flex child only shrinks and truncates once overflow is set. */
 .task6-discussion-chip-label {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1350,7 +1350,7 @@ button.task6-discussion-chip:focus-visible {
   outline-offset: 1px;
 }
 
-/* 进行中的分析标签：降对比不可点，完成后换成可点击 chip。 */
+/* In-progress analysis tag: lower contrast and not clickable; replaced by a clickable chip when done. */
 .task6-discussion-chip[data-pending="true"] {
   cursor: default;
   opacity: 0.68;
@@ -1369,20 +1369,20 @@ button.task6-discussion-chip:focus-visible {
   gap: var(--space-2);
   width: 100%;
   padding: var(--space-2) var(--space-4);
-  /* 透明融入面板主面（0828）：旧 container-low 底在 surface 主面上成为
-     突兀色带；结构与分隔由 chip 自身边框承担。 */
+  /* Transparent, blending into the panel main surface (0828): the old container-low background formed
+     an abrupt color band on the surface; structure and separation are carried by the chips' own borders. */
 }
 
-/* v6：讨论条经 portal 挂入共用顶栏（标题之后），去 padding/吸附。
-   bar 保留 position: relative 承载 ▾ 下拉菜单的绝对定位；菜单改挂 bar 右缘
-   （原 var(--space-4) 边距是面板内边距语境，顶栏内归零）。
-   0910 拍板：slot 自身右缘吃掉剩余空白（margin-inline-end: auto），
-   chips 紧跟标题，右侧空间全部让白。
-   0918 防遮三键：bar 原为 flex:none 不可收缩，标题+多条目超宽时整条溢出
-   槽位、越过顶栏给窗口三键留的 150px 保护区，直接压住最小化键（用户报障）。
-   改为可收缩，收缩量由内部 .task6-discussion-chips 裁剪吸收；▾ 与下拉
-   留在裁剪容器外，挤压时展开入口仍可见可点。菜单绝对定位向下弹出，
-   因此槽位不能加 overflow:hidden（会把菜单裁没）。 */
+/* v6: the discussion bar is mounted via portal into the shared top bar (after the title), dropping padding/sticky.
+   bar keeps position: relative to host the absolutely positioned ▾ dropdown; the menu now anchors to the bar's right edge
+   (the old var(--space-4) offset was panel-padding context; zeroed inside the top bar).
+   0910 decision: the slot's own right edge absorbs remaining space (margin-inline-end: auto),
+   chips follow the title closely, all right-side space is left blank.
+   0918 window-controls guard: bar was flex:none and could not shrink; with title + many entries too wide the whole bar overflowed
+   the slot, crossed the 150px protected zone the top bar reserves for window controls, and covered the minimize button (user report).
+   Now shrinkable; the shrink is absorbed by clipping in the inner .task6-discussion-chips; ▾ and the dropdown
+   stay outside the clipping container, so the expand entry stays visible and clickable when squeezed. The menu pops down absolutely positioned,
+   so the slot must not get overflow:hidden (it would clip the menu away). */
 .task3-coach-topbar-slot {
   display: flex;
   align-items: center;
@@ -1396,9 +1396,9 @@ button.task6-discussion-chip:focus-visible {
   min-width: 0;
   width: auto;
   padding: 0;
-  /* 0918：bar 挂着 task6-suggestions 的 flex-wrap:wrap（旧吸顶建议条遗产），
-     顶栏挤压时 ▾ 会换行掉出 44px 顶栏（实测 y=30 越界）。顶栏内恒单行，
-     宽度不足交给 chips 容器裁剪 + 上方 JS 整颗收编。 */
+  /* 0918: bar carries task6-suggestions' flex-wrap:wrap (legacy of the old sticky suggestion bar);
+     when the top bar is squeezed, ▾ wraps and falls out of the 44px top bar (measured y=30 out of bounds). Always single-line inside the top bar;
+     insufficient width is handled by chips-container clipping + whole-chip absorption by the JS above. */
   flex-wrap: nowrap;
 }
 .task3-coach-topbar-slot .task6-discussion-menu {
@@ -1406,8 +1406,8 @@ button.task6-discussion-chip:focus-visible {
   right: 0;
 }
 
-/* chip 收缩裁剪容器（0918 防遮三键）：flex 收缩链条的末端，空间不足时
-   在自身框内裁掉 chip 溢出部分，绝不越过顶栏三键保护区。 */
+/* Chip shrink-clipping container (0918 window-controls guard): the end of the flex shrink chain; when space runs out
+   it clips chip overflow within its own box and never crosses the top bar's window-controls protected zone. */
 .task6-discussion-chips {
   display: flex;
   align-items: center;
@@ -1417,11 +1417,11 @@ button.task6-discussion-chip:focus-visible {
   overflow: hidden;
 }
 
-/* 收缩分配（0918）：前面的 chip 保持完整可读可点；最后一个 chip 承担收缩
-   （内层 label 出省略号），但保留 120px 可读下限——0 下限会让 flex 先把
-   末 chip 吸成细缝（「只露个头」，彩名报障）且容器永不溢出，上方 JS 收敛
-   逻辑就永远收不编；有了下限，缩到下限即产生真实溢出，整颗收进 ▾ 菜单。
-   极端挤压（pending 超长且无可收编项）才由容器 overflow 兜底硬裁。 */
+/* Shrink distribution (0918): earlier chips stay fully readable and clickable; the last chip takes the shrink
+   (inner label shows ellipsis) but keeps a 120px readable minimum — a 0 minimum lets flex squeeze the
+   last chip into a sliver (“only the edge shows”, Caiming report) and the container never overflows, so the JS collapse
+   logic above can never absorb it; with a minimum, shrinking to it produces real overflow and the whole chip moves into the ▾ menu.
+   Only under extreme squeeze (very long pending and nothing to absorb) does container overflow hard-clip as fallback. */
 .task6-discussion-chips > .task6-discussion-chip {
   flex-shrink: 0;
 }
@@ -1430,15 +1430,15 @@ button.task6-discussion-chip:focus-visible {
   min-width: 120px;
 }
 
-/* 本次讨论溢出折叠（0905 拍板）：已完成 chip 只平铺前 3 个，余量收进行尾
-   ▾ 按钮的下拉里。箭头同 discussion-chip 一族（同 sm 档同交互），菜单
-   沿用 model menu 先例＝仅边框分层不加阴影；绝对定位挂在吸顶条右缘，
-   超宽向下滚动，不溢出面板。 */
+/* Overflow folding for this discussion (0905 decision): only the first 3 completed chips are laid out; the rest go into the dropdown
+   of the trailing ▾ button. The arrow is in the discussion-chip family (same sm tier, same interaction); the menu
+   follows the model menu precedent = border-only layering, no shadow; absolutely positioned on the sticky bar's right edge,
+   scrolls downward when too tall, never overflows the panel. */
 .task6-discussion-toggle {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  /* 0918：▾ 是挤压时的展开入口，钉住不参与收缩。 */
+  /* 0918: ▾ is the expand entry when squeezed; pinned and does not shrink. */
   flex: none;
   width: 24px;
   padding: 0;
@@ -1448,10 +1448,10 @@ button.task6-discussion-chip:focus-visible {
   color: var(--on-surface-variant);
 }
 
-/* 浮层家族入场（1002 动效审计）：同区引用块与工作流行都有入场，composer
-   四菜单是仅剩的瞬切孤岛——挂载即播 150ms 淡入＋0.97 缩放，origin 钉在
-   触发点（向上弹的钉底缘、向下弹的钉顶缘）。reduced-motion 由 theme.css
-   全局块压平。 */
+/* Overlay family entrance (1002 motion audit): quote blocks and work rows in the same area both have entrances; the four composer
+   menus were the last instant-switch island — on mount play a 150ms fade-in + 0.97 scale, origin pinned at
+   the trigger (bottom edge for upward pop, top edge for downward pop). reduced-motion is flattened by the theme.css
+   global block. */
 @keyframes task6-menu-in-up {
   from {
     opacity: 0;
@@ -1468,10 +1468,10 @@ button.task6-discussion-chip:focus-visible {
 
 .task6-discussion-menu {
   position: absolute;
-  /* 0918 彩名报障「没有下拉栏」：菜单挂在顶栏内向下弹进面板区，而对话
-     面板 task3-coach-conversation 是 z-index:1 的绝对定位层——无层级菜单
-     弹出即被整块盖住（用户看到「点了没反应」）。抬到面板与分割把手（z:2）
-     之上，仍低于设置 overlay(20)/窗口三键(60)。 */
+  /* 0918 Caiming report “no dropdown”: the menu lives in the top bar and pops down into the panel area, but the conversation
+     panel task3-coach-conversation is an absolutely positioned layer with z-index:1 — a menu without z-order
+     is covered entirely when it opens (user sees “click does nothing”). Raised above the panel and the split handle (z:2),
+     still below the settings overlay(20)/window controls(60). */
   z-index: 3;
   top: calc(100% + var(--space-1));
   right: var(--space-4);
@@ -1483,13 +1483,13 @@ button.task6-discussion-chip:focus-visible {
   border: 1px solid var(--outline-variant);
   border-radius: var(--radius-lg);
   background: var(--surface-container-high);
-  /* 向下弹、右对齐：从顶栏 ▾ 触发点长出来。 */
+  /* Pops down, right-aligned: grows from the ▾ trigger in the top bar. */
   transform-origin: 100% 0;
   animation: task6-menu-in-down var(--duration-fast) var(--ease-out) backwards;
 }
 
-/* 嵌套圆角公式同 model menu：菜单外 R(lg=8) − 菜单 padding(space-1=4)
-   ＝ item 半径 sm=4。 */
+/* Nested radius formula same as model menu: menu outer R(lg=8) − menu padding(space-1=4)
+   = item radius sm=4. */
 .task6-discussion-item {
   display: block;
   width: 100%;
@@ -1516,44 +1516,44 @@ button.task6-discussion-chip:focus-visible {
 /* Composer */
 
 .task6-composer {
-  /* sticky 钉底（0828）：滚动容器是面板本身，composer 悬浮在滚动口底部，
-     消息从其下滚过；背景改主面同色不透明遮挡（原透明让主面透出的拍板
-     由本规则承接——同色即等价视觉）。 */
+  /* Sticky bottom (0828): the scroll container is the panel itself; the composer floats at the bottom of the scroll viewport,
+     messages scroll beneath it; background changed to the opaque main-surface color to occlude (the earlier decision of
+     letting the main surface show through transparently is carried by this rule — same color is visually equivalent). */
   position: sticky;
   bottom: 0;
   z-index: 3;
   flex: none;
   width: 100%;
-  /* 底部留白加大一档（0827）：贴底过近不协调。 */
+  /* Bottom spacing increased one step (0827): too close to the bottom looked off. */
   padding: var(--space-3) var(--space-3) var(--space-5);
   background: var(--surface);
 }
 
 .task6-composer-input {
   position: relative;
-  /* 挤压响应的测量容器（点点 0910 拍板）：inline-size containment 只约束
-     自身宽度（块级流中由父级决定），内容高度与绝对定位子元素不受影响。 */
+  /* Measurement container for squeeze response (Diandian 0910 decision): inline-size containment only constrains
+     its own width (determined by the parent in block flow); content height and absolutely positioned children are unaffected. */
   container-type: inline-size;
   min-height: 72px;
   border: 1px solid var(--outline-variant);
-  /* 0910 拍板：输入卡升到 lg=14px——线框图同款圆度。 */
+  /* 0910 decision: input card raised to lg=14px — same roundness as the wireframe. */
   border-radius: var(--radius-lg);
-  /* surface-bright（0827 对齐 ZCode 参照）：light 下为白卡、dark 下为
-     比主面亮一档的浮起卡——输入卡恒为视觉焦点。 */
+  /* surface-bright (0827 aligned with ZCode reference): a white card in light mode, in dark mode a raised card
+     one step brighter than the main surface — the input card is always the visual focus. */
   background: var(--surface-bright);
   transition: border-color var(--duration-fast) var(--ease-out), box-shadow var(--duration-fast) var(--ease-out);
 }
 
-/* 焦点态不加任何外圈/描边（点点 0910 拍板）：框内光标闪动即是焦点证据，
-   这里刻意不写 :focus-within 规则。 */
+/* No outer ring/outline on focus (Diandian 0910 decision): the blinking caret inside is the focus evidence;
+   a :focus-within rule is intentionally omitted here. */
 
 .task6-composer-input textarea {
   display: block;
   width: 100%;
   min-width: 0;
   min-height: 72px;
-  /* 高度由 autosize（CoachPanel useLayoutEffect）管理：随内容长高、
-     上限 8 行（0911 点点，对齐 ZCode），不再用固定 max-height 144。 */
+  /* Height is managed by autosize (CoachPanel useLayoutEffect): grows with content,
+     capped at 8 lines (0911 Diandian, aligned with ZCode); no longer a fixed max-height 144. */
   padding: 20px 52px var(--space-3) 20px;
   border: 0;
   border-radius: inherit;
@@ -1572,7 +1572,7 @@ button.task6-discussion-chip:focus-visible {
   width: 32px;
   height: 32px;
   border: 0;
-  /* 0910 拍板：发送键正圆（线框图同款）。 */
+  /* 0910 decision: send button is a perfect circle (same as wireframe). */
   border-radius: 50%;
   background: var(--primary);
   color: var(--on-primary);
@@ -1583,14 +1583,14 @@ button.task6-discussion-chip:focus-visible {
   cursor: pointer;
 }
 
-/* 终止形态（0911 点点拍板）：运行中且输入框为空时发送键变终止键——
-   同形正圆换 error 底，图标为方形停止符，与发送键可区分。 */
+/* Stop state (0911 Diandian decision): while running with an empty input, the send button becomes a stop button —
+   same circle with error background, icon is a square stop glyph, distinguishable from send. */
 .task6-composer-send--stop {
   background: var(--error);
   color: var(--on-error);
 }
 
-/* 排队 chip 的「立即」小字：↑ 箭头旁的文字标签（参考线框图）。 */
+/* “Now” small label on queued chips: text label next to the ↑ arrow (per wireframe). */
 .task6-queue-chip-now {
   font-size: var(--text-caption);
   font-weight: 600;
@@ -1607,9 +1607,9 @@ button.task6-discussion-chip:focus-visible {
   outline-offset: 2px;
 }
 
-/* composer 左下角「+」引用钮（点点 0910 拍板）：absolute 锚定输入卡左下，
-   与右下发送键水平对称（发送键所在角簇 right/bottom 均为 8px）；32px 正圆、
-   透明底 + outline-variant 描边的 ghost 形态，与 primary 橙发送键明确区分。 */
+/* Composer bottom-left “+” quote button (Diandian 0910 decision): absolutely anchored to the input card's bottom-left,
+   horizontally symmetric with the bottom-right send button (the send cluster's right/bottom are both 8px); 32px circle,
+   ghost style with transparent background + outline-variant border, clearly distinct from the primary orange send button. */
 .task6-composer-mention {
   position: absolute;
   left: 8px;
@@ -1637,11 +1637,11 @@ button.task6-discussion-chip:focus-visible {
   outline-offset: 1px;
 }
 
-/* Composer model picker: 右下角簇内静态锚点（0827 拍板 B1，取代旧「工具行拆出」），
-   wrap 跟随模型钮渲染，菜单继续向上弹出。 */
+/* Composer model picker: static anchor inside the bottom-right cluster (0827 decision B1, replacing the old “split out into a tool row”);
+   wrap renders with the model button, menu still pops upward. */
 
-/* 右下角簇：模型钮 + 发送钮同一行右对齐；绝对定位移到簇容器上，
-   发送钮退为簇内静态项。 */
+/* Bottom-right cluster: model button + send button right-aligned on one row; absolute positioning moved to the cluster container,
+   the send button becomes a static item inside the cluster. */
 .task6-composer-corner {
   position: absolute;
   right: 8px;
@@ -1651,17 +1651,17 @@ button.task6-discussion-chip:focus-visible {
   gap: var(--space-1);
 }
 
-/* 仅当模型钮实际渲染（wrap 存在）时才为底部按钮簇让位（点点 0828：右侧
-   整条预留不合理——改为只加 padding-bottom 一段，文字左右全宽可用，
-   按钮簇仅占据其 footprint；无模型可切时沿用基础 52px 右预留。 */
+/* Only make room for the bottom button cluster when the model button actually renders (wrap exists) (Diandian 0828: reserving the
+   whole right side was unreasonable — now only a padding-bottom strip is added, text uses the full width,
+   the button cluster occupies only its footprint; with no model to switch, keep the base 52px right reservation. */
 .task6-composer-input:has(.task6-composer-model) textarea {
   padding-right: var(--space-3);
   padding-bottom: 44px;
 }
 
-/* 左下 + 引用钮恒在（0910 拍板）：按钮压在输入卡底部，文字只在滚动到底
-   时让出底部 44px（padding-bottom），左侧不再让位——44px 左缩进是误伤
-   （按钮在底部不在首行侧），placeholder 从左缘起排。 */
+/* Bottom-left + quote button is always present (0910 decision): the button sits at the input card's bottom; text only yields
+   the bottom 44px (padding-bottom) when scrolled to the end, no left reservation — the 44px left indent was collateral damage
+   (the button is at the bottom, not beside the first line); placeholder starts from the left edge. */
 .task6-composer-input:has(.task6-composer-mention) textarea {
   padding-bottom: 44px;
 }
@@ -1674,8 +1674,8 @@ button.task6-discussion-chip:focus-visible {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
-  /* 完整模型名（点点 0910 拍板：不截断不缩写）；重度挤压档才由 container
-     query 给 label 上限收回 ellipsis。 */
+  /* Full model name (Diandian 0910 decision: no truncation or abbreviation); only at the heavy-squeeze tier does the container
+     query cap the label and bring back ellipsis. */
   height: 32px;
   padding: 0 var(--space-3);
   border: 0;
@@ -1724,12 +1724,12 @@ button.task6-discussion-chip:focus-visible {
   border: 1px solid var(--outline-variant);
   border-radius: var(--radius-lg);
   background: var(--surface-container-high);
-  /* 向上弹、右对齐：从模型钮长出来。 */
+  /* Pops up, right-aligned: grows from the model button. */
   transform-origin: 100% 100%;
   animation: task6-menu-in-up var(--duration-fast) var(--ease-out) backwards;
 }
 
-/* 嵌套圆角公式：菜单外R(lg=8) − 菜单padding(space-1=4) = item 半径 sm=4 */
+/* Nested radius formula: menu outer R(lg=8) − menu padding(space-1=4) = item radius sm=4 */
 .task6-composer-model-item {
   display: flex;
   align-items: center;
@@ -1738,7 +1738,7 @@ button.task6-discussion-chip:focus-visible {
   width: 100%;
   padding: var(--space-2) var(--space-3);
   border: 0;
-  /* 嵌套公式（0910 新档）：菜单外 R(lg=14) − 菜单 padding(space-1=4) = md=10。 */
+  /* Nested formula (0910 new tier): menu outer R(lg=14) − menu padding(space-1=4) = md=10. */
   border-radius: var(--radius-md);
   background: transparent;
   color: var(--on-surface);
@@ -1766,8 +1766,8 @@ button.task6-discussion-chip:focus-visible {
   color: var(--on-surface);
 }
 
-/* 思考力度选择（点点 0910 拍板从模型菜单拆出）：紧邻模型钮右侧成组，
-   形态与模型钮同族；交互（开合/外点关闭/Esc/aria）照抄模型菜单。 */
+/* Thinking effort picker (Diandian 0910 decision, split out of the model menu): grouped right next to the model button,
+   same family styling as the model button; interactions (open/close, outside-click close, Esc, aria) copied from the model menu. */
 .task6-composer-effort-wrap {
   position: relative;
 }
@@ -1801,7 +1801,7 @@ button.task6-discussion-chip:focus-visible {
   outline-offset: 2px;
 }
 
-/* 常态显示文字档位；IconSpark glyph 只在中度挤压档显示（container query）。 */
+/* Normally shows the text level; the IconSpark glyph only appears at the medium-squeeze tier (container query). */
 .task6-composer-effort-glyph {
   display: none;
   flex: none;
@@ -1818,16 +1818,16 @@ button.task6-discussion-chip:focus-visible {
   border: 1px solid var(--outline-variant);
   border-radius: var(--radius-lg);
   background: var(--surface-container-high);
-  /* 同模型菜单：向上弹、右对齐。 */
+  /* Same as model menu: pops up, right-aligned. */
   transform-origin: 100% 100%;
   animation: task6-menu-in-up var(--duration-fast) var(--ease-out) backwards;
 }
 
-/* ── 底行挤压响应（点点 0910 拍板）：.task6-composer-input 为 inline-size
-   container，视频面板开启/对话列拖窄时渐进收缩——
-   ① ≤520px：effort 文字档位收成图标，模型名保持完整；
-   ② ≤400px：模型名允许 ellipsis 截断；
-   + 引用钮、两个菜单按钮与发送键在任何档位永不消失。 */
+/* ── Bottom-row squeeze response (Diandian 0910 decision): .task6-composer-input is an inline-size
+   container; shrinks progressively when the video panel opens or the conversation column is dragged narrower —
+   ① ≤520px: effort text level collapses to an icon, model name stays full;
+   ② ≤400px: model name may be ellipsis-truncated;
+   the + quote button, both menu buttons and the send button never disappear at any tier. */
 @container (max-width: 520px) {
   .task6-composer-effort .task6-composer-effort-label {
     display: none;
@@ -1844,9 +1844,9 @@ button.task6-discussion-chip:focus-visible {
   }
 }
 
-/* ── Composer 编排（digests §11 批 5）：队列 chips / 发送四动作菜单 /
-   @ 引用下拉 / 编辑重发横幅。颜色一律 token，无新增循环动画，因此无需
-   额外 reduced-motion 分支；阴影沿用 model menu 先例＝仅边框分层。 */
+/* ── Composer orchestration (digests §11 batch 5): queue chips / four-action send menu /
+   @ mention dropdown / edit-and-resend banner. Colors are all tokens, no new looping animations, so no
+   extra reduced-motion branch needed; shadows follow the model menu precedent = border-only layering. */
 
 .task6-queue-chips {
   display: flex;
@@ -1896,7 +1896,7 @@ button.task6-discussion-chip:focus-visible {
   border: 1px solid var(--outline-variant);
   border-radius: var(--radius-lg);
   background: var(--surface-container-high);
-  /* 向上弹、左对齐（left:8px 见下块）：从输入卡左下角长出来。 */
+  /* Pops up, left-aligned (left:8px, see block below): grows from the input card's bottom-left. */
   transform-origin: 0 100%;
   animation: task6-menu-in-up var(--duration-fast) var(--ease-out) backwards;
 }
@@ -1931,16 +1931,16 @@ button.task6-discussion-chip:focus-visible {
   background: var(--surface-container);
 }
 
-/* ── 划选引用（quote-reply，docs/quote-feature-research.md）──────────
-   composer 引用块与已发送消息回显共用一套块样式：左侧竖线来源标注 +
-   小字 pre-wrap 文本体。竖线用 --divider-strong、底色沿用浮层家族的
-   surface-container-high；无实阴影（与 send-menu 家族一致）、无循环动画，
-   颜色一律 token，不需要新增 reduced-motion 分支以外的规则。 */
+/* ── Selection quote (quote-reply, docs/quote-feature-research.md) ──────────
+   The composer quote block and the echo in sent messages share one block style: left vertical-bar source label +
+   small pre-wrap text body. The bar uses --divider-strong, background follows the overlay family's
+   surface-container-high; no real shadow (consistent with the send-menu family), no looping animation,
+   colors are all tokens, no rules needed beyond the reduced-motion branch. */
 
-/* 引用块加/减动效（0912 点点）：加入＝淡入 + 4px 下浮 + 0.96 缩放，160ms
-   ease-out（与 task6-work-row-in 同语言）；删除＝先标 [data-exiting] 播
-   140ms 收拢退场，动画结束再由组件真正从 state 移除。reduced-motion 名单
-   见 task3.css。 */
+/* Quote block add/remove motion (0912 Diandian): add = fade-in + 4px drop + 0.96 scale, 160ms
+   ease-out (same language as task6-work-row-in); remove = first mark [data-exiting] and play a
+   140ms collapse exit, then the component actually removes it from state after the animation. reduced-motion list
+   in task3.css. */
 @keyframes task6-quote-in {
   from {
     opacity: 0;
@@ -1963,8 +1963,8 @@ button.task6-discussion-chip:focus-visible {
   }
 }
 
-/* 1002 动效审计：队列 chip 与引用块同语言，去掉 data-mention-refs 门槛
-   （chip 以 id 为 key，新增才挂载、不会重播动画）。 */
+/* 1002 motion audit: queue chips share the quote block's motion language; dropped the data-mention-refs gate
+   (chips are keyed by id, mount only when new, animation never replays). */
 .task6-quote-list > .task6-quote-block,
 .task6-queue-chips > .task6-queue-chip {
   animation: task6-quote-in 160ms var(--ease-out) backwards;
@@ -2024,8 +2024,8 @@ button.task6-discussion-chip:focus-visible {
   opacity: 1;
 }
 
-/* 回显块在用户气泡内：整段可见不内部滚动，底色降一档贴合气泡，
-   与正文之间用 margin 分隔 */
+/* Echo block inside the user bubble: fully visible without inner scrolling, background one step lower to fit the bubble,
+   separated from body text by margin */
 .task6-message[data-role="user"] .task6-quote-block {
   background: var(--surface-container);
   margin-bottom: var(--space-1);
@@ -2036,8 +2036,8 @@ button.task6-discussion-chip:focus-visible {
   overflow-y: visible;
 }
 
-/* 划选浮层：单动作「引用」小操作条，复用 send-menu 视觉配方；
-   fixed 家族改走滚动内容锚定（absolute），坐标由组件内联注入。 */
+/* Selection overlay: single-action “Quote” mini toolbar, reusing the send-menu visual recipe;
+   instead of the fixed family it anchors to scroll content (absolute), coordinates injected inline by the component. */
 .task6-selection-toolbar {
   position: absolute;
   z-index: 12;
@@ -2057,7 +2057,7 @@ button.task6-discussion-chip:focus-visible {
   }
 }
 
-/* 浮层与选区之间留 6px 呼吸（0828 点点：不要贴着 Coach 的话） */
+/* 6px breathing room between the overlay and the selection (0828 Diandian: do not stick to the Coach's text) */
 .task6-selection-toolbar[data-flip="above"] {
   transform: translate(-50%, calc(-100% - 6px));
 }
@@ -2117,7 +2117,7 @@ button.task6-discussion-chip:focus-visible {
   overflow-wrap: anywhere;
 }
 
-/* 验证闸付费墙的双出口按钮行（订阅 / BYOK），沿用状态卡居中节奏。 */
+/* Two-exit button row for the verification-gate paywall (subscribe / BYOK), following the status card's centered rhythm. */
 .task6-coach-panel > .task6-coach-state .task6-coach-state-actions {
   display: flex;
   flex-wrap: wrap;
@@ -2207,7 +2207,7 @@ button.task6-discussion-chip:focus-visible {
   background: var(--error-container);
   overflow: hidden;
   color: var(--on-error-container);
-  /* 对话流内插卡与消息气泡同语言入场（1002 动效审计）。 */
+  /* Inline cards in the chat stream enter with the same motion language as message bubbles (1002 motion audit). */
   animation: task6-enter var(--duration-surface) var(--ease-out) both;
 }
 
@@ -2244,8 +2244,8 @@ button.task6-discussion-chip:focus-visible {
   opacity: 0.7;
 }
 
-/* 初始化卡（试用在途等待，2026-10-11 竞态修复）：非错误语气。info 语义用
-   既有 tertiary 族 token，不发明新色。 */
+/* Init card (waiting while trial is in flight, 2026-10-11 race fix): non-error tone. Info semantics use
+   the existing tertiary token family; no new colors invented. */
 .task6-error-card[data-tone="info"] {
   border-color: var(--tertiary);
   background: var(--tertiary-container);
@@ -2262,14 +2262,14 @@ button.task6-discussion-chip:focus-visible {
   opacity: 0.7;
 }
 
-/* Confirmation card（对话流内联确认，原稿 cfm-card） */
+/* Confirmation card (inline confirmation in the chat stream, original mockup cfm-card) */
 
 .task6-cfm-card {
   border: 1px solid var(--outline-variant);
   border-radius: var(--radius-lg);
   background: var(--surface-container-low);
   overflow: hidden;
-  /* 同错误卡：与消息气泡同语言入场。 */
+  /* Same as error card: enters with the same motion language as message bubbles. */
   animation: task6-enter var(--duration-surface) var(--ease-out) both;
 }
 
@@ -2376,39 +2376,39 @@ button.task6-discussion-chip:focus-visible {
     animation: none;
   }
 
-  /* 划选浮层入场淡入同关（非循环，工艺一致性起见一并关闭） */
+  /* Selection popover fade-in entrance also disabled (non-looping, disabled too for craft consistency) */
   .task6-selection-toolbar {
     animation: none;
   }
 
-  /* 折叠高度过渡与 chevron 旋转同关（无 transitionend 依赖，直接归零） */
+  /* Collapse height transition and chevron rotation also disabled (no transitionend dependency, reset directly to zero) */
   .task6-collapse,
   .task6-caret {
     transition: none;
   }
 
-  /* 训练胶囊↔面板的宽度/圆角/底色形变与 caret 旋转一并关闭；
-     视频开合时浮层的淡入淡出同样瞬切。 */
+  /* Training capsule <-> panel width/radius/background morph and caret rotation are disabled together;
+     the popover fade in/out on video open/close also switches instantly. */
   .task6-coach-floating,
   .task6-training-pop,
   .task6-training-chip-caret {
     transition: none;
   }
 
-  /* shimmer 关闭后必须保留可读的文字颜色 */
+  /* With shimmer disabled, readable text color must be preserved */
   .task6-shimmer-text {
     background: none;
     color: var(--on-surface-variant);
   }
 }
-/* 过渡期间（0910 修"闪"）：真实首条气泡与落底的 composer 都藏起来，由
-   飞行克隆与滑入动画全权呈现，落定后（homeExit 清除）同一帧换回。
-   置于文件末尾：嵌套选择器不得排在 .task6-composer-input /
-   .task6-message-entry[data-role="user"] 真规则之前（源码合同取首匹配）。 */
+/* During the transition (0910 "flash" fix): hide both the real first bubble and the docked composer; the
+   flying clone and slide-in animation fully handle presentation, then swap back in the same frame once settled (homeExit cleared).
+   Placed at end of file: nested selectors must not precede the real .task6-composer-input /
+   .task6-message-entry[data-role="user"] rules (source contract takes the first match). */
 .task6-messages-wrap[data-home-fly="true"] .task6-message-entry[data-role="user"] {
   opacity: 0;
-  /* task6-enter 是 fill:both 的动画，结束后仍以 keyframe 值压过静态
-     opacity——必须一并关掉，真气泡才藏得住。 */
+  /* task6-enter is a fill:both animation; after it ends its keyframe value still overrides the static
+     opacity — it must be disabled too, or the real bubble cannot stay hidden. */
   animation: none;
 }
 
@@ -2416,14 +2416,14 @@ button.task6-discussion-chip:focus-visible {
   opacity: 0;
 }
 
-/* ④/⑨ 会员页内提示条（教练页内一份；主区那份见 task3.css 同名字体族）。 */
+/* ④/⑨ Membership notice bar inside the Coach page (one copy here; the main-area copy lives in task3.css with the same font family). */
 .task6-coach-shell > .task3-member-notice {
   margin: var(--space-3) var(--space-4) 0;
 }
 
-/* 「未检测到 KovaaK's」引导卡（1002 方案 A）：首页空态 hero 内（greeting/
-   composer/chips 之下），视觉跟随 hero 的克制线框——surface 底 + 一像素
-   outline-variant 边，不与建议 chips 抢戏；已安装/指定目录后由判定侧消失。 */
+/* “KovaaK's not detected” guide card (1002 option A): inside the home empty-state hero (below greeting/
+   composer/chips); visuals follow the hero's restrained outline style — surface background + 1px
+   outline-variant border, not competing with suggestion chips; disappears via detection once installed/directory set. */
 .task6-kovaak-guide {
   position: relative;
   max-width: 460px;
@@ -2447,7 +2447,7 @@ button.task6-discussion-chip:focus-visible {
   color: var(--primary);
 }
 
-/* 小字提示（hero 与 notice 两个变体共用）。 */
+/* Small hint text (shared by the hero and notice variants). */
 .kovaak-install-guide-hint {
   margin: var(--space-1) 0 0;
   font-size: var(--text-caption);

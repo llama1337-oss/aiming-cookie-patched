@@ -17,7 +17,7 @@ test.after(() => {
   rmSync(dataRoot, { recursive: true, force: true });
 });
 
-test("sanitizeSessionTitle 清洗引号/前缀/尾标点并截断", () => {
+test("sanitizeSessionTitle strips quotes/prefixes/trailing punctuation and truncates", () => {
   assert.equal(sanitizeSessionTitle("据枪稳定性诊断"), "据枪稳定性诊断");
   assert.equal(sanitizeSessionTitle("「据枪稳定性诊断」"), "据枪稳定性诊断");
   assert.equal(sanitizeSessionTitle("关于压枪节奏的问题。"), "压枪节奏的问题");
@@ -30,36 +30,36 @@ function length24(): string {
   return "这是一个特别特别特别特别特别特别特别特别特别特别特别长的标题需要被截断".slice(0, 24);
 }
 
-test("deriveConversationTitle：已命名 meta 优先于首句截断，缺省回退降级链", () => {
+test("deriveConversationTitle: named meta takes priority over first-sentence truncation; default falls back through the degradation chain", () => {
   const messages = [
     { role: "user", content: "帮我看看最近压枪为什么总是往下掉" },
-    { role: "assistant", content: "好的，我们一步步来。" },
+    { role: "assistant", content: "OK, let's take it step by step." },
   ];
-  // 未命名：首句截断降级
+  // Unnamed: degrade to first-sentence truncation
   assert.equal(
-    deriveConversationTitle(messages, { id: 1, title: "新对话", status: "active", created_at: "", updated_at: "" }),
+    deriveConversationTitle(messages, { id: 1, title: "New chat", status: "active", created_at: "", updated_at: "" }),
     "帮我看看最近压枪为什么总是往下掉",
   );
-  // auto 命名后：meta.title 优先
+  // After auto naming: meta.title takes priority
   assert.equal(
     deriveConversationTitle(messages, {
       id: 1,
-      title: "压枪节奏诊断",
+      title: "Recoil rhythm diagnosis",
       title_source: "auto",
       status: "active",
       created_at: "",
       updated_at: "",
     }),
-    "压枪节奏诊断",
+    "Recoil rhythm diagnosis",
   );
-  // 无消息且未命名：回退 meta.title（"新对话"）
+  // No messages and unnamed: fall back to meta.title ("New chat")
   assert.equal(
-    deriveConversationTitle([], { id: 1, title: "新对话", status: "active", created_at: "", updated_at: "" }),
-    "新对话",
+    deriveConversationTitle([], { id: 1, title: "New chat", status: "active", created_at: "", updated_at: "" }),
+    "New chat",
   );
 });
 
-test("maybeAutoTitleSession：user 命名永不覆盖，auto 只发生一次，成功写库", async () => {
+test("maybeAutoTitleSession: user naming is never overwritten, auto happens only once, success persists", async () => {
   const models = {
     getModels: () => [{ id: "deepseek-v4-flash", provider: "relay" }],
     getAuth: async () => ({ auth: { apiKey: "k" } }),
@@ -71,10 +71,10 @@ test("maybeAutoTitleSession：user 命名永不覆盖，auto 只发生一次，�
   };
   const providers = { models, fallbackModel: { id: "gpt-5.5" } };
 
-  // 首次：写入 auto 标题（清洗掉引号）
+  // First time: write the auto title (quotes stripped)
   writeConversationMeta(9001, {
     id: 9001,
-    title: "新对话",
+    title: "New chat",
     title_source: null,
     status: "active",
     created_at: "",
@@ -84,26 +84,26 @@ test("maybeAutoTitleSession：user 命名永不覆盖，auto 只发生一次，�
   assert.equal(readConversationMeta(9001).title, "压枪节奏诊断");
   assert.equal(readConversationMeta(9001).title_source, "auto");
 
-  // 第二次：auto 守卫生效，不再调用（换个假标题也写不进去）
-  const guarded = { ...providers, models: { ...models, streamSimple: () => ({ async result() { return { content: [{ type: "text", text: "不应写入" }] }; } }) } };
-  await maybeAutoTitleSession(9001, "另一个问题", "回复", guarded as never);
+  // Second time: the auto guard applies, no further call (a different fake title can't be written either)
+  const guarded = { ...providers, models: { ...models, streamSimple: () => ({ async result() { return { content: [{ type: "text", text: "Should not be written" }] }; } }) } };
+  await maybeAutoTitleSession(9001, "Another question", "Reply", guarded as never);
   assert.equal(readConversationMeta(9001).title, "压枪节奏诊断");
 
-  // user 命名：永不被自动覆盖
+  // User naming: never automatically overwritten
   writeConversationMeta(9002, {
     id: 9002,
-    title: "我自己的名字",
+    title: "My own name",
     title_source: "user",
     status: "active",
     created_at: "",
     updated_at: "",
   });
-  await maybeAutoTitleSession(9002, "问题", "回复", providers as never);
-  assert.equal(readConversationMeta(9002).title, "我自己的名字");
+  await maybeAutoTitleSession(9002, "Question", "Reply", providers as never);
+  assert.equal(readConversationMeta(9002).title, "My own name");
   assert.equal(readConversationMeta(9002).title_source, "user");
 });
 
-test("maybeAutoTitleSession：模型失败静默回退，不写 title_source（下次 run 自然重试）", async () => {
+test("maybeAutoTitleSession: model failure falls back silently, title_source not written (next run naturally retries)", async () => {
   const failing = {
     getModels: () => [],
     getAuth: async () => ({ auth: { apiKey: "k" } }),
@@ -115,37 +115,37 @@ test("maybeAutoTitleSession：模型失败静默回退，不写 title_source（�
   };
   writeConversationMeta(9003, {
     id: 9003,
-    title: "新对话",
+    title: "New chat",
     title_source: null,
     status: "active",
     created_at: "",
     updated_at: "",
   });
-  await maybeAutoTitleSession(9003, "问题", "回复", failing as never);
+  await maybeAutoTitleSession(9003, "Question", "Reply", failing as never);
   const meta = readConversationMeta(9003);
   assert.equal(meta.title_source, null);
-  assert.equal(meta.title, "新对话");
+  assert.equal(meta.title, "New chat");
 });
 
-test("英文清洗：引号/About 类前缀/尾标点/词边界截断，中文行为不变", () => {
+test("English sanitizing: quotes/About-style prefixes/trailing punctuation/word-boundary truncation; Chinese behavior unchanged", () => {
   assert.equal(sanitizeSessionTitle("「Flick accuracy」", 48), "Flick accuracy");
   assert.equal(sanitizeSessionTitle("\"Tracking diagnosis.\"", 48), "Tracking diagnosis");
   assert.equal(sanitizeSessionTitle("About: settling issues", 48), "settling issues");
   assert.equal(sanitizeSessionTitle("Title: Flick stability", 48), "Flick stability");
-  // 词边界截断：不吃半个词、不留尾空格
+  // Word-boundary truncation: never cut half a word, no trailing space
   const long = "Understanding micro corrections and settling behavior in dynamic scenarios";
   const cut = sanitizeSessionTitle(long, 48)!;
-  assert.ok(cut.length <= 48, `截断超预算: ${cut}`);
-  assert.match(cut, /^Understanding micro corrections and settling/, `截断应保留完整词: ${cut}`);
-  assert.doesNotMatch(cut, /\s$/, "截断不应留尾随空格");
-  // zh 缺省预算 24 字不变
+  assert.ok(cut.length <= 48, `Truncation exceeds budget: ${cut}`);
+  assert.match(cut, /^Understanding micro corrections and settling/, `Truncation should keep whole words: ${cut}`);
+  assert.doesNotMatch(cut, /\s$/, "Truncation should not leave a trailing space");
+  // zh default budget of 24 characters unchanged
   assert.equal(
     sanitizeSessionTitle("这是一个特别特别特别特别特别特别特别特别特别特别特别长的标题需要被截断"),
     length24(),
   );
 });
 
-test("maybeAutoTitleSession：标题语言跟随学员消息语言（en 消息走英文 prompt 与英文标签）", async () => {
+test("maybeAutoTitleSession: title language follows the student message language (en messages use the English prompt and English labels)", async () => {
   const captured: Array<{ systemPrompt: string; userContent: string }> = [];
   const models = {
     getModels: () => [{ id: "deepseek-v4-flash", provider: "relay" }],
@@ -161,7 +161,7 @@ test("maybeAutoTitleSession：标题语言跟随学员消息语言（en 消息�
   };
   writeConversationMeta(9004, {
     id: 9004,
-    title: "新对话",
+    title: "New chat",
     title_source: null,
     status: "active",
     created_at: "",
@@ -174,16 +174,16 @@ test("maybeAutoTitleSession：标题语言跟随学员消息语言（en 消息�
     { models, fallbackModel: { id: "gpt-5.5" } } as never,
   );
   const meta = readConversationMeta(9004);
-  assert.equal(meta.title, "Flick accuracy decline", "英文标题应写库（含引号清洗）");
+  assert.equal(meta.title, "Flick accuracy decline", "English title should be persisted (with quote stripping)");
   assert.equal(meta.title_source, "auto");
   assert.match(captured[0]!.systemPrompt, /You are a session title generator/);
   assert.match(captured[0]!.userContent, /^Student: /);
   assert.match(captured[0]!.userContent, /\nCoach: /);
   assert.match(captured[0]!.userContent, /\n\nTitle:$/);
-  assert.doesNotMatch(captured[0]!.userContent, /[\u4e00-\u9fff]/, "英文路径 prompt 不应含中文标签");
+  assert.doesNotMatch(captured[0]!.userContent, /[\u4e00-\u9fff]/, "English-path prompt should not contain Chinese labels");
 });
 
-test("maybeAutoTitleSession：中文消息仍走中文 prompt（行为逐字不变）", async () => {
+test("maybeAutoTitleSession: Chinese messages still use the Chinese prompt (behavior unchanged verbatim)", async () => {
   const captured: Array<{ systemPrompt: string; userContent: string }> = [];
   const models = {
     getModels: () => [{ id: "deepseek-v4-flash", provider: "relay" }],
@@ -199,7 +199,7 @@ test("maybeAutoTitleSession：中文消息仍走中文 prompt（行为逐字不�
   };
   writeConversationMeta(9005, {
     id: 9005,
-    title: "新对话",
+    title: "New chat",
     title_source: null,
     status: "active",
     created_at: "",
@@ -210,18 +210,18 @@ test("maybeAutoTitleSession：中文消息仍走中文 prompt（行为逐字不�
     fallbackModel: { id: "gpt-5.5" },
   } as never);
   assert.equal(readConversationMeta(9005).title, "压枪节奏诊断");
-  assert.match(captured[0]!.systemPrompt, /你是会话标题生成器/);
-  assert.match(captured[0]!.userContent, /^学员: /);
-  assert.match(captured[0]!.userContent, /\n\n标题:$/);
+  assert.match(captured[0]!.systemPrompt, /You are a session title generator/);
+  assert.match(captured[0]!.userContent, /^Student: /);
+  assert.match(captured[0]!.userContent, /\n\nTitle:$/);
 });
 
-test("sanitizeSessionTitle 剥掉流损坏指纹（█/U+FFFD），剥空则放弃", () => {
-  // 纯块字符/替换符输出：剥空 → null（不产生损坏标题）。
+test("sanitizeSessionTitle strips stream-corruption fingerprints (█/U+FFFD), gives up if stripped to empty", () => {
+  // Output of only block chars/replacement chars: stripped to empty → null (no corrupted title produced).
   assert.equal(sanitizeSessionTitle("\u2588".repeat(24)), null);
   assert.equal(sanitizeSessionTitle("\uFFFD".repeat(24)), null);
   assert.equal(sanitizeSessionTitle("\u2588\uFFFD「压枪节奏诊断」\u2588"), "压枪节奏诊断");
-  // 夹在正文中逐个剥除，其余清洗链（前缀/尾标点）照常生效。
+  // Stripped one by one when embedded in the text; the rest of the sanitizing chain (prefix/trailing punctuation) still applies.
   assert.equal(sanitizeSessionTitle("关于\uFFFD\uFFFD压枪节奏的问题。"), "压枪节奏的问题");
-  // 引擎输出的单个 █ 不再原样上侧栏。
+  // A single █ from the engine no longer goes to the sidebar as-is.
   assert.equal(sanitizeSessionTitle("据枪\u2588稳定性诊断"), "据枪稳定性诊断");
 });

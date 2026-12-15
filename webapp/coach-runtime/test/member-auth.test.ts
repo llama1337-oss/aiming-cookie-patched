@@ -3,11 +3,11 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { join } from "node:path";
 import test from "node:test";
 
-// member-auth 的本地状态（member.json）与 provider 档都落在 DATA_ROOT 下，
-// 每个用例换一个隔离 root；账号服务基址指向本地 stub。
+// member-auth local state (member.json) and provider profiles both live under DATA_ROOT;
+// each test case uses an isolated root; the account service base URL points to a local stub.
 const testRoot = join(process.env.TEMP ?? process.env.TMP ?? ".", `ac-member-auth-${process.pid}-${Date.now()}`);
 process.env.DATA_ROOT = testRoot;
-process.env.AC_ACCOUNTS_BASE_URL = "http://127.0.0.1:1"; // 默认不可达，用例各自改
+process.env.AC_ACCOUNTS_BASE_URL = "http://127.0.0.1:1"; // Unreachable by default; each test case overrides it
 process.env.AC_MEMBER_GATEWAY_BASE_URL = "http://127.0.0.1:1/v1";
 
 const memberAuth = await import("../src/member-auth.ts");
@@ -28,7 +28,7 @@ function writeMemberState(pending: { device_code: string; login_url: string; sta
 
 const JWT = "eyJhbGciOiJIUzI1NiJ9.stub.signature";
 
-/** 账号服务 stub：按路径给 JSON，记录调用次数与完整 URL（供基址断言）。 */
+/** Account service stub: returns JSON by path, records call count and full URL (for base URL assertions). */
 function stubAccounts(routes: Record<string, { status: number; body: unknown }>): {
   calls: string[];
   urls: string[];
@@ -78,9 +78,9 @@ test("exchange rejects a mismatched device_code without touching the network", a
     const result = await memberAuth.exchangeMemberTicket({ ticket: "t".repeat(64), dc: "dc-other" });
     assert.equal(result.ok, false);
     assert.equal(!result.ok && result.code, "dc_mismatch");
-    // §3.3-4：dc 不匹配时不打服务端。
+    // §3.3-4: on dc mismatch, do not hit the server.
     assert.deepEqual(stub.calls, []);
-    // 本地 pending dc 保留（不因一条坏链接被清掉）。
+    // Local pending dc is kept (not cleared because of one bad link).
     assert.equal(memberAuth.loadMemberState().pending?.device_code, "dc-local");
   } finally {
     stub.restore();
@@ -120,7 +120,7 @@ test("exchange stores the JWT in the relay profile and clears the pending device
     const state = memberAuth.loadMemberState();
     assert.equal(state.pending, null);
     assert.ok(state.consumed_tickets.includes(ticket));
-    // 第二轮同 ticket（single-instance 转发 / 浏览器重试）不重复打服务端。
+    // A second round with the same ticket (single-instance forwarding / browser retry) does not hit the server again.
     const replay = await memberAuth.exchangeMemberTicket({ ticket, dc: "dc-abc" });
     assert.equal(!replay.ok && replay.code, "already_consumed");
     assert.equal(stub.calls.filter((path) => path === "/api/device/exchange").length, 1);
@@ -181,10 +181,10 @@ test("fetchMemberMe reads the frozen /api/me schema and accepts the pct floor", 
   }
 });
 
-test("fetchMemberMe passes trial.provisioning through loosely (§3.4 透传补齐)", async () => {
-  // accounts Worker 的 trial 视图带 provisioning（在途试用发货单）；sidecar 不
-  // 透传则前端永远看不到。宽松口径：true/false 原样、非布尔/缺失 = undefined
-  // （fail-open 不注入，前端按 undefined 容错），trial 整体不活跃时恒 null。
+test("fetchMemberMe passes trial.provisioning through loosely (§3.4 pass-through completion)", async () => {
+  // The accounts Worker trial view carries provisioning (in-flight trial order); if the sidecar does not
+  // pass it through, the frontend never sees it. Loose convention: true/false as-is, non-boolean/missing = undefined
+  // (fail-open, not injected; frontend tolerates undefined); always null when the trial is inactive overall.
   const meBody = (provisioning: unknown) => ({
     user: { id: "u1", email: "u1@example.com", name: null },
     member: false,
@@ -222,7 +222,7 @@ test("fetchMemberMe passes trial.provisioning through loosely (§3.4 透传补�
       const trial = result.ok ? result.me.trial : null;
       assert.ok(trial && trial.active === true);
       assert.equal(trial?.provisioning, expected, `provisioning=${String(input)} must map to ${String(expected)}`);
-      // JSON 序列化合同：undefined 不得出现在响应体里（字段缺失而非 null）。
+      // JSON serialization contract: undefined must not appear in the response body (field missing, not null).
       const serialized = JSON.stringify(result.ok ? result.me.trial : null) ?? "";
       assert.equal(serialized.includes('"provisioning"'), expected !== undefined);
     } finally {
@@ -259,7 +259,7 @@ test("fetchMemberMe reports no credential as unauthorized without a network call
 test("testMemberConnection maps 401 to the re-login branch and 5xx to unreachable", async () => {
   resetDataRoot();
   memberAuth.storeMemberJwt(JWT);
-  // 网关 base_url 带 /v1（契约 §0：客户端 AI base_url = .../member，路径透传 /v1/...）。
+  // Gateway base_url includes /v1 (contract §0: client AI base_url = .../member, path passed through as /v1/...).
   for (const [status, code] of [[401, "unauthorized"], [503, "unreachable"]] as const) {
     const stub = stubAccounts({ "/v1/models": { status, body: {} } });
     try {
@@ -274,12 +274,12 @@ test("testMemberConnection maps 401 to the re-login branch and 5xx to unreachabl
 test("testMemberConnection must hit the member gateway, never the relay base", async () => {
   resetDataRoot();
   memberAuth.storeMemberJwt(JWT);
-  // 模拟未注入的打包构建：AC_MEMBER_GATEWAY_BASE_URL 未注入、AC_RELAY_BASE_URL 被
-  // --define 内联为中转站直连地址。历史上 relayBaseUrl() 兜底让连通测试把网关
-  // JWT 打到中转站、恒 401 误报「凭证已失效」——普通测试环境两个 base 同值测不
-  // 出分歧，故此处改写 env 并锁完整 URL（fetch 已被 stub 替换，无真实网络）。
-  // 期望基址 = 网关占位回落（provider-models.ts 常量）：真实域名由打包构建读
-  // infra-urls.local.txt 经 --define 注入，不入库；锁占位基址同时证明没打 relay 内联值。
+  // Simulate an uninjected packaged build: AC_MEMBER_GATEWAY_BASE_URL not injected, AC_RELAY_BASE_URL
+  // inlined via --define as the relay direct URL. Historically the relayBaseUrl() fallback made the connectivity test send the gateway
+  // JWT to the relay, always 401 and falsely reporting “credentials expired” — in normal test envs both bases are equal so the divergence
+  // cannot be detected, so here we rewrite env and lock the full URL (fetch is replaced by the stub, no real network).
+  // Expected base URL = gateway placeholder fallback (provider-models.ts constant): the real domain is read by the packaged build from
+  // infra-urls.local.txt and injected via --define, not committed; locking the placeholder base also proves the relay inline value was not hit.
   const savedGateway = process.env.AC_MEMBER_GATEWAY_BASE_URL;
   const savedRelay = process.env.AC_RELAY_BASE_URL;
   delete process.env.AC_MEMBER_GATEWAY_BASE_URL;
@@ -303,7 +303,7 @@ test("testMemberConnection must hit the member gateway, never the relay base", a
 
 test("logout clears the member credential and promotes a configured BYOK profile", async () => {
   resetDataRoot();
-  // 会员档 + 一个 BYOK 档：会员档在前（首个档案 → 自动成为当前档）。
+  // Membership profile + one BYOK profile: membership profile first (first profile → automatically becomes current).
   const memberId = memberAuth.storeMemberJwt(JWT);
   const store = loadProviderStore();
   const byok = {
@@ -325,7 +325,7 @@ test("logout clears the member credential and promotes a configured BYOK profile
   assert.equal(result.relay_profile_id, memberId);
   assert.equal(result.fallback_profile_id, byok.id);
   assert.equal(memberAuth.storedMemberJwt(), null);
-  // 档本身保留（只是没有凭据）。
+  // The profile itself is kept (just without credentials).
   const after = loadProviderStore();
   assert.ok(after.profiles.some((profile) => profile.id === memberId));
 });
@@ -337,7 +337,7 @@ test("logout with no BYOK reports a null fallback (Coach greys out instead of re
   assert.equal(result.fallback_profile_id, null);
 });
 
-// ── 轮询兜底（1009 野外案：deep-link 被浏览器吞时等待页的自救通道）─────────────
+// ── Polling fallback (1009 field case: recovery channel for the waiting page when the browser swallows the deep link) ─────────────
 
 test("poll returns pending while the site login has not claimed yet, and keeps the pending dc", async () => {
   resetDataRoot();
@@ -348,8 +348,8 @@ test("poll returns pending while the site login has not claimed yet, and keeps t
   try {
     const result = await memberAuth.pollMemberTicket();
     assert.deepEqual(result, { outcome: "pending" });
-    assert.equal(memberAuth.storedMemberJwt(), null, "pending 不得落 JWT");
-    assert.equal(memberAuth.loadMemberState().pending?.device_code, "dc-poll", "pending 保留待用 dc");
+    assert.equal(memberAuth.storedMemberJwt(), null, "pending must not persist a JWT");
+    assert.equal(memberAuth.loadMemberState().pending?.device_code, "dc-poll", "pending keeps the unused dc");
   } finally {
     stub.restore();
   }
@@ -385,22 +385,22 @@ test("poll maps 404/410 to stopped outcomes so the wizard can stop the loop", as
     const result = await memberAuth.pollMemberTicket();
     assert.equal(result.outcome, "stopped");
     assert.equal(result.outcome === "stopped" && result.code, "device_code_invalid");
-    // 1018：终态即清 pending——全局轮询兜底常驻后，死 dc 不清会让每次轮询都出网。
-    assert.equal(memberAuth.loadMemberState().pending, null, "404 终态后 pending 必须清掉");
+    // 1018: clear pending on terminal state — with the global polling fallback always on, an uncleared dead dc makes every poll go to the network.
+    assert.equal(memberAuth.loadMemberState().pending, null, "pending must be cleared after 404 terminal state");
   } finally {
     stub.restore();
   }
-  // pending 已被上一段清掉：后续轮询本地短路 no_pending，不再出网打服务端。
+  // pending was cleared by the previous step: later polls short-circuit locally with no_pending, no more server calls.
   const stubIdle = stubAccounts({});
   try {
     const idle = await memberAuth.pollMemberTicket();
     assert.equal(idle.outcome === "stopped" && idle.code, "no_pending");
-    assert.equal(stubIdle.calls.length, 0, "no_pending 必须本地短路，零网络");
+    assert.equal(stubIdle.calls.length, 0, "no_pending must short-circuit locally, zero network");
   } finally {
     stubIdle.restore();
   }
 
-  // 410 同样清 pending：重置状态后单独验证。
+  // 410 also clears pending: verified separately after resetting state.
   writeMemberState({ device_code: "dc-poll", login_url: "u", started_at: Date.now() });
   const stub410 = stubAccounts({
     "/api/device/poll": { status: 410, body: { error: "ticket expired" } },
@@ -409,7 +409,7 @@ test("poll maps 404/410 to stopped outcomes so the wizard can stop the loop", as
     const result = await memberAuth.pollMemberTicket();
     assert.equal(result.outcome, "stopped");
     assert.equal(result.outcome === "stopped" && result.code, "ticket_expired");
-    assert.equal(memberAuth.loadMemberState().pending, null, "410 终态后 pending 必须清掉");
+    assert.equal(memberAuth.loadMemberState().pending, null, "pending must be cleared after 410 terminal state");
   } finally {
     stub410.restore();
   }
@@ -418,7 +418,7 @@ test("poll maps 404/410 to stopped outcomes so the wizard can stop the loop", as
 test("poll keeps polling on network errors (transient flakiness is the case this saves)", async () => {
   resetDataRoot();
   writeMemberState({ device_code: "dc-poll", login_url: "u", started_at: Date.now() });
-  // stub 不挂 /api/device/poll → fetch 打到不可达基址 → requestJson 抛错
+  // stub does not mount /api/device/poll → fetch hits unreachable base URL → requestJson throws
   const result = await memberAuth.pollMemberTicket();
   assert.equal(result.outcome, "error");
   assert.equal(result.outcome === "error" && result.code, "network_error");

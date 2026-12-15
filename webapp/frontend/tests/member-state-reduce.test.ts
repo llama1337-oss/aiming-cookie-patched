@@ -30,29 +30,29 @@ const unavailable: MemberStatusResponse = {
   ok: false,
   logged_in: true,
   code: "unavailable",
-  message: "账号服务暂时不可达。",
+  message: "Account service is temporarily unreachable.",
 };
 const signedOut: MemberStatusResponse = {
   ok: false,
   logged_in: false,
   code: "unauthorized",
-  message: "尚未登录 Aiming Cookie。",
+  message: "Not signed in to Aiming Cookie.",
 };
 
-test("登录成功：换新 me（reduceMemberStatus 只裁决，不碰缓存）", () => {
+test("Sign-in success: replace me (reduceMemberStatus only decides, never touches the cache)", () => {
   const action = reduceMemberStatus(null, signedIn);
   assert.deepEqual(action, { kind: "signed-in", me: goodMe });
 });
 
-test("账号服务不可达：保留上次值——「未知」绝不渲染成「未登录」（1003 掉登录反馈）", () => {
+test("Account service unreachable: keep last value — “Unknown” must never render as “Not signed in” (1003 lost-login feedback)", () => {
   const kept = reduceMemberStatus(goodMe, unavailable);
   assert.deepEqual(kept, { kind: "unavailable", keep: goodMe });
-  // 冷启动无缓存：keep=null，UI 侧显示不可达/加载，而不是清场后的未登录。
+  // Cold start without cache: keep=null; the UI shows unreachable/loading, not the cleared not-signed-in state.
   const cold = reduceMemberStatus(null, unavailable);
   assert.deepEqual(cold, { kind: "unavailable", keep: null });
 });
 
-test("服务端确定未登录（unauthorized）：才允许清场", () => {
+test("Server confirms not signed in (unauthorized): only then is clearing allowed", () => {
   const action = reduceMemberStatus(goodMe, signedOut);
   assert.deepEqual(action, { kind: "signed-out" });
 });

@@ -12,14 +12,14 @@ import {
 import { MEMBER_EXCHANGED_EVENT } from "./contracts";
 import type { MemberPollResponse } from "./types";
 
-// 1018 野外案回归：deep-link 事件在 OS→webview 最后一跳可能整段丢失（报障
-// 31f899ed：Rust 收到 8/8、JS 处理 0/8）。这里覆盖两件新能力——到达痕迹的
-// 脱敏摘要（票据值不进日志）与轮询兜底的收口语义（done 与 exchange 成功
-// 同形、no_pending 常态不刷屏）。
+// Regression for field case 1018: deep-link events can be dropped entirely on the last OS→webview hop (report
+// 31f899ed: Rust received 8/8, JS handled 0/8). This covers two new capabilities — a redacted summary of arrival traces
+// (ticket values never go into logs) and the wrap-up semantics of the polling fallback (done has the same shape as a successful exchange,
+// and the routine no_pending result does not spam logs).
 
 const LOGIN_URL = "aimingcookie://auth?scene=login&ticket=ticket-secret-value&dc=dc-1234";
 
-/** 轮询响应工厂：只填 settleMemberPollResult 关心的字段。 */
+/** Poll response factory: fills only the fields settleMemberPollResult cares about. */
 function pollResponse(partial: MemberPollResponse): MemberPollResponse {
   return partial;
 }
@@ -38,7 +38,7 @@ function recordingHandlers(): MemberDeepLinkHandlers & {
   };
 }
 
-/** 捕获 console.warn 的 noteMemberDeepLinkEvent 痕迹（含前端环形日志同文）。 */
+/** Captures noteMemberDeepLinkEvent traces from console.warn (same text as the frontend ring log). */
 async function captureNotes(run: () => Promise<void> | void): Promise<string[]> {
   const lines: string[] = [];
   const original = console.warn;
@@ -58,7 +58,7 @@ test("describeMemberDeepLinkUrls summarizes scene/ticket/dc presence without lea
   assert.match(line, /deep-link received \(event\): 2 url\(s\)/);
   assert.match(line, /scene=login ticket=yes dc=yes/);
   assert.match(line, /unparsed/);
-  // 票据与 dc 值一律不落日志（与壳层 Rust 侧 log_deep_link_receipt 同口径）。
+  // Ticket and dc values never go into logs (same convention as log_deep_link_receipt on the Rust shell side).
   assert.doesNotMatch(line, /ticket-secret-value|dc-1234/);
   assert.equal(describeMemberDeepLinkUrls(null, "cold-start"), "deep-link received (cold-start): 0 url(s) []");
 });
@@ -77,7 +77,7 @@ test("settleMemberPollResult stays quiet for the idle no_pending norm", async ()
   const handlers = recordingHandlers();
   const notes = await captureNotes(() =>
     settleMemberPollResult(pollResponse({ outcome: "stopped", code: "no_pending", message: "x" }), handlers));
-  // no_pending 是无登录流时的常态返回（全局 3s 轮询会高频命中），不能刷屏。
+  // no_pending is the normal response when there is no login flow (the global 3s poll hits it often), so it must not spam logs.
   assert.equal(notes.length, 0);
   assert.equal(handlers.refreshed.length, 0);
 });
@@ -91,7 +91,7 @@ test("settleMemberPollResult logs non-idle terminal stops once without refreshin
 });
 
 test("settleMemberPollResult completes login on done: refresh, broadcast, staged-link cleanup", async () => {
-  // 假 window：轮询收尾要清 localStorage 暂存并广播 MEMBER_EXCHANGED_EVENT。
+  // Fake window: poll wrap-up must clear the localStorage stash and broadcast MEMBER_EXCHANGED_EVENT.
   const dispatched: { type: string; member: unknown }[] = [];
   const store = new Map<string, string>();
   const previousWindow = (globalThis as { window?: unknown }).window;
@@ -107,7 +107,7 @@ test("settleMemberPollResult completes login on done: refresh, broadcast, staged
     },
   };
   try {
-    // 预置一条暂存 deep-link（模拟事件被吞后 RC1 暂存的重试残留）。
+    // Pre-seed one stashed deep-link (simulates the retry leftover stashed by RC1 after the event was swallowed).
     stagePendingDeepLink(LOGIN_URL);
     assert.ok(peekPendingDeepLink());
 
@@ -127,10 +127,10 @@ test("settleMemberPollResult completes login on done: refresh, broadcast, staged
       ));
     assert.deepEqual(handlers.refreshed, ["exchanged"]);
     assert.equal(handlers.connectionFailed.length, 0);
-    // 换票已落库：暂存清理 + 成功广播各一次。
+    // Exchange persisted: stash cleared + success broadcast, once each.
     assert.equal(peekPendingDeepLink(), null);
     assert.equal(dispatched.filter((event) => event.type === MEMBER_EXCHANGED_EVENT && event.member === true).length, 1);
-    // 「事件被吞、轮询救回」的野外发生率就靠这行日志度量。
+    // The field rate of “event swallowed, rescued by polling” is measured by this log line.
     assert.equal(notes.filter((line) => line.includes("login completed via poll fallback")).length, 1);
   } finally {
     (globalThis as { window?: unknown }).window = previousWindow;
@@ -149,10 +149,10 @@ test("settleMemberPollResult surfaces connection test failure on done", async ()
         member: true,
         connection_ok: false,
         connection_code: "unreachable",
-        connection_message: "无法连接会员网关。",
+        connection_message: "Unable to connect to the membership gateway.",
       }),
       handlers,
     ));
   assert.deepEqual(handlers.refreshed, ["exchanged"]);
-  assert.deepEqual(handlers.connectionFailed, ["无法连接会员网关。"]);
+  assert.deepEqual(handlers.connectionFailed, ["Unable to connect to the membership gateway."]);
 });

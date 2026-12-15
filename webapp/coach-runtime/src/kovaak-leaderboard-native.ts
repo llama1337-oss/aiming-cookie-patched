@@ -62,7 +62,7 @@ const UNAVAILABLE: NativeKovaakLeaderboardResult = {
   status: "unavailable",
   warning_or_error: {
     code: "kovaak_leaderboard_unavailable",
-    message: "KovaaK 榜单暂时不可用",
+    message: "KovaaK leaderboard is temporarily unavailable",
   },
 };
 
@@ -503,7 +503,7 @@ async function executeLookup(params: AnyDict): Promise<NativeKovaakLeaderboardRe
           status: "failed",
           warning_or_error: {
             code: "scenario_not_found",
-            message: `找不到场景「${(scenarioNameParam as string).slice(0, 80)}」对应的榜单`,
+            message: `No leaderboard found for scenario “${(scenarioNameParam as string).slice(0, 80)}”`,
           },
         };
       }
@@ -515,7 +515,7 @@ async function executeLookup(params: AnyDict): Promise<NativeKovaakLeaderboardRe
           status: "failed",
           warning_or_error: {
             code: "scenario_not_found",
-            message: `找不到 leaderboardId=${leaderboardIdParam} 对应的场景`,
+            message: `No scenario found for leaderboardId=${leaderboardIdParam}`,
           },
         };
       }
@@ -574,7 +574,7 @@ async function executeLookup(params: AnyDict): Promise<NativeKovaakLeaderboardRe
           status: "unavailable",
           warning_or_error: {
             code: "profile_name_unavailable",
-            message: "无法读取该 Steam 主页的显示名，暂时无法在榜单中定位",
+            message: "Unable to read the display name from this Steam profile, so it cannot be located on the leaderboard for now",
           },
         };
       }

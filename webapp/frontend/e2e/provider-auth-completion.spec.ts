@@ -39,7 +39,7 @@ test("settings applies an authorized profile in the open view when other setting
   await account.click();
   await page.route("**/api/calibration-profile", (route) => route.fulfill({ status: 503, json: {} }));
   await page.getByRole("button", { name: /OAuth/ }).click();
-  await page.getByRole("button", { name: /^(Confirm|确认)$/ }).click();
+  await page.getByRole("button", { name: /^(Confirm)$/ }).click();
   await expect(status).toHaveAttribute("data-ready", "true");
   expect(authorizeCount).toEqual(1);
   expect(takeCount).toEqual(1);

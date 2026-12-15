@@ -35,10 +35,10 @@ test("navigation.open video_time ui_event reaches the run event stream", async (
         },
       }], "toolUse");
     }
-    return streamAssistant([{ type: "text", text: "已打开视频讲解。" }], "stop");
+    return streamAssistant([{ type: "text", text: "Opened the video walkthrough." }], "stop");
   };
 
-  const run = createAgentRun("ui-event-owner", "请打开视频讲解", { sessionId: 51, streamFn });
+  const run = createAgentRun("ui-event-owner", "Please open the video walkthrough", { sessionId: 51, streamFn });
   await waitForTask(run.run_ref);
 
   const final = getAgentRun("ui-event-owner", run.run_ref);

@@ -24,7 +24,7 @@ test("task presentation maps machine codes to Chinese and ignores backend Englis
     input_mode: "input_native",
     analysis_type: "flicking",
     run_ref: "run:1",
-    presentation_label: "1wall 6targets | 训练：2026-07-25T00:00:00Z | 分析：分析尚未完成",
+    presentation_label: "1wall 6targets | Training: 2026-07-25T00:00:00Z | Analysis: analysis not finished yet",
     training_at: "2026-07-25T00:00:00Z",
     analysis_completed_at: null,
     failure: null,
@@ -78,7 +78,7 @@ test("record labels include scenario and available timestamps without exposing t
 
 test("presentRecordLabel titleOnly keeps History row titles to the sanitized scenario name", () => {
   assert.equal(presentRecordLabel({ scenario: "1wall6targets", titleOnly: true }), "1wall6targets");
-  // 与默认行为同一套场景名净化：路径等可疑值不进标题。
+  // Same scenario-name sanitization as the default behavior: suspicious values such as paths do not go into the title.
   assert.equal(presentRecordLabel({ scenario: "C:\\Users\\private\\stats.csv", titleOnly: true }), translate("zh-CN", "analysis.scenario.unnamed"));
 });
 

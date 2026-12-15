@@ -1,9 +1,9 @@
-// D15 一次性 e2e：runCoachTurn 生产路径（无 streamFn → wrap 分支）全链验证。
-// 场景 A：正常路径——自定义 provider 指向本地 mock OpenAI 端点，对话成功且
-//         DATA_ROOT/coach-error.log 零 netprobe 行（首选成功零介入）。
-// 场景 B：故障注入——base_url 指向必死端口，期待 network_transient + retryable
-//         + coach-error.log 出现 [netprobe] rescue_fail 行（涛形态复现+修复行为）。
-// 运行：DATA_ROOT=<tmp> PI_SOURCE_DIR=... tsx/loader node 本文件。
+// D15 one-off e2e: full-chain verification of the runCoachTurn production path (no streamFn → wrap branch).
+// Scenario A: normal path — custom provider points at a local mock OpenAI endpoint; the chat succeeds and
+//         DATA_ROOT/coach-error.log has zero netprobe lines (primary succeeds with zero intervention).
+// Scenario B: fault injection — base_url points at a dead port; expect network_transient + retryable
+//         + a [netprobe] rescue_fail line in coach-error.log (reproduces Tao's failure pattern + the fix behavior).
+// Run: DATA_ROOT=<tmp> PI_SOURCE_DIR=... tsx/loader node this file.
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { appendFileSync, existsSync, mkdtempSync, readFileSync } from "node:fs";
@@ -27,7 +27,7 @@ const mock = createServer((req, res) => {
     mockHits++;
     sse(res, [
       { id: "cmpl-1", object: "chat.completion.chunk", created: 1, model: "mock-model", choices: [{ index: 0, delta: { role: "assistant", content: "" } }] },
-      { id: "cmpl-1", object: "chat.completion.chunk", created: 1, model: "mock-model", choices: [{ index: 0, delta: { content: "OK，链路通。" } }] },
+      { id: "cmpl-1", object: "chat.completion.chunk", created: 1, model: "mock-model", choices: [{ index: 0, delta: { content: "OK, the link works." } }] },
       { id: "cmpl-1", object: "chat.completion.chunk", created: 1, model: "mock-model", choices: [{ index: 0, delta: {}, finish_reason: "stop" }] },
     ]);
     return;
@@ -37,12 +37,12 @@ const mock = createServer((req, res) => {
 await new Promise<void>((r) => mock.listen(0, "127.0.0.1", r));
 const mockPort = (mock.address() as { port: number }).port;
 
-// ── 场景 A：正常路径（生产 wrap 分支 + 首选成功）────────────────────────────
+// ── Scenario A: normal path (production wrap branch + primary succeeds) ────────────────────────────
 const okTurn = await runCoachTurn({
   schema_version: COACH_RUNTIME_TURN_SCHEMA_V1,
   run_id: "d15-normal",
   user_id: "d15",
-  messages: [{ role: "user", content: "连通性验证，收到请说 OK" }],
+  messages: [{ role: "user", content: "Connectivity check, reply OK if you receive this" }],
   analysis_summary: null,
   model: {
     kind: "custom_openai_compatible",
@@ -61,7 +61,7 @@ const logA = existsSync(logPath) ? readFileSync(logPath, "utf8") : "";
 assert.ok(!logA.includes("[netprobe]"), "normal path must not emit netprobe lines");
 console.log(`A PASS: reply=${JSON.stringify(okTurn.reply)} mockHits=${mockHits} netprobeLines=0`);
 
-// ── 场景 B：必死端口（涛形态）───────────────────────────────────────────────
+// ── Scenario B: dead port (Tao's failure pattern) ───────────────────────────────────────────────
 const deadTurn = await runCoachTurn({
   schema_version: COACH_RUNTIME_TURN_SCHEMA_V1,
   run_id: "d15-dead",

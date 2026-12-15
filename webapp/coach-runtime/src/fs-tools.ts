@@ -63,7 +63,7 @@ function dispatchAnalysisRead(analysisId: number, subject: boolean): void {
  * `subject: true` marks discussion-subject engagement (the analysis the user
  * asked about, one the turn created, or one whose video evidence was opened);
  * only subject engagement joins the discussion bar. Reference reads such as
- * history comparison stay `subject: false` so they do not pollute 本次讨论.
+ * history comparison stay `subject: false` so they do not pollute “This discussion”.
  */
 export function reportAnalysisRead(analysisId: number, subject = false): void {
   dispatchAnalysisRead(analysisId, subject);
@@ -94,12 +94,12 @@ function notifyAnalysisRead(path: string): void {
   dispatchAnalysisRead(Number(match[1]));
 }
 
-// ── Skill 调用通知（与 analysis-read 同款管线）──────────────────────────
+// ── Skill invocation notification (same pipeline as analysis-read) ──────────────────────────
 //
-// 系统提示词的 available_skills 块给每个技能 SKILL.md 的绝对路径，模型
-// "调用技能"的实际动作就是 read 该文件（Pi 无显式 skill 工具）。这里在
-// read 包装层识别 skills/<name>/SKILL.md 路径并派发，turn 层转成
-// tool_events 里的 {type:"skill"} 工作事件。
+// The system prompt's available_skills block gives each skill's absolute SKILL.md path; the model's
+// actual "invoke skill" action is to read that file (Pi has no explicit skill tool). Here, in
+// the read wrapper layer, we detect skills/<name>/SKILL.md paths and dispatch; the turn layer converts them into
+// {type:"skill"} work events in tool_events.
 const SKILL_FILE_PATTERN = /(?:^|[\\/])skills[\\/]([^\\/]+)[\\/]SKILL\.md$/i;
 
 const skillReadScope = new AsyncLocalStorage<Set<(skillName: string) => void>>();
@@ -139,13 +139,13 @@ async function loadTools() {
 }
 
 /**
- * read: pi 原版（2000 行/50KB 截断、offset/limit 分页、图片支持）+ Coach 层
- * 注入 readFile 操作以触发 analysis-read 通知——原版 resolve 完路径后才读，
- * 这里拿到的一定是绝对路径。
+ * read: stock pi (2000-line/50KB truncation, offset/limit paging, image support) + the Coach layer
+ * injects a readFile operation to trigger analysis-read notifications. Stock pi resolves the path before reading,
+ * so the path received here is always absolute.
  */
 export async function createReadTool(cwd: string) {
   const { createReadTool: create } = await loadTools();
-  // operations 是整体替换不是合并——必须把默认的 access/detectImageMimeType 一起带上。
+  // operations replaces wholesale rather than merging, so the default access/detectImageMimeType must be carried along too.
   return create(cwd, {
     operations: {
       access: (absolutePath: string) => fsAccess(absolutePath, constants.R_OK),
@@ -170,9 +170,9 @@ export async function createLsTool(cwd: string) {
     ...inner,
     async execute(id: string, args: { path?: string } | undefined, signal?: AbortSignal) {
       const result = await inner.execute(id, args, signal);
-      // 旧版 Coach ls 在列目录成功后上报 analysis-read——Coach"列出
-      // analyses/N 目录"也是一次分析读取，讨论列表与 @time 链依赖它；
-      // pi 原版直通没有这一步，这里补回（2026-09-06 重构回归修复）。
+      // The old Coach ls reported analysis-read after successfully listing a directory: the Coach "listing
+      // the analyses/N directory" also counts as an analysis read, and the discussion list and @time links depend on it;
+      // stock pi passthrough lacks this step, so it is restored here (2026-09-06 refactor regression fix).
       try {
         notifyAnalysisRead(resolveToCwd(args?.path || ".", cwd));
       } catch {

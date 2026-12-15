@@ -8,9 +8,9 @@ import { Panel } from "@/ui/primitives";
 
 const COPY = {
   "zh-CN": {
-    title: "关闭窗口时隐藏到系统托盘",
-    description: "启用后，关闭主窗口会让 Aiming Cookie 继续在后台运行，采集与收尾任务也会继续。可从托盘菜单重新打开窗口或退出应用。",
-    error: "无法应用托盘设置，请重试。",
+    title: "Close to the system tray",
+    description: "When enabled, closing the main window keeps Aiming Cookie running in the background, including capture and cleanup. Use the tray menu to reopen the window or exit the app.",
+    error: "Could not apply the tray setting. Try again.",
   },
   "en-US": {
     title: "Close to the system tray",

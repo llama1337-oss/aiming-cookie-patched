@@ -42,9 +42,9 @@ export function ownerIdFromRequest(req: http.IncomingMessage): string {
 }
 
 /**
- * B0 locale 管道：请求级 X-Locale 头（与 ownerIdFromRequest 同构）。默认
- * zh-CN，非法值回落——与前端 lib/i18n normalizeLocale、Python 侧
- * normalize_locale_header 保持同一口径。纯管道，本波不接消费方。
+ * B0 locale pipeline: request-level X-Locale header (same shape as ownerIdFromRequest). Defaults
+ * to zh-CN; invalid values fall back — same convention as frontend lib/i18n normalizeLocale and the Python-side
+ * normalize_locale_header. Pure pipeline; no consumers wired up in this wave.
  */
 export function localeFromRequest(req: http.IncomingMessage): "zh-CN" | "en-US" {
   return req.headers["x-locale"] === "en-US" ? "en-US" : "zh-CN";
@@ -71,10 +71,10 @@ interface SessionOut {
   updated_at: string;
   message_count: number;
   last_message_preview: string | null;
-  /** 首轮已落盘但模型命名尚未生成（前端据此安排一次延迟补刷）。 */
+  /** First turn is persisted but the model-generated name is not ready yet (frontend schedules one delayed refresh). */
   title_pending?: boolean;
   analysis_session_ids: number[];
-  /** Non-subject deep-read analyses (@time-link fallback; NOT 本次讨论). */
+  /** Non-subject deep-read analyses (@time-link fallback; NOT discussed this time). */
   deep_read_analysis_session_ids: number[];
 }
 
@@ -85,11 +85,11 @@ function shapeSession(
   messages: SessionMessage[],
 ): SessionOut {
   const lastEntry = messages[messages.length - 1];
-  // 侧栏预览向前找最后一条有正文的：末尾的 stopped 空标记不充当预览。
+  // Sidebar preview searches backward for the last message with body text: a trailing empty stopped marker does not serve as preview.
   const lastVisible = [...messages].reverse().find((message) => message.content.trim().length > 0);
   const title = deriveConversationTitle(messages, meta);
   const updatedAt = lastEntry ? lastEntry.timestamp : meta.updated_at;
-  // 首轮已发生但 auto 命名还没落库（异步生成中）→ 前端安排一次延迟补刷
+  // First turn happened but the auto name is not persisted yet (generating async) → frontend schedules one delayed refresh
   const titlePending = !meta.title_source && messages.some((message) => message.role === "user");
   return {
     id,
@@ -109,12 +109,12 @@ function shapeSession(
 }
 
 /**
- * 侧栏预览不得漏出 openui DSL。只对确含 UI 区段的 assistant 消息走分流器
- * 取 text 段；其余消息保持原来的原文 preview 口径，零行为变化。
+ * Sidebar preview must not leak openui DSL. Only assistant messages that actually contain UI sections go through the splitter
+ * to take the text segment; all other messages keep the original raw-text preview convention, zero behavior change.
  */
 function previewForMessage(message: SessionMessage): string {
   if (message.role !== "assistant") return message.content.slice(0, 240);
-  // 快速路径：绝大多数消息根本没有 UI 区段（相似标识会走下面的真实分流判定）。
+  // Fast path: the vast majority of messages have no UI section at all (look-alike markers go through the real split check below).
   if (!message.content.includes("```openui-lang")) return message.content.slice(0, 240);
   const presentation = splitPresentation(message.content, "completed");
   if (!presentation.segments.some((segment) => segment.kind === "openui")) {
@@ -158,7 +158,7 @@ export async function listCoachSessions(
 export async function createCoachSession(ownerId: string, title?: string): Promise<SessionOut> {
   ensureAppDataDirs();
   const id = nextSessionIdSync();
-  const normalizedTitle = title && title.trim() ? title.trim().slice(0, 120) : "新对话";
+  const normalizedTitle = title && title.trim() ? title.trim().slice(0, 120) : "New chat";
   const now = new Date().toISOString();
   await ensureSession(id);
   const meta: ConversationMeta = {
@@ -186,7 +186,7 @@ export async function updateCoachSession(
     const title = update.title.trim();
     if (!title) throw new CoachDataError(400, "session title cannot be empty");
     meta.title = title.slice(0, 120);
-    // 手动改名后自动命名永不再覆盖（title_source 守卫）。
+    // After a manual rename, auto-naming never overwrites again (title_source guard).
     meta.title_source = "user";
   }
   if (update.status === "archived") {
@@ -199,9 +199,9 @@ export async function updateCoachSession(
 }
 
 /**
- * 挂载顺序台账（1002 串视频修复）：仅 session detail 返回的 analysis_refs，
- * 按 attached_at 升序。升级前的旧 meta 只有并集 id 列表——合成空时间戳 refs，
- * 前端对全无时间的 refs 退回序数近似，旧会话行为不变。
+ * Attach-order ledger (1002 cross-video fix): analysis_refs returned only by session detail,
+ * sorted by attached_at ascending. Old pre-upgrade meta only has a union id list — synthesize refs with empty timestamps;
+ * the frontend falls back to ordinal approximation for refs with no times, so old sessions behave unchanged.
  */
 function analysisRefsFromMeta(meta: ConversationMeta): Array<{ id: number; attached_at: string }> {
   if (meta.analysis_refs?.length) return meta.analysis_refs;
@@ -209,11 +209,11 @@ function analysisRefsFromMeta(meta: ConversationMeta): Array<{ id: number; attac
 }
 
 /**
- * 历史重放的生成状态（§5.3：进程重启打断的未完成内容不得呈现为最终结果）：
- * - assistant 条目自身 stopReason=aborted → stopped；
- * - 紧跟在尾部合成中断标记之前的半截正文 → interrupted（合成标记自身没有
- *   正文，不投影 presentation）；
- * - 其余正常落库的回复 → completed。
+ * Generation status for history replay (§5.3: unfinished content interrupted by a process restart must not appear as a final result):
+ * - assistant entry itself has stopReason=aborted → stopped;
+ * - partial body text immediately before a trailing synthetic interrupt marker → interrupted (the synthetic marker itself has no
+ *   body text and projects no presentation);
+ * - all other normally persisted replies → completed.
  */
 function historyGenerationStatus(entry: SessionMessage, next: SessionMessage | undefined): CoachGenerationStatus {
   if (entry.interrupted) return "interrupted";
@@ -230,12 +230,12 @@ export async function getCoachSessionDetail(
     throw new CoachDataError(404, "Coach session is unavailable");
   }
   const meta = readConversationMeta(sessionId);
-  // 活跃 run 期间，末尾「有工具/思考活动但尚无正文」的 assistant 回合是正常
-  // 进行中的中间态：若照常合成空 stopped 标记，前端刷新会误挂「回答已停止」
-  // 徽标（0915 CDP 真机实测；run 落定后徽标自行消失）。更早回合的真停止
-  // 标记必须保留，故只抑制尾部这一条。内存里有该会话的 run 记录（任意状态）
-  // → 尾部回合在本进程内结束，不算重启打断；无记录（进程死亡清空 Map）→
-  // 合成标记带 interrupted=true，前端据实呈现并给重试。
+  // During an active run, a trailing assistant turn that “has tool/thinking activity but no body text yet” is a normal
+  // in-progress intermediate state: synthesizing an empty stopped marker as usual would make a frontend refresh wrongly show the “Answer stopped”
+  // badge (0915 CDP real-device test; badge disappears on its own once the run settles). Real stop markers on earlier turns
+  // must be kept, so only this trailing one is suppressed. If memory has a run record for this session (any status)
+  // → the trailing turn ended within this process, not a restart interruption; no record (process death cleared the Map) →
+  // synthetic marker carries interrupted=true; frontend shows it as such and offers retry.
   const entries = await readSessionMessagesForUi(sessionId, {
     ...(hasActiveAgentRunForSession(sessionId) ? { suppressTrailingInterruptMarker: true } : {}),
     ...(hasRunRecordForSession(sessionId) ? { trailingTurnInProcess: true } : {}),
@@ -249,8 +249,8 @@ export async function getCoachSessionDetail(
     legacy_session_id: null,
     ...(entry.stopped ? { stopped: true } : {}),
     ...(entry.interrupted ? { interrupted: true } : {}),
-    // coach_presentation.v1 历史重放：从 JSONL 原文用同一分流器现算，
-    // 旧消息零迁移；旧前端忽略此字段照旧渲染 content。
+    // coach_presentation.v1 history replay: computed on the fly from raw JSONL with the same splitter,
+    // zero migration for old messages; old frontends ignore this field and render content as before.
     ...(entry.role === "assistant" && entry.content.trim()
       ? {
           presentation: splitPresentation(entry.content, historyGenerationStatus(entry, entries[index + 1]), {
@@ -265,10 +265,10 @@ export async function getCoachSessionDetail(
 }
 
 /**
- * 编辑重发截断（digests §11 item 7）：把会话可见消息截到前 `keepMessages`
- * 条，返回截断后的完整 session detail 供前端一次刷新。
- * 活跃 run 会继续向同一 JSONL 追加——先拒绝（409 session_busy），
- * 由前端在 run 结束后重试。
+ * Edit-and-resend truncation (digests §11 item 7): truncate the session's visible messages to the first `keepMessages`
+ * entries and return the full truncated session detail so the frontend can refresh once.
+ * An active run would keep appending to the same JSONL — reject first (409 session_busy);
+ * the frontend retries after the run ends.
  */
 export async function truncateCoachSession(
   ownerId: string,
@@ -302,21 +302,21 @@ export async function deleteCoachSession(ownerId: string, sessionId: number): Pr
 }
 
 // ---------------------------------------------------------------------------
-// Usage records（「调用记录」：本机 Coach AI 调用逐笔明细 + 本月汇总）
+// Usage records (“Usage records”: per-call details of local Coach AI calls + this month's summary)
 // ---------------------------------------------------------------------------
 
-/** 记录条数上限的服务端 clamp 口径（唯一事实源）。 */
+/** Server-side clamp convention for the record count limit (single source of truth). */
 export const USAGE_RECORDS_DEFAULT_LIMIT = 50;
 export const USAGE_RECORDS_MAX_LIMIT = 200;
 
-/** 单笔调用（一条带 usage 的 assistant 消息）；字段全 snake_case 与其它端点一致。 */
+/** A single call (one assistant message with usage); all fields snake_case, consistent with other endpoints. */
 interface UsageRecordOut {
   session_id: number;
   session_title: string | null;
   model: string | null;
   provider: string | null;
   timestamp: string;
-  /** null = provider 没报这个数（0 是真实计量）；前端展示时按 0 兜底。 */
+  /** null = provider did not report this number (0 is a real measurement); frontend falls back to 0 when displaying. */
   usage: {
     input: number | null;
     output: number | null;
@@ -330,13 +330,13 @@ interface UsageRecordOut {
 export interface CoachUsageRecordsOut {
   generated_at: string;
   month: {
-    /** 本地时区当月键，形如 "2026-09"。 */
+    /** Local-timezone current month key, e.g. "2026-09". */
     key: string;
     count: number;
     input_tokens: number;
     output_tokens: number;
     cache_read_tokens: number;
-    /** cache_read/(input+cache_read) 的比例（0..1）；分母为 0（无计量可算）时 null。 */
+    /** Ratio cache_read/(input+cache_read) (0..1); null when the denominator is 0 (nothing measured). */
     cache_hit_rate: number | null;
   };
   records: UsageRecordOut[];
@@ -346,7 +346,7 @@ function usageNumber(value: unknown): number | null {
   return typeof value === "number" && Number.isFinite(value) ? value : null;
 }
 
-/** 本地时区月份键（跨时区不串月：按机器本地日历算，不按 UTC）。 */
+/** Local-timezone month key (no month bleed across timezones: computed from the machine's local calendar, not UTC). */
 function localMonthKey(date: Date): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
 }
@@ -356,16 +356,16 @@ function clampUsageLimit(limit: number | undefined): number {
   return Math.min(USAGE_RECORDS_MAX_LIMIT, Math.max(1, Math.trunc(limit)));
 }
 
-/** 会话标题 → 记录标题。readConversationMeta 对「从未命名」的会话返回兜底标题
- *  「新对话」（meta 缺失或标题为空时都是它），那不是真实命名——按 null 返回，
- *  由前端用自己的 i18n 兜底（否则 en-US 界面会漏出中文）。 */
+/** Session title → record title. readConversationMeta returns the fallback title
+ *  “New chat” for never-named sessions (both when meta is missing and when the title is empty); that is not a real name — return null
+ *  and let the frontend fall back to its own i18n (otherwise an en-US UI would leak a raw sentinel). */
 function usageRecordTitle(title: unknown): string | null {
   if (typeof title !== "string") return null;
   const trimmed = title.trim();
-  return trimmed && trimmed !== "新对话" ? trimmed : null;
+  return trimmed && trimmed !== "New chat" ? trimmed : null;
 }
 
-/** 单条 message 条目 → 调用记录；不是「带 usage 的 assistant 消息」时回 null。 */
+/** Single message entry → usage record; returns null when it is not an “assistant message with usage”. */
 function usageRecordFromEntry(
   sessionId: number,
   sessionTitle: string | null,
@@ -394,34 +394,34 @@ function usageRecordFromEntry(
 }
 
 /**
- * 摊平本机全部 Pi 会话里 assistant 消息自带的 model/provider/usage，供用户中心
- * 「调用记录」卡展示逐笔明细与本月汇总（用户中心线框）。
+ * Flattens the model/provider/usage carried by assistant messages across all local Pi sessions, for the user center
+ * “Usage records” card showing per-call details and this month's summary (user center wireframe).
  *
- * 口径：
- * - 纯本地 JSONL 直读，不依赖任何服务端：断网、未登录、BYOK 都照常可用，
- *   也不产生任何上传；
- * - usage 字段缺失记 null（provider 没报 ≠ 0）；本月合计把 null 当 0 计入；
- * - 列表按 timestamp 降序后截前 limit 条，本月汇总统计全部记录（不受截断影响）；
- * - 单个会话读取失败（文件损坏/已删除）只跳过它，不让一个坏文件拖垮整张列表；
- * - 只统计**活跃分支**：从文件最后一行沿 parentId 回溯到根（与 pi Session 的
- *   leaf 语义一致）——编辑重发截断留下的孤儿行留在文件里但不计入，否则截断
- *   过的调用会被重复统计。
+ * Conventions:
+ * - Reads local JSONL directly, no server dependency: works offline, logged out, and with BYOK,
+ *   and uploads nothing;
+ * - missing usage fields are recorded as null (provider not reporting ≠ 0); monthly totals count null as 0;
+ * - list is sorted by timestamp descending then truncated to limit; monthly summary counts all records (unaffected by truncation);
+ * - a single session failing to read (corrupt/deleted file) is just skipped, so one bad file does not take down the whole list;
+ * - only the **active branch** is counted: walk from the file's last line back along parentId to the root (consistent with pi Session's
+ *   leaf semantics) — orphan lines left by edit-and-resend truncation stay in the file but are not counted, otherwise truncated
+ *   calls would be double-counted.
  *
- * 性能注记（0928 真机）：此前经 openSession()+getBranch() 逐会话读取，190 个
- * 文件实测 12.5s/次且无缓存，用户中心打开后卡片空等十几秒。改为直读文件 +
- * 行级 JSON.parse（"usage" 子串预筛），避免为每个会话构建完整 pi Session——
- * 同数据规模实测 364ms。若未来退化到秒级，须回到缓存/增量方案而不是再调参。
+ * Performance note (0928 real device): previously read per session via openSession()+getBranch(); 190
+ * files measured 12.5s per call with no cache, so the card sat empty for over ten seconds after opening the user center. Switched to direct file reads +
+ * line-level JSON.parse ("usage" substring prefilter), avoiding building a full pi Session per session —
+ * measured 364ms at the same data scale. If this ever regresses to seconds, go back to a cache/incremental approach rather than tuning again.
  *
- * 统计口径（0928 复核）：只走活跃分支的原始条目（从最后一行沿 parentId 回溯），
- * 比旧 getBranch 视图**多**计 pi compaction 折叠进摘要的历史调用——那些调用
- * 真实消耗过额度，账单口径应当计入（实测差 126 条/9 月，全部在 1 号主会话）。
+ * Counting convention (0928 review): only raw entries on the active branch (walked back from the last line along parentId),
+ * which counts **more** than the old getBranch view: historical calls folded into summaries by pi compaction — those calls
+ * really consumed quota, so billing should include them (measured difference: 126 entries in Sept, all in main session #1).
  */
 export async function listCoachUsageRecords(limit?: number): Promise<CoachUsageRecordsOut> {
   ensureAppDataDirs();
   const bounded = clampUsageLimit(limit);
 
-  // 枚举会话文件：--coach--/ 下的 pi 命名（{时间戳}_{id}.jsonl）优先，legacy 根
-  // 目录 {id}.jsonl 兜底；同一 id 只取一份（pi 布局优先于 legacy）。
+  // Enumerate session files: pi naming under --coach--/ ({timestamp}_{id}.jsonl) takes priority, legacy root
+  // directory {id}.jsonl as fallback; only one file per id (pi layout takes priority over legacy).
   const dir = getConversationsDir();
   const coachDir = join(dir, `--${SESSION_CWD}--`);
   const files: Array<{ path: string; id: number }> = [];
@@ -447,10 +447,10 @@ export async function listCoachUsageRecords(limit?: number): Promise<CoachUsageR
     try {
       content = readFileSync(filePath, "utf8");
     } catch {
-      continue; // 坏会话文件：跳过该会话，其余记录照常
+      continue; // Bad session file: skip this session, other records proceed normally
     }
-    // 活跃分支重建：id → 条目 表 + 从最后一行沿 parentId 走到根。中途断链
-    //（parentId 指向的行损坏/缺失）自然停在断点，环状引用由已访问集合兜底。
+    // Active branch reconstruction: id → entry map + walk from the last line along parentId to the root. A broken link midway
+    // (line referenced by parentId corrupt/missing) naturally stops at the break; cyclic references are guarded by the visited set.
     const byId = new Map<string, { entry: Record<string, unknown>; parent: string | null; raw: string }>();
     let lastId: string | null = null;
     for (const line of content.split("\n")) {
@@ -459,7 +459,7 @@ export async function listCoachUsageRecords(limit?: number): Promise<CoachUsageR
       try {
         entry = JSON.parse(line);
       } catch {
-        continue; // 损坏行：跳过
+        continue; // Corrupt line: skip
       }
       if (!isRecord(entry) || typeof entry.id !== "string") continue;
       byId.set(entry.id, {
@@ -469,7 +469,7 @@ export async function listCoachUsageRecords(limit?: number): Promise<CoachUsageR
       });
       lastId = entry.id;
     }
-    if (lastId === null) continue; // 全文件无有效条目
+    if (lastId === null) continue; // No valid entries in the whole file
     const branchIds = new Set<string>();
     let cursor: string | null = lastId;
     while (cursor !== null && byId.has(cursor) && !branchIds.has(cursor)) {
@@ -481,7 +481,7 @@ export async function listCoachUsageRecords(limit?: number): Promise<CoachUsageR
     const title = usageRecordTitle(meta.title);
     for (const entryId of branchIds) {
       const item = byId.get(entryId)!;
-      // 预筛用原始行：带 usage 的 assistant 条目必含这两个子串，绝大多数行免判断。
+      // Raw line for prefilter: assistant entries with usage always contain both substrings, so most lines skip parsing.
       if (!item.raw.includes('"assistant"') || !item.raw.includes('"usage"')) continue;
       const record = usageRecordFromEntry(id, title, item.entry);
       if (record) records.push(record);

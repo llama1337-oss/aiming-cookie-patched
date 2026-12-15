@@ -100,7 +100,7 @@ export async function executeIntroNative(
   signal?: AbortSignal,
 ): Promise<IntroNativeResult> {
   const config = getPythonBackendConfig();
-  if (!config) return unavailable("Python 后端未就绪，暂时读不到本地数据");
+  if (!config) return unavailable("Python backend is not ready yet; local data is temporarily unavailable");
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
     "X-Aiming-Cookie-Desktop-Token": config.token,

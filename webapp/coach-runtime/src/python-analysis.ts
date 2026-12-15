@@ -271,7 +271,7 @@ export async function executeNativeScenarioEvidence(
     const runId = parseRunRef(params.run_ref);
     const config = getPythonBackendConfig();
     if (!config) {
-      throw new PythonAnalysisError("python_backend_unavailable", "Python 分析后端未就绪，请稍后重试");
+      throw new PythonAnalysisError("python_backend_unavailable", "Python analysis backend is not ready, please try again later");
     }
     const response = await fetch(
       `${config.baseUrl}/api/kovaak-runs/${runId}/scenario-evidence`,
@@ -333,7 +333,7 @@ export async function executeNativePythonAnalysis(
     const runId = parseRunRef(params.run_ref);
     const config = getPythonBackendConfig();
     if (!config) {
-      throw new PythonAnalysisError("python_backend_unavailable", "Python 分析后端未就绪，请稍后重试");
+      throw new PythonAnalysisError("python_backend_unavailable", "Python analysis backend is not ready, please try again later");
     }
     const priorDone = readRunDoneAnalyses(runId);
     const sessionId = await triggerAnalysis(runId, config, params, idempotencyKey, locale, signal);
@@ -350,7 +350,7 @@ export async function executeNativePythonAnalysis(
         result_ref: `analysis:${sessionId}`,
         warning_or_error: {
           code: typeof outcome.error?.code === "string" ? outcome.error.code : "analysis_failed",
-          message: typeof outcome.error?.message === "string" ? outcome.error.message : "分析失败",
+          message: typeof outcome.error?.message === "string" ? outcome.error.message : "Analysis failed",
         },
       };
     }
@@ -372,8 +372,8 @@ export async function executeNativePythonAnalysis(
           attempts: outcome.attempts,
           elapsed_seconds: outcome.elapsed_seconds,
           guidance:
-            `分析仍在后台进行（阶段：${phaseLabel}，已 ${minutes} 分钟）；` +
-            "请把当前阶段与耗时告诉用户，不要继续阻塞等待。",
+            `Analysis is still running in the background (phase: ${phaseLabel}, ${minutes} min elapsed); ` +
+            "Tell the user the current phase and elapsed time; do not keep blocking and waiting.",
         },
       };
     }
@@ -390,7 +390,7 @@ export async function executeNativePythonAnalysis(
           analysis_status: "done",
           overview_ready: false,
           task_phase: "publishing_overview",
-          guidance: "分析已完成，但结果索引文件尚未就绪，当前无法下钻读取；请稍后重试。",
+          guidance: "Analysis is complete, but the result index file is not ready yet, so drill-down reads are unavailable for now; please try again later.",
         },
       };
     }
@@ -409,10 +409,10 @@ export async function executeNativePythonAnalysis(
           `limitations=${JSON.stringify(reused.limitations)}`,
       );
       doneResult.guidance =
-        "该局已有已完成的分析，直接按现有结果讲解即可。" +
-        "用户明确要求重新分析时，先向用户确认，再调用 analysis.create_from_run " +
-        "并传 force: true（会产出新 session，旧结果保留为历史）。" +
-        "不要向用户解释分析内部的数据完整度状态。";
+        "This run already has a completed analysis; explain it directly from the existing results. " +
+        "If the user explicitly asks for re-analysis, confirm with the user first, then call analysis.create_from_run " +
+        "with force: true (this produces a new session; old results are kept as history). " +
+        "Do not explain the internal data completeness status of the analysis to the user.";
     }
     return {
       status: "succeeded",

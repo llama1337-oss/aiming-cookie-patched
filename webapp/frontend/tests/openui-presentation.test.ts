@@ -66,19 +66,19 @@ function draftShape(drafts: ReturnType<typeof splitOpenUISegments>) {
   );
 }
 
-test("分流器对全部 10 个冻结 fixture 逐字产出 expected_segments", async () => {
+test("Splitter produces expected_segments verbatim for all 10 frozen fixtures", async () => {
   const fixtures = await readFixtures();
   assert.equal(fixtures.length, 10);
   for (const fixture of fixtures) {
     assert.deepEqual(
       draftShape(splitOpenUISegments(fixture.input)),
       fixture.expected_segments,
-      `${fixture.name} 切分与冻结 fixture 不一致`,
+      `${fixture.name} split does not match the frozen fixture`,
     );
   }
 });
 
-test("text 段进入受限 rich-text 解析，openui 段进入同一套 Renderer library", async () => {
+test("text segments go to restricted rich-text parsing; openui segments go to the same Renderer library", async () => {
   const fixtures = await readFixtures();
   const schema = coachOpenUILibrary.toJSONSchema();
   for (const fixture of fixtures) {
@@ -94,7 +94,7 @@ test("text 段进入受限 rich-text 解析，openui 段进入同一套 Renderer
         assert.equal(segment.text, expected.text);
         const nodes = parseRichText(segment.text);
         if (segment.text.trim()) {
-          assert.ok(nodes.length > 0, `${fixture.name} 的 text 段应产生 rich-text 节点`);
+          assert.ok(nodes.length > 0, `${fixture.name} text segments should produce rich-text nodes`);
         }
         continue;
       }
@@ -102,21 +102,21 @@ test("text 段进入受限 rich-text 解析，openui 段进入同一套 Renderer
         assert.equal(segment.source, expected.source);
         assert.equal(segment.library_id, COACH_OPENUI_LIBRARY_ID);
         assert.equal(segment.library_version, COACH_OPENUI_LIBRARY_VERSION);
-        // 与 Renderer 使用同一 library schema：合法区段必须解析出 root。
+        // Uses the same library schema as Renderer: a valid section must parse a root.
         const parsed = createStreamingParser(schema, coachOpenUILibrary.root).set(
           segment.source,
           fixture.generation_status !== "streaming",
         );
-        assert.ok(parsed?.root, `${fixture.name} 的 openui 段未解析出 root`);
+        assert.ok(parsed?.root, `${fixture.name} openui segment did not parse a root`);
         if (fixture.generation_status === "completed") {
-          assert.deepEqual(parsed?.meta.errors ?? [], [], `${fixture.name} 不应有解析错误`);
+          assert.deepEqual(parsed?.meta.errors ?? [], [], `${fixture.name} should have no parse errors`);
         }
       }
     }
   }
 });
 
-test("SSR 冒烟：合法 openui 段渲染为真实 DOM，text 段保留且不展示裸 DSL", async () => {
+test("SSR smoke: valid openui segments render to real DOM; text segments are kept and raw DSL is not shown", async () => {
   const fixtures = await readFixtures();
   const render = (fixture: Fixture): string =>
     renderToStaticMarkup(
@@ -132,14 +132,14 @@ test("SSR 冒烟：合法 openui 段渲染为真实 DOM，text 段保留且不�
   assert.match(prose, /coach-openui-root/);
   assert.match(prose, /openui-card/);
   assert.match(prose, /openui-bar-chart/);
-  assert.match(prose, /这局过早点火占了失误的近一半/);
-  assert.match(prose, /所以下一步只练一件事/);
+  assert.match(prose, /firing too early accounted for nearly half of the mistakes/);
+  assert.match(prose, /So the next step is to practice just one thing/);
   assert.doesNotMatch(prose, /root = Card/);
   assert.doesNotMatch(prose, /```openui-lang/);
 
   const plain = render(fixtures.find((fixture) => fixture.name === "plain-text-only")!);
   assert.doesNotMatch(plain, /coach-openui-root/);
-  assert.match(plain, /回看/);
+  assert.match(plain, /[Rr]eplay/);
 
   const streaming = render(
     fixtures.find((fixture) => fixture.name === "streaming-unclosed-fence")!,
@@ -149,7 +149,7 @@ test("SSR 冒烟：合法 openui 段渲染为真实 DOM，text 段保留且不�
   assert.doesNotMatch(streaming, /```openui-lang/);
 });
 
-test("SSR 冒烟：DSL 字符串里的恶意 HTML 按文本转义，不生成 script/img/iframe", async () => {
+test("SSR smoke: malicious HTML in DSL strings is escaped as text; no script/img/iframe generated", async () => {
   const fixtures = await readFixtures();
   const hostile = fixtures.find((fixture) => fixture.name === "dsl-with-hostile-chars")!;
   const html = renderToStaticMarkup(
@@ -157,7 +157,7 @@ test("SSR 冒烟：DSL 字符串里的恶意 HTML 按文本转义，不生成 sc
       presentation: presentationFromText(hostile.input, { messageId: hostile.name }),
     }),
   );
-  assert.match(html, /口径提醒/);
+  assert.match(html, /Convention reminder/);
   assert.match(html, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
   assert.doesNotMatch(html, /<script[\s>]/i);
   assert.doesNotMatch(html, /<iframe[\s>]/i);
@@ -165,7 +165,7 @@ test("SSR 冒烟：DSL 字符串里的恶意 HTML 按文本转义，不生成 sc
   assert.doesNotMatch(html, /root = Card/);
 });
 
-test("SSR 失败呈现：预算/不支持 library 显示 cause 文案且不展示 DSL", () => {
+test("SSR failure display: budget/unsupported library shows cause copy and no DSL", () => {
   const longSource = `root = Stack([])\n${"x".repeat(MAX_OPENUI_SEGMENT_BYTES + 1)}`;
   const budget = renderToStaticMarkup(
     createElement(CoachPresentationText, {
@@ -187,7 +187,7 @@ test("SSR 失败呈现：预算/不支持 library 显示 cause 文案且不展�
       },
     }),
   );
-  assert.match(budget, /图表内容超出展示预算/);
+  assert.match(budget, /The chart exceeded the display budget/);
   assert.doesNotMatch(budget, /root = Stack/);
   assert.doesNotMatch(budget, /x{100}/);
 
@@ -211,14 +211,14 @@ test("SSR 失败呈现：预算/不支持 library 显示 cause 文案且不展�
       },
     }),
   );
-  assert.match(unsupported, /图表版本不受支持/);
+  assert.match(unsupported, /chart version is not supported/);
   assert.doesNotMatch(unsupported, /root = Card/);
 });
 
-test("sidecar 预算降级成 text 时也不展示裸 DSL", () => {
+test("No raw DSL shown when sidecar budget falls back to text", () => {
   assert.equal(looksLikeOpenUIDSL('root = Stack([])\nt = TextContent("hi")'), true);
   assert.equal(looksLikeOpenUIDSL('Stack([TextContent("hi")])'), true);
-  assert.equal(looksLikeOpenUIDSL("这局命中率不错，root = Stack([]) 只是举例"), false);
+  assert.equal(looksLikeOpenUIDSL("Good hit rate this run, root = Stack([]) is just an example"), false);
   const presentation = {
     schema_version: "coach_presentation.v1" as const,
     message_id: "budget-text",
@@ -237,7 +237,7 @@ test("sidecar 预算降级成 text 时也不展示裸 DSL", () => {
   const html = renderToStaticMarkup(
     createElement(CoachPresentationText, { presentation }),
   );
-  assert.match(html, /图表内容超出展示预算/);
+  assert.match(html, /The chart exceeded the display budget/);
   assert.doesNotMatch(html, /root = Stack/);
   assert.doesNotMatch(html, /TextContent/);
 
@@ -246,11 +246,11 @@ test("sidecar 预算降级成 text 时也不展示裸 DSL", () => {
       presentation: { ...presentation, cause: undefined },
     }),
   );
-  assert.match(leaked, /图表无法显示/);
+  assert.match(leaked, /The chart cannot be displayed/);
   assert.doesNotMatch(leaked, /root = Stack/);
 });
 
-test("单回复第 2 个 openui 区段按预算拒收（不静默展示）", () => {
+test("2nd openui section in a single reply is rejected by budget (not silently shown)", () => {
   const segment = (id: string) => ({
     id,
     kind: "openui" as const,
@@ -271,13 +271,13 @@ test("单回复第 2 个 openui 区段按预算拒收（不静默展示）", () 
     }),
   );
   assert.equal(html.match(/openui-card-card/g)?.length, 1);
-  assert.match(html, /图表内容超出展示预算/);
+  assert.match(html, /The chart exceeded the display budget/);
 });
 
-test("SSR 冒烟：流式状态下 @ToAssistant 按钮渲染为 disabled", async () => {
+test("SSR smoke: @ToAssistant button renders disabled while streaming", async () => {
   const source = [
     "root = Card([btn])",
-    'btn = Button("继续看", @ToAssistant("继续看"))',
+    'btn = Button("Keep looking", @ToAssistant("Keep looking"))',
   ].join("\n");
   const html = renderToStaticMarkup(
     createElement(CoachPresentationText, {
@@ -299,23 +299,23 @@ test("SSR 冒烟：流式状态下 @ToAssistant 按钮渲染为 disabled", async
       },
     }),
   );
-  assert.match(html, /继续看/);
+  assert.match(html, /Keep looking/);
   assert.match(html, /<button[^>]*disabled/);
 });
 
-test("流式中途的半截 openui 围栏暂扣，不把 fence 记号泄进 text", () => {
-  assert.deepEqual(draftShape(splitOpenUISegments("看这组\n```openui-la")), [
-    { kind: "text", text: "看这组\n" },
+test("Half-finished openui fence mid-stream is held back; fence markers do not leak into text", () => {
+  assert.deepEqual(draftShape(splitOpenUISegments("Look at this set\n```openui-la")), [
+    { kind: "text", text: "Look at this set\n" },
   ]);
-  assert.deepEqual(draftShape(splitOpenUISegments("看这组\n```openui-lang")), [
-    { kind: "text", text: "看这组\n" },
+  assert.deepEqual(draftShape(splitOpenUISegments("Look at this set\n```openui-lang")), [
+    { kind: "text", text: "Look at this set\n" },
   ]);
-  assert.deepEqual(draftShape(splitOpenUISegments("看这组\n```")), [
-    { kind: "text", text: "看这组\n" },
+  assert.deepEqual(draftShape(splitOpenUISegments("Look at this set\n```")), [
+    { kind: "text", text: "Look at this set\n" },
   ]);
 });
 
-test("plain text 逐字透传且只产生 paragraph 节点（不动空格/标点）", async () => {
+test("plain text passes through verbatim and produces only paragraph nodes (spaces/punctuation untouched)", async () => {
   const fixtures = await readFixtures();
   const plain = fixtures.find((fixture) => fixture.name === "plain-text-only")!;
   const drafts = splitOpenUISegments(plain.input);
@@ -331,15 +331,15 @@ test("plain text 逐字透传且只产生 paragraph 节点（不动空格/标点
   assert.equal(joined, plain.input);
 });
 
-test("组件黑名单制：仅 MarkDownRenderer 禁入，基底库全量放行", () => {
+test("Component blocklist: only MarkDownRenderer is banned; the base library is fully allowed", () => {
   for (const banned of OPENUI_BLOCKLIST) {
     assert.equal(
       coachOpenUILibrary.components[banned],
       undefined,
-      `${banned} 不得进入 coach library（任意 HTML/脚本红线）`,
+      `${banned} must not enter the coach library (arbitrary HTML/script red line)`,
     );
   }
-  // 抽查关键族全部在场：图表全家、表格、表单输入族、图片、动作、布局
+  // Spot-check that key families are all present: all charts, tables, form inputs, images, actions, layout
   for (const required of [
     "BarChart",
     "LineChart",
@@ -365,13 +365,13 @@ test("组件黑名单制：仅 MarkDownRenderer 禁入，基底库全量放行",
     "Button",
     "IconButton",
   ]) {
-    assert.ok(coachOpenUILibrary.components[required], `${required} 应在全量库中`);
+    assert.ok(coachOpenUILibrary.components[required], `${required} should be in the full library`);
   }
-  // 动作红线保持：Query/Mutation 不是组件（语句层由 hasForbiddenCalls 拒收）
+  // Action red line kept: Query/Mutation are not components (rejected at statement level by hasForbiddenCalls)
   assert.equal(coachOpenUILibrary.root, "Stack");
 });
 
-test("未知组件/无 root/组件抛错/超长 DSL/不支持的 library 各自落到独立 cause", () => {
+test("Unknown component/no root/component throw/oversized DSL/unsupported library each map to a distinct cause", () => {
   const base = {
     generationStatus: "completed" as const,
     libraryId: COACH_OPENUI_LIBRARY_ID,
@@ -386,43 +386,43 @@ test("未知组件/无 root/组件抛错/超长 DSL/不支持的 library 各自�
     cause?: CoachPresentationCause;
   }> = [
     {
-      name: "unknown component（root 仍在，保留有效内容）",
+      name: "unknown component (root still present, valid content kept)",
       input: { ...base, rootPresent: true, parseErrors: [{ code: "unknown-component" }] },
       state: "degraded",
       cause: "unknown_component",
     },
     {
-      name: "unknown component（root 被丢弃）",
+      name: "unknown component (root dropped)",
       input: { ...base, rootPresent: false, parseErrors: [{ code: "unknown-component" }] },
       state: "failed",
       cause: "unknown_component",
     },
     {
-      name: "无 root",
+      name: "No root",
       input: { ...base, rootPresent: false, parseErrors: [{ code: "no-root" }] },
       state: "failed",
       cause: "parse_error",
     },
     {
-      name: "解析失败",
+      name: "Parse failure",
       input: { ...base, rootPresent: false, parseErrors: [{ code: "parse-failed" }] },
       state: "failed",
       cause: "parse_error",
     },
     {
-      name: "组件渲染抛错（部分内容保留）",
+      name: "Component render throws (partial content kept)",
       input: { ...base, rootPresent: true, renderErrors: [{ code: "render-error" }] },
       state: "degraded",
       cause: "render_error",
     },
     {
-      name: "超长 DSL",
+      name: "Oversized DSL",
       input: { ...base, source: "x".repeat(MAX_OPENUI_SEGMENT_BYTES + 1), rootPresent: true },
       state: "failed",
       cause: "budget_exceeded",
     },
     {
-      name: "图表数量超预算",
+      name: "Chart count over budget",
       input: {
         ...base,
         source: "BarChart(a,[s])\nBarChart(b,[s])\nLineChart(c,[s])",
@@ -432,52 +432,52 @@ test("未知组件/无 root/组件抛错/超长 DSL/不支持的 library 各自�
       cause: "budget_exceeded",
     },
     {
-      name: "不支持的 library",
+      name: "Unsupported library",
       input: { ...base, libraryId: "other", rootPresent: true },
       state: "failed",
       cause: "unsupported_library",
     },
     {
-      name: "Query/Mutation 不在第一刀能力内，出现即拒收",
+      name: "Query/Mutation are outside first-cut capabilities; rejected on sight",
       input: { ...base, rootPresent: true, hasForbiddenCalls: true },
       state: "failed",
       cause: "parse_error",
     },
     {
-      name: "流式中途的暂时错误不呈现失败",
+      name: "Transient errors mid-stream do not show failure",
       input: { ...base, generationStatus: "streaming", rootPresent: false, parseErrors: [{ code: "missing-required" }] },
       state: "rendering",
     },
     {
-      name: "首帧解析未到不误报失败",
+      name: "No false failure before the first frame parses",
       input: { ...base, hasParsed: false, rootPresent: false },
       state: "rendering",
     },
     {
-      name: "用户停止且保留半截内容",
+      name: "User stopped with partial content kept",
       input: { ...base, generationStatus: "stopped", rootPresent: true },
       state: "degraded",
       cause: "stopped",
     },
     {
-      name: "用户停止且无可用内容",
+      name: "User stopped with no usable content",
       input: { ...base, generationStatus: "stopped", rootPresent: false },
       state: "failed",
       cause: "stopped",
     },
     {
-      name: "应用重启打断",
+      name: "Interrupted by app restart",
       input: { ...base, generationStatus: "interrupted", rootPresent: true },
       state: "degraded",
       cause: "process_interrupted",
     },
     {
-      name: "生成失败且无可用内容",
+      name: "Generation failed with no usable content",
       input: { ...base, generationStatus: "failed", rootPresent: false },
       state: "failed",
     },
     {
-      name: "完全合法",
+      name: "Fully valid",
       input: { ...base, rootPresent: true },
       state: "ready",
     },
@@ -490,14 +490,14 @@ test("未知组件/无 root/组件抛错/超长 DSL/不支持的 library 各自�
   }
 });
 
-test("失败呈现组件存在 per-block error boundary，失败分支不渲染 DSL", async () => {
+test("Failure display component has a per-block error boundary; failure branch does not render DSL", async () => {
   const component = await source("components/task7/CoachPresentationText.tsx");
   assert.match(component, /class OpenUISegmentBoundary extends Component/);
   assert.match(component, /static getDerivedStateFromError/);
   assert.match(component, /componentDidCatch/);
   assert.match(component, /<OpenUISegmentBoundary/);
   assert.match(component, /resetKey=\{segment\.source\}/);
-  // 失败分支必须在 <Renderer> 之前返回，且只呈现 notice 文案。
+  // The failure branch must return before <Renderer> and only show the notice copy.
   assert.match(
     component,
     /if \(state === "failed"\) \{\s*return <div className="coach-openui-root">\{failureNotice\}<\/div>;\s*\}/,
@@ -506,7 +506,7 @@ test("失败呈现组件存在 per-block error boundary，失败分支不渲染 
   assert.doesNotMatch(component, /dangerouslySetInnerHTML/);
 });
 
-test("Query/Mutation 是解析器内建调用，展示层必须显式拒收而不是静默执行", () => {
+test("Query/Mutation are parser built-in calls; the presentation layer must reject them explicitly rather than silently execute", () => {
   const schema = coachOpenUILibrary.toJSONSchema();
   const query = createStreamingParser(schema, coachOpenUILibrary.root).set(
     'root = Stack([q])\nq = Query("evil", {}, {rows: []})',
@@ -531,7 +531,7 @@ test("Query/Mutation 是解析器内建调用，展示层必须显式拒收而�
   assert.equal(derived.cause, "parse_error");
 });
 
-test("预算与图表计数按合同阈值执行", () => {
+test("Budget and chart counts enforced at contract thresholds", () => {
   assert.equal(openUISegmentBudgetIssue("x".repeat(MAX_OPENUI_SEGMENT_BYTES)), null);
   assert.equal(
     openUISegmentBudgetIssue("x".repeat(MAX_OPENUI_SEGMENT_BYTES + 1)),
@@ -548,17 +548,17 @@ test("预算与图表计数按合同阈值执行", () => {
   );
 });
 
-test("@ToAssistant 构造 coach_ui_action.v1，其它动作一律拒绝", () => {
+test("@ToAssistant builds coach_ui_action.v1; all other actions are rejected", () => {
   const action = createCoachUiAction({
     messageId: 42,
     segmentId: "seg:1",
-    message: "继续看这一组",
+    message: "Keep looking at this set",
   });
   assert.equal(action.schema_version, "coach_ui_action.v1");
   assert.equal(action.kind, "to_assistant");
   assert.equal(action.message_id, 42);
   assert.equal(action.segment_id, "seg:1");
-  assert.equal(action.message, "继续看这一组");
+  assert.equal(action.message, "Keep looking at this set");
   assert.ok(action.interaction_id.length > 0);
   assert.notEqual(
     createCoachUiAction({ messageId: 42, segmentId: "seg:1", message: "x" }).interaction_id,
@@ -568,16 +568,16 @@ test("@ToAssistant 构造 coach_ui_action.v1，其它动作一律拒绝", () => 
   assert.equal(
     toAssistantMessageFromEvent({
       type: "continue_conversation",
-      humanFriendlyMessage: "  继续  ",
+      humanFriendlyMessage: "  Continue  ",
     }),
-    "继续",
+    "Continue",
   );
   assert.equal(
-    toAssistantMessageFromEvent({ type: "open_url", humanFriendlyMessage: "打开" }),
+    toAssistantMessageFromEvent({ type: "open_url", humanFriendlyMessage: "Open" }),
     null,
   );
   assert.equal(
-    toAssistantMessageFromEvent({ type: "custom_action", humanFriendlyMessage: "执行" }),
+    toAssistantMessageFromEvent({ type: "custom_action", humanFriendlyMessage: "Run" }),
     null,
   );
   assert.equal(
@@ -586,7 +586,7 @@ test("@ToAssistant 构造 coach_ui_action.v1，其它动作一律拒绝", () => 
   );
 });
 
-test("动作权限：只有 completed + ready 可用；流式/降级/中断/失败全部禁用", () => {
+test("Action permissions: only completed + ready is enabled; streaming/fallback/interrupted/failed are all disabled", () => {
   assert.equal(canUseOpenUIActions("completed", "ready"), true);
   assert.equal(canUseOpenUIActions("completed", "degraded"), false);
   assert.equal(canUseOpenUIActions("completed", "failed"), false);
@@ -596,7 +596,7 @@ test("动作权限：只有 completed + ready 可用；流式/降级/中断/失�
   assert.equal(canUseOpenUIActions("failed", "failed"), false);
 });
 
-test("Button 只在用户点击时触发；流式/降级禁用；历史重放不自动执行", async () => {
+test("Button fires only on user click; disabled when streaming/fallback; history replay does not auto-execute", async () => {
   const library = await source("lib/openui/library.tsx");
   assert.match(library, /const disabled = isStreaming \|\| !actionsEnabled \|\| !actionAllowed \|\| !isCoachUiActionMessage\(actionMessage\);/);
   assert.match(library, /plan\.steps\[0\]\?\.type === ACTION_STEPS\.ToAssistant/);
@@ -611,7 +611,7 @@ test("Button 只在用户点击时触发；流式/降级禁用；历史重放不
   const component = await source("components/task7/CoachPresentationText.tsx");
   assert.match(component, /onAction=\{handleAction\}/);
   assert.match(component, /isStreaming=\{generationStatus === "streaming"\}/);
-  // 动作只能由 click 事件进入 onAction；不得在 effect/挂载期自动调用。
+  // Actions may only reach onAction via click events; never auto-invoked in effects/on mount.
   const effectBodies = [...component.matchAll(/useEffect\(\(\) => \{([\s\S]*?)\}, \[/g)].map(
     (match) => match[1]!,
   );
@@ -619,7 +619,7 @@ test("Button 只在用户点击时触发；流式/降级禁用；历史重放不
   assert.ok(effectBodies.every((body) => !body.includes("onToAssistant")));
 });
 
-test("sidecar 投影运行时校验：合法快照接收，旧版/畸形快照回退", () => {
+test("sidecar projection runtime validation: valid snapshots accepted, legacy/malformed snapshots fall back", () => {
   const valid = presentationFromText("hi", { messageId: 1, generationStatus: "streaming" });
   assert.deepEqual(asCoachPresentation(valid), valid);
   assert.equal(asCoachPresentation(null), null);
@@ -659,7 +659,7 @@ test("sidecar 投影运行时校验：合法快照接收，旧版/畸形快照�
   );
 });
 
-test("SSE partial 接收图表快照，拒绝旧 revision 与其它 run 帧", () => {
+test("SSE partial accepts chart snapshots, rejects stale revisions and frames from other runs", () => {
   const current = { run_ref: "coach-run:1", partial_text: null };
   const projection = presentationFromText("```openui-lang\nroot = Stack([])\n```", {
     runId: current.run_ref, revision: 3, generationStatus: "streaming",
@@ -679,7 +679,7 @@ test("SSE partial 接收图表快照，拒绝旧 revision 与其它 run 帧", ()
   });
 });
 
-test("revision 单调：旧快照不覆盖新状态", () => {
+test("Monotonic revision: old snapshots do not overwrite newer state", () => {
   const newer = presentationFromText("text", { messageId: 1, revision: 3 });
   const older = presentationFromText("old", { messageId: 1, revision: 2 });
   assert.equal(isStalePresentation(newer, older), true);
@@ -688,7 +688,7 @@ test("revision 单调：旧快照不覆盖新状态", () => {
   assert.equal(isStalePresentation(newer, otherMessage), false);
 });
 
-test("生成状态映射：run 状态与历史消息标志分开解释", () => {
+test("Generation state mapping: run state and history message flags are interpreted separately", () => {
   assert.equal(generationStatusFromRunStatus("queued"), "streaming");
   assert.equal(generationStatusFromRunStatus("running"), "streaming");
   assert.equal(generationStatusFromRunStatus("succeeded"), "completed");
@@ -699,7 +699,7 @@ test("生成状态映射：run 状态与历史消息标志分开解释", () => {
   assert.equal(generationStatusFromMessage({ interrupted: true, stopped: true }), "interrupted");
 });
 
-test("依赖树单实例：react 与 @openuidev/react-lang 各只有一份", async () => {
+test("Single instance in dependency tree: only one copy each of react and @openuidev/react-lang", async () => {
   const nodeRequire = createRequire(import.meta.url);
   const uiEntry = nodeRequire.resolve("@openuidev/react-ui");
   const uiDir = path.dirname(uiEntry);
@@ -708,12 +708,12 @@ test("依赖树单实例：react 与 @openuidev/react-lang 各只有一份", asy
   assert.equal(
     nodeRequire.resolve("react", { paths: [uiDir] }),
     appReact,
-    "react-ui 必须解析到与宿主相同的 react 实例",
+    "react-ui must resolve to the same react instance as the host",
   );
   assert.equal(
     nodeRequire.resolve("@openuidev/react-lang", { paths: [uiDir] }),
     appReactLang,
-    "react-ui 必须解析到与宿主相同的 react-lang 实例",
+    "react-ui must resolve to the same react-lang instance as the host",
   );
   assert.equal(
     (nodeRequire("react/package.json") as { version: string }).version,
@@ -725,7 +725,7 @@ test("依赖树单实例：react 与 @openuidev/react-lang 各只有一份", asy
   assert.equal(reactLangPackage.version, "1.0.2");
 });
 
-test("library 身份与预算常量与 sidecar 冻结值一致（单一来源守卫）", async () => {
+test("library identity and budget constants match sidecar frozen values (single-source guard)", async () => {
   const sidecarTypes = await readFile(
     new URL("../../coach-runtime/src/presentation/types.ts", import.meta.url),
     "utf8",
@@ -738,7 +738,7 @@ test("library 身份与预算常量与 sidecar 冻结值一致（单一来源守
   assert.equal(COACH_OPENUI_LIBRARY_VERSION, "1.1.0");
 });
 
-test("主题映射覆盖关键 --openui-* token，并接入 layered CSS", async () => {
+test("Theme mapping covers key --openui-* tokens and hooks into layered CSS", async () => {
   const theme = await source("lib/openui/openui-theme.css");
   for (const token of [
     "--openui-background",
@@ -758,7 +758,7 @@ test("主题映射覆盖关键 --openui-* token，并接入 layered CSS", async 
   assert.match(layout, /lib\/openui\/openui-theme\.css/);
 });
 
-test("安全适配：TextContent/Callout 不经过 react-ui MarkDownRenderer，无 HTML 注入", async () => {
+test("Safe adaptation: TextContent/Callout do not go through react-ui MarkDownRenderer; no HTML injection", async () => {
   const library = await source("lib/openui/library.tsx");
   assert.doesNotMatch(library, /react-ui\/genui-lib\/MarkDownRenderer/);
   assert.doesNotMatch(library, /components\/MarkDownRenderer/);

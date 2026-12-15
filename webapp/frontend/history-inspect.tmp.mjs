@@ -1,4 +1,4 @@
-// 0911 滚动条位置审查：历史页+设置页，滚动中截图+量滚动条几何
+// 0911 scrollbar position review: History page + Settings page, screenshot while scrolling + measure scrollbar geometry
 import pw from "playwright";
 const connectOverCDP = (a) => pw.chromium.connectOverCDP(a);
 
@@ -6,8 +6,8 @@ const browser = await connectOverCDP("http://127.0.0.1:9223");
 const context = browser.contexts()[0];
 const page = context.pages().find((p) => p.url().startsWith("http://tauri.localhost")) ?? context.pages()[0];
 
-// ── 历史页 ──
-await page.getByRole("button", { name: /训练历史|历史/ }).first().click();
+// ── History page ──
+await page.getByRole("button", { name: /Training history|History/ }).first().click();
 await page.waitForURL("**/history**", { timeout: 5000 }).catch(() => {});
 await page.waitForTimeout(1200);
 await page.evaluate(() => {
@@ -15,7 +15,7 @@ await page.evaluate(() => {
   if (sc) sc.scrollTop = 300;
 });
 await page.waitForTimeout(300);
-await page.screenshot({ path: "C:/Users/袜子/Desktop/Aiming-cookie/.zcode/history-shots/30-hist-scrollbar.png" });
+await page.screenshot({ path: "C:/Users/wazi/Desktop/Aiming-cookie/.zcode/history-shots/30-hist-scrollbar.png" });
 const hist = await page.evaluate(() => {
   const out = [];
   document.querySelectorAll("*").forEach((el) => {
@@ -23,7 +23,7 @@ const hist = await page.evaluate(() => {
       const cs = getComputedStyle(el);
       if (cs.overflowY === "auto" || cs.overflowY === "scroll") {
         const r = el.getBoundingClientRect();
-        // 滚动条宽度估算
+        // Estimate scrollbar width
         const sw = el.offsetWidth - el.clientWidth;
         out.push({ cls: (el.className||"").toString().slice(0,50), x: Math.round(r.x), w: Math.round(r.width), scrollBarW: sw, right: Math.round(r.right), winW: innerWidth });
       }
@@ -33,8 +33,8 @@ const hist = await page.evaluate(() => {
 });
 console.log("HISTORY:", JSON.stringify(hist, null, 1));
 
-// ── 设置页 ──
-await page.getByRole("button", { name: /系统设置/ }).first().click();
+// ── Settings page ──
+await page.getByRole("button", { name: /Settings/ }).first().click();
 await page.waitForURL("**/settings**", { timeout: 5000 }).catch(() => {});
 await page.waitForTimeout(1200);
 await page.evaluate(() => {
@@ -42,7 +42,7 @@ await page.evaluate(() => {
   if (sc) sc.scrollTop = 300;
 });
 await page.waitForTimeout(300);
-await page.screenshot({ path: "C:/Users/袜子/Desktop/Aiming-cookie/.zcode/history-shots/31-settings-scrollbar.png" });
+await page.screenshot({ path: "C:/Users/wazi/Desktop/Aiming-cookie/.zcode/history-shots/31-settings-scrollbar.png" });
 const set = await page.evaluate(() => {
   const out = [];
   document.querySelectorAll("*").forEach((el) => {

@@ -1,10 +1,10 @@
-// Coach 压缩（compaction）改进回归锁（点点 2026-10-07 拍板三项）：
-// 1. 触发线＝窗口 80%（替代 pi 固定 reserve 16384：1M 窗口下旧公式触发点
-//    98.4%，55 万 tokens 会话也压不动——2026-10-05 生产事故实证）；
-// 2. 压缩是一次独立 LLM 摘要调用（可能几十秒），started/completed/failed
-//    经 activity 通道透出（agent-runs 转发为 phase 事件），前端据此显示
-//    “正在整理会话记忆”状态行；
-// 3. 压缩失败 fail-open（不拦对话）的既有语义不得回退。
+// Coach compaction improvement regression lock (three items decided by Diandian on 2026-10-07):
+// 1. Trigger line = 80% of window (replaces pi's fixed reserve 16384: with a 1M window the old formula triggered at
+//    98.4%, so even a 550k-token session would not compact — proven by the 2026-10-05 production incident);
+// 2. Compaction is a separate LLM summary call (may take tens of seconds); started/completed/failed
+//    are exposed via the activity channel (agent-runs forwards them as phase events), and the frontend uses them to show
+//    a “Organizing session memory” status line;
+// 3. The existing fail-open semantics on compaction failure (do not block the chat) must not regress.
 import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -22,9 +22,9 @@ import { waitForTask } from "../src/task-manager.ts";
 import { shouldCompactNow } from "../src/turn.ts";
 import type { StreamFn } from "../src/stream-openai-compatible.ts";
 
-// 小窗口自定义档：context_window=1000 → 触发线 800 tokens，少量历史即可
-// 触发压缩；base_url 不可达（127.0.0.1:9）——所有模型调用都应被注入的
-// fake 流截获，漏网的真实请求会立即连接失败而显形。
+// Small-window custom profile: context_window=1000 -> trigger line 800 tokens, a little history is enough
+// to trigger compaction; base_url is unreachable (127.0.0.1:9) — all model calls should be intercepted by the injected
+// fake stream; any real request that slips through fails to connect immediately and becomes visible.
 saveProfile({
   kind: "custom_openai_compatible",
   provider_id: "compaction-fixture",
@@ -36,10 +36,10 @@ saveProfile({
   max_tokens: 1024,
 });
 
-// ── 同步返回的假流 ────────────────────────────────────────────────────────
-// pi 的 ModelsImpl.completeSimple 直接对 streamSimple 返回值 .result()：
-// async fake 返回的是 Promise，在这条路径必然 TypeError。压缩测试的 fake
-// 必须同步返回流对象（harness 主链路对两种形态都兼容）。
+// ── Synchronously returned fake stream ────────────────────────────────────────────────────────
+// pi's ModelsImpl.completeSimple calls .result() directly on the streamSimple return value:
+// an async fake returns a Promise, which inevitably throws TypeError on this path. The compaction test fake
+// must return the stream object synchronously (the harness main path supports both forms).
 
 type FakeStream = { push(event: unknown): void; end(result: unknown): void };
 
@@ -74,7 +74,7 @@ function assistantMessage(
   };
 }
 
-/** 同步返回流对象（非 Promise）：text 块按 text_start/delta/end 推进。 */
+/** Returns the stream object synchronously (not a Promise): text blocks advance via text_start/delta/end. */
 function fakeStream(
   content: Array<Record<string, unknown>>,
   stopReason: "stop" | "error",
@@ -97,10 +97,10 @@ function fakeStream(
   return stream;
 }
 
-/** 摘要调用判别：pi generateSummaryWithUsage 固定携带 SUMMARIZATION_SYSTEM_PROMPT。 */
+/** Summary call detection: pi generateSummaryWithUsage always carries SUMMARIZATION_SYSTEM_PROMPT. */
 const SUMMARY_SYSTEM_MARKER = "context summarization assistant";
 
-/** 捕获每次摘要调用的 prompt 正文（清洗指令断言用，2026-10-07 批）。 */
+/** Captures the prompt body of each summary call (for cleanup-instruction assertions, 2026-10-07 batch). */
 const summaryPrompts: string[] = [];
 
 function compactionStreamFn(summaryMode: "ok" | "error"): StreamFn {
@@ -113,19 +113,19 @@ function compactionStreamFn(summaryMode: "ok" | "error"): StreamFn {
       const promptText = firstMessage?.content?.[0]?.text;
       if (typeof promptText === "string") summaryPrompts.push(promptText);
       if (summaryMode === "error") {
-        // 文案刻意避开可重试 pattern（无状态码/overloaded 字样）：摘要立即
-        // 失败、无重试退避，测试不必等 pi 的 1s/2s 补偿延迟。
+        // Wording deliberately avoids retryable patterns (no status code/overloaded text): the summary fails
+        // immediately with no retry backoff, so the test need not wait for pi's 1s/2s compensation delays.
         return fakeStream([], "error", "compaction disabled by test fixture");
       }
-      return fakeStream([{ type: "text", text: "会话摘要：用户在练习转火，下一步做复测。" }], "stop");
+      return fakeStream([{ type: "text", text: "Session summary: the user is practicing target switching; next step is a retest." }], "stop");
     }
-    return fakeStream([{ type: "text", text: "这是压缩后的正常回答。" }], "stop");
+    return fakeStream([{ type: "text", text: "This is the normal answer after compaction." }], "stop");
   };
 }
 
-// 历史文本：~1900 中文字符 × 0.7 ≈ 1300 tokens > 1000×80%。末条 assistant
-// 带 110 tokens 的 usage（远低于触发线），逼迫判定走 CJK 字符估算兜底层——
-// 与生产事故（usage 失真低估）同形态。
+// History text: ~1900 Chinese chars × 0.7 ≈ 1300 tokens > 1000×80%. The last assistant
+// carries a usage of 110 tokens (far below the trigger line), forcing the decision onto the CJK char-estimate fallback layer —
+// the same shape as the production incident (usage distorted and underestimated).
 const BIG_HISTORY_TEXT =
   "压缩触发测试的历史包袱：这一段中文用于撑起 CJK 感知字符估算，让折叠视图超过小窗口的八成触发线。".repeat(40);
 
@@ -138,14 +138,14 @@ async function seedHistory(threadId: number): Promise<void> {
   });
   await session.appendMessage({
     role: "assistant",
-    content: [{ type: "text", text: "好的，我们继续。" }],
+    content: [{ type: "text", text: "Okay, let's continue." }],
     usage: { input: 100, output: 10, cacheRead: 0, cacheWrite: 0, totalTokens: 110 },
     stopReason: "stop",
     timestamp: Date.now(),
   });
 }
 
-/** 压缩 activity 帧的合同断言：phase 形态事件、payload 白名单携带 kind/state。 */
+/** Contract assertions for compaction activity frames: phase-shaped events, payload whitelist carries kind/state. */
 function assertCompactionEvents(run: NonNullable<ReturnType<typeof getAgentRun>>, expected: string[]): void {
   const events = run.events.filter((event) => event.code.startsWith("compaction_"));
   assert.deepEqual(
@@ -162,14 +162,14 @@ function assertCompactionEvents(run: NonNullable<ReturnType<typeof getAgentRun>>
   }
 }
 
-// ── shouldCompactNow：80% 触发线 ──────────────────────────────────────────
+// ── shouldCompactNow: 80% trigger line ──────────────────────────────────────────
 
 test("shouldCompactNow triggers above 80% of the context window", async () => {
   const { InMemorySessionRepo } = (await loadPiAgent()) as {
     InMemorySessionRepo: new () => { create: () => Promise<any> };
   };
 
-  // 790/1000 = 79%：低于触发线不压缩。
+  // 790/1000 = 79%: below the trigger line, no compaction.
   const below = await new InMemorySessionRepo().create();
   await below.appendMessage({ role: "user", content: [{ type: "text", text: "hi" }] });
   await below.appendMessage({
@@ -180,7 +180,7 @@ test("shouldCompactNow triggers above 80% of the context window", async () => {
   });
   assert.equal(await shouldCompactNow(below, 1000), false);
 
-  // 810/1000 = 81%：高于触发线必压缩。
+  // 810/1000 = 81%: above the trigger line, must compact.
   const above = await new InMemorySessionRepo().create();
   await above.appendMessage({ role: "user", content: [{ type: "text", text: "hi" }] });
   await above.appendMessage({
@@ -205,12 +205,12 @@ test("shouldCompactNow refuses unknown context windows without touching the sess
   assert.deepEqual(probes, []);
 });
 
-// ── 压缩 activity 序列（agent-runs 全链路）────────────────────────────────
+// ── Compaction activity sequence (agent-runs full path) ────────────────────────────────
 
 test("compaction publishes started→completed activities and the turn succeeds", async () => {
   const threadId = 7601;
   await seedHistory(threadId);
-  const created = createAgentRun("compaction-owner", "继续聊下一步怎么练", {
+  const created = createAgentRun("compaction-owner", "Let's keep discussing how to practice next", {
     sessionId: threadId,
     streamFn: compactionStreamFn("ok"),
   });
@@ -220,13 +220,13 @@ test("compaction publishes started→completed activities and the turn succeeds"
   assert.ok(run);
   assert.equal(run.status, "succeeded", `error: ${JSON.stringify(run.error)}`);
   assertCompactionEvents(run, ["compaction_started", "compaction_completed"]);
-  assert.match(run.partial_text ?? "", /压缩后的正常回答/);
+  assert.match(run.partial_text ?? "", /normal answer after compaction/);
 });
 
 test("compaction failure publishes started→failed and fail-open keeps the dialogue alive", async () => {
   const threadId = 7602;
   await seedHistory(threadId);
-  const created = createAgentRun("compaction-owner", "压缩失败也要继续对话", {
+  const created = createAgentRun("compaction-owner", "Chat must continue even if compaction fails", {
     sessionId: threadId,
     streamFn: compactionStreamFn("error"),
   });
@@ -234,20 +234,20 @@ test("compaction failure publishes started→failed and fail-open keeps the dial
 
   const run = getAgentRun("compaction-owner", created.run_ref);
   assert.ok(run);
-  // fail-open：摘要失败只落 failed activity 与诊断日志，回合照常成功。
+  // fail-open: summary failure only persists a failed activity and diagnostic log; the turn still succeeds.
   assert.equal(run.status, "succeeded", `error: ${JSON.stringify(run.error)}`);
   assertCompactionEvents(run, ["compaction_started", "compaction_failed"]);
-  assert.match(run.partial_text ?? "", /压缩后的正常回答/);
+  assert.match(run.partial_text ?? "", /normal answer after compaction/);
 });
 
-// ── 压缩清洗指令（2026-10-07 批）：harness.compact 携带 customInstructions ─
-// 摘要调用 prompt 必须带剔除规则（退役场景名 WHJ、内部数据边界解释、免责
-// 声明），防已废弃内容经压缩摘要进入未来上下文自强化（compaction-cleanup.ts）。
+// ── Compaction cleanup instructions (2026-10-07 batch): harness.compact carries customInstructions ─
+// The summary call prompt must include removal rules (retired scenario name WHJ, internal data-boundary explanations, disclaimer
+// statements), to prevent deprecated content from self-reinforcing into future context via compaction summaries (compaction-cleanup.ts).
 test("compaction summary call carries the cleanup custom instructions end to end", async () => {
   const threadId = 7603;
   await seedHistory(threadId);
   summaryPrompts.length = 0;
-  const created = createAgentRun("compaction-owner", "带清洗指令的压缩", {
+  const created = createAgentRun("compaction-owner", "Compaction with cleanup instructions", {
     sessionId: threadId,
     streamFn: compactionStreamFn("ok"),
   });
@@ -263,7 +263,7 @@ test("compaction summary call carries the cleanup custom instructions end to end
     "harness.compact must pass the cleanup customInstructions into the summary prompt",
   );
   assert.ok(
-    summaryPrompts.some((text) => text.includes("免责声明") && text.includes("训练事实")),
+    summaryPrompts.some((text) => text.includes("disclaimer") && text.includes("training facts")),
     "cleanup instructions must list the deprecated content classes and the keep-rule",
   );
 });

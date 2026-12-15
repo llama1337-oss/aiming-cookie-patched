@@ -17,14 +17,14 @@ export function analysisIdFromRef(value: string): number | null {
 /** Shared analysis-presentation cache (video pane and message cards reuse it). */
 export const presentationCache = new Map<number, AnalysisWorkspacePresentation>();
 
-/** Run 号缓存：与 presentation 一并抓取，用于标题区分同名场景的多次训练。 */
+/** Run number cache: fetched together with presentation; used in the title to distinguish multiple training runs of the same scenario. */
 const runIdCache = new Map<number, number | null>();
 
 /**
- * 呈现缓存失效：同一分析重新分析后缓存结果是旧态，不失效的话视频面板
- * 一直显示旧结果直至重启。传 id 清对应两条缓存项；不传清空。
- * 两条开讲触发路径（CoachPanel 轮询 + 历史分析页活体观察）都经由
- * AppShell 的 handleAutoTeach，在这里单点调用即可全覆盖。
+ * Presentation cache invalidation: after the same analysis is re-analyzed, the cached result is stale; without invalidation the video pane
+ * keeps showing the old result until restart. Passing an id clears its two cache entries; passing nothing clears all.
+ * Both teaching trigger paths (CoachPanel polling + live observation on the history analysis page) go through
+ * AppShell's handleAutoTeach, so a single call here covers everything.
  */
 export function invalidateAnalysisPresentationCache(analysisId?: number): void {
   if (analysisId === undefined) {
@@ -44,10 +44,10 @@ export function CoachVideoPane({
   onClose,
 }: {
   analysisRef: string;
-  /** 当前会话 assistant 讲解文本：底部回看 chips 跟随正文 @time。 */
+  /** Assistant explanation text for the current session: the bottom review chips follow the @time references in the body. */
   coachMessages?: ReadonlyArray<string>;
   initialTimeMs?: number;
-  /** 每次 @time 点击递增（AppShell 维护）：同一时间码重复点击也构成新跳转意图。 */
+  /** Incremented on every @time click (maintained by AppShell): repeated clicks on the same timecode also count as a new jump intent. */
   jumpSeq?: number;
   onClose: () => void;
 }) {
@@ -56,7 +56,7 @@ export function CoachVideoPane({
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [playheadMs, setPlayheadMs] = useState(initialTimeMs ?? 0);
-  // @time 跳转意图信号：undefined 表示普通打开，0 是有效的零秒时间引用。
+  // @time jump intent signal: undefined means a normal open; 0 is a valid zero-second time reference.
   const [jumpTarget, setJumpTarget] = useState<{ seq: number; ms: number } | null>(null);
   const jumpSeqRef = useRef(0);
   const [revision, setRevision] = useState(0);

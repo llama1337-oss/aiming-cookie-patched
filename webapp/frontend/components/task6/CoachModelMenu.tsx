@@ -17,10 +17,10 @@ function displayName(model: { model_id: string; model_name?: string } | null | u
   return model.model_name && model.model_name.trim() ? model.model_name : model.model_id;
 }
 
-// 思考力度档位：value 为空串表示「默认」（未设置 → 运行时对推理模型回落
-// 高档）。「关闭」是显式 off，与「默认」语义不同。写回默认档，对下一段
-// 回复生效（与切模型同语义）。
-// i18n 批 4（§2c）：label 是字典键，渲染时经 t() 解析。
+// Thinking-effort levels: an empty-string value means “default” (unset → the runtime falls back to
+// high for reasoning models). “Off” is an explicit off, semantically different from “default”. Writes go to the default profile and take effect on the next
+// reply (same semantics as switching models).
+// i18n batch 4 (§2c): label is a dictionary key, resolved via t() at render time.
 const EFFORT_OPTIONS: Array<{ value: ProviderReasoningEffort | ""; label: MessageKey }> = [
   { value: "", label: "coach.effort.default" },
   { value: "off", label: "coach.effort.off" },
@@ -30,8 +30,8 @@ const EFFORT_OPTIONS: Array<{ value: ProviderReasoningEffort | ""; label: Messag
   { value: "high", label: "coach.effort.high" },
 ];
 
-/** 菜单开合的统一关闭路径：点击外部 mousedown 关闭 + Escape 关闭（IME
-    守卫，输入法确认候选词期间不消费 Esc）。模型与力度两个独立菜单共用。 */
+/** Unified close path for menu open/close: close on outside mousedown + close on Escape (IME
+    guard: Esc is not consumed while the IME is confirming a candidate). Shared by the independent model and effort menus. */
 function useMenuDismiss(ref: RefObject<HTMLElement | null>, open: boolean, onClose: () => void) {
   useEffect(() => {
     if (!open) return undefined;
@@ -39,7 +39,7 @@ function useMenuDismiss(ref: RefObject<HTMLElement | null>, open: boolean, onClo
       if (ref.current && !ref.current.contains(event.target as Node)) onClose();
     };
     const onKeyDown = (event: KeyboardEvent) => {
-      // IME 守卫：输入法确认候选词期间的 Escape 不应关闭菜单。
+      // IME guard: Escape while the IME is confirming a candidate should not close the menu.
       if (event.isComposing || event.keyCode === 229) return;
       if (event.key === "Escape") onClose();
     };
@@ -53,15 +53,15 @@ function useMenuDismiss(ref: RefObject<HTMLElement | null>, open: boolean, onClo
 }
 
 /**
- * Composer 模型与思考力度选择（点点 0910 拍板：拆成两个独立按钮 + 独立
- * 菜单，`… [模型名 ▾] [力度 ▾] [发送]`，交互模式照抄原模型菜单）。两者
- * 共享同一份 profile/catalog 数据（力度挂在默认档上）；切换 Provider 仍然
- * 在 Settings。builtin Providers 需 pinned catalog ≥2 个模型；custom
- * Providers（点点 09-08 拍板）从自己的 /models 列表渲染，≥1 即可。切换
- * 更新全局默认档（sidecar 持久化），按钮反映响应里解析出的模型名。
+ * Composer model and thinking-effort selection (Diandian 0910 decision: split into two independent buttons + independent
+ * menus, `… [model name ▾] [effort ▾] [Send]`, interaction pattern copied from the original model menu). Both
+ * share the same profile/catalog data (effort hangs off the default profile); switching provider still happens
+ * in Settings. builtin providers need a pinned catalog with ≥2 models; custom
+ * providers (Diandian 09-08 decision) render from their own /models list, ≥1 is enough. Switching
+ * updates the global default profile (persisted by the sidecar); the button reflects the model name parsed from the response.
  *
- * digests §11 item 6：菜单不随运行态连坐 disabled——运行中保持可切换，
- * 选择对下一段回复（下一轮 provider 请求）生效。
+ * digests §11 item 6: the menu is not disabled along with the running state — it stays switchable while running,
+ * and the selection takes effect on the next reply (the next provider request).
  */
 export function CoachModelMenu({ onError }: CoachModelMenuProps) {
   const t = useT();
@@ -76,11 +76,11 @@ export function CoachModelMenu({ onError }: CoachModelMenuProps) {
   const loadData = useCallback(async () => {
     try {
       const [profiles, nextCatalog] = await Promise.all([listProviderProfiles(), getProviderCatalog()]);
-      // 多档存储下菜单只操作默认档（coach 回合实际解析的档）。
+      // With multi-profile storage the menu only operates on the default profile (the one a coach turn actually resolves).
       const active = profiles.profiles.find((entry) => entry.is_default) ?? profiles.profiles[0] ?? null;
       setProfile(active);
-      // custom 档不在 builtin 目录里（点点 09-08 拍板：菜单同样可用）：就地
-      // 发现该档自己的 /models 列表，key 不出 sidecar；失败=菜单隐藏，不坏 composer。
+      // custom profiles are not in the builtin catalog (Diandian 09-08 decision: the menu works for them too): discover in place
+      // that profile's own /models list; the key never leaves the sidecar; failure = menu hidden, composer unaffected.
       if (active && (active.kind === "custom_openai_compatible" || active.kind === "custom_anthropic_compatible")) {
         try {
           const discovered = await listStoredCustomProviderModels(active.id);
@@ -94,9 +94,9 @@ export function CoachModelMenu({ onError }: CoachModelMenuProps) {
                 model_id: model.model_id,
                 context_window: model.context_window ?? undefined,
                 max_tokens: model.max_tokens ?? undefined,
-                // 1003 修复：透传目录 reasoning 元数据（sidecar 投影，与运行时
-                // 同源）——缺了它力度菜单对 custom 档恒隐藏。旧 sidecar 无此
-                // 字段时 === true 归 false，维持现状隐藏。
+                // 1003 fix: pass through catalog reasoning metadata (sidecar projection, same source as the runtime)
+                // — without it the effort menu is always hidden for custom profiles. When an old sidecar lacks this
+                // field, === true yields false, keeping the current hidden behavior.
                 reasoning: model.reasoning === true,
                 reasoning_efforts: model.reasoning_efforts,
               })),
@@ -131,7 +131,7 @@ export function CoachModelMenu({ onError }: CoachModelMenuProps) {
   useMenuDismiss(modelRef, modelOpen, closeModel);
   useMenuDismiss(effortRef, effortOpen, closeEffort);
 
-  // 开启时刷新，让 Settings 里改过的 Provider/Model/力度即时反映。
+  // Refresh on open so Provider/Model/effort changes made in Settings are reflected immediately.
   const toggleModel = () => {
     if (modelOpen) {
       closeModel();
@@ -151,8 +151,8 @@ export function CoachModelMenu({ onError }: CoachModelMenuProps) {
   const models = profile
     ? (catalog?.providers.find((entry) => entry.provider_id === profile.provider_id)?.models ?? [])
     : [];
-  // builtin 沿用 0827 门槛（目录 ≥2 才有切换意义）；custom 档 ≥1 即渲染——
-  // 单模型也值得显示当前模型名（点点 09-08：不再对 custom 档设多余限制）。
+  // builtin keeps the 0827 threshold (switching only makes sense with ≥2 catalog models); custom profiles render with ≥1 —
+  // even a single model is worth showing the current model name (Diandian 09-08: no extra restrictions on custom profiles).
   if (!profile) return null;
   const minModels = profile.kind === "builtin" ? 2 : 1;
   if (models.length < minModels) return null;
@@ -177,7 +177,7 @@ export function CoachModelMenu({ onError }: CoachModelMenuProps) {
     }
   };
 
-  // 力度挂在默认档上：model_id 传当前值即「只改力度」。null 表示清回默认。
+  // Effort hangs off the default profile: passing the current model_id means “change effort only”. null means reset to default.
   const activeEffort = profile.reasoning_effort ?? "";
   const currentEffortLabel = t(EFFORT_OPTIONS.find((option) => option.value === activeEffort)?.label ?? "coach.effort.default");
   const handleEffortSelect = async (effort: ProviderReasoningEffort | "") => {
@@ -196,12 +196,12 @@ export function CoachModelMenu({ onError }: CoachModelMenuProps) {
     }
   };
 
-  // 力度按钮只在当前模型确认支持推理时出现（目录元数据）。
+  // The effort button only appears when the current model is confirmed to support reasoning (catalog metadata).
   const showEffortSection = currentModel?.reasoning === true;
 
-  // 档位按模型真支持渲染（1003 点点拍板：写死五档在不支持的模型上说谎——
-  // pi 运行时 clampThinkingLevel 会静默收敛，勾选态≠实际运行档）。目录未带
-  // reasoning_efforts（旧 sidecar）回落全五档；「默认」恒在 = 清回运行时默认。
+  // Levels are rendered per what the model truly supports (1003 Diandian decision: hardcoding five levels lies on unsupported models —
+  // the pi runtime clampThinkingLevel silently clamps, so the checked state ≠ the actual running level). When the catalog lacks
+  // reasoning_efforts (old sidecar), fall back to all five levels; “default” is always present = reset to runtime default.
   const supportedEfforts = currentModel?.reasoning_efforts;
   const effortOptions = EFFORT_OPTIONS.filter(
     (option) => option.value === "" || !supportedEfforts || supportedEfforts.includes(option.value),
@@ -210,8 +210,8 @@ export function CoachModelMenu({ onError }: CoachModelMenuProps) {
   return (
     <>
       <div className="task6-composer-model-wrap" ref={modelRef}>
-        {/* 模型名完整显示（点点 0910 拍板：不截断不缩写；重度挤压才允许
-            ellipsis，见 task6.css 的 container query 分级）。 */}
+        {/* Model name shown in full (Diandian 0910 decision: no truncation or abbreviation; ellipsis only under heavy squeeze,
+            see the container query tiers in task6.css). */}
         <button
           aria-expanded={modelOpen}
           aria-haspopup="menu"
@@ -247,8 +247,8 @@ export function CoachModelMenu({ onError }: CoachModelMenuProps) {
       </div>
       {showEffortSection ? (
         <div className="task6-composer-effort-wrap" ref={effortRef}>
-          {/* 常态显示文字档位；挤压时文字收进 IconSpark 图标（CSS container
-              query 分级切换，永不消失按钮本身）。 */}
+          {/* Normally shows the text level; when squeezed, the text collapses into the IconSpark icon (CSS container
+              query tiers switch it; the button itself never disappears). */}
           <button
             aria-expanded={effortOpen}
             aria-haspopup="menu"

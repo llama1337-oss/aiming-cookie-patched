@@ -3,9 +3,9 @@ import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 
-// 规划 §4.2 的 UI 态夹具：AC_MEMBER_FIXTURE 必须在模块导入前设好
-//（夹具在模块加载时读一次环境变量，与 sidecar 生命期一致）。
-// node --test 每个测试文件独立进程，故这里改环境变量不会污染其他用例。
+// UI-state fixture from plan §4.2: AC_MEMBER_FIXTURE must be set before modules are imported
+// (the fixture reads the env var once at module load, matching the sidecar lifetime).
+// node --test runs each test file in its own process, so changing the env var here does not pollute other tests.
 const testRoot = join(process.env.TEMP ?? process.env.TMP ?? ".", `ac-member-fixture-${process.pid}-${Date.now()}`);
 process.env.DATA_ROOT = testRoot;
 process.env.AC_ACCOUNTS_BASE_URL = "http://127.0.0.1:1";
@@ -23,7 +23,7 @@ test("fixture mode serves the lost state (both pools drained) without any networ
     assert.equal(result.ok && result.me.member, false);
     assert.equal(result.ok && result.me.pools.sub?.pct, 0);
     assert.equal(result.ok && result.me.pools.boost, null);
-    // 夹具下连通测试直接通过，不必起网关。
+    // Under the fixture the connectivity test passes directly, no need to start the gateway.
     assert.deepEqual(await memberAuth.testMemberConnection(), { ok: true });
     assert.equal(memberAuth.storedMemberJwt(), "fixture-member-jwt");
   } finally {

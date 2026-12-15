@@ -19,7 +19,7 @@ async function source(relativePath: string): Promise<string> {
 test("auto-teach content references the analysis and asks for problems and direction", () => {
   assert.equal(
     buildAnalysisAutoTeachContent("analysis:12"),
-    "请结合这份分析：analysis:12，讲讲主要问题和改进方向。",
+    "Please review this analysis: analysis:12, and discuss the main issues and how to improve.",
   );
 });
 
@@ -63,11 +63,11 @@ test("AppShell auto-teaches once per analysis when the Provider is ready", async
   assert.match(shell, /if \(capability !== "ready"\) return;/);
   assert.match(shell, /seen\.has\(analysisRef\)/);
   assert.match(shell, /markAnalysisAutoTaught\(window\.localStorage, analysisRef\)/);
-  // 开讲并入当前选中会话：有选中会话时带 session_id，不再每次新建会话。
+  // Auto-teach merges into the currently selected session: when a session is selected, pass session_id instead of creating a new session every time.
   assert.match(shell, /createCoachAgentRun\(\s*buildAnalysisAutoTeachContent\(analysisRef\)/);
   assert.match(shell, /sessionId: selectedCoachSessionId/);
   assert.match(shell, /softStartRun=\{softStartRun\}/);
-  // CoachPanel 承接开讲 run（已有 softStartRun 合同），不自动发送用户文案。
+  // CoachPanel takes over the auto-teach run (existing softStartRun contract) and does not auto-send the user message.
   assert.match(panel, /softStartRun/);
   assert.match(panel, /appliedSoftStartRef/);
 });
@@ -75,11 +75,11 @@ test("AppShell auto-teaches once per analysis when the Provider is ready", async
 test("auto-teach yields while a Coach run is active (analysis is narrated by that turn)", async () => {
   const shell = await source("components/task3/AppShell.tsx");
   const panel = await source("components/task6/CoachPanel.tsx");
-  // 活跃回合期间跳过开讲且不打去重标记（重试等无回合场景仍可开讲）。
+  // Skip auto-teach during an active turn without setting the dedupe marker (turn-less cases like retry can still auto-teach).
   assert.match(shell, /if \(activeCoachRunRef\.current\) return;/);
   assert.match(shell, /activeCoachRunRef\.current = active;/);
   assert.match(shell, /onActiveRunChange=\{handleCoachActiveRunChange\}/);
-  // CoachPanel 以 run 状态驱动活跃上报。
+  // CoachPanel drives activity reporting from run state.
   assert.match(
     panel,
     /onActiveRunChange\?\.\(run !== null && \["queued", "running"\]\.includes\(run\.status\)\)/,
@@ -90,17 +90,17 @@ test("done detection lives in CoachPanel's list poll; auto-teach invalidates the
   const shell = await source("components/task3/AppShell.tsx");
   const panel = await source("components/task6/CoachPanel.tsx");
   const videoPane = await source("components/task7/CoachVideoPane.tsx");
-  // 双轮询合并（点点拍板）：AppShell 的 5s listSessions 轮询删除，done 检测
-  // 并入 CoachPanel 既有轮询（同一响应维护 seenRunning，只触发新鲜转换）；
-  // AppShell 只保留事件监听。
+  // Merge the two polling loops (decided by Diandian): remove AppShell's 5s listSessions polling; done detection
+  // moves into CoachPanel's existing polling (the same response maintains seenRunning and only fires on fresh transitions);
+  // AppShell keeps only the event listeners.
   assert.doesNotMatch(shell, /const seenRunning/);
   assert.match(panel, /const seenRunning = new Set<number>\(\);/);
   assert.match(
     panel,
     /new CustomEvent\(ANALYSIS_AUTO_TEACH_EVENT, \{\s*detail: \{ analysis_ref: `analysis:\$\{id\}` \},\s*\}\)/,
   );
-  // 重新分析后呈现缓存过期：handleAutoTeach 解析数字 id 单点失效（去重判断
-  // 之前，已开讲过的重分析同样覆盖），两条触发路径都经此收敛。
+  // Render cache goes stale after re-analysis: handleAutoTeach parses the numeric id and invalidates that single entry (before the dedupe check,
+  // so re-analyses that were already auto-taught are covered too); both trigger paths converge here.
   assert.match(shell, /invalidateAnalysisPresentationCache\(Number\(analysisMatch\[1\]\)\)/);
   assert.match(videoPane, /export function invalidateAnalysisPresentationCache\(analysisId\?: number\): void/);
 });

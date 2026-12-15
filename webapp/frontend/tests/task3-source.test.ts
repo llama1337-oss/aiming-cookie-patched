@@ -11,15 +11,15 @@ async function source(relativePath: string): Promise<string> {
 
 test("app shell exposes skip navigation, a SessionRail, and the Coach workspace without a spanning top bar", async () => {
   const value = await source("components/task3/AppShell.tsx");
-  // 横跨顶栏已全局拆除（0910 拍板）：无 task3-toolbar 渲染，窗口三键全局常浮。
+  // The full-width top toolbar has been removed globally (decided 0910): no task3-toolbar is rendered; the three window buttons float globally at all times.
   assert.doesNotMatch(value, /task3-toolbar/);
   assert.match(value, /task3-wincontrols-global/);
   assert.match(value, /<main/);
   assert.match(value, /skip-link/);
   assert.match(value, /<SessionRail/);
   assert.match(value, /<CoachPanel/);
-  // 旧 Clerk 式 Account 挂件未引入；会员体系改由 WP-C 的账号卡（SessionRail 的
-  // account 属性）+ 用户中心承载，两者都在壳内、不由壳自行拉取会员数据。
+  // The old Clerk-style Account widget was not adopted; membership is now handled by WP-C's account card (SessionRail's
+  // account prop) + the user center; both live inside the shell, and the shell does not fetch membership data itself.
   assert.doesNotMatch(value, /from "@clerk\//);
   assert.doesNotMatch(value, /<Account/);
   assert.match(value, /useMemberState/);
@@ -34,7 +34,7 @@ test("window controls float globally and title areas take over window dragging",
   const rail = await source("components/task7/SessionRail.tsx");
   const history = await source("components/task4/HistoryClient.tsx");
   const settings = await source("components/task6/SettingsWorkspace.tsx");
-  // 横跨顶栏已全局拆除（0910 拍板）：无 task3-toolbar 渲染，窗口三键全局常浮。
+  // The full-width top toolbar has been removed globally (decided 0910): no task3-toolbar is rendered; the three window buttons float globally at all times.
   assert.doesNotMatch(shell, /task3-toolbar/);
   assert.ok(shell.includes('className="task3-wincontrols-global"'));
   assert.ok(shell.includes('if (event.button === 0) void startWindowDragging();'));
@@ -50,26 +50,26 @@ test("window controls float globally and title areas take over window dragging",
   assert.ok(controls.includes('runWindowControl("minimize")'));
   assert.ok(controls.includes('runWindowControl("toggleMaximize")'));
   assert.ok(controls.includes('runWindowControl("close")'));
-  // 拖拽补偿：左栏品牌行 / 历史页头 / 设置标题行的左键空白处拖拽。
+  // Drag compensation: left-button drag on empty space in the left rail brand row / history page header / settings title row.
   assert.match(controls, /startWindowDraggingOnBackground/);
   assert.match(controls, /closest\("button, a, input, select, textarea"\)/);
   assert.ok(rail.includes('onMouseDown={startWindowDraggingOnBackground}'));
   assert.ok(history.includes('onMouseDown={startWindowDraggingOnBackground}'));
   assert.ok(settings.includes('onMouseDown={startWindowDraggingOnBackground}'));
-  // 0911 审计 §10.1/10.2：设置内容面板上方全宽顶带也接同一拖拽助手；
-  // 历史页 0911 点点第三批顶栏化——实底顶栏自身兼作拖拽带（第四轮升至 56px）。
+  // 0911 audit §10.1/10.2: the full-width top band above the settings content panel also uses the same drag helper;
+  // History page, 0911 Diandian batch 3 toolbar-ization — the solid top bar doubles as the drag band (raised to 56px in round 4).
   assert.ok(settings.includes('className="task6-settings-topband" onMouseDown={startWindowDraggingOnBackground}'));
   assert.ok(history.includes('className="task4-page-head" onMouseDown={startWindowDraggingOnBackground}'));
   assert.doesNotMatch(history, /task4-topbar-band/);
   const settingsStyles = await source("components/task6/task6-settings.css");
-  // 设置顶带随三键浮层对齐（0911 点点第二批：键 4px 起 + 44px 高 = 底缘 48px）。
+  // Settings top band aligns with the three-button overlay (0911 Diandian batch 2: buttons start at 4px + 44px tall = bottom edge at 48px).
   assert.match(settingsStyles, /\.task6-settings-topband\s*\{[^}]*height:\s*48px/);
   assert.match(settingsStyles, /\.task6-settings-main\s*\{[^}]*flex-direction:\s*column/);
   const historyStyles = await source("components/task4/task4.css");
-  // 历史顶栏 56px 实底（0911 点点第三批 A 顶栏化 + 第四轮 56px：内容离窗顶远一点）。
+  // History top bar is 56px solid (0911 Diandian batch 3 A toolbar-ization + round 4 56px: content sits a bit farther from the window top).
   assert.match(historyStyles, /\.task4-page-head\s*\{[^}]*height:\s*56px/);
   assert.match(historyStyles, /\.task4-page-shell\s*\{[^}]*flex-direction:\s*column/);
-  // 0911 点点：空对话首页无顶栏但顶部也要能拖——透明拖拽带占顶栏槽位。
+  // 0911 Diandian: the empty-chat home page has no top bar but its top must still be draggable — a transparent drag band occupies the top bar slot.
   assert.match(shell, /coachHomeActive \? \(\s*\/\*[\s\S]*?\*\/\s*<div\s+aria-hidden="true"\s+className="task3-home-drag-band"\s+onMouseDown=\{startWindowDraggingOnBackground\}/);
   const shellStylesSource = await source("components/task3/task3.css");
   assert.match(shellStylesSource, /\.task3-home-drag-band\s*\{[^}]*height:\s*44px/);
@@ -79,7 +79,7 @@ test("window controls float globally and title areas take over window dragging",
   assert.match(styles, /\.task3-wincontrols-global[^{]*\{[\s\S]*position:\s*fixed/);
   assert.match(styles, /\.task3-window-controls[^{]*\{[\s\S]*align-self:\s*stretch/);
   assert.match(styles, /\.task3-window-control[^{]*\{[\s\S]*width:\s*46px/);
-  // 关闭键 hover 无独立红底，与另两键同走通用 hover 色（0911 终态拍板）。
+  // The close button has no dedicated red hover background; it uses the same generic hover color as the other two buttons (0911 final decision).
   assert.doesNotMatch(styles, /task3-window-control--close:hover[^{]*\{[^}]*background/);
 });
 
@@ -94,8 +94,8 @@ test("frameless startup keeps window controls mounted while product state resolv
 
 test("desktop capture restore retries with backoff instead of giving up after the first failed read", async () => {
   const shell = await source("components/task3/AppShell.tsx");
-  // 旧的 best-effort 单发恢复（挂在冷启动第一次 getProductState 上）已移除：
-  // 后端未就绪时静默放弃会让重启后的捕获一直停留在关闭状态。
+  // The old best-effort single-shot recovery (attached to the first cold-start getProductState) has been removed:
+  // silently giving up when the backend was not ready left capture stuck in the off state after a restart.
   assert.doesNotMatch(shell, /best-effort capture restore on restart/);
   assert.match(shell, /const CAPTURE_RESTORE_MAX_ATTEMPTS = 10;/);
   assert.match(shell, /const CAPTURE_RESTORE_FIRST_DELAY_MS = 1_000;/);
@@ -105,19 +105,19 @@ test("desktop capture restore retries with backoff instead of giving up after th
     /Math\.min\(CAPTURE_RESTORE_FIRST_DELAY_MS \* 2 \*\* attempt, CAPTURE_RESTORE_MAX_DELAY_MS\)/,
   );
   assert.match(shell, /attempt \+ 1 >= CAPTURE_RESTORE_MAX_ATTEMPTS\) return;/);
-  // 门控语义与启动路由一致：未走完 onboarding 明确无需恢复、立即停止。
+  // Gating semantics match startup routing: if onboarding is not completed, no recovery is needed; stop immediately.
   assert.match(
     shell,
-    /未完成 onboarding 明确无需恢复[\s\S]{0,200}?state\.availability === "available" && state\.onboarding_completed !== true\) return;[\s\S]{0,200}?await setDesktopCaptureEnabled\(true\);/,
+    /onboarding not completed means no restore is needed[\s\S]{0,200}?state\.availability === "available" && state\.onboarding_completed !== true\) return;[\s\S]{0,200}?await setDesktopCaptureEnabled\(true\);/,
   );
-  // 组件卸载或路由离开 Coach 工作区时清理退避定时器并停止重试。
+  // When the component unmounts or the route leaves the Coach workspace, clear the backoff timer and stop retrying.
   assert.match(shell, /\(\) => \{\s*cancelled = true;\s*if \(timer\) clearTimeout\(timer\);\s*\};/);
 });
 
 test("AppShell is the only mounted Coach owner on Coach routes", async () => {
   const shell = await source("components/task3/AppShell.tsx");
   const routePage = await source("components/task7/CoachWorkspacePage.tsx");
-  // 保持挂载改版后不再条件卸载：非 coach 路由由 display:none 承担隐藏。
+  // After the keep-mounted rework there is no more conditional unmount: non-coach routes are hidden via display:none.
   assert.match(shell, /display: coachWorkspaceRoute \? undefined : "none",/);
   assert.doesNotMatch(shell, /hidden=\{!coachWorkspaceRoute\}/);
   assert.match(shell, /<CoachPanel/);
@@ -127,27 +127,27 @@ test("AppShell is the only mounted Coach owner on Coach routes", async () => {
 
 test("coach view stays mounted off-coach routes and hides only via display", async () => {
   const shell = await source("components/task3/AppShell.tsx");
-  // 保持挂载（点点拍板）：切 /history、/settings 不卸载 CoachPanel/顶栏/stage
-  // ——回来不重新拉消息、SSE 与流式思考段不丢；隐藏完全依赖外层
-  // .task3-coach-view 既有的 display:none，不再有条件渲染分支。
+  // Keep mounted (Diandian decision): switching to /history or /settings does not unmount CoachPanel/top bar/stage
+  // — on return messages are not refetched, and SSE and streaming thinking segments are not lost; hiding relies entirely on the outer
+  // .task3-coach-view's existing display:none; there is no longer a conditional rendering branch.
   assert.doesNotMatch(shell, /coachWorkspaceRoute \? \(/);
   assert.match(shell, /display: coachWorkspaceRoute \? undefined : "none",/);
 });
 
 test("AppShell opens a fresh draft for intent navigation but keeps the primary session otherwise", async () => {
   const shell = await source("components/task3/AppShell.tsx");
-  // 带分析意图进入且无进行中会话 → 新草稿承接新意图（独立 effect 响应路由变化）。
+  // Entering with an analysis intent and no session in progress → a new draft takes the new intent (a separate effect responds to route changes).
   assert.match(shell, /get\("intent"\) !== "coach-analysis"\) return;[\s\S]*?setDraftSession\(true\);/);
   assert.match(shell, /window\.history\.replaceState\(null, "", window\.location\.pathname\);/);
-  // 其余情况恢复 primary 会话（上次对话的延续）。
+  // Otherwise restore the primary session (continuation of the last conversation).
   assert.match(shell, /const primary = coachSessions\.find\(\(session\) => session\.kind === "primary"\);/);
 });
 
 test("retired AppBar nav and Tasks center styles are gone", async () => {
   const styles = await source("components/task3/task3.css");
   assert.doesNotMatch(styles, /\.task3-primary-nav|\.task3-tool-nav|\.t-btn\b|\.t-icon\b|\.task3-tasks-panel|\.task3-task-item|\.task3-stage-stepper/);
-  // 横跨顶栏已全局拆除（0910 拍板）：.task3-toolbar 样式删除（spacer 仍被
-  // onboarding 品牌行使用），全局常浮三键样式存在。
+  // The full-width top toolbar has been removed globally (decided 0910): .task3-toolbar styles deleted (spacer is still
+  // used by the onboarding brand row); the globally floating three-button styles exist.
   assert.doesNotMatch(styles, /\.task3-toolbar(?!-spacer)[^{]*\{/);
   assert.match(styles, /\.task3-wincontrols-global[^{]*\{[\s\S]*position:\s*fixed/);
   assert.match(styles, /\.task3-mode-badge|\.task3-preview-badge/);
@@ -167,8 +167,8 @@ test("app shell removes transient status controls from the AppBar", async () => 
 test("app shell removes the spanning top bar and makes Settings a full-bleed overlay", async () => {
   const shell = await source("components/task3/AppShell.tsx");
   const value = await source("components/task3/task3.css");
-  // 横跨顶栏已全局拆除（0910 拍板）：.task3-toolbar 样式不存在，设置
-  // overlay 不再给顶栏让 48px，直接满铺。
+  // The full-width top toolbar has been removed globally (decided 0910): .task3-toolbar styles do not exist; the settings
+  // overlay no longer reserves 48px for the top bar and fills the full area.
   assert.doesNotMatch(value, /\.task3-toolbar(?!-spacer)[^{]*\{/);
   assert.match(value, /\.task3-route-content\[data-settings-page="true"\][\s\S]*position:\s*fixed/);
   assert.match(value, /inset:\s*0;/);
@@ -213,7 +213,7 @@ test("session archive and delete failures surface through the existing Toast", a
   assert.match(value, /notifySessionFeedback\(t\("appshell\.toast\.archiveFailed"\)\)/);
   assert.match(value, /notifySessionFeedback\(t\("appshell\.toast\.deleteFailed"\)\)/);
   assert.match(value, /notifySessionFeedback\(t\("appshell\.toast\.reloadFailed"\)\)/);
-  // seq 兼作重挂载 key 与 onClose 新鲜度校验：迟到的旧关闭不清掉新提示。
+  // seq doubles as the remount key and the onClose freshness check: a late stale close does not clear a newer prompt.
   assert.match(value, /<Toast key=\{sessionFeedback\.seq\}/);
   assert.match(value, /current && current\.seq === sessionFeedback\.seq \? null : current/);
 });
@@ -252,7 +252,7 @@ test("Settings route hides the SessionRail and exposes a Coach return action", a
   const settings = await source("components/task6/SettingsWorkspace.tsx");
   assert.match(shell, /const settingsRoute = pathname\.startsWith\("\/settings"\)/);
   assert.match(shell, /const showSessionRail = !shellHidden && !settingsRoute/);
-  // i18n 批 4：退出按钮 label/title 走字典键（返回 Coach 与 history.page.backToCoach 共键）。
+  // i18n batch 4: the exit button label/title use dictionary keys (Back to Coach shares a key with history.page.backToCoach).
   assert.match(settings, /label=\{t\("settings\.exit\.label"\)\}/);
   assert.match(settings, /title=\{t\("history\.page\.backToCoach"\)\}/);
   assert.match(settings, /router\.push\("\/"\)/);
@@ -270,11 +270,11 @@ test("onboarding never persists credentials in browser storage", async () => {
 
 test("onboarding finish gate admits the trial path so the trial exit cannot dead-end at step 2", async () => {
   const value = await source("components/task3/OnboardingFlow.tsx");
-  // 态1 试用出口（1003 修复）：「先免费体验」放行进第 2 步后，memberReady
-  // 必须认试用态（not_subscribed + 试用余量 > 0），否则「进入工作台」永远
-  // 禁用（1.3.5/1.3.6 试用新用户卡死在向导）。
+  // State 1 trial exit (1003 fix): after “Try for free first” lets the user into step 2, memberReady
+  // must accept the trial state (not_subscribed + trial remaining > 0), otherwise “Enter workspace” is permanently
+  // disabled (1.3.5/1.3.6 new trial users got stuck in the wizard).
   assert.match(value, /memberStage === "member" \|\| \(memberStage === "not_subscribed" && memberTrialAvailable\)/);
-  // 进入工作台按钮的放行条件仍是 connectionReady || memberReady。
+  // The enable condition for the Enter workspace button is still connectionReady || memberReady.
   assert.match(value, /!\(connectionReady \|\| memberReady\)/);
 });
 
@@ -288,20 +288,20 @@ test("onboarding provider catalog failure has error status semantics", async () 
   assert.match(styles, /\[data-tone="error"\][^{]*\{[\s\S]*color: var\(--error\)/);
 });
 
-test("onboarding success messages leave the error banner channel (1010 审计 P0-2)", async () => {
+test("onboarding success messages leave the error banner channel (1010 audit P0-2)", async () => {
   const onboarding = await source("components/task3/OnboardingFlow.tsx");
   const primitives = await source("ui/primitives.tsx");
   const theme = await source("ui/theme.css");
-  // message 通道带并行 tone 状态，按 Notice 既有词表分 success/info/error。
+  // The message channel carries a parallel tone state, split into success/info/error per Notice's existing vocabulary.
   assert.match(onboarding, /const \[messageTone, setMessageTone\] = useState<"success" \| "info" \| "error">\("error"\)/);
-  // 成功路径写入 success tone；失败路径显式落 error（不留上一次的 tone 残留）。
+  // Success paths write the success tone; failure paths explicitly set error (no leftover tone from last time).
   assert.match(onboarding, /setMessage\(t\("onboarding\.connect\.successSaved"\)\);\s*setMessageTone\("success"\)/);
   assert.match(onboarding, /setMessageTone\(status\.status === "ready" \? "success" : "error"\)/);
   assert.match(onboarding, /setMessageTone\("info"\)/);
-  // Notice 不再写死 error tone。
+  // Notice no longer hardcodes the error tone.
   assert.match(onboarding, /<Notice tone=\{messageTone\}>\{message\}<\/Notice>/);
   assert.doesNotMatch(onboarding, /<Notice tone="error">\{message\}<\/Notice>/);
-  // Notice 的 success tone 进类型与样式层：成功 = event-kill 文字（透明底+hairline 边）。
+  // Notice's success tone enters the type and style layers: success = event-kill text (transparent background + hairline border).
   assert.match(primitives, /tone\?: Exclude<Tone, "neutral">;/);
   assert.match(theme, /\.ac-notice\[data-tone="success"\]\s*\{[^}]*background:\s*transparent;/);
   assert.match(theme, /\.ac-notice\[data-tone="success"\]\s*\{[^}]*color:\s*var\(--event-kill\);/);
@@ -367,18 +367,18 @@ test("KovaaK onboarding step is retired while the shared connection panel stays 
   const onboarding = await source("components/task3/OnboardingFlow.tsx");
   const settings = await source("components/task6/SettingsWorkspace.tsx");
   const panel = await source("components/kovaak/KovaaKConnectionPanel.tsx");
-  // 0912 点点拍板：onboarding 收敛为两步，KovaaK 连接不再引导，仍可在设置中连接。
+  // 0912 Diandian decision: onboarding is reduced to two steps; KovaaK connection is no longer guided but can still be done in settings.
   assert.doesNotMatch(onboarding, /KovaaKConnectionPanel/);
   assert.match(onboarding, /useState<1 \| 2>\(1\)/);
   assert.match(onboarding, /onboarding\.progress\.ariaLabel/);
-  assert.doesNotMatch(onboarding, /共 3 步|setStep\(3\)|step !== 3/);
+  assert.doesNotMatch(onboarding, /3 steps total|setStep\(3\)|step !== 3/);
   assert.match(settings, /<KovaaKConnectionPanel context="settings" \/>/);
   assert.match(panel, /getKovaaKConnection/);
   assert.match(panel, /saveKovaaKConnection/);
   assert.match(panel, /refreshKovaaKConnection/);
   assert.match(panel, /deleteKovaaKConnection/);
   assert.match(panel, /getKovaaKScores/);
-  // 0912 点点拍板：成绩单不上屏，Coach 意图触发器随之退役（Coach 侧后台读取保留）。
+  // 0912 Diandian decision: the score report is not shown on screen, and the Coach intent trigger is retired with it (Coach-side background reading is kept).
   assert.doesNotMatch(panel, /COACH_PENDING_INTENT_KEY|aiming-cookie:coach-kovaak-intent/);
   assert.doesNotMatch(panel, /syncKovaaKScores|steam_id|indexedDB/);
   assert.doesNotMatch(panel, /Storage\.setItem\([^\n]*(?:steamProfile|steam_profile|STEAM_ID|STEAM_PROFILE)/);
@@ -396,13 +396,13 @@ test("Task 3 styles consume semantic tokens and contain no raw color literals", 
 test("UpdatePrompt respects the Coach-busy block: install disabled and note swapped", async () => {
   const prompt = await source("components/task3/UpdatePrompt.tsx");
   const shell = await source("components/task3/AppShell.tsx");
-  // blocked（Coach 回合活跃）是可选 prop：按钮禁用、ready 说明换成不打断口径，
-  // 卡片本身照常出现（用户仍应知道有新版本）。installing 态照视觉稿
-  // update-download-progress 改为按钮保留但禁用（插件无取消能力），断言随新形态。
+  // blocked (Coach turn active) is an optional prop: the button is disabled and the ready text switches to a non-interrupting wording,
+  // while the card itself still appears (users should still know there is a new version). The installing state follows the mockup:
+  // update-download-progress now keeps the button but disables it (the plugin cannot cancel); assertions follow the new form.
   assert.match(prompt, /blocked = false/);
   assert.match(prompt, /<Button disabled=\{phase === "installing" \|\| blocked\} onClick=\{\(\) => void install\(\)\} size="compact">/);
   assert.match(prompt, /: blocked\s*\n\s*\? t\("update\.prompt\.noteCoachBusy"\)/);
-  // AppShell 上报链：handleCoachActiveRunChange 落点广播活跃态，UpdatePrompt 吃订阅值。
+  // AppShell reporting chain: handleCoachActiveRunChange broadcasts the active state, and UpdatePrompt consumes the subscribed value.
   assert.match(shell, /setCoachRunActive\(active\);/);
   assert.match(shell, /const coachRunActive = useCoachRunActive\(\);/);
   assert.match(shell, /<UpdatePrompt blocked=\{coachRunActive\}/);

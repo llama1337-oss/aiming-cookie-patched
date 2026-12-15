@@ -1,11 +1,11 @@
-// Pi 的 NodeExecutionEnv 在 Windows 上把 FileInfo.name 填成完整路径，且 ignore v7
-// 拒绝盘符绝对路径；产品与测试统一经此包装把路径转成正斜杠后再交给 Pi。
-// （skills-loading.test.ts 钉住此行为：10 个打包 skill 必须都能加载。）
+// Pi's NodeExecutionEnv fills FileInfo.name with the full path on Windows, and ignore v7
+// rejects drive-letter absolute paths; product and tests both go through this wrapper to convert paths to forward slashes before handing them to Pi.
+// (skills-loading.test.ts pins this behavior: all 10 bundled skills must load.)
 export function skillsExecutionEnv(base: Record<string, unknown>): Record<string, unknown> {
   const forwardSlash = (value: string) => value.replace(/\\/g, "/");
   const slashPath = (value: unknown) => (typeof value === "string" ? forwardSlash(value) : value);
-  // Pi 在 Windows 上让 listDir 的 name 带完整路径（POSIX 上是纯 basename），
-  // loadSkills 按 name 匹配 SKILL.md，所以 name 必须归一回路径末端。
+  // On Windows, Pi makes listDir's name carry the full path (on POSIX it is a plain basename),
+  // loadSkills matches SKILL.md by name, so name must be normalized back to the last path segment.
   const baseName = (slashyPath: string) => slashyPath.split("/").pop() ?? slashyPath;
   const normalizeResultPath = (result: unknown): unknown => {
     if (result && typeof result === "object" && (result as { ok?: boolean }).ok === true) {

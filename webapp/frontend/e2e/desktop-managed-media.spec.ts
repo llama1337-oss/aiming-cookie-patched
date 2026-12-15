@@ -80,9 +80,9 @@ test("real Tauri WebView plays managed media from Coach evidence and degrades a 
 
   await page!.goto(new URL("/", appUrl).toString());
 
-  // Open the video from the Coach discussion chip (v6 起证据卡退役，视频入口=顶栏讨论 chip)。
-  // ae6c696（0918 防遮三键）起平铺 chip 的 title=场景名（悬停认局），「打开视频讲解」
-  // 只在溢出菜单项上；这里点第一个平铺局 chip（pending 是 span、▾ 是 .task6-discussion-toggle，都会被排除）。
+  // Open the video from the Coach discussion chip (since v6 evidence cards are retired; the video entry = top-bar discussion chip).
+  // Since ae6c696 (0918 anti-occlusion three keys), tiled chips have title=scenario name (hover to identify the run); “Open the video walkthrough”
+  // lives only in the overflow menu item; here we click the first tiled run chip (pending is a span, ▾ is .task6-discussion-toggle, both excluded).
   const videoButton = page!.locator("button.task6-discussion-chip:not(.task6-discussion-toggle)").first();
   await expect(videoButton).toBeVisible();
 
@@ -93,7 +93,7 @@ test("real Tauri WebView plays managed media from Coach evidence and degrades a 
   await videoButton.click();
 
   // Verify the Coach video pane opened and the managed media plays.
-  await expect(page!.locator('[aria-label="Coach 视频讲解"]')).toBeVisible();
+  await expect(page!.locator('[aria-label="Coach video walkthrough"]')).toBeVisible();
   const video = page!.locator("video");
   await expect(video).toBeVisible();
   await rangeResponse;
@@ -129,7 +129,7 @@ test("real Tauri WebView plays managed media from Coach evidence and degrades a 
     evidenceSegments: UNAVAILABLE_EVIDENCE_SEGMENTS,
   }));
   await page!.reload();
-  // 降级：切换到无视频的分析后，视频讲解 pane 不会被打开，产品表面保持完好。
-  await expect(page!.locator('[aria-label="Coach 视频讲解"]')).toHaveCount(0);
+  // Degradation: after switching to an analysis without video, the video walkthrough pane does not open and the product surface stays intact.
+  await expect(page!.locator('[aria-label="Coach video walkthrough"]')).toHaveCount(0);
   await expect(page!.locator(".task7-session-rail__brand")).toBeVisible();
 });

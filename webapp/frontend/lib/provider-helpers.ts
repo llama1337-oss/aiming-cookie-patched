@@ -14,23 +14,23 @@ export function isCustomProviderKind(kind: string): kind is CustomProviderKind {
   return kind === "custom_openai_compatible" || kind === "custom_anthropic_compatible";
 }
 
-/** Aiming Cookie 会员档（sidecar 注入的托管内置 Provider，账号订阅制，WP-C 升级）。 */
+/** Aiming Cookie membership tier (sidecar-injected managed built-in provider, account subscription, WP-C upgrade). */
 export const OFFICIAL_RELAY_PROVIDER_ID = "aiming-cookie-relay";
 
-/** 会员档显示名的字典键（线框 ①：置顶推荐、账号订阅，登录即用）；经 officialRelayProviderLabel() 解析。 */
+/** Dictionary key for the membership tier display name (wireframe ①: pinned as recommended, account subscription, ready to use after sign-in); resolved via officialRelayProviderLabel(). */
 export const OFFICIAL_RELAY_PROVIDER_LABEL_KEY = "member.provider.relayLabel";
 
-/** 会员档显示名（调用时经 t() 解析当前 locale）。 */
+/** Membership tier display name (resolved via t() against the current locale at call time). */
 export function officialRelayProviderLabel(): string {
   return t(OFFICIAL_RELAY_PROVIDER_LABEL_KEY);
 }
 
-/** 会员档识别：详情走会员专属模板（套餐/余量/管理按钮），无 Base URL / API key 行。 */
+/** Membership tier detection: details use the membership-specific template (plan/remaining quota/manage button), with no Base URL / API key rows. */
 export function isOfficialRelayProfile(profile: { provider_id?: string | null; kind: string }): boolean {
   return !isCustomProviderKind(profile.kind) && profile.provider_id === OFFICIAL_RELAY_PROVIDER_ID;
 }
 
-/** 会员档 auth 走账号订阅（浏览器登录 + deep-link），不是 API key 表单。 */
+/** Membership tier auth uses account subscription (browser sign-in + deep-link), not an API key form. */
 export function isMemberAccountProfile(profile: { provider_id?: string | null; kind: string }): boolean {
   return isOfficialRelayProfile(profile);
 }
@@ -113,7 +113,7 @@ export function useCustomModelDiscovery(options: {
     setProtocolConfirmed(false);
   }, []);
 
-  /** 「获取模型」手动入口：重跑一次发现（沿用既有去抖与中止语义）。 */
+  /** Manual “Fetch models” entry: reruns discovery once (keeping the existing debounce and abort semantics). */
   const refresh = useCallback(() => {
     setReloadTick((tick) => tick + 1);
   }, []);

@@ -19,15 +19,15 @@ async function source(relativePath: string): Promise<string> {
 
 test("terminal settlement freezes a trailing streaming thinking segment in place", () => {
   const segments: CoachWorkSegment[] = [
-    { kind: "thinking", key: "t1", text: "半截思考", streaming: true, startedAtMs: 1_200, frozenMs: null },
-    { kind: "tool", step: { key: "s1", label: "读取文件", meta: null, state: "active", command: "read" } },
+    { kind: "thinking", key: "t1", text: "Partial thinking", streaming: true, startedAtMs: 1_200, frozenMs: null },
+    { kind: "tool", step: { key: "s1", label: "read files", meta: null, state: "active", command: "read" } },
   ];
   const settled = settleTerminalWorkSegments(segments, 2_000);
   const thinking = settled[0];
   assert.ok(thinking?.kind === "thinking");
   assert.equal(thinking.streaming, false);
   assert.equal(thinking.frozenMs, 800);
-  assert.equal(thinking.text, "半截思考");
+  assert.equal(thinking.text, "Partial thinking");
   const tool = settled[1];
   assert.ok(tool?.kind === "tool");
   assert.equal(tool.step.state, "fail");
@@ -35,11 +35,11 @@ test("terminal settlement freezes a trailing streaming thinking segment in place
 
 test("terminal settlement leaves already settled segments untouched", () => {
   const frozen: CoachWorkSegment = {
-    kind: "thinking", key: "t1", text: "已冻结", streaming: false, startedAtMs: null, frozenMs: 400,
+    kind: "thinking", key: "t1", text: "Frozen", streaming: false, startedAtMs: null, frozenMs: 400,
   };
   const done: CoachWorkSegment = {
     kind: "tool",
-    step: { key: "s1", label: "查询训练记录", meta: null, state: "done", command: "run.list", durationMs: 1_200 },
+    step: { key: "s1", label: "Query training runs", meta: null, state: "done", command: "run.list", durationMs: 1_200 },
   };
   const settled = settleTerminalWorkSegments([frozen, done], 9_000);
   assert.deepEqual(settled, [frozen, done]);
@@ -112,7 +112,7 @@ test("CoachPanel wires partial and activity frames through the tested work-strea
   assert.match(panel, /persistArchivedTurns\(nextTurns\)/);
   assert.match(panel, /useState<Map<string, ArchivedTurn>>\(readArchivedTurns\)/);
   const settleCount = panel.match(/settleSucceeded\(next\)/g)?.length ?? 0;
-  assert.ok(settleCount >= 2, "finalize 与轮询两条终态路径都要走 settleSucceeded");
+  assert.ok(settleCount >= 2, "Both terminal paths (finalize and polling) must go through settleSucceeded");
 });
 
 test("streaming answer renders through the same text pipeline as final answers", async () => {

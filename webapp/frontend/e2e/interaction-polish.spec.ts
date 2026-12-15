@@ -76,16 +76,16 @@ test.describe("release interaction polish", () => {
     await installApiFixtures(page);
     await page.goto("/");
 
-    const settingsNav = page.getByRole("button", { name: "系统设置" });
+    const settingsNav = page.getByRole("button", { name: "Settings" });
     const before = await settingsNav.boundingBox();
 
     await settingsNav.click();
     await expect(page).toHaveURL(/\/settings$/);
-    await expect(page.getByRole("button", { name: "退出设置" })).toBeVisible();
-    // 设置页覆盖工作区：Coach 输入区不再暴露。
-    await expect(page.getByRole("button", { name: "发送" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Exit settings" })).toBeVisible();
+    // Settings page covers the workspace: the Coach composer is no longer exposed.
+    await expect(page.getByRole("button", { name: "Send" })).toHaveCount(0);
 
-    await page.getByRole("button", { name: "退出设置" }).click();
+    await page.getByRole("button", { name: "Exit settings" }).click();
     await expect(page).toHaveURL(/\/$/);
     const after = await settingsNav.boundingBox();
     expect(after).toEqual(before);
@@ -99,7 +99,7 @@ test("composer model menu closes on Escape and keeps the trigger reachable", asy
     const pill = page.locator(".task6-composer-model");
     await expect(pill).toBeVisible();
     await pill.click();
-    const menu = page.getByRole("menu", { name: "当前 Provider 的模型" });
+    const menu = page.getByRole("menu", { name: "Models of the current Provider" });
     await expect(menu).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(menu).toBeHidden();
@@ -107,14 +107,14 @@ test("composer model menu closes on Escape and keeps the trigger reachable", asy
   });
 
 test("History query Run ref selects the matching pending Run in Analyze", async ({ page }) => {
-    test.skip(true, "Analyze 抽屉与 run 查询参数入口已移除；待 History→Coach 新流程稳定后重写");
+    test.skip(true, "Analyze drawer and run query-param entry removed; rewrite once the new History→Coach flow is stable");
     await installDesktopBridge(page);
     await installApiFixtures(page, apiScenario({ runs: [RUN_PENDING_MULTIMODAL, RUN_PENDING_NATIVE] }));
     await page.goto(`/analyze?run=${encodeURIComponent(RUN_NATIVE.run_ref)}`);
 
     await expect(page.locator('input[name="run"]').nth(1)).toBeChecked();
     await expect(page.locator('.task3-analyze-run-item[data-selected="true"]')).toContainText(
-      RUN_NATIVE.scenario ?? "未知场景",
+      RUN_NATIVE.scenario ?? "Unknown scenario",
     );
 
     await page.goto("/analyze?run=run%3Amissing");
@@ -122,13 +122,13 @@ test("History query Run ref selects the matching pending Run in Analyze", async 
   });
 
   test("Analysis Tabs implement roving focus and tabpanel relationships without decorative motion", async ({ page }) => {
-    test.skip(true, "Analysis Tabs 已随独立页面下线；roving-focus 断言待 Coach 卡片形态稳定后重写");
+    test.skip(true, "Analysis Tabs were retired along with the standalone page; rewrite roving-focus assertions once the Coach card form is stable");
     await installApiFixtures(page);
     await page.goto("/analysis/42");
 
-    const diagnosis = page.getByRole("tab", { name: "诊断" });
-    const video = page.getByRole("tab", { name: "视频" });
-    const data = page.getByRole("tab", { name: "数据" });
+    const diagnosis = page.getByRole("tab", { name: "Diagnosis" });
+    const video = page.getByRole("tab", { name: "Video" });
+    const data = page.getByRole("tab", { name: "Data" });
     const panel = page.getByRole("tabpanel");
 
     await expect(diagnosis).toHaveAttribute("tabindex", "0");
@@ -155,17 +155,17 @@ test("History query Run ref selects the matching pending Run in Analyze", async 
     await installApiFixtures(page);
     await page.goto("/");
 
-    const training = page.getByRole("region", { name: "当前训练" });
+    const training = page.getByRole("region", { name: "Current training" });
     await expect(training).toContainText("1wall 6targets small");
-    await expect(training).not.toContainText("练什么");
+    await expect(training).not.toContainText("What to practice");
     expect((await training.boundingBox())?.height).toBeLessThanOrEqual(48);
-    await training.getByRole("button", { name: "展开" }).click();
-    await expect(training).toContainText("练什么");
-    await expect(training).toContainText("练多少");
-    await expect(training).toContainText("注意");
+    await training.getByRole("button", { name: "Expand" }).click();
+    await expect(training).toContainText("What to practice");
+    await expect(training).toContainText("How much");
+    await expect(training).toContainText("Notes");
     await expect(training.locator(".task6-training-item")).toHaveCount(1);
 
-    await training.getByRole("button", { name: "问 Coach" }).first().click();
+    await training.getByRole("button", { name: "Ask Coach" }).first().click();
     const draft = page.locator("#coach-draft");
     await expect(draft).toHaveValue(/1wall 6targets small/);
     await page.evaluate(() => window.dispatchEvent(new CustomEvent("aiming-cookie:coach-kovaak-intent", {
@@ -176,15 +176,15 @@ test("History query Run ref selects the matching pending Run in Analyze", async 
     await page.unrouteAll({ behavior: "wait" });
     await installApiFixtures(page, apiScenario({ currentTraining: CURRENT_TRAINING_PAUSED }));
     await page.reload();
-    await expect(page.getByRole("region", { name: "当前训练" })).toContainText("已暂停");
+    await expect(page.getByRole("region", { name: "Current training" })).toContainText("Paused");
 
     await page.unrouteAll({ behavior: "wait" });
     await installApiFixtures(page, apiScenario({ currentTraining: CURRENT_TRAINING_NO_PLAN }));
     await page.reload();
-    const noPlanTraining = page.getByRole("region", { name: "当前训练" });
-    await expect(noPlanTraining).toContainText("还没有当前训练安排");
-    await expect(noPlanTraining).not.toContainText("创建训练安排后");
-    await expect(noPlanTraining.getByRole("button", { name: "展开" })).toHaveCount(0);
+    const noPlanTraining = page.getByRole("region", { name: "Current training" });
+    await expect(noPlanTraining).toContainText("No current training plan yet");
+    await expect(noPlanTraining).not.toContainText("After creating a training plan");
+    await expect(noPlanTraining.getByRole("button", { name: "Expand" })).toHaveCount(0);
     expect((await noPlanTraining.boundingBox())?.height).toBeLessThanOrEqual(48);
 
     await page.unrouteAll({ behavior: "wait" });
@@ -192,14 +192,14 @@ test("History query Run ref selects the matching pending Run in Analyze", async 
       providerStatus: { profile_id: 1, configured: true, status: "connection_failed", message: "Provider unavailable" },
     }));
     await page.reload();
-    await expect(page.getByRole("region", { name: "当前训练" })).toContainText("1wall 6targets small");
-    await page.getByRole("region", { name: "当前训练" }).getByRole("button", { name: "展开" }).click();
-    await expect(page.getByRole("region", { name: "当前训练" }).getByRole("button", { name: "问 Coach" }).first()).toBeDisabled();
+    await expect(page.getByRole("region", { name: "Current training" })).toContainText("1wall 6targets small");
+    await page.getByRole("region", { name: "Current training" }).getByRole("button", { name: "Expand" }).click();
+    await expect(page.getByRole("region", { name: "Current training" }).getByRole("button", { name: "Ask Coach" }).first()).toBeDisabled();
     await expectNoHorizontalOverflow(page);
   });
 
 test("side-by-side Coach stays viewport-bound while the analysis page scrolls", async ({ page }) => {
-    test.skip(true, "side-by-side 分析页布局已下线；Coach 三栏形态断言待新 IA 稳定后重写");
+    test.skip(true, "side-by-side analysis page layout retired; rewrite Coach three-column assertions once the new IA is stable");
     await page.setViewportSize({ width: 1178, height: 920 });
     await page.addInitScript(() => localStorage.setItem("aiming-cookie.ui.coach-open", "open"));
     await installApiFixtures(page);
@@ -248,7 +248,7 @@ test("side-by-side Coach stays viewport-bound while the analysis page scrolls", 
 
     const composerInput = page.locator(".task6-composer-input");
     const draft = page.locator("#coach-draft");
-    const send = composerInput.getByRole("button", { name: "发送" });
+    const send = composerInput.getByRole("button", { name: "Send" });
     const layout = await Promise.all([
       composerInput.boundingBox(),
       draft.boundingBox(),
@@ -271,13 +271,13 @@ test("no current plan stays a normal empty state without an error overlay", asyn
     await installApiFixtures(page, apiScenario({ currentTraining: CURRENT_TRAINING_NO_PLAN }));
     await page.goto("/");
 
-    const training = page.getByRole("region", { name: "当前训练" });
-    await expect(training).toContainText("还没有当前训练安排");
-    await expect(training).not.toContainText("创建训练安排后");
-    await expect(training.getByRole("button", { name: "展开" })).toHaveCount(0);
+    const training = page.getByRole("region", { name: "Current training" });
+    await expect(training).toContainText("No current training plan yet");
+    await expect(training).not.toContainText("After creating a training plan");
+    await expect(training.getByRole("button", { name: "Expand" })).toHaveCount(0);
     expect((await training.boundingBox())?.height).toBeLessThanOrEqual(48);
-    await expect(page.getByText("当前训练暂时无法读取")).toHaveCount(0);
-    await expect(page.getByText("当前训练暂不可用")).toHaveCount(0);
+    await expect(page.getByText("Current training can't be read right now")).toHaveCount(0);
+    await expect(page.getByText("Current training unavailable")).toHaveCount(0);
   });
 
 test("KovaaK score actions carry a safe item name into a Coach draft", async ({ page }) => {
@@ -292,10 +292,10 @@ test("KovaaK score actions carry a safe item name into a Coach draft", async ({ 
     await page.goto("/settings");
 
     const scoreRow = page.locator(".kovaak-score-row").filter({ hasText: "controlsphere" }).first();
-    await scoreRow.getByRole("button", { name: "让 Coach 看看" }).click();
+    await scoreRow.getByRole("button", { name: "Let Coach take a look" }).click();
     await expect(page).toHaveURL(/\/history$/);
 
-    // 意图由 Coach 工作区在挂载时读入草稿，不自动发送。
+    // The intent is read into the draft by the Coach workspace on mount; it is not sent automatically.
     await page.goto("/");
     await expect(page.locator("#coach-draft")).toHaveValue(/controlsphere/);
     expect(coachRunPosts).toBe(0);
@@ -306,12 +306,12 @@ test("Toast has a keyboard close action, auto-dismisses, and reduced motion is i
     await installApiFixtures(page, apiScenario({ failures: { "DELETE /api/coach/sessions/2": 500 } }));
     await page.goto("/");
 
-    // 会话删除失败经 Toast 呈现（会话列表的删除按钮是当前可触发的失败路径）。
-    const deleteButton = page.getByRole("button", { name: "删除 1wall 6targets 复盘" });
-    const toast = page.getByRole("status").filter({ has: page.getByRole("button", { name: "关闭通知" }) });
+    // Session delete failures surface via Toast (the session list's delete button is the currently triggerable failure path).
+    const deleteButton = page.getByRole("button", { name: "Delete 1wall 6targets review" });
+    const toast = page.getByRole("status").filter({ has: page.getByRole("button", { name: "Close notification" }) });
     await deleteButton.click();
     await expect(toast).toBeVisible();
-    const closeToast = toast.getByRole("button", { name: "关闭通知" });
+    const closeToast = toast.getByRole("button", { name: "Close notification" });
     await closeToast.focus();
     await closeToast.press("Enter");
     await expect(toast).toBeHidden();
@@ -324,7 +324,7 @@ test("Toast has a keyboard close action, auto-dismisses, and reduced motion is i
     const step = page.locator(".task3-onboarding-step");
     await expect(step).toHaveCSS("animation-duration", "0.15s");
     await step.evaluate((element) => element.setAttribute("data-test-step-instance", "provider"));
-    await page.getByRole("button", { name: "继续", exact: true }).click();
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
     await expect(step).not.toHaveAttribute("data-test-step-instance", "provider");
 
     await page.emulateMedia({ reducedMotion: "reduce" });
@@ -357,13 +357,13 @@ test("real Tauri WebView keeps the Coach-first workspace layout at desktop width
 
   // Coach workspace at / has Session rail and toolbar.
   await page!.goto(new URL("/", appUrl).toString());
-  await expect(page!.getByRole("navigation", { name: "会话" })).toBeVisible();
+  await expect(page!.getByRole("navigation", { name: "Sessions" })).toBeVisible();
   await expect(page!.locator(".task7-session-rail__brand")).toBeVisible();
   await expectNoHorizontalOverflow(page!);
 
   // History page keeps Session rail.
   await page!.goto(new URL("/history", appUrl).toString());
-  await expect(page!.getByRole("navigation", { name: "会话" })).toBeVisible();
+  await expect(page!.getByRole("navigation", { name: "Sessions" })).toBeVisible();
   await expectNoHorizontalOverflow(page!);
 
   // Settings page hides Session rail but stays overflow-free.
@@ -405,27 +405,27 @@ test("real Tauri WebView renders the Coach-first product surface", async () => {
   await expect(page!.locator(".task7-session-rail__brand")).toBeVisible();
   await expectNoHorizontalOverflow(page!);
 
-  // Settings page shows theme and the KovaaK section content (0912 起设置分区化，需切到 KovaaK 分区)。
+  // Settings page shows theme and the KovaaK section content (since 0912 settings are sectioned; switch to the KovaaK section).
   await setTheme("dark");
   await page!.goto(new URL("/settings", appUrl).toString());
   await expect(page!.locator("html")).toHaveAttribute("data-theme", "dark");
-  await page!.getByRole("navigation", { name: "设置导航" }).getByRole("button", { name: "KovaaK" }).click();
-  await expect(page!.getByText("已连接 KovaaKs 在线成绩")).toBeVisible();
+  await page!.getByRole("navigation", { name: "Settings navigation" }).getByRole("button", { name: "KovaaK" }).click();
+  await expect(page!.getByText("KovaaKs online scores connected")).toBeVisible();
   await expectNoHorizontalOverflow(page!);
 
-  // Coach home shows the current training plan（0828 起默认折叠：先点胶囊展开）。
+  // Coach home shows the current training plan (collapsed by default since 0828: click the chip to expand first).
   await useScenario();
   await page!.goto(new URL("/", appUrl).toString());
-  const trainingChip = page!.getByRole("button", { name: "当前训练计划" });
+  const trainingChip = page!.getByRole("button", { name: "Current training plan" });
   await expect(trainingChip).toBeVisible();
   await trainingChip.click();
-  const currentTraining = page!.getByRole("region", { name: "当前训练计划" });
+  const currentTraining = page!.getByRole("region", { name: "Current training plan" });
   await expect(currentTraining).toBeVisible();
-  for (const label of ["练什么", "练多少", "复测"]) {
+  for (const label of ["What to practice", "How much", "Retest"]) {
     await expect(currentTraining.getByText(label, { exact: true })).toBeVisible();
   }
 
-  // Retired URLs redirect to History（退役路由=/tasks 与 /analysis；/analyze 从未是产品路由）。
+  // Retired URLs redirect to History (retired routes = /tasks and /analysis; /analyze was never a product route).
   await page!.goto(new URL("/tasks", appUrl).toString());
   await expect(page!).toHaveURL(/\/history/);
   await page!.goto(new URL("/analysis?id=42", appUrl).toString());

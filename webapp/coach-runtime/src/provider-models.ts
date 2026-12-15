@@ -82,27 +82,27 @@ async function createBuiltinModels(credentials: SnapshotCredentialStore): Promis
 }
 
 /**
- * Aiming Cookie（推荐）——会员档（WP-C 升级，2026-09-19 契约冻结）。
+ * Aiming Cookie (recommended) — membership tier (WP-C upgrade, contract frozen 2026-09-19).
  *
- * 这条档从「内测中转（key 对用户可见、模型全家桶、按 API 计费）」升级为
- * **账号订阅档**：auth 换成浏览器登录 + deep-link 换票拿到的 JWT（存在档案
- * credential 里，见 member-auth.ts），模型锁 `deepseek-v4.1-flash`（1.4.19 起），端点固定
- * 指向广东 ECS 的 ac-gateway 会员入口（契约 §0：客户端 AI base_url 是
- * `https://member-gateway.example.invalid:8443/member`，网关只透传 `/v1/...`，
- * 故这里带上 `/v1` 让 OpenAI 兼容调用打到 `/member/v1/chat/completions`）。
+ * This tier was upgraded from “beta relay (key visible to user, full model lineup, billed per API call)” to an
+ * **account subscription tier**: auth is replaced by a JWT obtained via browser login + deep-link ticket exchange (stored in the profile
+ * credential, see member-auth.ts), the model is locked to `deepseek-v4.1-flash` (since 1.4.19), and the endpoint is fixed
+ * to the ac-gateway member entry on the Guangdong ECS (contract §0: the client AI base_url is
+ * `https://member-gateway.example.invalid:8443/member`, and the gateway only passes through `/v1/...`,
+ * so we append `/v1` here so OpenAI-compatible calls hit `/member/v1/chat/completions`).
  *
- * 目录、档解析、方言继承三条链路共用 createBuiltinModels，因此在这里注入。
- * 模型清单固定一条，能力/方言按 model_id 从 Pi 内建目录继承
- * （deepseek-v4.1-flash 在 Pi 目录自带 thinkingFormat 方言，缺失会让"说出声"复发）。
+ * The catalog, profile resolution, and dialect inheritance paths all share createBuiltinModels, so we inject here.
+ * The model list is fixed to one entry; capabilities/dialect are inherited from Pi's built-in catalog by model_id
+ * (deepseek-v4.1-flash carries its own thinkingFormat dialect in the Pi catalog; missing it brings back the "thinking out loud" bug).
  *
- * 基址仍可由环境变量覆盖，供本地 dev / e2e 指向 mock：
- * `AC_MEMBER_GATEWAY_BASE_URL`（新）优先，`AC_RELAY_BASE_URL`（旧注入名）保留
- * 一个版本以兼容既有构建脚本。
+ * The base URL can still be overridden via env vars so local dev / e2e can point at a mock:
+ * `AC_MEMBER_GATEWAY_BASE_URL` (new) takes precedence; `AC_RELAY_BASE_URL` (old injected name) is kept
+ * for one version for compatibility with existing build scripts.
  */
 export { AIMING_COOKIE_RELAY_PROVIDER_ID, AIMING_COOKIE_RELAY_MODEL_ID };
-/** 档显示名（剑线稿 ①：置顶推荐、账号订阅，登录即用）。 */
-export const AIMING_COOKIE_RELAY_PROVIDER_NAME = "Aiming Cookie（推荐）";
-/** 会员档端点默认值（契约 §0）；带 /v1 以便 OpenAI 兼容路径透传给网关。 */
+/** Tier display name (wireframe ①: pinned as recommended, account subscription, works on login). */
+export const AIMING_COOKIE_RELAY_PROVIDER_NAME = "Aiming Cookie (recommended)";
+/** Default membership tier endpoint (contract §0); includes /v1 so OpenAI-compatible paths pass through to the gateway. */
 export const MEMBER_GATEWAY_BASE_URL = "https://member-gateway.example.invalid:8443/member/v1";
 
 export function relayBaseUrl(): string {
@@ -120,9 +120,9 @@ async function injectAimingCookieRelayProvider(models: PiModels): Promise<void> 
     stream: (...args: unknown[]) => unknown;
     streamSimple: (...args: unknown[]) => unknown;
   };
-  // 能力与方言按 model_id 从 Pi 内建目录继承（与 resolveCustomProfile 的
-  // catalogHit 同款）：deepseek-v4.1-flash 在目录自带 thinkingFormat 方言，缺失会
-  // 让"说出声"复发。目录未收录的模型按默认能力处理。
+  // Capabilities and dialect are inherited from Pi's built-in catalog by model_id (same as resolveCustomProfile's
+  // catalogHit): deepseek-v4.1-flash carries its own thinkingFormat dialect in the catalog; missing it would
+  // bring back the "thinking out loud" bug. Models not in the catalog get default capabilities.
   const catalogModels = models.getModels() as Array<
     PiModel & { compat?: Record<string, unknown>; thinkingLevelMap?: unknown }
   >;
@@ -139,9 +139,9 @@ async function injectAimingCookieRelayProvider(models: PiModels): Promise<void> 
       cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
       contextWindow: catalogHit?.contextWindow ?? CUSTOM_PROVIDER_DEFAULT_CONTEXT_WINDOW,
       maxTokens: catalogHit?.maxTokens ?? CUSTOM_PROVIDER_DEFAULT_MAX_TOKENS,
-      // 同自定义档（issue #2）：推荐档端点不含厂商特征串，vendored pi 对推理模型
-      // 兜底 supportsDeveloperRole:true 会发 role:"developer"，DeepSeek 等严格网关
-      // 422 整包拒收。目录未收录时显式关掉 developer（getCompat 只合并这一个键）。
+      // Same as custom profiles (issue #2): the recommended endpoint has no vendor signature string, and vendored pi's
+      // fallback supportsDeveloperRole:true for reasoning models sends role:"developer", which strict gateways like DeepSeek
+      // reject wholesale with 422. When not in the catalog, explicitly disable developer (getCompat merges only this key).
       ...(catalogHit?.compat
         ? { compat: catalogHit.compat }
         : { compat: { supportsDeveloperRole: false } }),
@@ -153,8 +153,8 @@ async function injectAimingCookieRelayProvider(models: PiModels): Promise<void> 
     name: AIMING_COOKIE_RELAY_PROVIDER_NAME,
     baseUrl: relayBaseUrl(),
     auth: {
-      // 会员档凭据 = 换票拿到的 JWT（member-auth.ts 写进档 credential）。
-      // 交互式 prompt 保留为兜底（未走登录链时手贴凭据），主链路不触达。
+      // Membership tier credential = JWT from ticket exchange (member-auth.ts writes it into the profile credential).
+      // The interactive prompt is kept as a fallback (manually pasting a credential without the login flow); the main path never reaches it.
       apiKey: {
         name: `${AIMING_COOKIE_RELAY_PROVIDER_NAME} token`,
         login: async (interaction: {
@@ -163,7 +163,7 @@ async function injectAimingCookieRelayProvider(models: PiModels): Promise<void> 
           type: "api_key",
           key: await interaction.prompt({
             type: "secret",
-            message: `输入 ${AIMING_COOKIE_RELAY_PROVIDER_NAME} token`,
+            message: `Enter ${AIMING_COOKIE_RELAY_PROVIDER_NAME} token`,
           }),
         }),
         resolve: async ({ credential }: { credential?: { key?: string } }) =>
@@ -199,8 +199,8 @@ export function toCatalogModel(model: PiModel): ProviderCatalogModel {
 export async function listBuiltinProviderCatalog(): Promise<ProviderCatalogResponse> {
   const credentials = new SnapshotCredentialStore("__catalog__");
   const models = await createBuiltinModels(credentials);
-  // Aiming Cookie 官方固定在目录首位（1.0.0 前点点拍板）：注入顺序在 pi
-  // 内建 Provider 之后，这里在目录出口重排，onboarding 与设置共用本目录。
+  // Official Aiming Cookie is pinned first in the catalog (decided by Diandian before 1.0.0): it is injected after pi's
+  // built-in providers, so we reorder at the catalog exit; onboarding and settings share this catalog.
   const providers = models.getProviders();
   const ordered = [
     ...providers.filter((provider) => provider.id === AIMING_COOKIE_RELAY_PROVIDER_ID),
@@ -218,10 +218,10 @@ export async function listBuiltinProviderCatalog(): Promise<ProviderCatalogRespo
 }
 
 /**
- * 发现层叠加（magpie 式动态名单，2026-10-10）：把该用户凭证从 Provider 官方
- * /models 发现并持久化的名单叠到目录出口——目录已有的 id 跳过（快照元数据
- * 更全），仅追加目录未收录的 id，元数据经 projectCustomModelReasoning 按目录
- * 继承、未命中按默认能力。纯读盘，不发网络；无发现层时目录原样返回。
+ * Discovery layer overlay (magpie-style dynamic list, 2026-10-10): overlays the list discovered from the provider's official
+ * /models with the user's credential and persisted, onto the catalog exit — ids already in the catalog are skipped (snapshot metadata
+ * is more complete), only uncatalogued ids are appended, with metadata inherited from the catalog via projectCustomModelReasoning
+ * and default capabilities on miss. Disk read only, no network; without a discovery layer the catalog is returned as is.
  */
 async function mergeDiscoveredBuiltinModelsIntoCatalog(
   response: ProviderCatalogResponse,
@@ -256,18 +256,18 @@ async function mergeDiscoveredBuiltinModelsIntoCatalog(
 const CUSTOM_MODEL_DISCOVERY_TIMEOUT_MS = 10_000;
 const CUSTOM_MODEL_MAX_ITEMS = 200;
 
-// UI 档位白名单 = contracts CoachReasoningEffort 五档；xhigh/max 是 Pi 内部
-// 档位，不对用户开放（contracts.ts 类型注释即合同）。
+// UI effort whitelist = the five CoachReasoningEffort levels in contracts; xhigh/max are Pi-internal
+// levels not exposed to users (the type comment in contracts.ts is the contract).
 const UI_REASONING_EFFORTS: readonly CoachReasoningEffort[] = ["minimal", "low", "medium", "high", "off"];
 
-// 该模型真实支持的 UI 语义档：语义复制 pi getSupportedThinkingLevels
-// （third_party/pi/packages/ai/src/models.ts，由目录 thinkingLevelMap 驱动）
-// 再 ∩ UI 白名单。可为空——kimi-k3 类模型五档全 null 只留 max（白名单外），
-// pi 侧连 off 都不支持（clamp 请求 off 仍跑 max），此时 UI 只出「默认」，
-// 不谎称任何档位可选。不走 loadPiAi 异步调用：toCatalogModel 必须保持同步
-// （listBuiltinProviderCatalog 以 .map 直传、provider-profile.ts 两处直调），
-// 与 pi 实现的一致性由 provider-models.test.ts 的逐模型对账测试锁死——
-// pi 侧实现一变，对账测试即挂，杜绝"勾选档位≠实际运行档"的 UI 说谎。
+// UI semantic levels the model truly supports: semantically mirrors pi getSupportedThinkingLevels
+// (third_party/pi/packages/ai/src/models.ts, driven by the catalog thinkingLevelMap)
+// then ∩ the UI whitelist. May be empty — kimi-k3-type models have all five levels null and only max (outside whitelist),
+// and pi doesn't even support off (a clamped off request still runs max); in that case the UI shows only “Default”,
+// never falsely claiming any level is selectable. No async loadPiAi call: toCatalogModel must stay synchronous
+// (listBuiltinProviderCatalog passes it directly to .map, and provider-profile.ts calls it directly in two places);
+// consistency with pi's implementation is locked by the per-model reconciliation test in provider-models.test.ts —
+// if pi's implementation changes, the test fails, preventing the UI lie of "selected level ≠ actual running level".
 function supportedUiEffortLevels(
   model: PiModel & { thinkingLevelMap?: Record<string, unknown> },
 ): CoachReasoningEffort[] {
@@ -316,8 +316,8 @@ export async function fetchCustomProviderModels(
   timeout.unref?.();
   try {
     const response = await fetch(`${normalizedBase}${modelPath}`, { headers, signal: controller.signal });
-    // 状态码编进文本（形如 "(HTTP 401)"），上游探针据此把 401/403/404 分类成
-    // needs_reauth / model_unavailable，不再一律显示"连接失败"。
+    // Encode the status code into the text (like "(HTTP 401)") so upstream probes can classify 401/403/404 as
+    // needs_reauth / model_unavailable instead of always showing "connection failed".
     if (!response.ok) throw new Error(`custom provider models request failed (HTTP ${response.status})`);
     const body = await response.json();
     if (!isRecord(body) || !Array.isArray(body.data)) {
@@ -346,14 +346,14 @@ export async function fetchCustomProviderModels(
   }
 }
 
-// 1003 修复：custom 档模型发现缺 reasoning 元数据——前端力度菜单
-// showEffortSection = currentModel?.reasoning === true 恒 false，自定义
-// Provider 的推理模型（含自家中转站 deepseek-v4.1-flash）永远出不来力度
-// 旋钮，档位只能吃运行时默认 high。与 resolveCustomProfile 的运行时目录
-// 查询同源（pi 内建目录 / models.dev）：命中继承 reasoning，未命中按
-// "会思考"处理（默认 true，同 resolveCustomProfile 兜底），保证 UI 旋钮
-// 可见性与实际推理行为一致。元数据查询不需要凭证（凭证只影响 OAuth 模型
-// 列表成员，不影响 reasoning/thinkingLevelMap 元数据）。
+// Fix 1003: custom profile model discovery lacked reasoning metadata — the frontend effort menu's
+// showEffortSection = currentModel?.reasoning === true was always false, so custom
+// provider reasoning models (including our own relay deepseek-v4.1-flash) never showed the effort
+// knob and could only use the runtime default high. Same source as resolveCustomProfile's runtime catalog
+// lookup (pi built-in catalog / models.dev): on hit inherit reasoning, on miss treat as
+// "thinking" (default true, same as resolveCustomProfile fallback), keeping the UI knob's
+// visibility consistent with actual reasoning behavior. Metadata lookup needs no credential (credentials only affect OAuth model
+// list membership, not reasoning/thinkingLevelMap metadata).
 export async function projectCustomModelReasoning(
   models: CustomProviderModel[],
 ): Promise<CustomProviderModel[]> {
@@ -366,25 +366,25 @@ export async function projectCustomModelReasoning(
     return {
       ...model,
       reasoning: catalogHit ? catalogHit.reasoning === true : true,
-      // 未命中目录不知道真实档位表，给全五档（与"默认会思考"兜底同语义，
-      // 选了不支持的档由 pi clampThinkingLevel 运行时收敛）。
+      // On catalog miss the real level table is unknown, so offer all five levels (same semantics as the "thinks by default" fallback;
+      // unsupported selections are clamped at runtime by pi clampThinkingLevel).
       reasoning_efforts: catalogHit ? supportedUiEffortLevels(catalogHit) : [...UI_REASONING_EFFORTS],
     };
   });
 }
 
-// ---- 内置 Provider 发现层（magpie 式动态名单，2026-10-10 点点拍板）----------
-// 名单实时问该 Provider 官方 /models 端点（用用户已存凭证），元数据仍按 id
-// 回 pinned Pi 目录继承，快照永远是地板。会员档锁死单模型（契约 §0），不参与。
+// ---- Built-in provider discovery layer (magpie-style dynamic list, decided by Diandian 2026-10-10) ----------
+// The list is queried live from the provider's official /models endpoint (using the user's stored credential); metadata is still by id
+// Fall back to the pinned Pi catalog; the snapshot is always the floor. Membership tier is locked to a single model (contract §0) and does not participate.
 
 const DISCOVERED_BUILTIN_MODELS_FILE = "discovered-builtin-models.json";
 const DISCOVERED_BUILTIN_MODELS_SCHEMA = "builtin_discovered_models.v1";
 
 type DiscoveredBuiltinProviderEntry = {
   models: CustomProviderModel[];
-  /** 发现时实际使用的端点（provider.baseUrl 或首模型 baseUrl）。 */
+  /** Endpoint actually used during discovery (provider.baseUrl or the first model's baseUrl). */
   base_url: string | null;
-  /** 发现时按首模型 api 推断的协议；合成运行时模型按它分发起义流。 */
+  /** Protocol inferred from the first model's api during discovery; synthesized runtime models dispatch streams by it. */
   api: "openai-completions" | "anthropic-messages";
   discovered_at: string;
 };
@@ -424,7 +424,7 @@ function saveDiscoveredBuiltinModels(document: DiscoveredBuiltinModelsDocument):
   renameSync(tmpPath, discoveredBuiltinModelsPath());
 }
 
-/** 按 probe 同款链解析发现一个内置 Provider 所需的端点/凭证/协议。 */
+/** Resolve the endpoint/credentials/protocol needed to discover a builtin provider, using the same chain as probe. */
 async function resolveBuiltinProviderConnection(
   providerId: string,
   credential: ProviderCredential | undefined,
@@ -436,8 +436,8 @@ async function resolveBuiltinProviderConnection(
     throw new ProviderProfileError("unknown_provider", `Unknown provider: ${providerId}`);
   }
   const firstModel = models.getModels(providerId)[0];
-  // 大多数内置 Provider 在目录层带 base_url；个别（如 opencode-go）按模型
-  // 携带端点，回落首个模型的 baseUrl。
+  // Most builtin providers carry base_url at the catalog level; a few (e.g. opencode-go) carry the endpoint per model,
+  // so fall back to the first model's baseUrl.
   const baseUrl = provider.baseUrl ?? firstModel?.baseUrl ?? null;
   if (!baseUrl) {
     throw new ProviderProfileError("invalid_profile", `Provider ${providerId} has no base URL to probe`);
@@ -454,8 +454,8 @@ async function resolveBuiltinProviderConnection(
 }
 
 /**
- * 实时发现一个内置 Provider 的模型名单并落盘发现层：id 清单以端点为准，
- * 端点应答为空清单时保留既有发现层（不覆盖上次有效名单）。
+ * Discover a builtin provider's model list live and persist the discovery layer: the id list follows the endpoint;
+ * when the endpoint returns an empty list, keep the existing discovery layer (do not overwrite the last valid list).
  */
 export async function discoverBuiltinProviderLive(
   providerId: string,
@@ -489,15 +489,15 @@ function builtinCatalogRefreshThrottled(now: number, lastKickAt: number, ttlMs: 
   return now - lastKickAt < ttlMs;
 }
 
-/** 测试钩子：重置后台刷新的 TTL 节流状态。 */
+/** Test hook: reset the TTL throttle state of background refresh. */
 export function resetBuiltinCatalogRefreshForTest(): void {
   builtinCatalogRefreshLastKickAt = 0;
 }
 
 /**
- * 目录读取处的后台刷新入口（fire-and-forget）：TTL 内只真刷一次，失败仅记
- * cause 日志——发现层拉不到时目录照常返回快照+上次发现叠加，属可观测降级。
- * 强制刷新走 refreshConfiguredBuiltinProviders（POST /v1/providers/catalog/refresh）。
+ * Background refresh entry point at catalog read (fire-and-forget): only one real refresh per TTL; failures only log
+ * the cause — when the discovery layer cannot be fetched, the catalog still returns snapshot + last discovery overlay, an observable degradation.
+ * Forced refresh goes through refreshConfiguredBuiltinProviders (POST /v1/providers/catalog/refresh).
  */
 export function kickBuiltinCatalogRefresh(now: number = Date.now()): void {
   if (builtinCatalogRefreshThrottled(now, builtinCatalogRefreshLastKickAt, BUILTIN_CATALOG_REFRESH_TTL_MS)) return;
@@ -511,8 +511,8 @@ export function kickBuiltinCatalogRefresh(now: number = Date.now()): void {
 }
 
 /**
- * 对所有配置了凭证的内置 Provider（去重；会员档跳过）强制发现一轮。
- * 单家失败不影响他家，逐家返回 ok/detail 供调用方记日志。
+ * Force one round of discovery for all builtin providers with configured credentials (deduplicated; membership tier skipped).
+ * One provider failing does not affect others; returns ok/detail per provider for the caller to log.
  */
 export async function refreshConfiguredBuiltinProviders(): Promise<
   Array<{ provider_id: string; ok: boolean; detail: string | null }>
@@ -541,12 +541,12 @@ export async function refreshConfiguredBuiltinProviders(): Promise<
 }
 
 /**
- * 发现层放行（白名单门放宽的另一半）：pinned 目录未收录但该用户凭证发现过
- * 的 model_id，按「目录命中整体继承 / 未命中默认能力（supportsDeveloperRole:
- * false）」链现场合成运行时模型——与 resolveCustomProfile 同语义。不注册进
- * provider：pi 的 streamSimple 按 model.provider 找 provider、按 model.api
- * 分发实现，合成对象可直接走流；overlay.api 取自该 Provider 首模型的 api，
- * 协议必然匹配。
+ * Discovery-layer pass-through (the other half of the relaxed allowlist gate): for a model_id not in the pinned catalog but
+ * discovered with this user's credentials, synthesize a runtime model on the spot via the chain “catalog hit inherits wholesale / miss gets default capabilities (supportsDeveloperRole:
+ * false)” — same semantics as resolveCustomProfile. Not registered into the
+ * provider: pi's streamSimple finds the provider by model.provider and dispatches the implementation by model.api,
+ * so the synthesized object can stream directly; overlay.api comes from that provider's first model's api,
+ * so the protocol always matches.
  */
 function synthesizeDiscoveredBuiltinModel(
   models: PiModels,
@@ -587,8 +587,8 @@ async function resolveBuiltinProfile(
   if (!models.getProvider(profile.provider_id)) {
     throw new ProviderProfileError("unknown_provider", `Unknown provider: ${profile.provider_id}`);
   }
-  // 白名单门放宽（magpie 式动态名单）：pinned 目录未收录但发现层有的 id 放行，
-  // 使 create/PUT/模型切换三处门与目录叠加层看到同一份可选集。
+  // Relaxed allowlist gate (magpie-style dynamic list): ids not in the pinned catalog but present in the discovery layer pass,
+  // so the create/PUT/model-switch gates and the catalog overlay see the same selectable set.
   const model = models.getModel(profile.provider_id, profile.model_id)
     ?? synthesizeDiscoveredBuiltinModel(models, profile.provider_id, profile.model_id);
   if (!model) {
@@ -633,12 +633,12 @@ async function resolveCustomProfile(
   const api = profile.kind === "custom_anthropic_compatible"
     ? "anthropic-messages"
     : "openai-completions";
-  // 能力与方言查 pi 内建目录（models.dev 元数据，随 pi 版本更新），不猜
-  // 名字：按发现的 model_id 匹配，命中即整体继承 reasoning、thinkingFormat
-  // 方言、reasoning_content 回传标志与档位映射（如 deepseek-v4.1-flash 自带
-  // thinkingFormat:"deepseek" 与回传标志——缺失正是"说出声"复发的根因，
-  // 审计#24）。目录未收录的模型按"会思考"处理：Pi 的 clampThinkingLevel
-  // 对真不支持者收敛；极端端点报参数错时的降级重试留待真实案例出现再加。
+  // Look up capabilities and dialect in pi's builtin catalog (models.dev metadata, updated with pi versions); don't guess
+  // from names: match by discovered model_id, and on a hit inherit reasoning, the thinkingFormat
+  // dialect, the reasoning_content passback flag and level mapping wholesale (e.g. deepseek-v4.1-flash carries
+  // thinkingFormat:"deepseek" and the passback flag — their absence was the root cause of the "speaking aloud" recurrence,
+  // audit #24). Models not in the catalog are treated as "thinking": Pi's clampThinkingLevel
+  // converges for those that truly don't support it; degraded retry on parameter errors from extreme endpoints waits for real cases.
   const catalogModels = (await createBuiltinModels(credentialStore)).getModels();
   const catalogHit = (
     catalogModels as Array<
@@ -660,10 +660,10 @@ async function resolveCustomProfile(
     cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
     contextWindow: profile.context_window ?? catalogHit?.contextWindow ?? CUSTOM_PROVIDER_DEFAULT_CONTEXT_WINDOW,
     maxTokens: profile.max_tokens ?? catalogHit?.maxTokens ?? CUSTOM_PROVIDER_DEFAULT_MAX_TOKENS,
-    // 目录未收录时不带 compat 会让 vendored pi 对推理模型兜底
-    // supportsDeveloperRole:true（非 OpenRouter 端点），给 DeepSeek 等严格网关
-    // 发 role:"developer" 而 422 整包拒收。system 角色是 OpenAI 兼容网关的
-    // 最大公约数，这里显式关掉 developer（pi 的 getCompat 只合并这一个键）。
+    // Without compat for uncataloged models, vendored pi falls back for reasoning models to
+    // supportsDeveloperRole:true (non-OpenRouter endpoints), sending strict gateways like DeepSeek
+    // role:"developer" and getting the whole request rejected with 422. The system role is the
+    // lowest common denominator of OpenAI-compatible gateways; explicitly disable developer here (pi's getCompat merges only this key).
     ...(catalogHit?.compat
       ? { compat: catalogHit.compat }
       : { compat: { supportsDeveloperRole: false } }),
@@ -710,12 +710,12 @@ export async function resolveProviderModel(rawProfile: unknown): Promise<Resolve
 }
 
 /**
- * 免模型连通探测（点点 0911 两步式向导）：内置档在选定 model 前先打目录
- * base_url 的 /models 验证 Key 与连通。协议按目录首个模型的 api 推断；
- * 运行时未带 api_key 时回落凭据层解析（含环境/系统级凭据），两者皆无则
- * 视为凭据不可用。连通即名单到手：发现的模型清单落盘发现层并原样返回
- * （2026-10-10 magpie 式动态名单，原先拉完即弃）。错误透传原始文本
- * （上游统一脱敏后上报），拿不到才回退固定文案。
+ * Model-free connectivity probe (Diandian 0911 two-step wizard): builtin tiers hit the catalog
+ * base_url's /models to verify the key and connectivity before a model is chosen. Protocol is inferred from the catalog's first model's api;
+ * when the runtime has no api_key, fall back to credential-layer resolution (including env/system-level credentials); if neither exists,
+ * treat credentials as unavailable. Connectivity yields the list: the discovered model list is persisted to the discovery layer and returned as-is
+ * (2026-10-10 magpie-style dynamic list; previously discarded after fetching). Errors pass through raw text
+ * (redacted upstream before reporting); fall back to fixed copy only when unavailable.
  */
 export async function probeBuiltinProvider(
   providerId: string,
@@ -725,22 +725,22 @@ export async function probeBuiltinProvider(
   try {
     return await discoverBuiltinProviderLive(providerId, credential, timeoutMs);
   } catch (error) {
-    // ProviderProfileError（unknown_provider/invalid_profile）原样透传：路由
-    // 按它分类 model_unavailable（不发网络即判型），只有链路层错误才包普通
-    // Error 呈现固定文案。
+    // ProviderProfileError (unknown_provider/invalid_profile) passes through as-is: the route
+    // classifies it as model_unavailable (typed without any network call); only transport-layer errors are wrapped in a plain
+    // Error showing fixed copy.
     if (error instanceof ProviderProfileError) throw error;
     throw new Error(
       error instanceof Error && error.message
         ? error.message
-        : "Provider 端点连接失败，请检查网络与 API Key",
+        : "Failed to connect to the provider endpoint. Check your network and API Key",
     );
   }
 }
 
 /**
- * 免模型连通探测的自定义档变体：协议未知（正是探测要回答的问题），按
- * OpenAI 兼容与 Anthropic 兼容两种协议依次尝试 /models，任一应答即视为
- * 连通（Key 与端点同时得到验证）。端点应答但清单为空也算连通。
+ * Custom-tier variant of the model-free connectivity probe: the protocol is unknown (exactly what the probe answers), so
+ * try /models with OpenAI-compatible then Anthropic-compatible protocols in turn; any response counts as
+ * connected (key and endpoint both verified). An endpoint responding with an empty list also counts as connected.
  */
 export async function probeCustomProvider(
   rawBaseUrl: string,
@@ -756,22 +756,22 @@ export async function probeCustomProvider(
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
     throw new ProviderProfileError("invalid_profile", "model.base_url must be a valid HTTP(S) URL");
   }
-  // 协议各自的 base_url 归一（去尾部 /v1 与否）由 fetchCustomProviderModels
-  // 内部处理，这里不预裁剪，避免 OpenAI 兼容端点丢掉 /v1 前缀。
+  // Per-protocol base_url normalization (whether to strip trailing /v1) is handled inside fetchCustomProviderModels;
+  // no pre-trimming here, to avoid OpenAI-compatible endpoints losing the /v1 prefix.
   let lastError: unknown;
   for (const protocol of ["openai-completions", "anthropic-messages"] as const) {
     try {
       await fetchCustomProviderModels(protocol, rawBaseUrl, apiKey, timeoutMs);
       return;
     } catch (error) {
-      // 换下一种协议重试；两种都失败才按连通失败上报（透传最后一次底层错误）。
+      // Retry with the next protocol; report connection failure only if both fail (passing through the last underlying error).
       lastError = error;
     }
   }
   throw new Error(
     lastError instanceof Error && lastError.message
       ? lastError.message
-      : "Provider 端点连接失败，请检查 Base URL 与 API Key",
+      : "Failed to connect to the provider endpoint. Check the Base URL and API Key",
   );
 }
 

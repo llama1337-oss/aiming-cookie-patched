@@ -8,15 +8,15 @@ import {
 } from "../fixtures/task7-fixtures";
 
 test.describe("History → Coach analysis intent", () => {
-  test("clicking '让 Coach 分析' drafts the Coach request without pre-submitting", async ({ page }) => {
+  test("clicking 'Ask Coach to analyze' drafts the Coach request without pre-submitting", async ({ page }) => {
     await installDesktopBridge(page);
     await installApiFixtures(page, apiScenario({ runs: [RUN_PENDING_MULTIMODAL] }));
     await page.goto("/history");
 
-    // 「让 Coach 分析」在勾选训练后才出现；勾选 pending Run。
-    const coachButton = page.getByRole("button", { name: "让 Coach 分析" });
+    // “Ask Coach to analyze” only appears after a training run is checked; check the pending Run.
+    const coachButton = page.getByRole("button", { name: "Ask Coach to analyze" });
     await expect(coachButton).toHaveCount(0);
-    await page.getByRole("checkbox", { name: /选择 1wall 6targets small/ }).check();
+    await page.getByRole("checkbox", { name: /Select 1wall 6targets small/ }).check();
     await expect(coachButton).toBeVisible();
 
     // Track whether the analysis POST happens before the user sends the draft.

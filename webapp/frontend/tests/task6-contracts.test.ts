@@ -20,14 +20,14 @@ test("Coach context presentation is allow-listed and deleted refs stay unavailab
     context_ref: "context:1",
     kind: "evidence_segment",
     target_ref: "segment:1",
-    label: "片段 01:22-01:25",
+    label: "Segment 01:22-01:25",
     status: "deleted",
     locator: { view: "video", relative_start_ms: 82000 },
   });
   assert.deepEqual(context, {
     contextRef: "context:1",
     kind: "evidence_segment",
-    label: "片段 01:22-01:25",
+    label: "Segment 01:22-01:25",
     status: "deleted",
     locator: { view: "video", relative_start_ms: 82000 },
   });
@@ -42,11 +42,11 @@ test("Storage maps exactly the backend categories without inventing cleanup", ()
     incomplete_recovery_bytes: 4,
     orphan_quarantine_bytes: 5,
   }), [
-    ["分析产物", 1],
-    ["Run 录像", 2],
+    ["Analysis artifacts", 1],
+    ["Run videos", 2],
     ["Raw trace", 3],
-    ["未完成采集", 4],
-    ["隔离区（不可清理）", 5],
+    ["Incomplete captures", 4],
+    ["Quarantine (not cleanable)", 5],
   ]);
 });
 
@@ -59,8 +59,8 @@ test("current training fixture contract stays read-only, bounded, and status-exp
   assert.equal(training.items.length, 1);
   assert.deepEqual(training.items.map((item) => item.status), ["planned"]);
   assert.equal(training.items[0]?.scenario_profile_ref, "scenario:static.1wall_6targets_small@1");
-  assert.equal(training.items[0]?.practice_condition, "保持完全相同的静态场景条件，只测试一个终点控制提示。");
-  assert.equal(training.items[0]?.cue, "只使用一个动作效果提示：先受控地到达目标，再让点击跟随已经稳定的瞄点。");
+  assert.equal(training.items[0]?.practice_condition, "Keep the exact same static scenario conditions and test only one endpoint-control prompt.");
+  assert.equal(training.items[0]?.cue, "Use only one movement-effect prompt: reach the target under control first, then let the click follow the already settled aim point.");
   assert.equal(training.items[0]?.observation, null);
   assert.doesNotMatch(JSON.stringify(training), /diagnosis_ref|metric_ref|execution_ref/);
 });
@@ -71,8 +71,8 @@ test("KovaaK scores fixture never fabricates ranks in the unavailable tier", asy
   assert.equal(scores.availability, "unavailable");
   assert.deepEqual(scores.stages, []);
   assert.deepEqual(scores.items, []);
-  // 0912 拍板：第三方成绩单（S2 段位）有版权不上屏，空语料不得伪造段位名。
-  assert.doesNotMatch(JSON.stringify(scores), /黄金|白银|S2/);
+  // 0912 decision: third-party score tables (S2 ranks) are copyrighted and must not be shown; an empty corpus must not fabricate rank names.
+  assert.doesNotMatch(JSON.stringify(scores), /Gold|Silver|S2/);
 });
 
 test("review KovaaK refresh reports zero completion for an empty score corpus", async () => {

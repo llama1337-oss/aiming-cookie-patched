@@ -98,9 +98,9 @@ test("saveProfile replaces the active profile in place and keeps other profiles"
 });
 
 test("loadProviderStore silently heals an off-lock relay model to the locked flash (C2)", () => {
-  // C2（2026-10-01 点点拍板）：官方档只卖锁内模型一个（1.4.19 起 deepseek-v4.1-flash），存量 WP-C
-  // 选择（deepseek-v4-pro）解析恒 unknown_model 死路——读取时静默改写并落盘，
-  // 不提供选择项。BYOK 档（deepseek + deepseek-v3）清单外但不在锁内，保持原样。
+  // C2 (2026-10-01, decided by Diandian): the official tier sells only one locked-in model (deepseek-v4.1-flash since 1.4.19); legacy WP-C
+  // selections (deepseek-v4-pro) always resolve to unknown_model, a dead end; on read they are silently rewritten and persisted to disk,
+  // with no option offered. The BYOK tier (deepseek + deepseek-v3) is outside the list but not locked in, so it stays unchanged.
   writeRawDocument({
     schema_version: 2,
     active_id: 1,
@@ -120,11 +120,11 @@ test("loadProviderStore silently heals an off-lock relay model to the locked fla
   const store = loadProviderStore();
   assert.equal(store.profiles[0]?.provider_id, "aiming-cookie-relay");
   assert.equal(store.profiles[0]?.model_id, "deepseek-v4.1-flash");
-  // 修复值落盘：不是每次读取的临时改写。
+  // The repaired value is persisted to disk, not a temporary rewrite on every read.
   const doc = JSON.parse(readFileSync(providerConfigPath(), "utf8"));
   assert.equal(doc.profiles[0].model_id, "deepseek-v4.1-flash");
   assert.equal(doc.profiles[0].credential.key, "member-jwt");
-  // BYOK 档不受影响；turn 链路（loadProfile）读到的是修复值。
+  // The BYOK tier is unaffected; the turn path (loadProfile) reads the repaired value.
   assert.equal(store.profiles[1]?.model_id, "deepseek-v3");
   assert.equal(loadProfile()?.model_id, "deepseek-v4.1-flash");
 });
@@ -223,7 +223,7 @@ test("loadProviderStore migrates a legacy Python multi-profile document", () => 
   assert.equal(store.active_id, 2);
   assert.equal(store.next_id, 3);
   assert.equal(store.profiles.length, 2);
-  // 旧 Python 文档的显示名随迁移保留（#10 内置显示名落库的向后兼容面）。
+  // Display names from old Python docs are kept through migration (backward-compat surface for #10 persisting built-in display names).
   assert.deepEqual(store.profiles[1], {
     id: 2,
     kind: "builtin",

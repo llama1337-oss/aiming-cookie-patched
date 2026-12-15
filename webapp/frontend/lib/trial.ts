@@ -1,25 +1,25 @@
 /**
- * AC 客户端试用态（验证闸）：免费「一局分析 + 两问」让用户先证明 AC 在他机器上
- * 能正常使用，再放行订阅——防「付款后发现用不了 → 退款手续费白亏」。
+ * AC client trial state (verification gate): a free “one run analysis + two questions” lets users first prove AC
+ * works on their machine before subscribing — avoiding “pay, find it doesn't work, refund, lose the fee”.
  *
- * 数据源：`/api/me` 的 `trial` 字段（accounts 下发，服务端记账）。跨端契约明确：
- * 前端对这些字段做**宽松解析**——`trial` 缺失或形状不对一律视为无试用态（null），
- * fail-open 走现有路径，绝不因 /me 形状变化崩客户端。
+ * Data source: the `trial` field of `/api/me` (issued by accounts, tracked server-side). The cross-end contract is explicit:
+ * the frontend parses these fields **leniently** — a missing or malformed `trial` is treated as no trial state (null),
+ * failing open to the existing path; never crash the client because the /me shape changed.
  *
- * 上报：`POST /api/trial-events`（body `{ type }`，JWT 由代理附带，服务端幂等记账；
- * 契约不带客户端键）。本地只做去重（已上报标志）与失败补报（pending 队列，下次
- * 启动补报）；上报成功后广播会员态刷新，让剩余数字立刻跟上服务端账本。
+ * Reporting: `POST /api/trial-events` (body `{ type }`, JWT attached by the proxy, server records idempotently;
+ * the contract carries no client key). Locally we only dedupe (reported flag) and retry failures (pending queue, retried on next
+ * launch); after a successful report we broadcast a membership refresh so remaining counts catch up with the server ledger.
  *
- * 纯逻辑（解析 / 过闸 / 去重计划 / 存储读写）与效应（网络）分离，前者可单测。
+ * Pure logic (parsing / gating / dedupe planning / storage I/O) is separated from effects (network); the former is unit-testable.
  */
 
 import { postTrialEvent } from "./api";
 import { notifyMemberStateChanged } from "./member-state";
 
-/** 上报事件类型（跨端契约，不可单方面扩）。 */
+/** Reported event types (cross-end contract; do not extend unilaterally). */
 export type TrialEventType = "analysis_done" | "question_answered";
 
-/** 宽松解析后的试用态（仅当 /me 明确给出可用的 trial 态才非 null）。 */
+/** Leniently parsed trial state (non-null only when /me explicitly provides a usable trial state). */
 export interface TrialState {
   active: true;
   analysesRemaining: number;
@@ -33,10 +33,10 @@ function readTrialRemaining(value: unknown): number | null {
 }
 
 /**
- * `/api/me` → 试用态的宽松解析。任何形状疑点都收敛为 null（无试用态）：
- * 不是对象、缺 `trial`、`active !== true`、两个 remaining 缺失或非非负数字——
- * 一律 fail-open 走现有路径（不进试用模式、不上报、不付费墙）。
- * `verified` 缺失时按「分析余量已扣完」推导（验证闸的语义即「跑完一局」）。
+ * Lenient parsing of `/api/me` -> trial state. Any shape doubt collapses to null (no trial state):
+ * not an object, missing `trial`, `active !== true`, either remaining missing or not a non-negative number —
+ * all fail open to the existing path (no trial mode, no reporting, no paywall).
+ * When `verified` is missing, derive it as “analysis quota used up” (the gate means “finished one run”).
  */
 export function parseTrialState(me: unknown): TrialState | null {
   if (typeof me !== "object" || me === null) return null;
@@ -55,25 +55,25 @@ export function parseTrialState(me: unknown): TrialState | null {
   };
 }
 
-/** 对应事件类型的剩余次数（无试用态 = 0，天然过不了闸）。 */
+/** Remaining count for the given event type (no trial state = 0, so the gate naturally fails). */
 export function trialRemainingFor(type: TrialEventType, trial: TrialState | null): number {
   if (!trial || !trial.active) return 0;
   return type === "analysis_done" ? trial.analysesRemaining : trial.questionsRemaining;
 }
 
-/** 上报闸（纯逻辑）：仅试用态且对应 remaining > 0 时才发。 */
+/** Report gate (pure logic): send only in trial state with the corresponding remaining > 0. */
 export function shouldReportTrialEvent(type: TrialEventType, trial: TrialState | null): boolean {
   return trialRemainingFor(type, trial) > 0;
 }
 
-// ── 本地去重 + 失败补报（localStorage；损坏/不可用一律静默降级）───────────────
+// ── Local dedupe + failure retry (localStorage; corruption/unavailability silently degrades) ───────────────
 
 export const TRIAL_REPORTED_KEY = "aiming-cookie.trial.reported";
 export const TRIAL_PENDING_KEY = "aiming-cookie.trial.pending";
 
 export interface PendingTrialEvent {
   type: TrialEventType;
-  /** 去重键：analysis_done 用 `analysis:<id>`，question_answered 用 run_ref。 */
+  /** Dedupe key: `analysis:<id>` for analysis_done, run_ref for question_answered. */
   key: string;
 }
 
@@ -94,7 +94,7 @@ export function markTrialReported(storage: Storage | null | undefined, key: stri
   try {
     storage.setItem(TRIAL_REPORTED_KEY, JSON.stringify([...done]));
   } catch {
-    // 本地去重标记写失败不影响上报本身（服务端幂等兜底）。
+    // Failing to write the local dedupe mark does not affect reporting itself (server idempotency is the fallback).
   }
 }
 
@@ -122,7 +122,7 @@ export function enqueuePendingTrialEvent(storage: Storage | null | undefined, ev
   try {
     storage.setItem(TRIAL_PENDING_KEY, JSON.stringify(queue));
   } catch {
-    // 队列写失败 = 放弃补报（尽力而为），当前上报不受影响。
+    // Queue write failure = give up retrying (best effort); the current report is unaffected.
   }
 }
 
@@ -134,20 +134,20 @@ export function removePendingTrialEvent(storage: Storage | null | undefined, eve
   try {
     storage.setItem(TRIAL_PENDING_KEY, JSON.stringify(queue));
   } catch {
-    // 写失败会留下已上报成功的残留项：flush 再遇它时服务端幂等，无害。
+    // A write failure leaves an already-reported item behind: when flush hits it again the server is idempotent, harmless.
   }
 }
 
-// ── 效应：上报与启动补报（浏览器端调用；trial 快照由 AppShell 随 /me 推送）────
+// ── Effects: reporting and launch retry (browser-side; trial snapshot pushed by AppShell with /me) ────
 
-/** 当前试用态快照；undefined = /me 尚未取到（此时不上报，闸视为关闭）。 */
+/** Current trial state snapshot; undefined = /me not yet fetched (no reporting; gate treated as closed). */
 let activeTrialSnapshot: TrialState | null | undefined;
 
 export function setActiveTrialState(trial: TrialState | null): void {
   activeTrialSnapshot = trial;
 }
 
-/** 上报计划（纯逻辑）：gate=闸关（无试用态/余量尽/未知），duplicate=本地已记，send=可发。 */
+/** Report plan (pure logic): gate=gate closed (no trial/quota exhausted/unknown), duplicate=already recorded locally, send=can send. */
 export function planTrialEvent(
   type: TrialEventType,
   key: string,
@@ -159,9 +159,9 @@ export function planTrialEvent(
   return "send";
 }
 
-/** 会话内重试退避（1004 死锁 C）：上报失败若只等"下次启动"补报，用户跑完一局
- *  马上查看订阅页时 verified_at 迟迟未落，/me 试用态显示滞后——大陆直连 CF 抖动是实况。
- *  30s/60s/120s/300s 共 4 次会话内重试，之后仍失败才交给下次启动的 flush。 */
+/** In-session retry backoff (1004 deadlock C): if a failed report only waits for "next launch" retry, a user who just finished a run
+ *  and opens the subscription page sees verified_at not yet set, so the /me trial state lags — mainland direct CF jitter is real.
+ *  4 in-session retries at 30s/60s/120s/300s; only if still failing is it left to the next launch flush. */
 const TRIAL_RETRY_DELAYS_MS = [30_000, 60_000, 120_000, 300_000];
 
 function scheduleTrialRetry(type: TrialEventType, key: string, attempt: number): void {
@@ -177,18 +177,18 @@ function scheduleTrialRetry(type: TrialEventType, key: string, attempt: number):
 }
 
 /**
- * 上报一条试用事件。成功路径：标记已上报 → 入 pending → POST → 出 pending →
- * 广播会员态刷新（剩余数字跟上服务端账本）。标记先行（并发双触发只发一次），
- * POST 失败/中断留在 pending：先会话内退避重试（死锁 C），再由下次启动的
- * flushPendingTrialEvents 兜底。
+ * Report one trial event. Success path: mark reported -> enqueue pending -> POST -> dequeue pending ->
+ * broadcast membership refresh (remaining counts catch up with the server ledger). Marking comes first (concurrent double triggers send once);
+ * POST failure/interruption stays in pending: first in-session backoff retry (deadlock C), then
+ * flushPendingTrialEvents on next launch as the fallback.
  */
 export async function reportTrialEvent(type: TrialEventType, key: string): Promise<"sent" | "queued" | "duplicate" | "gate"> {
   if (typeof window === "undefined") return "gate";
   const plan = planTrialEvent(type, key, activeTrialSnapshot, readReportedTrialKeys(window.localStorage));
   if (plan !== "send") {
-    // 1005 兜底：快照 undefined（/me 尚未返回）≠ 确认无试用——注册即用的用户首次
-    // /me 可能早于试用钱包落库，闸当时是关的；先入 pending 并本地标记，等试用态
-    // 到位后由会话重试/下次启动的 flushPendingTrialEvents 补报，使用事件不丢。
+    // 1005 fallback: snapshot undefined (/me not yet returned) != confirmed no trial — for users who use it right after signup, the first
+    // /me may arrive before the trial wallet is persisted, so the gate was closed then; enqueue pending and mark locally first, and once the trial state
+    // arrives, the session retry / next-launch flushPendingTrialEvents reports it, so usage events are not lost.
     if (activeTrialSnapshot === undefined) {
       markTrialReported(window.localStorage, key);
       enqueuePendingTrialEvent(window.localStorage, { type, key });
@@ -203,14 +203,14 @@ export async function reportTrialEvent(type: TrialEventType, key: string): Promi
     await postTrialEvent(type);
   } catch {
     scheduleTrialRetry(type, key, 0);
-    return "queued"; // pending 队列保底，重试成功即出队。
+    return "queued"; // The pending queue is the safety net; dequeued once a retry succeeds.
   }
   removePendingTrialEvent(storage, { type, key });
   notifyMemberStateChanged();
   return "sent";
 }
 
-/** 启动补报：逐条过闸（试用态仍在且余量 > 0）后重发 pending；仍失败留在队列。 */
+/** Launch retry: resend pending items one by one after gating (trial still active and quota > 0); failures stay queued. */
 export async function flushPendingTrialEvents(): Promise<void> {
   if (typeof window === "undefined") return;
   const storage = window.localStorage;

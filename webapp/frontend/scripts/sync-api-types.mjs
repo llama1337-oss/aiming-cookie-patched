@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 /**
- * 前后端类型合同单一事实源同步脚本。
+ * Sync script for the single source of truth of the frontend/backend type contract.
  *
- * 流程：用仓库根 .venv 的 Python 导出 FastAPI OpenAPI schema（隔离 DATA_ROOT，
- * 不触碰真实数据），再用 openapi-typescript 生成 lib/api-types.generated.ts。
+ * Flow: use the Python in the repo-root .venv to export the FastAPI OpenAPI schema (isolated DATA_ROOT,
+ * never touches real data), then generate lib/api-types.generated.ts with openapi-typescript.
  *
- * 用法：
- *   node scripts/sync-api-types.mjs           # 重新生成并覆盖 api-types.generated.ts
- *   node scripts/sync-api-types.mjs --check   # 只校验入库文件与当前 schema 一致，不一致退出码 1
+ * Usage:
+ *   node scripts/sync-api-types.mjs           # regenerate and overwrite api-types.generated.ts
+ *   node scripts/sync-api-types.mjs --check   # only verify the committed file matches the current schema; exit code 1 on mismatch
  */
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
@@ -24,7 +24,7 @@ const pythonExe =
     ? join(repoRoot, ".venv", "Scripts", "python.exe")
     : join(repoRoot, ".venv", "bin", "python");
 if (!existsSync(pythonExe)) {
-  console.error(`[sync-api-types] 未找到仓库虚拟环境解释器：${pythonExe}`);
+  console.error(`[sync-api-types] Repo virtualenv interpreter not found: ${pythonExe}`);
   process.exit(2);
 }
 
@@ -35,7 +35,7 @@ from webapp.backend.app import app
 with open(os.environ["AIMING_OPENAPI_OUT"], "w", encoding="utf-8", newline="\\n") as f:
     json.dump(app.openapi(), f, ensure_ascii=False, indent=2, sort_keys=True)
 `;
-  // DATA_ROOT / KOVAAK_INSTALL_DIR 按 docs/DEVELOPMENT.md 惯例隔离，导入 backend 无副作用。
+  // DATA_ROOT / KOVAAK_INSTALL_DIR are isolated per docs/DEVELOPMENT.md conventions, so importing backend has no side effects.
   const dataRoot = mkdtempSync(join(jsonPath, "aiming-sync-data-"));
   const result = spawnSync(
     pythonExe,
@@ -54,7 +54,7 @@ with open(os.environ["AIMING_OPENAPI_OUT"], "w", encoding="utf-8", newline="\\n"
   rmSync(dataRoot, { recursive: true, force: true });
   if (result.error) throw result.error;
   if (result.status !== 0) {
-    console.error(`[sync-api-types] 导出 OpenAPI schema 失败：\n${result.stderr}`);
+    console.error(`[sync-api-types] Failed to export OpenAPI schema:\n${result.stderr}`);
     process.exit(2);
   }
 };
@@ -62,12 +62,12 @@ with open(os.environ["AIMING_OPENAPI_OUT"], "w", encoding="utf-8", newline="\\n"
 const generateTypes = async (jsonPath) => {
   const { default: openapiTS, astToString } = await import("openapi-typescript");
   const ast = await openapiTS(pathToFileURL(jsonPath));
-  // 统一 LF 行尾，保证跨平台字节级一致（--check 同步测试依赖它）。
+  // Normalize to LF line endings for byte-level consistency across platforms (the --check sync test depends on it).
   return `${astToString(ast).replace(/\r\n/g, "\n")}`;
 };
 
 const check = process.argv.includes("--check");
-// 临时目录一律落系统 tmp：回退 repoRoot 会在并发测试窗把泄漏物丢进仓库根。
+// Temp dirs always go to the system tmp: falling back to repoRoot would drop leaked files into the repo root during concurrent test windows.
 const tempDir = mkdtempSync(join(tmpdir(), "aiming-openapi-sync-"));
 try {
   exportSchemaTo(tempDir);
@@ -76,22 +76,22 @@ try {
 
   if (check) {
     if (!existsSync(outputPath)) {
-      console.error(`[sync-api-types] 缺少 ${outputPath}；请运行 npm run sync-types 重新生成。`);
+      console.error(`[sync-api-types] Missing ${outputPath}; run npm run sync-types to regenerate.`);
       process.exit(1);
     }
     const committed = readFileSync(outputPath, "utf8").replace(/\r\n/g, "\n");
     if (committed !== generated) {
-      console.error("[sync-api-types] lib/api-types.generated.ts 与当前后端 OpenAPI schema 不一致；请运行 npm run sync-types 重新生成。");
+      console.error("[sync-api-types] lib/api-types.generated.ts does not match the current backend OpenAPI schema; run npm run sync-types to regenerate.");
       process.exit(1);
     }
-    console.log("[sync-api-types] 已与后端 OpenAPI schema 保持一致。");
+    console.log("[sync-api-types] In sync with the backend OpenAPI schema.");
     process.exit(0);
   }
 
   writeFileSync(outputPath, generated.replace(/\r\n/g, "\n"), { encoding: "utf8" });
   const schema = JSON.parse(readFileSync(jsonPath, "utf8"));
   console.log(
-    `[sync-api-types] 已生成 ${outputPath}（paths=${Object.keys(schema.paths ?? {}).length}, schemas=${Object.keys(schema.components?.schemas ?? {}).length}）`,
+    `[sync-api-types] Generated ${outputPath} (paths=${Object.keys(schema.paths ?? {}).length}, schemas=${Object.keys(schema.components?.schemas ?? {}).length})`,
   );
 } finally {
   rmSync(tempDir, { recursive: true, force: true });

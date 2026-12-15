@@ -1,27 +1,27 @@
 /**
- * 「本次讨论」挂载条的平铺/溢出分组（0905 拍板）。
+ * Inline/overflow grouping for the “This discussion” attachment bar (decided 0905).
  *
- * 讨论过的训练越多条越长、越挤占对话区：已完成 chip 只平铺前
- * DISCUSSION_BAR_MAX_PINNED 个，余量收进行尾 ▾ 按钮的下拉菜单里。进行中的
- * pending chip 不参与折叠（通常 0-2 个），由调用方永远平铺渲染。纯逻辑、
- * 无 React 依赖；顺序语义与输入数组一致（前 3 个平铺，其余按原顺序进菜单）。
+ * The more training runs discussed, the longer the bar and the more it crowds the chat area: only the first
+ * DISCUSSION_BAR_MAX_PINNED completed chips are shown inline; the rest go into the dropdown menu of the trailing ▾ button. In-progress
+ * pending chips are not collapsed (usually 0-2), and the caller always renders them inline. Pure logic,
+ * no React dependency; ordering follows the input array (first 3 inline, the rest go into the menu in original order).
  */
 
 import { t } from "./i18n/core";
 
-/** 已完成 chip 的平铺上限；超出部分折叠进下拉菜单。 */
+/** Inline limit for completed chips; the excess is collapsed into the dropdown menu. */
 export const DISCUSSION_BAR_MAX_PINNED = 3;
 
-/** 讨论条上一个已完成分析的展示数据：id 供打开视频，label 为 chip 文案。 */
+/** Display data for one completed analysis on the discussion bar: id is used to open the video, label is the chip text. */
 export interface DiscussionChip {
   id: number;
   label: string;
 }
 
 /**
- * chip 文案与既有 chip 完全一致：场景名缺失回落「分析 #id」，run 号存在时
- * 以「 · run N」缀在场景名后（CoachPanel 讨论条的原拼装规则原样收口）。
- * i18n 批 1：回落标签与 run 后缀走字典（coach.analysis/discussion 命名空间）。
+ * Chip text matches existing chips exactly: a missing scenario name falls back to “Analysis #id”; when a run number exists,
+ * “ · run N” is appended after the scenario name (CoachPanel discussion bar's original assembly rule, consolidated as-is).
+ * i18n batch 1: fallback label and run suffix go through the dictionary (coach.analysis/discussion namespace).
  */
 export function discussionChipLabel(
   id: number,
@@ -33,8 +33,8 @@ export function discussionChipLabel(
 }
 
 /**
- * 把已完成 chip 按数组顺序分成平铺组（前 maxPinned 个）与溢出组（其余）。
- * 已完成 ≤ 上限时溢出组为空，调用方不渲染折叠按钮，行为与折叠前一致。
+ * Split completed chips, in array order, into an inline group (first maxPinned) and an overflow group (the rest).
+ * When completed ≤ limit the overflow group is empty, the caller renders no collapse button, and behavior matches pre-collapse.
  */
 export function groupDiscussionChips(
   chips: readonly DiscussionChip[],

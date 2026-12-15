@@ -1,14 +1,14 @@
 /*
- * OpenUI 设计 token → Aiming Cookie 主题变量映射。
+ * OpenUI design tokens → Aiming Cookie theme variable mapping.
  *
- * react-ui 的组件样式全部通过 `--openui-*` 变量取色；本文件只重映射
- * 颜色、字体族与圆角/字阶，间距类沿用 react-ui 默认刻度。
- * AC 主题由 ui/theme.tsx 在 `:root` 上以内联样式写入 --background /
- * --on-surface 等变量，因此这里只写一组 var() 映射即可自动跟随
- * 深/浅主题，不需要重复 data-theme 规则。
+ * react-ui component styles take all colors from `--openui-*` variables; this file only remaps
+ * colors, font families, and radius/type scale; spacing keeps react-ui's default scale.
+ * The AC theme is written by ui/theme.tsx as inline styles on `:root` (--background /
+ * --on-surface, etc.), so a single set of var() mappings here automatically follows
+ * the dark/light theme, with no need to duplicate data-theme rules.
  *
- * 样式加载顺序：react-ui 的 layered CSS 全部位于 @layer openui 内，
- * 本文件未分层 —— 未分层规则始终优先于 layer 内规则（Cascade Layers）。
+ * Style load order: all of react-ui's layered CSS lives inside @layer openui,
+ * while this file is unlayered — unlayered rules always take precedence over layered ones (Cascade Layers).
  */
 
 :root {
@@ -100,7 +100,7 @@
   --openui-border-danger: color-mix(in srgb, var(--error, #ba1a1a) 22%, transparent);
   --openui-border-danger-emphasis: var(--error, #ba1a1a);
 
-  /* Typography — 跟随 AC 字体栈与聊天字阶 */
+  /* Typography — follows the AC font stack and chat type scale */
   --openui-font-body: var(--font-ui, Inter, sans-serif);
   --openui-font-code: var(--font-mono, monospace);
   --openui-font-heading: var(--font-display, var(--font-ui, sans-serif));
@@ -120,7 +120,7 @@
   --openui-text-body-lg: 400 var(--text-ui, 13px) / 1.5 var(--font-ui, sans-serif);
   --openui-text-body-lg-heavy: 560 var(--text-ui, 13px) / 1.5 var(--font-ui, sans-serif);
 
-  /* Radius — 对齐 AC 的软圆角刻度 */
+  /* Radius — aligned with AC's soft radius scale */
   --openui-radius-3xs: 1px;
   --openui-radius-2xs: var(--radius-sm, 6px);
   --openui-radius-xs: var(--radius-sm, 6px);
@@ -135,7 +135,7 @@
   --openui-radius-6xl: var(--radius-xl, 16px);
 }
 
-/* OpenUI 组件默认按 body 字号排版；嵌在 Coach 气泡里时压回 AC 正文字号。 */
+/* OpenUI components default to body font size; when nested in a Coach bubble, scale back to AC body text size. */
 .coach-openui-root {
   color: var(--on-surface);
   font-family: var(--font-ui);

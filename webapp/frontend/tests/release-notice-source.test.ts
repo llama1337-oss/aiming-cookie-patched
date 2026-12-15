@@ -9,35 +9,35 @@ async function source(relativePath: string): Promise<string> {
   return readFile(path.join(frontendRoot, relativePath), "utf8");
 }
 
-test("AppShell 挂载更新公告卡：版本取桌面壳 getVersion，changelog 无块或已看过则不弹", async () => {
+test("AppShell mounts the release notice card: version comes from the desktop shell getVersion; no popup if changelog has no block or it was already seen", async () => {
   const shell = await source("components/task3/AppShell.tsx");
-  // 版本来源与设置页「应用更新」同一通道（@tauri-apps/api/app getVersion），
-  // 且只在桌面运行时查询——纯浏览器预览拿不到版本，静默不弹。
+  // Version source is the same channel as the Settings "App updates" section (@tauri-apps/api/app getVersion),
+  // and is only queried in the desktop runtime — a plain browser preview cannot get the version, so it silently skips the popup.
   assert.match(shell, /import \{ getVersion \} from "@tauri-apps\/api\/app"/);
   assert.match(shell, /shellHidden \|\| !isDesktopRuntime\(\)\) return undefined/);
   assert.match(shell, /void getVersion\(\)/);
-  // fail-closed：changelog 里没有当前版本块就不弹。
+  // fail-closed: no popup if the changelog has no block for the current version.
   assert.match(shell, /const entry = findReleaseEntry\(version\);/);
   assert.match(shell, /if \(!entry\) return;/);
-  // 弹出判定与 lastSeen 持久化走 lib/release-notice 的同一组纯函数。
+  // Popup decision and lastSeen persistence go through the same set of pure functions in lib/release-notice.
   assert.match(shell, /shouldShowReleaseNotice\(readReleaseNoticeSeen\(window\.localStorage\), version\)/);
   assert.match(shell, /writeReleaseNoticeSeen\(window\.localStorage, releaseNotice\.version\)/);
   assert.match(shell, /<ReleaseNoticeCard entry=\{releaseNotice\.entry\} onDismiss=\{dismissReleaseNotice\} \/>/);
 });
 
-test("更新公告卡文案经字典键（无裸中文字面量）且外链走受控 openExternalUrl", async () => {
+test("Release notice card copy goes through dict keys (no bare Chinese literals) and external links use the controlled openExternalUrl", async () => {
   const component = await source("components/task3/ReleaseNoticeCard.tsx");
   const withoutComments = component
     .replace(/\/\*[\s\S]*?\*\//g, "")
     .replace(/\/\/.*$/gm, "");
-  assert.doesNotMatch(withoutComments, /[\u4e00-\u9fff]/, "ReleaseNoticeCard 存在裸中文（应进 lib/i18n/dict/task3.zh.ts 分片）");
+  assert.doesNotMatch(withoutComments, /[\u4e00-\u9fff]/, "ReleaseNoticeCard contains bare Chinese (should go into the lib/i18n/dict/task3.zh.ts shard)");
   assert.match(component, /useT\(\)/);
-  // 「查看完整更新日志」必须经受控外链出口（tauri-plugin-opener），不许 <a target=_blank>。
+  // "View full changelog" must go through the controlled external-link exit (tauri-plugin-opener); <a target=_blank> is not allowed.
   assert.match(component, /openExternalUrl\(CHANGELOG_URL\)/);
   assert.doesNotMatch(component, /target="_blank"/);
 });
 
-test("更新公告卡样式：only semantic tokens（无裸色值），reduced-motion 下关进场动画", async () => {
+test("Release notice card styles: only semantic tokens (no raw color values), entrance animation disabled under reduced-motion", async () => {
   const styles = await source("components/task3/task3.css");
   const notice = styles.slice(styles.indexOf(".task3-release-notice"));
   assert.match(notice, /\.task3-release-notice \{[\s\S]*?position:\s*fixed/);

@@ -61,7 +61,7 @@ function streamFnWithToolCalls(rounds: Array<Array<Record<string, unknown>>>): S
     if (roundIndex < rounds.length) {
       return streamAssistant(rounds[roundIndex], "toolUse");
     }
-    return streamAssistant([{ type: "text", text: "讲完了。" }], "stop");
+    return streamAssistant([{ type: "text", text: "Done." }], "stop");
   };
 }
 
@@ -72,7 +72,7 @@ test("non-subject fs deep reads land in deep_read_analysis_refs without pollutin
   writeFileSync(join(dir, "overview.json"), "{}", "utf8");
 
   const response = await runCoachTurn(
-    turnRequest("deep-read-turn-1", "coach-thread:201", "总结一下最近几局的表现吧。"),
+    turnRequest("deep-read-turn-1", "coach-thread:201", "Summarize how my recent runs went."),
     {
       streamFn: streamFnWithToolCalls([
         [
@@ -87,8 +87,8 @@ test("non-subject fs deep reads land in deep_read_analysis_refs without pollutin
   );
 
   assert.equal(response.ok, true, `turn should succeed, error: ${JSON.stringify(response.error)}`);
-  // 深读不进主题 refs，但必须进 deep_read_analysis_refs（按出现顺序去重），
-  // 否则前端 @时间链接在纯总结类对话里永远没有视频可挂。
+  // Deep reads do not go into topic refs, but must go into deep_read_analysis_refs (deduplicated in order of appearance),
+  // otherwise frontend @time links never have a video to attach to in pure-summary conversations.
   assert.deepEqual(response.analysis_refs, []);
   assert.deepEqual(response.deep_read_analysis_refs, ["analysis:7"]);
 });
@@ -99,10 +99,10 @@ test("subject engagement keeps analysis_refs while deep_read_analysis_refs stays
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, "overview.json"), "{}", "utf8");
 
-  // 用户显式引用是主题；AI 深读另一个分析只是参照。
+  // An explicit user reference is the topic; an analysis the AI deep-reads is only a reference.
   writeFileSync(join(dataRoot, "analyses", "9", "extra.json"), "{}", "utf8");
   const response = await runCoachTurn(
-    turnRequest("deep-read-turn-2", "coach-thread:202", "结合 analysis:9 讲讲主要问题，再对比一下以前的表现。"),
+    turnRequest("deep-read-turn-2", "coach-thread:202", "Use analysis:9 to explain the main problems, then compare with my earlier performance."),
     {
       streamFn: streamFnWithToolCalls([
         [
@@ -114,8 +114,8 @@ test("subject engagement keeps analysis_refs while deep_read_analysis_refs stays
 
   assert.equal(response.ok, true, `turn should succeed, error: ${JSON.stringify(response.error)}`);
   assert.deepEqual(response.analysis_refs, ["analysis:9"]);
-  // analyses/9 的深读与主题重复，语义上它已经是主题引用，不再进深读列表；
-  // 深读列表只承载“非主题回看”兜底。
+  // The deep read of analyses/9 duplicates the topic; semantically it is already a topic ref, so it no longer goes into the deep-read list;
+  // the deep-read list only carries the “non-topic replay” fallback.
   assert.deepEqual(response.deep_read_analysis_refs, []);
 });
 
@@ -125,7 +125,7 @@ test("response contract carries deep_read_analysis_refs with an empty default", 
   const failure = failureResponse({
     category: "coach_runtime",
     code: "stopped",
-    message: "已停止生成。",
+    message: "Generation stopped.",
     retryable: true,
   });
   assert.deepEqual(failure.deep_read_analysis_refs, []);
@@ -146,7 +146,7 @@ test("session meta unions deep-read ids separately from subject ids", async () =
   assert.deepEqual(meta203.analysis_session_ids, [5]);
   assert.deepEqual(meta203.deep_read_analysis_session_ids, [4, 11]);
 
-  // 空更新不得凭空创建字段默认值以外的状态（未写入过的会话保持 undefined → 投影为 []）。
+  // An empty update must not create state beyond field defaults (a session never written stays undefined → projected as []).
   await ensureSession(205);
   const meta205 = readConversationMeta(205);
   assert.equal(meta205.analysis_session_ids, undefined);
@@ -164,10 +164,10 @@ test("session detail projection exposes deep_read_analysis_session_ids", async (
 });
 
 test("system prompt carries the time-link discipline rule for subject-less conversations", () => {
-  // 规则串存在性断言：没有主题分析挂载的对话不要输出 @X.Xs 回看引导。
+  // Policy string presence assertion: conversations without an attached topic analysis must not output @X.Xs replay guides.
   assert.match(TIME_LINK_DISCIPLINE_POLICY, /@X\.Xs/);
-  assert.match(TIME_LINK_DISCIPLINE_POLICY, /不要输出 @X\.Xs 回看引导/);
-  assert.match(TIME_LINK_DISCIPLINE_POLICY, /口述/);
+  assert.match(TIME_LINK_DISCIPLINE_POLICY, /do not output @X\.Xs replay guides/);
+  assert.match(TIME_LINK_DISCIPLINE_POLICY, /describe the time point in words/);
 
   const composed = assembleSystemPrompt(resolveSystemPrompt(undefined), "");
   assert.ok(composed.includes(TIME_LINK_DISCIPLINE_POLICY));

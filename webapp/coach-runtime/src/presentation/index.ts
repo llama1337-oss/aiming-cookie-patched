@@ -1,7 +1,7 @@
 /**
- * coach_presentation.v1（ARCHITECTURE §5.3）的 sidecar 实现入口。
- * 展示链的四条路径（partial 流、SSE/轮询事件、完成响应、历史重放）
- * 都从这里取同一份投影语义。
+ * Sidecar implementation entry point for coach_presentation.v1 (ARCHITECTURE §5.3).
+ * All four paths of the presentation chain (partial stream, SSE/polling events, completion response, history replay)
+ * take the same projection semantics from here.
  */
 
 export {

@@ -144,7 +144,7 @@ export function createAnalysisKnowledgeE2EStream(analysisSummary: string): Strea
     if (refs.length === 0) throw new Error(`knowledge index has no entry for signal ${signal}`);
     return streamAssistant([{
       type: "text",
-      text: `已根据当前 Analysis 在知识库找到 ${refs.join(", ")}`,
+      text: `Found ${refs.join(", ")} in the knowledge base based on the current Analysis`,
     }], "stop");
   };
 }
@@ -155,7 +155,7 @@ export async function runAnalysisKnowledgeE2E(analysisSummary: string) {
     schema_version: "coach_runtime_turn.v1",
     run_id: "analysis-knowledge-e2e",
     user_id: "e2e-owner",
-    messages: [{ role: "user", content: "解释当前最优先问题" }],
+    messages: [{ role: "user", content: "Explain the current top-priority issue" }],
     model: {
       kind: "builtin",
       provider_id: "anthropic",

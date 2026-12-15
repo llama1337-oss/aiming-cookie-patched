@@ -3,14 +3,14 @@ import { KOVAAK_STEAM_URL } from "@/lib/kovaak-install-guide";
 import { Notice } from "@/ui/primitives";
 
 /**
- * 「未检测到 KovaaK's」引导卡（1002 方案 A）：无 KovaaK 新用户的主界面
- * 泄漏点修复——提示分析依赖 KovaaK 训练数据，带 Steam 商店链接与手动
- * 指定目录的小字。显示/消失由 lib/kovaak-install-guide 的判定与 hook
- * 负责，本组件只管渲染。
+ * “KovaaK's not detected” guide card (1002 option A): fixes a main-screen
+ * leak for new users without KovaaK — explains that analysis depends on KovaaK training data, with a Steam store link and small print
+ * about manually specifying the directory. Show/hide is handled by the check and hook in
+ * lib/kovaak-install-guide; this component only renders.
  *
- * 两个变体跟宿主页的空态风格：
- * - `hero`（默认）：Coach 首页空态，task6-kovaak-guide 线框卡（task6.css）；
- * - `notice`：History 空态，复用全局 Notice 原语（与该页其他提示一致）。
+ * Two variants matching the host page's empty-state style:
+ * - `hero` (default): Coach home empty state, task6-kovaak-guide wireframe card (task6.css);
+ * - `notice`: History empty state, reuses the global Notice primitive (consistent with other notices on that page).
  */
 export function KovaakInstallGuideCard({ variant = "hero" }: { variant?: "hero" | "notice" }) {
   const t = useT();

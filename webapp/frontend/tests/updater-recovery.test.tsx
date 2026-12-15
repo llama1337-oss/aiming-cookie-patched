@@ -25,15 +25,15 @@ test("successful installation that leaves the process alive offers a restart act
     await Promise.resolve();
   });
 
-  assert.equal(renderer.root.findAllByType("button")[0].children.join(""), "立即重启");
-  assert.equal(renderer.root.findByProps({ className: "task3-update-prompt-note" }).children.join(""), "更新已安装，但应用未自动重启。请重启应用以完成更新。");
+  assert.equal(renderer.root.findAllByType("button")[0].children.join(""), "Restart now");
+  assert.equal(renderer.root.findByProps({ className: "task3-update-prompt-note" }).children.join(""), "The update is installed, but the app did not restart. Restart the app to finish updating.");
   await act(async () => {
     renderer.root.findAllByType("button")[0].props.onClick();
     await Promise.resolve();
   });
   assert.equal(restartCalls, 1);
-  assert.equal(renderer.root.findAllByType("button")[0].children.join(""), "立即重启");
-  assert.match(renderer.root.findByProps({ className: "task3-update-prompt-note" }).children.join(""), /退出 Aiming Cookie 后重新打开/);
+  assert.equal(renderer.root.findAllByType("button")[0].children.join(""), "Restart now");
+  assert.match(renderer.root.findByProps({ className: "task3-update-prompt-note" }).children.join(""), /Quit Aiming Cookie and open it again/);
   await act(async () => renderer.unmount());
 });
 
@@ -53,8 +53,8 @@ test("installation failure remains retryable and is not labeled as awaiting rest
     await Promise.resolve();
   });
 
-  assert.equal(renderer.root.findAllByType("button")[0].children.join(""), "重试");
-  assert.equal(renderer.root.findByProps({ className: "task3-update-prompt-note" }).children.join(""), "更新失败，请确认网络后在设置的「应用更新」里重试。");
+  assert.equal(renderer.root.findAllByType("button")[0].children.join(""), "Retry");
+  assert.equal(renderer.root.findByProps({ className: "task3-update-prompt-note" }).children.join(""), "Update failed. Check your connection, then retry from \"App updates\" in Settings.");
   await act(async () => renderer.unmount());
 });
 
@@ -86,14 +86,14 @@ test("settings update card offers restart after installation and preserves that 
     await Promise.resolve();
   });
 
-  assert.equal(renderer.root.findAllByType("button")[1].children.join(""), "立即重启");
-  assert.equal(renderer.root.findByProps({ className: "task6-muted" }).children.join("").includes("更新已安装，请重启应用以完成更新"), true);
+  assert.equal(renderer.root.findAllByType("button")[1].children.join(""), "Restart now");
+  assert.equal(renderer.root.findByProps({ className: "task6-muted" }).children.join("").includes("Update installed. Restart the app to finish updating"), true);
   await act(async () => {
     renderer.root.findAllByType("button")[1].props.onClick();
     await Promise.resolve();
   });
   assert.equal(restartCalls, 1);
-  assert.equal(renderer.root.findAllByType("button")[1].children.join(""), "立即重启");
-  assert.match(renderer.root.findByProps({ className: "task6-muted" }).children.join(""), /退出 Aiming Cookie 后重新打开/);
+  assert.equal(renderer.root.findAllByType("button")[1].children.join(""), "Restart now");
+  assert.match(renderer.root.findByProps({ className: "task6-muted" }).children.join(""), /Quit Aiming Cookie and open it again/);
   await act(async () => renderer.unmount());
 });

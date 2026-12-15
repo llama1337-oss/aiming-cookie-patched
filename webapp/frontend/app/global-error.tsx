@@ -10,13 +10,13 @@ import { Button, ErrorState } from "@/ui/primitives";
 export default function GlobalError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
   const t = useT();
   useEffect(() => {
-    // Next 约定：记录错误与栈，方便用户截图报障。
+    // Next convention: log the error and stack so users can screenshot them when reporting issues.
     console.error(error);
   }, [error]);
 
   return (
-    // 最后防线：root layout（含 ThemeProvider/ThemeScript）本身崩溃时由本文件接管，
-    // 必须自带 <html>/<body>。颜色 token 无 JS 注入，用浅色回退值（取自 ui/tokens.ts 浅色表）。
+    // Last line of defense: this file takes over when the root layout itself (including ThemeProvider/ThemeScript) crashes,
+    // so it must render its own <html>/<body>. Color tokens are not injected via JS; use light fallback values (from the light palette in ui/tokens.ts).
     <html lang="zh-CN">
       <body style={{ margin: 0 }}>
         <div

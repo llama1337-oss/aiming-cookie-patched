@@ -24,8 +24,8 @@ import { Badge, Button, Empty, Loading, Notice, Status } from "@/ui/primitives";
 
 import styles from "./task5.module.css";
 
-// i18n 批 3：分组标题是字典键（MessageKey），渲染时经 t() 解析（§2c——不在模块
-// 加载期固化 t() 结果，保证切语言即时生效）。
+// i18n batch 3: group titles are dictionary keys (MessageKey), resolved via t() at render time (§2c — we do not
+// freeze t() results at module load time, so language switches take effect immediately).
 const FAMILY_GROUPS: Record<string, { title: MessageKey; keys: string[] }[]> = {
   target_switching: [
     { title: "analysis.data.group.switchSpeed", keys: ["target_switching.transition_time_ms", "transition_time_ms"] },

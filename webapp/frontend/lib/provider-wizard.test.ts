@@ -48,7 +48,7 @@ const customContext: WizardBuildContext = {
   customKind: "custom_openai_compatible",
   builtinModelIsReasoning: false,
   builtinProviderAvailable: false,
-  defaultName: "自定义 Provider",
+  defaultName: "Custom Provider",
   isFirstProfile: false,
 };
 
@@ -56,26 +56,26 @@ test("wizard keeps the fixed four-entry list as the missing-catalog fallback", (
   assert.equal(WIZARD_STEP_COUNT, 2);
   assert.deepEqual(WIZARD_TYPES.map((type) => type.id), ["deepseek", "openai", "anthropic", "custom"]);
   assert.equal(WIZARD_TYPES.filter((type) => type.custom).length, 1);
-  // 类型卡只显示名字（点点拍板）：不再携带说明副文案。
+  // Type cards show only the name (decided by Diandian): no more descriptive subtitle.
   for (const type of WIZARD_TYPES) {
     assert.equal("hint" in type, false);
   }
 });
 
 test("wizard derives the full vendor catalog with the member tier pinned first", () => {
-  // 点点 0911 线框拍板：第 1 步类型卡从 catalog 派生完整厂商目录，
-  // 「自定义 OpenAI 兼容」恒兜底在末尾。
+  // Diandian 0911 wireframe decision: step 1 type cards derive the full vendor catalog from the catalog,
+  // with “Custom OpenAI-compatible” always as the fallback at the end.
   const options = wizardTypeOptions(catalog);
   assert.deepEqual(options.map((type) => type.id), ["deepseek", "openai", "custom"]);
   assert.equal(options[options.length - 1].label, translate("zh-CN", "settings.provider.wizard.customType"));
   assert.equal(options.filter((type) => type.custom).length, 1);
-  // 会员档（WP-C 升级，线框 ①）：出现在「添加服务」列表且**置顶为推荐**，
-  // 显示名照线框文案，不是目录里的旧名。
+  // Membership tier (WP-C upgrade, wireframe ①): appears in the “Add service” list and is **pinned to the top as recommended**,
+  // display name follows the wireframe copy, not the old name in the catalog.
   const withRelay: ProviderCatalogV1 = {
     schema_version: "coach_provider_catalog.v1",
     providers: [
       ...catalog.providers,
-      { provider_id: "aiming-cookie-relay", provider_name: "Aiming Cookie 官方", auth_modes: ["api_key"], models: [] },
+      { provider_id: "aiming-cookie-relay", provider_name: "Aiming Cookie Official", auth_modes: ["api_key"], models: [] },
     ],
   };
   const memberOptions = wizardTypeOptions(withRelay);
@@ -84,8 +84,8 @@ test("wizard derives the full vendor catalog with the member tier pinned first",
   assert.equal(memberOptions[0].custom, false);
   assert.equal(isMemberWizardType("aiming-cookie-relay"), true);
   assert.equal(isMemberWizardType("deepseek"), false);
-  // 目录缺失时回落固定四项（离线行为与上一批一致）——没有目录就没有会员档，
-  // 不做"凭硬编码 ID 也能选"的幽灵入口。
+  // When the catalog is missing, fall back to the fixed four items (offline behavior same as the previous batch) — no catalog means no membership tier,
+  // no ghost entry that is "selectable via a hardcoded ID".
   assert.deepEqual(wizardTypeOptions(null).map((type) => type.id), ["deepseek", "openai", "anthropic", "custom"]);
   assert.deepEqual(wizardTypeOptions({ providers: [] }).map((type) => type.id), ["deepseek", "openai", "anthropic", "custom"]);
 });
@@ -97,7 +97,7 @@ test("wizard resolves builtin entries from the catalog and flags availability", 
   assert.equal(wizardDefaultName(catalog, "custom"), translate("zh-CN", "settings.provider.wizard.customProviderName"));
   assert.equal(isWizardCustom("custom"), true);
   assert.equal(isWizardCustom("deepseek"), false);
-  // 打开向导无预选类型（线框）：选卡后「下一步」才解锁。
+  // Opening the wizard has no preselected type (wireframe): “Next” unlocks only after selecting a card.
   assert.equal(emptyWizardDraft().typeId, "");
   assert.equal(isWizardCustom(""), false);
 });
@@ -120,20 +120,20 @@ test("builtin endpoint preview comes from the catalog base_url", () => {
 });
 
 test("display name conflicts are a soft hint matched case-insensitively", () => {
-  const names = ["My DeepSeek", "公司网关 "];
+  const names = ["My DeepSeek", "Company gateway "];
   assert.equal(wizardNameConflicts("", names), false);
-  assert.equal(wizardNameConflicts("另一个名字", names), false);
+  assert.equal(wizardNameConflicts("Another name", names), false);
   assert.equal(wizardNameConflicts("my deepseek", names), true);
-  assert.equal(wizardNameConflicts("  公司网关", names), true);
+  assert.equal(wizardNameConflicts("  Company gateway", names), true);
 });
 
 test("check fingerprint binds only the connectivity fields, not model or name", () => {
   const draft: WizardDraft = { ...emptyWizardDraft(), typeId: "custom", baseUrl: "https://gw.example/v1", apiKey: "sk-1" };
   const fingerprint = wizardCheckFingerprint(draft);
-  // 测试成功后挑选模型 / 改名不得令结论失效。
+  // Picking a model / renaming after a successful test must not invalidate the result.
   assert.equal(wizardCheckFingerprint({ ...draft, modelId: "qwen3" }), fingerprint);
-  assert.equal(wizardCheckFingerprint({ ...draft, name: "改名" }), fingerprint);
-  // 端点、Key 与类型变化则重锁完成按钮（指纹失效机制保留）。
+  assert.equal(wizardCheckFingerprint({ ...draft, name: "Renamed" }), fingerprint);
+  // Changes to endpoint, Key, or type re-lock the finish button (fingerprint invalidation is kept).
   assert.notEqual(wizardCheckFingerprint({ ...draft, baseUrl: "https://other.example" }), fingerprint);
   assert.notEqual(wizardCheckFingerprint({ ...draft, apiKey: "sk-2" }), fingerprint);
   assert.notEqual(wizardCheckFingerprint({ ...draft, typeId: "deepseek" }), fingerprint);
@@ -152,7 +152,7 @@ test("probe payload lets builtin test connectivity without a model and gates on 
   assert.equal(probe.provider_id, "deepseek");
   assert.equal(probe.model_id, "");
   assert.equal(probe.api_key, "sk-1");
-  // 目录不可用时禁测；Key 可留空（回落已存/环境凭据语义）。
+  // Testing is disabled when the catalog is unavailable; Key may be left empty (falls back to saved/environment credential semantics).
   assert.equal(
     buildWizardProbePayload(builtinDraft, {
       isCustom: false,
@@ -167,18 +167,18 @@ test("probe payload lets builtin test connectivity without a model and gates on 
     isCustom: true,
     customKind: "custom_openai_compatible",
     builtinProviderAvailable: false,
-    defaultName: "自定义 Provider",
+    defaultName: "Custom Provider",
   });
   assert.ok(customProbe);
   assert.equal(customProbe.model_id, "");
   assert.equal(customProbe.base_url, "https://gw.example/v1");
-  // 自定义缺端点或 Key 时不允许发起测试。
+  // Custom providers missing an endpoint or Key cannot start a test.
   assert.equal(
     buildWizardProbePayload({ ...customDraft, baseUrl: "" }, {
       isCustom: true,
       customKind: "custom_openai_compatible",
       builtinProviderAvailable: false,
-      defaultName: "自定义 Provider",
+      defaultName: "Custom Provider",
     }),
     null,
   );
@@ -187,7 +187,7 @@ test("probe payload lets builtin test connectivity without a model and gates on 
       isCustom: true,
       customKind: "custom_openai_compatible",
       builtinProviderAvailable: false,
-      defaultName: "自定义 Provider",
+      defaultName: "Custom Provider",
     }),
     null,
   );
@@ -223,7 +223,7 @@ test("built payload carries the dry-run and creation fields in one shape", () =>
   const draft: WizardDraft = {
     ...emptyWizardDraft(),
     typeId: "custom",
-    name: "  公司网关 ",
+    name: "  Company gateway ",
     baseUrl: "https://gw.example/v1",
     modelId: "qwen3",
     apiKey: "sk-1",
@@ -233,7 +233,7 @@ test("built payload carries the dry-run and creation fields in one shape", () =>
     selectedCustomModel: { model_id: "qwen3", context_window: 32768, max_tokens: 8192 },
   });
   assert.ok(payload);
-  assert.equal(payload.name, "公司网关");
+  assert.equal(payload.name, "Company gateway");
   assert.equal(payload.kind, "custom_openai_compatible");
   assert.equal(payload.provider_id, null);
   assert.equal(payload.base_url, "https://gw.example/v1");
@@ -241,7 +241,7 @@ test("built payload carries the dry-run and creation fields in one shape", () =>
   assert.equal(payload.api_key, "sk-1");
   assert.equal(payload.context_window, 32768);
   assert.equal(payload.max_tokens, 8192);
-  // 非第一个档案默认不抢「当前使用」。
+  // Profiles other than the first do not take over “currently in use” by default.
   assert.equal(payload.is_default, false);
 });
 

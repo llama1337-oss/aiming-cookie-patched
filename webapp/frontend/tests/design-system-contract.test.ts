@@ -14,10 +14,10 @@ function cssFiles(): string[] {
   return [...files, join(frontendRoot, "ui", "theme.css")];
 }
 
-// design-system.md：可执行字号 --text-micro..display-xl（0910 首页大问候档）、
-// 圆角 --radius-sm..lg＋xl
-// （批3 新增第四档 --radius-xl:16px，user 气泡 pill 向，digests §8）、
-// 间距 --space-1..6；旧 board 别名层已废除。
+// design-system.md: executable font sizes --text-micro..display-xl (0910 home-page large greeting tier),
+// border radii --radius-sm..lg + xl
+// (batch 3 added a fourth tier --radius-xl:16px, for user bubble pills, digests §8),
+// spacing --space-1..6; the old board alias layer has been removed.
 const LEGACY_ALIASE = [
   "--fg", "--fg2", "--s-low", "--s-cont", "--s-high", "--s-highest",
   "--p-cont", "--on-p-cont", "--t-cont", "--on-t-cont", "--e-cont",
@@ -31,7 +31,7 @@ test("all stylesheet font sizes use the text scale", () => {
       const value = match[1];
       if (/inherit|var\(--text-(micro|caption|ui|body|title|display|display-xl)\)/.test(value) && !/\dpx/.test(value)) continue;
       assert.fail(
-        `${file}: 字号必须使用 --text-* token，禁止裸 px（"${value.trim()}"）`,
+        `${file}: font sizes must use --text-* tokens, raw px is forbidden ("${value.trim()}")`,
       );
     }
   }
@@ -47,7 +47,7 @@ test("all stylesheet radii use the radius scale or micro shapes", () => {
           allowed.has(part) || /^var\(--radius-(sm|md|lg|xl)\)$/.test(part);
         assert.ok(
           ok,
-          `${file}: 圆角必须使用 --radius-* token（或 1-3px 微形状/50%/999px），禁止 "${part}"`,
+          `${file}: border radii must use --radius-* tokens (or 1-3px micro shapes/50%/999px), forbidden: "${part}"`,
         );
       }
     }
@@ -60,7 +60,7 @@ test("the retired board alias layer stays dead", () => {
     for (const alias of LEGACY_ALIASE) {
       assert.ok(
         !css.includes(`var(${alias})`) && !new RegExp(`^\\s*${alias.slice(2)}:`, "m").test(css),
-        `${file}: 旧别名 ${alias} 已废除，直接使用 app token`,
+        `${file}: old alias ${alias} has been removed, use the app token directly`,
       );
     }
   }
@@ -75,15 +75,15 @@ test("transitions use motion tokens, not raw durations or easings", () => {
       for (const part of value.split(",")) {
         const clause = part.trim();
         if (!clause) continue;
-        // var() 的 fallback 值不算裸值；0ms/0.001ms 是可访问性即时过渡。
+        // Fallback values inside var() do not count as raw values; 0ms/0.001ms are accessibility instant transitions.
         const bare = clause.replace(/var\([^)]*\)/g, "");
         assert.ok(
           !/(^|[\s(])\d+(\.\d+)?m?s\b/.test(bare) || /^(0|0\.001)ms/.test(bare.trim()),
-          `${file}: transition 时长必须用 var(--duration-*)，禁止裸 ms（"${clause}"）`,
+          `${file}: transition durations must use var(--duration-*), raw ms is forbidden ("${clause}")`,
         );
         assert.ok(
           !/(^|\s)(ease|ease-in|ease-out|ease-in-out|linear|cubic-bezier)\(/.test(clause) && !/(^|\s)(ease|ease-in|ease-out|ease-in-out|linear)\b/.test(clause) || /var\(--ease/.test(clause),
-          `${file}: transition 缓动必须用 var(--ease-*)（"${clause}"）`,
+          `${file}: transition easing must use var(--ease-*) ("${clause}")`,
         );
       }
     }
@@ -97,7 +97,7 @@ test("font weights stay on the four-step scale", () => {
       const weight = match[2].trim().split(/\s+/)[0];
       assert.ok(
         weight === "inherit" || ["400", "500", "600", "700"].includes(weight),
-        `${file}: 字重只允许 400/500/600/700（"${weight}"）`,
+        `${file}: font weight may only be 400/500/600/700 ("${weight}")`,
       );
     }
   }
@@ -115,7 +115,7 @@ test("elevation and focus shadows use the shared tokens", () => {
         /^0 0 0 1px var\(--outline(-variant)?\)$/.test(value);
       assert.ok(
         ok,
-        `${file}: 阴影必须用 var(--shadow-overlay)/var(--ring)/inset 形状或 1px hairline ring（"${value}"）`,
+        `${file}: shadows must use var(--shadow-overlay)/var(--ring)/inset shapes or a 1px hairline ring ("${value}")`,
       );
     }
   }

@@ -1,24 +1,24 @@
 /**
- * 有状态分流器：把模型原始输出切成 coach_presentation.v1 的 segments。
+ * Stateful splitter: cuts raw model output into coach_presentation.v1 segments.
  *
- * 语法（ARCHITECTURE §5.3，冻结 fixtures：
- * test/fixtures/presentation/split-fixtures.json）：
- * - 只有语言标识精确为 `openui-lang` 的 ``` 围栏是 UI 区段；大小写敏感，
- *   围栏记号后必须紧跟该标识（允许行尾空白），`openui-langs` 等相似标识
- *   不匹配。`~~~openui-lang` 不视为 UI 区段（OpenUI inlineMode 用反引号），
- *   按普通 fence 交给 text 归一化剥除——安全的降级方向。
- * - 普通 fence（python/mermaid/无标识）仍按既有 stripFencedBlocks 语义
- *   在 text 段内连内容剥除。扫描器只跟踪普通 fence 的开闭，避免把普通
- *   代码块里的 `openui-lang` 行误认成 UI 区段。
- * - 未闭合的 openui fence：已收 DSL 作为缓冲中的 openui 段输出（流式
- *   语义）。行首尚未判定完成的 fence 前缀（如刚到的 "```openui-la"）
- *   暂扣不展示，防止半截 DSL 泄进 text。
- * - CRLF：围栏识别与 DSL 内容都按 CRLF 工作；闭合 fence 行尾的换行属于
- *   后续 text（fixtures 冻结语义），开围栏行连同换行整体消费。
- * - text 段只做 normalizeUserFacingText + secret redaction；openui 段原文
- *   透传（只过 redaction，不做格式清洗）。
- * - 预算：单 openui 段 ≤64 KiB、单回复 1 个区段。超限区段不静默丢弃，
- *   降级为 text 保留原文，并在投影层带 cause=budget_exceeded（呈现由前端）。
+ * Grammar (ARCHITECTURE §5.3, frozen fixtures:
+ * test/fixtures/presentation/split-fixtures.json):
+ * - Only ``` fences whose language tag is exactly `openui-lang` are UI sections; case-sensitive,
+ *   the tag must directly follow the fence marker (trailing whitespace allowed), and lookalike tags
+ *   such as `openui-langs` do not match. `~~~openui-lang` is not a UI section (OpenUI inlineMode uses backticks);
+ *   it is treated as a normal fence and stripped by text normalization (the safe degradation direction).
+ * - Normal fences (python/mermaid/no tag) are still stripped together with their content inside text
+ *   segments, per the existing stripFencedBlocks semantics. The scanner only tracks normal fence open/close so that
+ *   an `openui-lang` line inside a normal code block is not mistaken for a UI section.
+ * - Unclosed openui fence: DSL received so far is emitted as a buffering openui segment (streaming
+ *   semantics). A fence prefix at line start not yet fully decided (e.g. a just-arrived "```openui-la")
+ *   is held back from display so half-written DSL does not leak into text.
+ * - CRLF: fence detection and DSL content both work with CRLF; the newline ending a closing fence line belongs to
+ *   the following text (frozen fixture semantics); the opening fence line is consumed together with its newline.
+ * - Text segments only get normalizeUserFacingText + secret redaction; openui segments pass the raw text
+ *   through (redaction only, no format cleanup).
+ * - Budget: a single openui segment ≤64 KiB, 1 section per reply. Over-budget sections are not silently dropped;
+ *   they degrade to text keeping the raw content, and the projection layer carries cause=budget_exceeded (frontend renders it).
  */
 
 import { redactRuntimeSecrets } from "../provider-profile.ts";
@@ -45,22 +45,22 @@ type SegmentDraft =
 
 export type SplitPresentationOptions = {
   /**
-   * revision：live 路径由调用方单调传入（turn 的 partial revision 与投影
-   * 一一对应）；不传时由 PresentationSplitter 内部计数，每次 snapshot +1。
-   * 历史重放/单次投影传 1。
+   * revision: on the live path the caller passes it monotonically (turn partial revisions map
+   * one-to-one to projections); if omitted, PresentationSplitter counts internally, +1 per snapshot.
+   * History replay / single-shot projection passes 1.
    */
   revision?: number;
   messageId?: string | number | null;
   runId?: string | null;
-  /** secret redaction 词表；text 与 openui 段都要过（DSL 不豁免 redaction）。 */
+  /** Secret redaction word list; applied to both text and openui segments (DSL is not exempt from redaction). */
   secrets?: string[];
-  /** 仅供测试：覆盖 openui 段预算。 */
+  /** Test only: override the openui segment budget. */
   maxOpenUiBytes?: number;
-  /** 仅供测试：覆盖 openui 区段数上限。 */
+  /** Test only: override the max number of openui sections. */
   maxOpenUiSegments?: number;
 };
 
-/** 行（不含换行符）的 fence 记号；info string 原样返回。 */
+/** Fence marker of a line (without newline); info string is returned as-is. */
 function parseFenceLine(line: string): { fence: Fence; info: string } | null {
   const match = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
   if (!match) return null;
@@ -70,24 +70,24 @@ function parseFenceLine(line: string): { fence: Fence; info: string } | null {
   };
 }
 
-/** 闭合行：同一字符的 fence 记号 + 行尾空白，无 info string。 */
+/** Closing line: fence marker of the same character + trailing whitespace, no info string. */
 function closingFence(line: string): Fence | null {
   const match = /^ {0,3}(`{3,}|~{3,})[ \t]*$/.exec(line);
   if (!match) return null;
   return { char: match[1]![0] as "`" | "~", count: match[1]!.length };
 }
 
-/** 精确的 openui 开围栏：反引号 fence，info 去行尾空白后逐字等于 `openui-lang`。 */
+/** Exact openui opening fence: backtick fence whose info, after trimming trailing whitespace, equals `openui-lang` verbatim. */
 function isOpenUiOpener(fence: Fence, info: string): boolean {
   return fence.char === "`" && info.replace(/[ \t]+$/, "") === OPENUI_FENCE_LANG;
 }
 
-/** `openui-lang` 后跟行尾空白：完整标识的行内前缀形态。 */
+/** `openui-lang` followed by trailing whitespace: in-line prefix form of the full tag. */
 const OPENUI_FENCE_LANG_TRAILING_RE = new RegExp(`^${OPENUI_FENCE_LANG}[ \\t]+$`);
 
 /**
- * 未判定完成的行是否仍可能长成 openui 开围栏。成立时快照暂扣该行，
- * 不让 fence 记号或半截语言标识进入 text（防 DSL 泄漏）。
+ * Whether a not-yet-complete line could still grow into an openui opening fence. If so, the snapshot holds the line back,
+ * keeping the fence marker or a partial language tag out of text (prevents DSL leakage).
  */
 function isPotentialOpenUiFencePrefix(line: string): boolean {
   const candidate = line.endsWith("\r") ? line.slice(0, -1) : line;
@@ -95,13 +95,13 @@ function isPotentialOpenUiFencePrefix(line: string): boolean {
   if (!match) return false;
   const ticks = match[1]!;
   const rest = match[2]!;
-  // 不足 3 个反引号：只有仍全是反引号时还可能长成 fence。
+  // Fewer than 3 backticks: can only still become a fence if it is all backticks.
   if (ticks.length < 3) return rest.length === 0;
   if (OPENUI_FENCE_LANG.startsWith(rest)) return true;
   return OPENUI_FENCE_LANG_TRAILING_RE.test(rest);
 }
 
-/** 去掉恰好一个行尾换行（CRLF/LF/CR）；闭合 fence 前的换行是结构分隔符，不是 DSL。 */
+/** Remove exactly one trailing newline (CRLF/LF/CR); the newline before a closing fence is a structural separator, not DSL. */
 function stripTrailingLineTerminator(text: string): string {
   return text.replace(/\r?\n$/, "").replace(/\r$/, "");
 }
@@ -114,9 +114,9 @@ const LEADING_WS_RE = /^\s*/;
 const TRAILING_WS_RE = /\s*$/;
 
 /**
- * 对 text 段做既有归一化，但保留段首/段尾空白：fixtures 冻结了「区段之间
- * 的换行属于 text 段」的语义（如 fence 前的 "\n\n"），normalizeUserFacingText
- * 的 .trim() 会吃掉它们。核心内容仍走同一函数，行为零分叉。
+ * Apply the existing normalization to text segments but keep leading/trailing whitespace: fixtures froze the semantics that
+ * “newlines between sections belong to the text segment” (e.g. the "\n\n" before a fence), and normalizeUserFacingText's
+ * .trim() would eat them. Core content still goes through the same function, so behavior does not diverge.
  */
 function normalizeTextSegment(raw: string, secrets: string[]): string {
   const redacted = redactRuntimeSecrets(raw, secrets);
@@ -136,8 +136,8 @@ function statusCause(generationStatus: CoachGenerationStatus): CoachPresentation
 }
 
 /**
- * 逐行有状态扫描。一个实例只服务一条消息：push 追加分片，snapshot 取全量
- * 快照（可重复调用，幂等）。
+ * Line-by-line stateful scan. One instance serves one message only: push appends a shard, snapshot returns a full
+ * snapshot (may be called repeatedly, idempotent).
  */
 export class PresentationSplitter {
   private readonly secrets: string[];
@@ -145,13 +145,13 @@ export class PresentationSplitter {
   private readonly maxOpenUiSegments: number;
   private raw = "";
   private cursor = 0;
-  /** text＝正文；fence＝普通围栏内部（不识别 openui）；openui＝UI 区段内部。 */
+  /** text = body; fence = inside a normal fence (openui not recognized); openui = inside a UI section. */
   private mode: "text" | "fence" | "openui" = "text";
   private normalFenceChar: "`" | "~" = "`";
   private openFence: Fence = { char: "`", count: 3 };
   private textBuf = "";
   private dslBuf = "";
-  /** 普通围栏闭合后吞掉紧邻的一个空行（fixtures 冻结的普通 fence 剥除语义）。 */
+  /** After a normal fence closes, swallow one immediately following blank line (frozen fixture semantics for normal fence stripping). */
   private skipBlankAfterNormalFence = false;
   private acceptedOpenUi = 0;
   private finalized: SegmentDraft[] = [];
@@ -175,13 +175,13 @@ export class PresentationSplitter {
     let degraded = this.degraded;
 
     if (this.mode === "openui") {
-      // 未闭合（流式中途）：已收 DSL 全部进入缓冲中的 openui 段。
-      // 例外（1102 真机实锤）：模型输出恰以闭合 fence 行结尾且其后无换行——
-      // 逐行扫描只认完整行，这最后一行永远进不了 #scan，若不在这里摘除，
-      // 闭合围栏会泄漏进 DSL 源（前端整体解析失败 0 语句）。摘除判据与
-      // closingFence 同语义（fence 记号 + 行尾空白、同字符、不短于开围栏）。
-      // snapshot 不消费状态（幂等合同）：后续 push 若让该行长成带 info 的
-      // 非闭合行，下一份快照会自然把它并回 DSL。
+      // Unclosed (mid-stream): all DSL received so far goes into the buffering openui segment.
+      // Exception (confirmed on a real device, 1102): model output ends exactly with a closing fence line and no newline after it —
+      // the line scan only accepts complete lines, so this last line never reaches #scan; if not stripped here,
+      // the closing fence leaks into the DSL source (frontend parse fails entirely, 0 statements). Stripping criteria match
+      // closingFence semantics (fence marker + trailing whitespace, same character, not shorter than the opening fence).
+      // snapshot does not consume state (idempotency contract): if a later push grows this line into a non-closing line
+      // with info, the next snapshot naturally merges it back into the DSL.
       const tail = this.raw.slice(this.cursor);
       const tailMatch = /^ {0,3}(`{3,}|~{3,})[ \t]*$/.exec(tail);
       const tailIsClosingFence =
@@ -201,8 +201,8 @@ export class PresentationSplitter {
         }
       }
     } else {
-      // 普通围栏内部的尾部照常进 text（会被归一化连内容剥除）；text 模式
-      // 下只是「可能长成 openui 开围栏」的最后一截行暂扣。
+      // The tail inside a normal fence goes to text as usual (normalization strips it with its content); in text mode
+      // only the last partial line that “could become an openui opening fence” is held back.
       const tail = this.raw.slice(this.cursor);
       const pendingTail = this.mode === "text"
         ? (isPotentialOpenUiFencePrefix(tail) || (this.skipBlankAfterNormalFence && tail.trim() === "") ? "" : tail)
@@ -251,8 +251,8 @@ export class PresentationSplitter {
       const rawLine = this.raw.slice(this.cursor, nl);
       const line = rawLine.endsWith("\r") ? rawLine.slice(0, -1) : rawLine;
 
-      // 普通围栏闭合后紧邻的空白行随围栏一起消失（只吞一行；fixture
-      // lookalike-fences-not-matched 冻结了「段间只留一个空行」的结果）。
+      // The blank line right after a normal fence closes disappears with the fence (only one line swallowed; fixture
+      // lookalike-fences-not-matched froze the result “only one blank line between segments”).
       if (this.mode === "text" && this.skipBlankAfterNormalFence) {
         if (line.trim() === "") {
           this.skipBlankAfterNormalFence = false;
@@ -267,7 +267,7 @@ export class PresentationSplitter {
         if (close && close.char === this.openFence.char && close.count >= this.openFence.count) {
           this.#finalizeOpenUi();
           this.mode = "text";
-          // 闭合 fence 的换行属于后续 text（fixtures 冻结语义）。
+          // The newline of a closing fence belongs to the following text (frozen fixture semantics).
           this.cursor = rawLine.endsWith("\r") ? nl - 1 : nl;
           continue;
         }
@@ -291,7 +291,7 @@ export class PresentationSplitter {
           this.mode = "fence";
         }
       } else if (closingFence(line)?.char === this.normalFenceChar) {
-        // 普通围栏闭合：与 stripFencedBlocks 同判据（同字符闭合行，不比长度）。
+        // Normal fence close: same criteria as stripFencedBlocks (closing line of same character, length not compared).
         this.mode = "text";
         this.skipBlankAfterNormalFence = true;
       }
@@ -324,8 +324,8 @@ export class PresentationSplitter {
 }
 
 /**
- * 从完整原文一次性投影（历史重放、完成态、测试）。流式路径用
- * PresentationSplitter 增量 push；两者是同一状态机的两种入口。
+ * One-shot projection from the full raw text (history replay, completed state, tests). The streaming path uses
+ * PresentationSplitter with incremental push; both are entry points to the same state machine.
  */
 export function splitPresentation(
   rawText: string,
@@ -342,8 +342,8 @@ export function splitPresentation(
 }
 
 /**
- * 终态重投影：保留已有 segments，只替换 generation_status/revision。
- * agent-runs 的完成/失败/停止路径用最后一份流式快照收口。
+ * Terminal re-projection: keep existing segments, only replace generation_status/revision.
+ * The agent-runs complete/fail/stop paths finalize using the last streaming snapshot.
  */
 export function projectGenerationStatus(
   presentation: CoachPresentation | null,
@@ -363,9 +363,9 @@ export function projectGenerationStatus(
 }
 
 /**
- * 流式传输预算（SSE/轮询/NDJSON）：text 段沿用既有 12KB 截断；openui 段
- * 独立按 64KiB 预算。超限 openui 转 text 并带 cause，不再拦腰截断合法
- * 区段。完成响应与历史重放不走这里（一次性全量，不重复发送）。
+ * Streaming transport budget (SSE/polling/NDJSON): text segments keep the existing 12KB truncation; openui segments
+ * use an independent 64KiB budget. Over-budget openui becomes text with a cause instead of cutting a valid
+ * section in half. Completion responses and history replay skip this (one-shot full payload, not re-sent).
  */
 export function applyPresentationTransportBudget(presentation: CoachPresentation): CoachPresentation {
   let degraded = presentation.cause === "budget_exceeded";

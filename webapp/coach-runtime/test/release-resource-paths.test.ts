@@ -64,16 +64,16 @@ test("development path remains available when release root is absent", () => {
 });
 
 test("default coach prompt carries the sensitivity scenario-attribution rule", () => {
-  // Prompt 硬规矩合同：灵敏度类建议只能引用当前讨论场景自己的数据；
-  // 引用其它场景必须点名场景且不得当作当前场景的推荐值。防止把
-  // smoothsphere 的灵敏度错套到 1wall 6targets small 这类跨场景混用。
+  // Prompt hard-rule contract: sensitivity-type advice may only cite the currently discussed scenario's own data;
+  // citing another scenario must name that scenario and must not be treated as the current scenario's recommended value. Prevents
+  // cross-scenario mixing such as misapplying smoothsphere's sensitivity to 1wall 6targets small.
   const previous = process.env.AIMING_COOKIE_RESOURCE_ROOT;
   try {
     delete process.env.AIMING_COOKIE_RESOURCE_ROOT;
     const prompt = loadDefaultCoachSystemPrompt();
-    assert.match(prompt, /灵敏度类建议[\s\S]*只能引用当前讨论场景自己的局内数据/);
-    assert.match(prompt, /必须明说是哪个场景在哪一局的值/);
-    assert.match(prompt, /不得把它直接当作当前场景的推荐值/);
+    assert.match(prompt, /Sensitivity-related advice[\s\S]*may only cite in-run data from the scenario currently being discussed/);
+    assert.match(prompt, /must state explicitly which scenario and which run the value comes from/);
+    assert.match(prompt, /must not treat it directly as the recommended value for the current scenario/);
   } finally {
     if (previous === undefined) delete process.env.AIMING_COOKIE_RESOURCE_ROOT;
     else process.env.AIMING_COOKIE_RESOURCE_ROOT = previous;
@@ -81,21 +81,21 @@ test("default coach prompt carries the sensitivity scenario-attribution rule", (
 });
 
 test("default coach prompt carries the honest empty-diagnosis rule", () => {
-  // Prompt 硬规矩合同：问题列表为空时必须明说没有标出问题，严禁把空
-  // 字段编成有内容或发明评级词。生产案例：空 issues 被讲成「分析标出
-  // 典型问题，属于基线档」。同时「没标」≠「没问题」——Coach 必须基于
-  // 数据自己诊断（2026-10-07 二次生产案例：Coach 把「自动诊断空」讲成
-  // 「这局没典型问题」，放弃了自己的诊断职责）。
+  // Prompt hard-rule contract: when the issue list is empty, must state plainly that no issues were flagged; strictly forbidden to turn an empty
+  // field into content or invent rating words. Production case: empty issues were described as “analysis flagged
+  // typical issues, baseline tier”. Also “not flagged” ≠ “no problems” — Coach must diagnose
+  // from the data itself (2026-10-07 second production case: Coach described “auto-diagnosis empty” as
+  // “this run has no typical issues”, abandoning its own diagnostic duty).
   const previous = process.env.AIMING_COOKIE_RESOURCE_ROOT;
   try {
     delete process.env.AIMING_COOKIE_RESOURCE_ROOT;
     const prompt = loadDefaultCoachSystemPrompt();
-    // 内部工程标注不外讲（2026-10-07）：limitations/投影估算/校准缺失这类
-    // 管道状态不对用户转述，不可用指标直接跳过。生产案例：Coach 把
-    // 「遥测投影估算、没有图像校准」念给用户听。
-    assert.match(prompt, /内部工程标注不外讲/);
-    assert.match(prompt, /一律不对用户转述或解释/);
-    assert.match(prompt, /某项指标不可用时直接跳过不提/);
+    // Internal engineering annotations are not surfaced (2026-10-07): pipeline states such as limitations/projection estimates/missing calibration
+    // are not relayed to the user; unavailable metrics are skipped. Production case: Coach
+    // read “telemetry projection estimate, no image calibration” out to the user.
+    assert.match(prompt, /Do not expose internal engineering annotations/);
+    assert.match(prompt, /never relay or explain them to the user/);
+    assert.match(prompt, /When a metric is unavailable, just skip it without mention/);
   } finally {
     if (previous === undefined) delete process.env.AIMING_COOKIE_RESOURCE_ROOT;
     else process.env.AIMING_COOKIE_RESOURCE_ROOT = previous;
@@ -103,17 +103,17 @@ test("default coach prompt carries the honest empty-diagnosis rule", () => {
 });
 
 test("default coach prompt carries the real-names-only scenario recommendation rule", () => {
-  // Prompt 硬规矩合同：具名场景推荐必须来自检索结果原文；检索结果里
-  // 没有的具名场景（尤其带人名前缀、Easy/Very Easy 档位后缀）严禁说
-  // 出口。生产案例：凭记忆说出知识库里不存在的「WHJ SmoothStrafeSphere
-  // 的 Very Easy 和 Easy 两档」。
+  // Prompt hard-rule contract: named scenario recommendations must come from the original text of search results; named scenarios
+  // not in the search results (especially with a person-name prefix or Easy/Very Easy tier suffix) must never be
+  // said aloud. Production case: from memory, named “WHJ SmoothStrafeSphere
+  // Very Easy and Easy tiers”, which do not exist in the knowledge base.
   const previous = process.env.AIMING_COOKIE_RESOURCE_ROOT;
   try {
     delete process.env.AIMING_COOKIE_RESOURCE_ROOT;
     const prompt = loadDefaultCoachSystemPrompt();
-    assert.match(prompt, /场景名与档位必须来自实际检索结果原文/);
-    assert.match(prompt, /严禁说出口，改用泛化描述/);
-    assert.match(prompt, /不得凭记忆编造场景名或档位/);
+    assert.match(prompt, /scenario names and difficulty tiers must come verbatim from actual search results/);
+    assert.match(prompt, /must never be mentioned; use a generic description instead/);
+    assert.match(prompt, /never invent scenario names or tiers from memory/);
   } finally {
     if (previous === undefined) delete process.env.AIMING_COOKIE_RESOURCE_ROOT;
     else process.env.AIMING_COOKIE_RESOURCE_ROOT = previous;
@@ -121,19 +121,19 @@ test("default coach prompt carries the real-names-only scenario recommendation r
 });
 
 test("default coach prompt carries the internal-stats expression rule", () => {
-  // Prompt 硬规矩合同：limitations/coverage/置信度/数据来源说明都是内部
-  // 工程标注，不对用户转述或解释，不可用指标直接跳过。生产案例：coverage
-  // 0.539 被讲成「证据覆盖率只有五成多」；limitations 被念成「遥测投影
-  // 估算、没有图像校准」。
+  // Prompt hard-rule contract: limitations/coverage/Confidence/data source notes are all internal
+  // engineering annotations, not relayed or explained to the user; unavailable metrics are skipped. Production case: coverage
+  // 0.539 was described as “evidence coverage only a bit over half”; limitations were read as “telemetry projection
+  // estimate, no image calibration”.
   const previous = process.env.AIMING_COOKIE_RESOURCE_ROOT;
   try {
     delete process.env.AIMING_COOKIE_RESOURCE_ROOT;
     const prompt = loadDefaultCoachSystemPrompt();
-    assert.match(prompt, /内部工程标注不外讲/);
-    assert.match(prompt, /一律不对用户转述或解释/);
-    assert.match(prompt, /某项指标不可用时直接跳过不提/);
-    assert.match(prompt, /不得展开工程细节/);
-    assert.match(prompt, /不要告诉用户「我们只有XX」/);
+    assert.match(prompt, /Do not expose internal engineering annotations/);
+    assert.match(prompt, /never relay or explain them to the user/);
+    assert.match(prompt, /When a metric is unavailable, just skip it without mention/);
+    assert.match(prompt, /without going into engineering details/);
+    assert.match(prompt, /do not tell the user "we only have XX"/);
   } finally {
     if (previous === undefined) delete process.env.AIMING_COOKIE_RESOURCE_ROOT;
     else process.env.AIMING_COOKIE_RESOURCE_ROOT = previous;
@@ -141,58 +141,58 @@ test("default coach prompt carries the internal-stats expression rule", () => {
 });
 
 test("default coach prompt carries the reading-semantics teaching gate", () => {
-  // Prompt 硬规矩合同：讲解/建议前先判图语义；速度吞吐型（Tile Frenzy/
-  // Gridshot 类高命中高吞吐）的教学法只围绕节奏和扫掠效率展开，停稳确认
-  // 类要求属于精瞄小目标图的教案；精瞄型停稳确认话术照常适用——拦截按
-  // 图语义条件化，不是把停稳话术全局封禁（回归判据：同一局形态在精瞄图
-  // 语义下仍可给"到位后停稳再点"）。
-  // 生产案例（2026-10-07 Coach 链条审计）：Tile Frenzy 局（95.5% 命中、
-  // 约 0.29s/杀）被教"到位了先停稳再点"，并被推荐 Wide Wall 10 Extra
-  // Small 精瞄图。依据：.zcode/route-mining/coach-chain-audit-tilefrenzy.md
-  // 第五节验收用例 + capability-vocabulary.md v1.3 九域教学含义。
-  // 2026-10-07 用户返工：逐词禁令会让教练说话僵化、封不完变体，禁词表
-  // 降级为原则句——用意图说明（为什么不该说）替代词表（不许说哪些词），
-  // 模型按语义自行推出整族收尾确认话术不适用；词表词只保留在本测试里作
-  // 探测词，防止逐词清单回潜进 prompt。
-  // registry 数据面由 v15 reading_scope 子轴承载（knowledge/coach/
-  // migrations/2026-10-07-v14-to-v15-audit.json），索引面由 knowledge-
-  // materialize 透出 family_scope/reading_scope。
+  // Prompt hard-rule contract: determine scenario semantics before explaining/advising; speed-throughput type (Tile Frenzy/
+  // Gridshot-style high-accuracy high-throughput) teaching focuses only on rhythm and sweep efficiency; settle-confirm
+  // requirements belong to precision small-target lesson plans; precision-type settle-confirm phrasing still applies — blocking is
+  // conditioned on scenario semantics, not a global ban on settle phrasing (regression criterion: the same run shape under precision
+  // semantics can still get "settle once on target, then click").
+  // Production case (2026-10-07 Coach chain audit): a Tile Frenzy run (95.5% accuracy,
+  // ~0.29s/kill) was taught "settle first once on target, then click" and recommended Wide Wall 10 Extra
+  // Small precision scenario. Basis: .zcode/route-mining/coach-chain-audit-tilefrenzy.md
+  // section 5 acceptance cases + capability-vocabulary.md v1.3 nine-domain teaching meanings.
+  // 2026-10-07 user rework: word-by-word bans make the coach rigid and can never cover all variants; the banned-word list
+  // was downgraded to a principle sentence — stating intent (why not to say it) instead of a word list (which words are banned),
+  // so the model infers by semantics that the whole family of finishing-confirm phrasing does not apply; list words remain only in this test as
+  // probe words, to prevent the word-by-word list from creeping back into the prompt.
+  // The registry data side is carried by the v15 reading_scope sub-axis (knowledge/coach/
+  // migrations/2026-10-07-v14-to-v15-audit.json); the index side is knowledge-
+  // materialize exposing family_scope/reading_scope.
   const previous = process.env.AIMING_COOKIE_RESOURCE_ROOT;
   try {
     delete process.env.AIMING_COOKIE_RESOURCE_ROOT;
     const prompt = loadDefaultCoachSystemPrompt();
-    assert.match(prompt, /## 图语义与教学法/);
-    assert.match(prompt, /scenario_reading_descriptor 的 training 字段/);
-    // 映射规则：速度吞吐 → 节奏配速（metronome 口径）；原则句替代逐词禁令。
-    assert.match(prompt, /节拍配速法条目（metronome-pacing-method）/);
-    assert.match(prompt, /BPM=每秒击杀数×60/);
-    assert.match(prompt, /速度吞吐型图的教学法只围绕节奏和扫掠效率展开/);
-    assert.match(prompt, /停稳确认类要求属于精瞄小目标图的教案，不适用这类图/);
-    assert.match(prompt, /当"收尾修正"的练习处方推出去/);
-    // 行为级断言：原则句所在节内不得再出现逐词禁令清单——速度吞吐语义的
-    // 出口是"整族停稳确认话术不适用"的语义判断，不是可被绕过的封闭词表。
+    assert.match(prompt, /## Scenario semantics and pedagogy/);
+    assert.match(prompt, /the training field of scenario_reading_descriptor/);
+    // Mapping rule: speed throughput → rhythm pacing (metronome convention); principle sentence replaces word-by-word bans.
+    assert.match(prompt, /metronome pacing method entry \(metronome-pacing-method\)/);
+    assert.match(prompt, /BPM = kills per second × 60/);
+    assert.match(prompt, /Pedagogy for speed-throughput scenarios revolves only around rhythm and sweep efficiency/);
+    assert.match(prompt, /settle-and-confirm requirements belong to the lesson plans for precision small-target scenarios and do not apply to this type/);
+    assert.match(prompt, /as a "finishing correction" practice prescription/);
+    // Behavior-level assertion: the section containing the principle sentence must not again contain a word-by-word ban list — the speed-throughput semantics'
+    // outlet is the semantic judgment "the whole family of settle-confirm phrasing does not apply", not a bypassable closed word list.
     const section = prompt.slice(
-      prompt.indexOf("## 图语义与教学法"),
-      prompt.indexOf("## 术语与话术"),
+      prompt.indexOf("## Scenario semantics and pedagogy"),
+      prompt.indexOf("## Terminology and phrasing"),
     );
     assert.ok(section.length > 0);
     for (const banned of [
-      "停稳了再点/先停稳",
-      "到位了先停稳",
-      "刹住（急停）再点",
-      "落定后确认",
-      "（双重/二次）确认再点",
+      "settle then click/settle first",
+      "settle first once on target",
+      "stop the mouse dead (hard stop) then click",
+      "confirm after landing",
+      "(double/second) confirm then click",
     ]) {
-      assert.ok(!section.includes(banned), `禁词表已降级为原则句，逐词清单不得回潜：${banned}`);
+      assert.ok(!section.includes(banned), `Banned-word list was downgraded to a principle sentence; the word-by-word list must not creep back: ${banned}`);
     }
-    // 两派仲裁与回归判据：精瞄域停稳确认照常适用，两派并存按用户现象选派。
-    assert.match(prompt, /"到位后停稳再点"这类停稳确认话术适用/);
-    assert.match(prompt, /两种练法并存/);
-    assert.match(prompt, /速度吞吐图上两派收尾话术都退后，只谈节奏/);
-    // 索引作用域面：family_scope / reading_scope 进检索索引（施工单 #2）。
+    // Two-school arbitration and regression criterion: settle-confirm still applies in the precision domain; both schools coexist, chosen by the user's symptoms.
+    assert.match(prompt, /settle-and-confirm phrasing like "settle once on target, then click" applies/);
+    assert.match(prompt, /two coexisting approaches/);
+    assert.match(prompt, /on speed-throughput scenarios both finishing styles step back and only rhythm is discussed/);
+    // Index scope side: family_scope / reading_scope enter the search index (work order #2).
     assert.match(prompt, /reading_scope/);
-    // 既有术语映射不被破坏（审计 A.1/A.2 保留，靠本节语义门条件化）。
-    assert.match(prompt, /settle→停稳/);
+    // Existing term mappings are not broken (audit A.1/A.2 retained, conditioned by this section's semantic gate).
+    assert.match(prompt, /settle → come to a stop/);
   } finally {
     if (previous === undefined) delete process.env.AIMING_COOKIE_RESOURCE_ROOT;
     else process.env.AIMING_COOKIE_RESOURCE_ROOT = previous;

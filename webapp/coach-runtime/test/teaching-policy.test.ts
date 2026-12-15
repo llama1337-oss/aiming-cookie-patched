@@ -26,17 +26,17 @@ function contract(overrides: Partial<TeachingTurnContract> = {}): TeachingTurnCo
     supporting_evidence: [],
     counterevidence_status: "not_observed",
     counterevidence: [],
-    observation: "目标减速时，当前移动常常继续前冲。",
-    primary_candidate: "当前更值得先验证的是速度匹配。",
-    alternatives: ["也可能与目标读取时机有关。"],
-    cue: "看到目标减速时，让自己的移动也开始减速。",
-    changed_variable: "移动减速时机",
+    observation: "When the target slows down, the current movement often keeps surging ahead.",
+    primary_candidate: "Speed matching may be the thing most worth verifying first right now.",
+    alternatives: ["It may also be related to target-reading timing."],
+    cue: "When you see the target slow down, start slowing your own movement too.",
+    changed_variable: "Movement deceleration timing",
     active_item_ref: null,
     prepared_plan_ref: null,
     prepared_item: null,
     next_recommendation: null,
     question_kind: "teach_back",
-    question: "请用自己的话复述这一个注意点？",
+    question: "Can you restate this one focus point in your own words?",
     allowed_command: null,
     confirmation_intent: "none",
     retest: {
@@ -45,7 +45,7 @@ function contract(overrides: Partial<TeachingTurnContract> = {}): TeachingTurnCo
       comparability: "not_requested",
       revision_decision: null,
     },
-    ratio_sources: [{ label: "目标内时间占比", value: 0.34 }],
+    ratio_sources: [{ label: "On-target time ratio", value: 0.34 }],
     approved_dose: null,
     discriminator: null,
     soft_start: false,
@@ -82,7 +82,7 @@ test("teaching contract is strict and ordinary turns remain optional", () => {
     /retest/i,
   );
   assert.throws(
-    () => parseTeachingTurnContract({ ...contract(), cue: "analysis:7 的内部字段" }),
+    () => parseTeachingTurnContract({ ...contract(), cue: "internal field of analysis:7" }),
     /cue/i,
   );
 });
@@ -142,10 +142,10 @@ test("a compiled problem keeps evidence, candidates, and one discriminator bound
 test("typed supporting evidence preserves kind and refs while strings remain compatible", () => {
   const compiled = contract({
     problem_id: "terminal_control",
-    problem_label: "到点后的收尾修正偏多",
+    problem_label: "Too many end-of-move corrections after reaching the target",
     supporting_evidence: [{
       kind: "measured",
-      text: "两条规则化观察都出现了反向修正",
+      text: "Both rule-based observations show reverse corrections",
       refs: ["analysis:42", "context:terminal-control"],
     }],
   });
@@ -156,7 +156,7 @@ test("typed supporting evidence preserves kind and refs while strings remain com
       ...compiled,
       supporting_evidence: [{
         kind: "body_detected",
-        text: "两条规则化观察都出现了反向修正",
+        text: "Both rule-based observations show reverse corrections",
         refs: ["analysis:42"],
       }],
     }),
@@ -173,7 +173,7 @@ test("an intake without a grounded candidate is a local no-lesson result", () =>
     cue: null,
     changed_variable: null,
     question_kind: "discriminator",
-    question: "内部问题不会显示给用户？",
+    question: "Internal question not shown to the user?",
   });
 
   const parsed = parseTeachingTurnContract(noLesson);
@@ -182,10 +182,10 @@ test("an intake without a grounded candidate is a local no-lesson result", () =>
   assert.equal(teachingTurnRequiresLocalFallback(parsed), true);
   assert.equal(teachingTurnHoldsState(parsed), true);
   assert.equal(fallback.action, "pause");
-  assert.match(fallback.text, /已经附加/);
-  assert.match(fallback.text, /证据不足以形成训练处方/);
-  assert.doesNotMatch(fallback.text, /解除这条分析/);
-  assert.doesNotMatch(fallback.text, /[?？]|候选|fallback/i);
+  assert.match(fallback.text, /has already been attached/);
+  assert.match(fallback.text, /evidence isn't enough to form a training prescription/);
+  assert.doesNotMatch(fallback.text, /detach this analysis/);
+  assert.doesNotMatch(fallback.text, /[?？]|candidate|fallback/i);
 });
 
 test("active item refs are required, nullable and bounded to safe plan item refs", () => {
@@ -213,8 +213,8 @@ test("practice-ready item writes require one complete prepared command", () => {
     baseline_metric_ref: "metric:tracking-error@v1",
     expected_direction: "lower_better" as const,
     practice_condition: "Repeat the reviewed tracking scenario.",
-    cue: "看到目标减速时，让自己的移动也开始减速。",
-    dose_guardrail: "先保持原场景，只改变这个注意点。",
+    cue: "When you see the target slow down, start slowing your own movement too.",
+    dose_guardrail: "Keep the original scenario first and change only this focus point.",
     matched_retest_ref: "retest-spec:tracking-matched@1",
     near_transfer_retest_ref: "retest-spec:tracking-transfer@1",
     review_date: "after the next comparable practice run",
@@ -313,12 +313,12 @@ test("retest comparability and revision decisions are strict", () => {
 
 test("provider envelope contains only an action and user-facing text", () => {
   assert.deepEqual(
-    parseTeachingProviderDraft('{"action":"ask_teach_back","text":"请复述这条提示？"}'),
-    { action: "ask_teach_back", text: "请复述这条提示？" },
+    parseTeachingProviderDraft('{"action":"ask_teach_back","text":"Can you restate this reminder?"}'),
+    { action: "ask_teach_back", text: "Can you restate this reminder?" },
   );
   for (const raw of [
-    "请复述这条提示？",
-    '{"action":"ask_teach_back","text":"请复述这条提示？","phase":"practice_ready"}',
+    "Can you restate this reminder?",
+    '{"action":"ask_teach_back","text":"Can you restate this reminder?","phase":"practice_ready"}',
   ]) {
     assert.equal(parseTeachingProviderDraft(raw), null, raw);
   }
@@ -330,10 +330,10 @@ test("provider instruction includes the approved dose in natural language", () =
     question_kind: "none",
     question: null,
     allowed_command: "training_plan.item.add",
-    approved_dose: "练 2 分钟。",
+    approved_dose: "Practice for 2 minutes.",
   }));
 
-  assert.match(instruction, /Approved dose: 练 2 分钟。/);
+  assert.match(instruction, /Approved dose: Practice for 2 minutes\./);
 });
 
 test("retest envelope exposes only the versioned TeachingSession result vocabulary", () => {
@@ -359,20 +359,20 @@ test("retest envelope exposes only the versioned TeachingSession result vocabula
 test("planner selects one action and cannot advance an incorrect teach-back", () => {
   assert.deepEqual(planTeachingTurn(contract()), {
     action: "ask_teach_back",
-    question: "请用自己的话复述这一个注意点？",
+    question: "Can you restate this one focus point in your own words?",
   });
   assert.deepEqual(
     planTeachingTurn(contract({ phase: "teach_back_repair", question_kind: "teach_back_repair" })),
-    { action: "repair_teach_back", question: "请用自己的话复述这一个注意点？" },
+    { action: "repair_teach_back", question: "Can you restate this one focus point in your own words?" },
   );
   assert.notEqual(planTeachingTurn(contract({ phase: "teach_back_repair", question_kind: "teach_back_repair" })).action, "practice");
 });
 
 test("revision scope follows immediate, delayed and near-transfer intent", () => {
   const cases = [
-    ["immediate_matched", /当下有帮助/, /还不能说已经稳定掌握/],
-    ["delayed_matched", /隔一段时间/, /保留下来/],
-    ["near_transfer", /相近任务/, /不代表主游戏/],
+    ["immediate_matched", /helps right now/, /we can't call it solidly learned yet/],
+    ["delayed_matched", /A later retest/, /stuck/],
+    ["near_transfer", /similar task/, /does not mean your main-game/],
   ] as const;
   for (const [intent, expected, boundary] of cases) {
     const revision = fallbackForTeachingTurn(contract({
@@ -454,12 +454,12 @@ test("teaching session phase transitions follow the guided loop", () => {
   assert.ok(!isTeachingPhaseTransitionAllowed("stopped_for_discomfort", "practice_ready"));
 });
 
-// ── next_recommendation 边界纪律短语：双语期望集 ─────────────────────────
+// ── next_recommendation boundary-discipline phrases: bilingual expectation set ─────────────────────────
 //
-// 教练回复语言跟随用户消息语言（2026-09 语言指令块拍板）：用例按
-// 「输入消息语言 → 期望回复语言」组织——中文消息 → 中文回复过中文校验，
-// 英文消息 → 英文回复过英文校验。校验侧是双语 OR 集：每个概念任一语言
-// 命中即算覆盖，英文回复不再因只认中文子串被静默拒掉。
+// Coach reply language follows the user message language (2026-09 language-directive decision): cases are organized by
+// “input message language → expected reply language” — Chinese message → Chinese reply passes Chinese checks,
+// English message → English reply passes English checks. The checker uses a bilingual OR set: each concept counts as covered
+// if matched in either language, so English replies are no longer silently rejected for only recognizing Chinese substrings.
 
 function reviseContractWithRecommendation(message: string): TeachingTurnContract {
   return contract({
@@ -483,7 +483,7 @@ function reviseContractWithRecommendation(message: string): TeachingTurnContract
 
 test("zh user message → zh reply passes the discipline validation (legacy behavior)", () => {
   const parsed = parseTeachingTurnContract(reviseContractWithRecommendation(
-    "下一步用 Tracking GridShot Small 做一次更难的压力测试，作为新的基线；这个结果不证明迁移已经发生。",
+    "Next, do a harder stress test with Tracking GridShot Small as the new baseline; this result does not prove transfer has happened.",
   ));
   assert.equal(parsed.next_recommendation?.scenario_name, "Tracking GridShot Small");
 });
@@ -500,28 +500,28 @@ test("en user message → en reply passes the discipline validation (previously 
 });
 
 test("a discipline concept missing in both languages still fails validation", () => {
-  // 中文回复缺「压力测试」概念（英文短语也没有）→ 拒绝。
+  // Chinese reply missing the “stress test” concept (and no English phrase either) → reject.
   assert.throws(
     () => parseTeachingTurnContract(reviseContractWithRecommendation(
-      "下一步用 Tracking GridShot Small 建立新的基线；这个结果不证明迁移已经发生。",
+      "Next, use Tracking GridShot Small to establish a new baseline; this result does not prove transfer has happened.",
     )),
     /next_recommendation message/i,
   );
-  // 英文回复缺「新基线」概念 → 拒绝。
+  // English reply missing the “new baseline” concept → reject.
   assert.throws(
     () => parseTeachingTurnContract(reviseContractWithRecommendation(
       "Next: a harder stress test on Tracking GridShot Small; one result does not prove transfer.",
     )),
     /next_recommendation message/i,
   );
-  // 英文回复缺「不证明迁移」概念 → 拒绝。
+  // English reply missing the “does not prove transfer” concept → reject.
   assert.throws(
     () => parseTeachingTurnContract(reviseContractWithRecommendation(
       "Next: a harder stress test on Tracking GridShot Small as the new baseline for progress.",
     )),
     /next_recommendation message/i,
   );
-  // 场景名缺失仍拒绝（与语言无关的结构判据）。
+  // Missing scenario name is still rejected (language-independent structural criterion).
   assert.throws(
     () => parseTeachingTurnContract(reviseContractWithRecommendation(
       "Next: a harder stress test as the new baseline; one result does not prove transfer.",
@@ -530,22 +530,22 @@ test("a discipline concept missing in both languages still fails validation", ()
   );
 });
 
-// ── 本地兜底话术双语（2026-09 i18n 收尾）──────────────────────────────────
+// ── Bilingual local fallback copy (2026-09 i18n wrap-up) ──────────────────────────────────
 //
-// fallbackForTeachingTurn 目前没有 src 内运行时调用方（guided 教学回环的
-// 兜底库，行为由测试锁定）；契约对象里没有可判定的语言信号，locale 由
-// 调用方按 run 语言（RunRecord.locale，X-Locale 管道）显式传入，缺省
-// zh-CN 与既有中文输出逐字节一致。契约字段本身跟随回合消息语言——英文
-// 回合填英文 observation/cue/question，模板只负责连接词与固定句。
+// fallbackForTeachingTurn currently has no runtime caller inside src (it is the fallback library for the guided teaching loop,
+// with behavior locked by tests); the contract object carries no decidable language signal, so locale is
+// passed explicitly by the caller per run language (RunRecord.locale, X-Locale pipeline), defaulting to
+// zh-CN, byte-identical to the existing Chinese output. Contract fields themselves follow the turn message language — English
+// turns fill English observation/cue/question; the template only supplies connectives and fixed sentences.
 
 test("fallback default locale stays zh byte-for-byte", () => {
   assert.equal(
     fallbackForTeachingTurn(contract({ phase: "paused", question_kind: "none", question: null })).text,
-    "那这组先不练，训练计划不改。你准备继续时再告诉我。",
+    "Then let's skip this set for now — the training plan stays unchanged. Tell me whenever you're ready to continue.",
   );
   assert.equal(
     fallbackForTeachingTurn(contract({ phase: "stopped_for_discomfort", question_kind: "none", question: null })).text,
-    "那先别练这组了，休息一下，别硬撑。",
+    "Then drop this set for now — take a rest and don't push through it.",
   );
   assert.equal(
     fallbackForTeachingTurn(contract({
@@ -555,11 +555,11 @@ test("fallback default locale stays zh byte-for-byte", () => {
       allowed_command: "training_plan.execution.record",
       confirmation_intent: "execution",
     })).text,
-    "已准备好记录这次练习。请在确认界面核对事实后选择确认或取消。",
+    "Ready to record this practice. Check the facts on the confirmation screen, then confirm or cancel.",
   );
 });
 
-/** 英文回合契约：字段跟随回合消息语言，全英文。 */
+/** English turn contract: fields follow the turn message language, all English. */
 function enContract(overrides: Partial<TeachingTurnContract> = {}): TeachingTurnContract {
   return contract({
     observation: "When the target slows down, your movement keeps rushing past it",
@@ -658,7 +658,7 @@ test("every synthesized en fallback branch is English with no CJK bleed", () => 
     );
   }
 
-  // revise+retain+next_recommendation：英文模板句 + 契约自带英文推荐语。
+  // revise+retain+next_recommendation: English template sentence + the contract's own English recommendation.
   const withRecommendation = fallbackForTeachingTurn(reviseContractWithRecommendation(
     "Next: a harder stress test on Tracking GridShot Small as the new baseline; one result does not prove transfer.",
   ), "en-US");

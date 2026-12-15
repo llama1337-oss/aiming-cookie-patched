@@ -112,7 +112,7 @@ test("frontend invariant checker detects uninlined NEXT_PUBLIC_* chunks", { time
       "utf8",
     );
     const { stdout, stderr } = await execFileAsync(process.execPath, [invariantChecker, fixtureRoot], { cwd: frontendRoot });
-    assert.match(`${stdout}${stderr}`, /已内联/);
+    assert.match(`${stdout}${stderr}`, /[Ii]nlined/);
   } finally {
     await rm(fixtureRoot, { recursive: true, force: true });
   }

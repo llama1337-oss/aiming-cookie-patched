@@ -64,19 +64,19 @@ import {
 export const DEFAULT_SIDECAR_HOST = "127.0.0.1";
 export const DEFAULT_SIDECAR_PORT = 8765;
 
-// 桌面启动令牌（ARCHITECTURE「本次启动 token」）：Tauri 每次启动生成 32 字节
-// 随机 hex，经 AIMING_COOKIE_DESKTOP_TOKEN env 注入本进程；healthz 之外的
-// 所有路由都要求 X-Aiming-Cookie-Desktop-Token 头。env 未配置时 fail-closed
-// （一律 401），与 backend/auth.py 的 require_desktop_token 同口径。手动
-// `bun start-sidecar.ts` 开发时需自带该 env。
+// Desktop launch token (ARCHITECTURE “per-launch token”): Tauri generates 32 random bytes on every launch
+// as hex, injected into this process via the AIMING_COOKIE_DESKTOP_TOKEN env; every route except healthz
+// requires the X-Aiming-Cookie-Desktop-Token header. Fail-closed when the env is not configured
+// (always 401), same convention as require_desktop_token in backend/auth.py. When running
+// `bun start-sidecar.ts` manually during development, supply this env yourself.
 const DESKTOP_TOKEN_ENV = "AIMING_COOKIE_DESKTOP_TOKEN";
 const DESKTOP_TOKEN_HEADER = "x-aiming-cookie-desktop-token";
 
-// CORS 白名单回显制：跨源读取只放行应用自身源（Tauri WebView 的 Windows
-// http(s)://tauri.localhost 与 macOS tauri://localhost）和本地 Next dev 端口，
-// 与 runtime.rs 下发给 Python 的 CORS_ORIGINS 同一集合。名单外的 Origin 不回
-// ACAO，浏览器拒绝读取响应；无 Origin 的本地工具（curl 等）不受 CORS 影响，
-// 但仍过桌面令牌闸门。
+// CORS allowlist echo: cross-origin reads are only allowed for the app's own origins (Tauri WebView's Windows
+// http(s)://tauri.localhost and macOS tauri://localhost) and the local Next dev port,
+// the same set as the CORS_ORIGINS that runtime.rs passes to Python. Origins outside the list get no
+// ACAO, so the browser refuses to read the response; local tools without an Origin (curl, etc.) are unaffected by CORS,
+// but still pass through the desktop token gate.
 const CORS_ALLOWED_ORIGINS = new Set([
   "http://tauri.localhost",
   "https://tauri.localhost",
@@ -90,8 +90,8 @@ function corsAllowedOrigin(req: http.IncomingMessage): string | null {
   return typeof origin === "string" && CORS_ALLOWED_ORIGINS.has(origin) ? origin : null;
 }
 
-// 常数时间比较：两侧都先定长 sha256 再 timingSafeEqual，长度差异不提前短路
-//（对齐 backend/auth.py 的 hmac.compare_digest 语义）。
+// Constant-time comparison: hash both sides to fixed-length sha256 before timingSafeEqual, so length differences do not short-circuit early
+// (matches the hmac.compare_digest semantics in backend/auth.py).
 function tokensMatch(provided: string, expected: string): boolean {
   const providedDigest = createHash("sha256").update(provided).digest();
   const expectedDigest = createHash("sha256").update(expected).digest();
@@ -100,12 +100,12 @@ function tokensMatch(provided: string, expected: string): boolean {
 
 function desktopTokenAuthorized(req: http.IncomingMessage, url: URL): boolean {
   const expected = process.env[DESKTOP_TOKEN_ENV] ?? "";
-  if (!expected) return false; // fail-closed：令牌未配置即全拒。
+  if (!expected) return false; // Fail-closed: reject everything if the token is not configured.
   const headerValues = req.headers[DESKTOP_TOKEN_HEADER];
   const header = Array.isArray(headerValues) ? headerValues[0] : headerValues;
   if (typeof header === "string" && header && tokensMatch(header, expected)) return true;
-  // EventSource 无法携带自定义头：仅 SSE 订阅路由允许以 query 参数传递同一
-  // 令牌兜底（仅 loopback；令牌不落盘、不进日志）。
+  // EventSource cannot send custom headers: only the SSE subscription route may pass the same
+  // token via a query parameter as a fallback (loopback only; the token is never persisted to disk or logged).
   if (url.pathname.endsWith("/stream")) {
     const queryToken = url.searchParams.get("desktop_token");
     if (queryToken && tokensMatch(queryToken, expected)) return true;
@@ -115,15 +115,15 @@ function desktopTokenAuthorized(req: http.IncomingMessage, url: URL): boolean {
 
 const defaultAuthOperations = new ProviderAuthOperationManager();
 
-// 开场分析首条消息的自动开讲：最贴近现有「分析完成自动开讲」的机制——
-// 由 sidecar 合成一条内部 kickoff 指令创建一次 Agent run（该指令在 UI 读取
-// 时被过滤，用户不会看到假 user 消息）。并发/重复 POST 由 in-flight 守卫 +
-// agent-runs 的活跃 run 检查双重去重；会话已有消息则视为开讲已完成。
+// Auto-start for the first Intro Session message: the mechanism closest to the existing “auto-start after analysis completes” —
+// the sidecar synthesizes an internal kickoff instruction to create one Agent run (the instruction is filtered out when the UI reads
+// messages, so the user never sees a fake user message). Concurrent/duplicate POSTs are deduplicated by the in-flight guard +
+// the active-run check in agent-runs; if the session already has messages, the kickoff is treated as done.
 //
-// 发 kickoff 前必须先确认「当前档凭据此刻真的解析得出来」：runAgentTurn 只检查
-// 档存在，凭据缺失时会静默挂起为 provider_waiting，等应用重启后内存 run 丢失，
-// 一次性 flag 已置位就会让开场分析永远空白。凭据判定复用 provider-profile 的
-// 状态投影（getProviderProfileStatus → Models.getAuth），与设置页「可用」同语义。
+// Before sending the kickoff, confirm “the current profile's credentials actually resolve right now”: runAgentTurn only checks
+// that the profile exists; with missing credentials it silently suspends as provider_waiting, the in-memory run is lost after an app restart,
+// and once the one-shot flag is set the Intro Session stays blank forever. Credential checks reuse provider-profile's
+// status projection (getProviderProfileStatus → Models.getAuth), same semantics as “available” on the settings page.
 let introKickoffInFlight: Promise<{ runRef: string | null; providerReady: boolean }> | null = null;
 
 async function isActiveProviderReady(): Promise<boolean> {
@@ -140,20 +140,20 @@ function ensureIntroKickoffRun(
 ): Promise<{ runRef: string | null; providerReady: boolean }> {
   if (introKickoffInFlight) return introKickoffInFlight;
   introKickoffInFlight = (async () => {
-    // 凭据此刻不可用：不创建 run（否则只会挂起 provider_waiting 后随重启丢失），
-    // 交由前端在下次挂载复查时凭 provider_ready=false 重试（自愈）。
+    // Credentials unavailable right now: do not create a run (it would only suspend as provider_waiting and be lost on restart);
+    // let the frontend retry on its next mount re-check based on provider_ready=false (self-healing).
     const providerReady = await isActiveProviderReady();
     if (!providerReady) return { runRef: null, providerReady: false };
     if (hasActiveAgentRunForSession(sessionId)) return { runRef: null, providerReady };
     const messages = await readSessionMessages(sessionId);
     if (messages.length > 0) return { runRef: null, providerReady };
-    // 双语 kickoff：开场回合由系统代用户合成，语言取应用 locale（X-Locale），
-    // 教练随后跟随 kickoff 语言（= 本回合用户消息语言）。locale 同时随 run
-    // 记录透传（RunRecord.locale，B0 管道口径）。
+    // Bilingual kickoff: the intro turn is synthesized by the system on the user's behalf, using the app locale (X-Locale),
+    // and the Coach then follows the kickoff language (= this turn's user message language). The locale is also passed through with the run
+    // record (RunRecord.locale, B0 pipeline convention).
     const run = createAgentRun(ownerId, introKickoffPrompt(locale), { sessionId, locale });
     return { runRef: run.run_ref, providerReady };
   })().finally(() => {
-    // 守卫只覆盖单次创建调用；完成后清空让后续（如 sidecar 重启后）可恢复。
+    // The guard only covers a single create call; clear it afterwards so later attempts (e.g. after a sidecar restart) can recover.
     introKickoffInFlight = null;
   });
   return introKickoffInFlight;
@@ -175,8 +175,8 @@ function readRequestBody(req: http.IncomingMessage): Promise<string> {
 function writeJson(res: http.ServerResponse, statusCode: number, body: unknown): void {
   const payload = JSON.stringify(body);
   res.writeHead(statusCode, {
-    // ACAO 由 handleSidecarRequest 入口按 Origin 白名单统一 setHeader，
-    // 这里不再回 *；Allow-Headers 必须包含桌面令牌头，预检才会放行实际请求。
+    // ACAO is set uniformly via setHeader at the handleSidecarRequest entry based on the Origin allowlist,
+    // so no * is returned here; Allow-Headers must include the desktop token header for the preflight to allow the actual request.
     "Access-Control-Allow-Headers":
       "content-type,x-user-id,x-locale,x-aiming-cookie-desktop-token",
     "Access-Control-Allow-Methods": "GET,POST,PATCH,DELETE,OPTIONS",
@@ -299,15 +299,15 @@ export async function handleSidecarRequest(
   const host = req.headers.host ?? "127.0.0.1";
   const url = new URL(req.url ?? "/", `http://${host}`);
 
-  // CORS 白名单回显：先于任何 writeHead 挂到 res 上，后续所有响应（含流式与
-  // 错误路径）自动携带；名单外的 Origin 不回 ACAO。
+  // CORS allowlist echo: attached to res before any writeHead, so all later responses (including streaming and
+  // error paths) carry it automatically; origins outside the list get no ACAO.
   const allowedOrigin = corsAllowedOrigin(req);
   if (allowedOrigin) {
     res.setHeader("Access-Control-Allow-Origin", allowedOrigin);
   }
 
   if (req.method === "OPTIONS") {
-    // 预检不设令牌闸（浏览器预检不会带自定义头）；实际请求仍会过闸。
+    // Preflight skips the token gate (browser preflights do not carry custom headers); the actual request still goes through the gate.
     res.writeHead(204, {
       "Access-Control-Allow-Headers":
         "content-type,x-user-id,x-locale,x-aiming-cookie-desktop-token",
@@ -322,13 +322,13 @@ export async function handleSidecarRequest(
     return;
   }
 
-  // 桌面令牌闸门：healthz 与 CORS 预检之外的全部路由（含 404）先过闸。
+  // Desktop token gate: all routes other than healthz and CORS preflight (including 404) pass the gate first.
   if (!desktopTokenAuthorized(req, url)) {
     writeJson(res, 401, {
       ok: false,
       error: {
         code: "auth.desktop_token_invalid",
-        message: "桌面运行时令牌无效或缺失",
+        message: "Desktop runtime token is invalid or missing",
       },
     });
     return;
@@ -466,8 +466,8 @@ export async function handleSidecarRequest(
     req.method === "GET" &&
     (url.pathname === "/v1/catalog" || url.pathname === "/v0/providers/catalog" || url.pathname === "/v1/providers/catalog")
   ) {
-    // 发现层后台刷新（fire-and-forget，TTL 节流）：不阻塞目录响应，本轮拉
-    // 不到也照常返回快照+上次发现叠加，失败只记 cause 日志。
+    // Background refresh of the discovery layer (fire-and-forget, TTL-throttled): does not block the catalog response; if this round
+    // fetches nothing, still return snapshot + previous discovery overlay; failures only log the cause.
     kickBuiltinCatalogRefresh();
     try {
       writeJson(res, 200, await listBuiltinProviderCatalog());
@@ -489,8 +489,8 @@ export async function handleSidecarRequest(
   }
 
   if (req.method === "POST" && url.pathname === "/v1/providers/catalog/refresh") {
-    // 设置页 ⟳获取模型 的强制刷新端点：跳过 TTL 逐家发现已配置凭证的内置
-    // Provider，单家失败不影响他家（结果记日志），目录照常返回。
+    // Force-refresh endpoint for the settings page ⟳ Fetch models: skips the TTL and runs discovery for each built-in
+    // provider with configured credentials; one provider failing does not affect others (results are logged), and the catalog is returned as usual.
     try {
       const results = await refreshConfiguredBuiltinProviders();
       for (const result of results) {
@@ -596,8 +596,8 @@ export async function handleSidecarRequest(
         }
         lastRevision = partial.revision;
         // Match the agent-runs SSE path: a long partial is truncated instead
-        // of failing the whole turn. 分段投影先于截断：text 段沿用 12KB，
-        // openui 段独立 64KiB（§5.3），合法 UI 区段不会被 text 截断误伤。
+        // of failing the whole turn. Segment projection happens before truncation: the text segment keeps 12KB,
+        // the openui segment gets its own 64KiB (§5.3), so valid UI sections are not damaged by text truncation.
         const safeText = partial.text ? partial.text.slice(0, 12_000) : null;
         writeNdjsonFrame(res, {
           schema_version: COACH_RUNTIME_STREAM_SCHEMA,
@@ -669,15 +669,15 @@ export async function handleSidecarRequest(
       const sessionId = typeof sessionIdValue === "number" && Number.isInteger(sessionIdValue)
         ? sessionIdValue
         : undefined;
-      // 结构化分析引用（前端引用菜单）：字符串数组原样透传，合法性由
-      // createAgentRun 过滤（只收 analysis:N，封顶 10 条）。
+      // Structured analysis references (frontend reference menu): string array passed through as-is; validity is checked by
+      // createAgentRun filtering (only accepts analysis:N, capped at 10 entries).
       const contextRefs = Array.isArray(body.context_refs)
         ? body.context_refs.filter((ref): ref is string => typeof ref === "string")
         : undefined;
-      // B0 locale 管道：读请求 X-Locale 存进 run 记录（随 turnRequest 透传）。
+      // B0 locale pipeline: read the request X-Locale into the run record (passed through with turnRequest).
       const locale = localeFromRequest(req);
-      // coach_ui_action.v1（§5.3）：@ToAssistant 手势来源标记。形状不符
-      // 回 400——按钮点击是用户手势，静默丢弃会变成"点了没反应"。
+      // coach_ui_action.v1 (§5.3): @ToAssistant gesture source marker. Wrong shape
+      // returns 400 — a button click is a user gesture; silently dropping it would look like "clicked but nothing happened".
       const uiAction = parseCoachUiActionV1(body.ui_action);
       if (body.ui_action !== undefined && uiAction === null) {
         writeJson(res, 400, { detail: "invalid_ui_action" });
@@ -687,8 +687,8 @@ export async function handleSidecarRequest(
       writeJson(res, 202, result);
     } catch (error) {
       if (error instanceof AgentRunError) {
-        // session_busy（同会话并发 turn 闸，P1-11）与 truncate 的 409 同口径：
-        // 409 表达「会话忙、等运行结束」，400 保留给请求本身非法。
+        // session_busy (same-session concurrent turn gate, P1-11) uses the same convention as truncate's 409:
+        // 409 means “session busy, wait for the run to finish”; 400 is reserved for invalid requests.
         writeJson(res, error.code === "session_busy" ? 409 : 400, { detail: error.code });
       } else if (error instanceof Error && error.message === "request body is not valid JSON") {
         writeJson(res, 400, { detail: error.message });
@@ -716,10 +716,10 @@ export async function handleSidecarRequest(
     return;
   }
 
-  // Composer 排队/转向透传（P3）：steer 运行中注入，follow-up 停止前排入，
-  // next-turn 排进下一轮开头（审计#13；同 run 连续 turn，run_id 不变）。
-  // 纯转发到 pi AgentHarness 对应入口，零持久化；无运行中会话时用显式
-  // 409（run_not_steerable）/ 404 语义，绝不落 500。
+  // Composer queue/steer passthrough (P3): steer injects during a run, follow-up queues before stop,
+  // next-turn queues at the start of the next turn (audit #13; consecutive turns in the same run, run_id unchanged).
+  // Pure forwarding to the matching pi AgentHarness entry point, zero persistence; with no running session, use explicit
+  // 409 (run_not_steerable) / 404 semantics, never a 500.
   const agentRunQueueMatch = url.pathname.match(/^\/v1\/agent-runs\/([^/]+)\/(steer|follow-up|next-turn)$/);
   if (req.method === "POST" && agentRunQueueMatch) {
     const runRef = decodeURIComponent(agentRunQueueMatch[1]);
@@ -847,8 +847,8 @@ export async function handleSidecarRequest(
     // provider-recovery requeue; resume any waiting run before subscribing.
     resumeWaitingRuns(ownerId);
     res.writeHead(200, {
-      // ACAO 来自入口的 Origin 白名单 setHeader（SSE 由 EventSource 以 query
-      // 参数携带桌面令牌，见 desktopTokenAuthorized）。
+      // ACAO comes from the entry point's Origin allowlist setHeader (SSE carries the desktop token via EventSource query
+      // parameter, see desktopTokenAuthorized).
       "Cache-Control": "no-cache",
       "Content-Type": "text/event-stream; charset=utf-8",
       Connection: "keep-alive",
@@ -924,9 +924,9 @@ export async function handleSidecarRequest(
       const ownerId = ownerIdFromRequest(req);
       const runRef = decodeURIComponent(agentRunMatch[1]);
       resumeWaitingRuns(ownerId);
-      // events_since 增量拉取（性能审计 TS-1）：响应仍是 AgentRunState 形状，
-      // 但 events 只含 sequence > 游标的事件，另带 latest_sequence 供推进游标。
-      // 缺省（无参数）保持全量事件，旧调用方行为不变。
+      // events_since incremental fetch (performance audit TS-1): response is still AgentRunState-shaped,
+      // but events only contains events with sequence > cursor, plus latest_sequence for advancing the cursor.
+      // Default (no parameter) keeps all events; legacy callers behave unchanged.
       const eventsSinceRaw = url.searchParams.get("events_since");
       if (eventsSinceRaw !== null) {
         const since = Number(eventsSinceRaw);
@@ -955,18 +955,18 @@ export async function handleSidecarRequest(
   }
 
   // ---------------------------------------------------------------------------
-  // Intro Session routes (one-time 开场分析)
+  // Intro Session routes (one-time Intro Session)
   // ---------------------------------------------------------------------------
 
-  // 幂等创建：首次调用建会话并持久化 flag，随后自动发出首条 Coach 消息；
-  // 之后每次调用都返回同一个 session_id，不再新建、不再重发首条。
-  // 当前档凭据不可用时只建会话、不建 kickoff run（run_ref=null、
-  // provider_ready=false），前端下次挂载复查时再 POST 补发。
+  // Idempotent creation: the first call creates the session and persists the flag, then automatically sends the first Coach message;
+  // every later call returns the same session_id, without creating a new one or resending the first message.
+  // When the current profile's credentials are unavailable, only the session is created, no kickoff run (run_ref=null,
+  // provider_ready=false); the frontend re-POSTs on its next mount check.
   if (req.method === "POST" && url.pathname === "/coach/intro-session") {
     try {
       const ownerId = ownerIdFromRequest(req);
-      // 双语开场：会话标题与 kickoff 都按请求的应用语言（X-Locale）合成；
-      // 首启 locale 即首次 UI 语言（设置默认/系统语言预选），缺省 zh-CN。
+      // Bilingual intro: session title and kickoff are both composed in the requested app language (X-Locale);
+      // the first-launch locale is the initial UI language (settings default/system language preselect), default zh-CN.
       const locale = localeFromRequest(req);
       const ensured = await ensureIntroSession(locale);
       const kickoff = await ensureIntroKickoffRun(ownerId, ensured.session_id, locale);
@@ -984,9 +984,9 @@ export async function handleSidecarRequest(
 
   if (req.method === "GET" && url.pathname === "/coach/intro-session") {
     const flag = readIntroSessionFlag();
-    // has_messages=false → 开场分析尚未开讲（含 flag 已置但被凭据闸门拦下的
-    // 受害现场），前端据此在 Provider 恢复后补发一次幂等 POST（自愈）。
-    // 判空口径与 kickoff 守卫一致：readSessionMessages 已过滤内部 kickoff 指令。
+    // has_messages=false → Intro Session has not started yet (including cases where the flag is set but blocked by the credential gate),
+    // so the frontend re-sends one idempotent POST after the provider recovers (self-healing).
+    // Emptiness check matches the kickoff guard: readSessionMessages already filters internal kickoff instructions.
     const hasMessages = flag.created && flag.session_id !== null
       ? (await readSessionMessages(flag.session_id)).length > 0
       : false;
@@ -1025,9 +1025,9 @@ export async function handleSidecarRequest(
     return;
   }
 
-  // 调用记录（用户中心「调用记录」卡的数据源）：本机 Pi 会话 JSONL 里
-  // assistant 消息自带的 model/provider/usage 直读，纯本地、无 ownerId。
-  // limit 由服务端 clamp 到 [1,200]，缺省 50。
+  // Call history (data source for the user center “Call history” card): read directly from the local Pi session JSONL,
+  // using model/provider/usage carried on assistant messages; purely local, no ownerId.
+  // limit is clamped server-side to [1,200], default 50.
   if (req.method === "GET" && url.pathname === "/v1/usage/records") {
     try {
       const rawLimit = url.searchParams.get("limit");
@@ -1038,8 +1038,8 @@ export async function handleSidecarRequest(
     return;
   }
 
-  // 会话级 token/费用统计（审计#20）：pi Session.getSessionStats 的透传，
-  // 展示型数据——会话不存在回 404，底层取数失败回 null 字段而非 500。
+  // Session-level token/cost stats (audit #20): passthrough of pi Session.getSessionStats,
+  // display-only data — missing session returns 404; underlying fetch failure returns null fields instead of 500.
   const sessionStatsMatch = url.pathname.match(/^\/v1\/sessions\/([^/]+)\/stats$/);
   if (req.method === "GET" && sessionStatsMatch) {
     try {
@@ -1088,7 +1088,7 @@ export async function handleSidecarRequest(
     return;
   }
 
-  // 编辑重发截断（digests §11 item 7）：keep_messages = 保留前 N 条可见消息。
+  // Edit-and-resend truncation (digests §11 item 7): keep_messages = keep the first N visible messages.
   const sessionTruncateMatch = url.pathname.match(/^\/v1\/sessions\/([^/]+)\/truncate$/);
   if (req.method === "POST" && sessionTruncateMatch) {
     try {
@@ -1123,9 +1123,9 @@ export function createSidecarServer(options: {
 } = {}): http.Server {
   const authOperations = options.authOperations ?? new ProviderAuthOperationManager();
   const ownsAuthOperations = options.authOperations === undefined;
-  // 客户端直推余量：turn 成功结束（= 有真实消耗）后通知 usage-reporter 推一次。
-  // 包在 runner 外层而不是改 runCoachTurn——失败/中止轮不推（60s 循环兜底），
-  // 且测试注入的 turnRunner 语义不变，只是多了一个 best-effort 副作用。
+  // Client-side direct quota push: after a turn finishes successfully (= real consumption), notify usage-reporter to push once.
+  // Wrapped outside the runner instead of modifying runCoachTurn — failed/aborted turns do not push (the 60s loop is the fallback),
+  // and test-injected turnRunner semantics stay unchanged, just with one extra best-effort side effect.
   const baseTurnRunner = options.turnRunner ?? runCoachTurn;
   const turnRunner: TurnRunner = async (request, turnOptions) => {
     const response = await baseTurnRunner(request, turnOptions);
@@ -1225,7 +1225,7 @@ export function startSidecarServer(options: {
     console.error("knowledge materialization failed:", error);
   }
   const server = createSidecarServer({ authOperations: options.authOperations });
-  // 客户端直推余量的 60s 定时循环（无会员档时是零网络空转）；close 时一并停。
+  // 60s timer loop for client-side direct quota push (zero-network idle when no membership plan); stopped together on close.
   const stopUsageReportLoop = startUsageReportLoop();
   server.on("close", () => stopUsageReportLoop());
   server.listen(port, host);

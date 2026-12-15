@@ -6,7 +6,7 @@
   width: var(--task7-rail-width);
   min-width: 0;
   min-height: 0;
-  /* v6：左栏与窗口底一体，右缘无分界线（分层靠主面板色差）。 */
+  /* v6: left rail merges with the window bottom; no divider on the right edge (layering comes from the main panel color difference). */
   background: var(--surface-container-low);
   color: var(--on-surface);
   font-family: var(--font-ui);
@@ -17,7 +17,7 @@
 }
 
 .task7-session-rail__header {
-  /* v6：与搜索区一体（无分界线），节奏靠 padding 呼吸。 */
+  /* v6: merged with the search area (no divider); rhythm comes from padding breathing room. */
   display: flex;
   flex-direction: column;
   padding: var(--space-2) var(--space-3) 0;
@@ -29,8 +29,8 @@
 }
 
 .task7-session-rail__brand {
-  /* v6：横跨顶栏拆除后 logo 归左栏，观感对齐旧顶栏 logo（display 字体 +
-     20px mark）；与下方一体（无分界线、无独立底色）。 */
+  /* v6: after removing the full-width top bar, the logo moves to the left rail, matching the old top-bar logo (display font +
+     20px mark); merged with the area below (no divider, no separate background). */
   display: flex;
   align-items: center;
   gap: var(--space-2);
@@ -48,7 +48,7 @@
   width: 28px;
   height: 28px;
   display: block;
-  /* 素材是白色 logo：亮模式下反色成黑色，暗模式保持白色（同旧顶栏）。 */
+  /* The asset is a white logo: inverted to black in light mode, kept white in dark mode (same as the old top bar). */
   filter: invert(1);
 }
 
@@ -88,8 +88,8 @@
   cursor: pointer;
 }
 
-/* 新建对话：primary 填充/圆角/字号/hover 全部由共享 .ac-button 原语承载
-   （原手抄 color-mix 90% 暗化公式已删除，漂移点消除）；此处只留 rail 内布局。 */
+/* New chat: primary fill/radius/font size/hover are all carried by the shared .ac-button primitive
+   (the old hand-copied color-mix 90% darkening formula was removed, eliminating a drift point); only in-rail layout remains here. */
 .task7-session-rail__new {
   flex: 1;
   width: 100%;
@@ -158,11 +158,11 @@
   min-height: 0;
   overflow-y: auto;
   padding: 0 var(--space-3) var(--space-4);
-  /* 滚动边缘渐隐（0910 拍板对齐参考图）：默认两端实色，仅当对应一端还有
-     未滚动到的内容（data-fade-*，SessionRail 滚动感知）才过渡到透明。
-     渐隐带宽度需盖过「列表 padding + 条目上半身」，让下一条呈半透明可见
-     ——太窄会整条吞掉下一条，失去"下面还有内容"的暗示。
-     mask 只取 alpha 通道，black/transparent 具名关键字不承载视觉颜色。 */
+  /* Scroll edge fade (0910 decision, matching the reference image): both ends solid by default; only when an end still has
+     unscrolled content (data-fade-*, SessionRail scroll awareness) does it transition to transparent.
+     The fade band must be wider than “list padding + upper half of an entry” so the next entry shows semi-transparent
+     — too narrow swallows the whole next entry and loses the "more content below" hint.
+     mask uses only the alpha channel; the black/transparent keywords carry no visual color. */
   --rail-fade-start: black;
   --rail-fade-end: black;
   mask-image: linear-gradient(to bottom, var(--rail-fade-start) 0, black 24px, black calc(100% - 64px), var(--rail-fade-end) 100%);
@@ -183,7 +183,7 @@
   flex-direction: column;
   gap: 2px;
   padding: var(--space-2) var(--space-3) var(--space-3);
-  /* v6：与上方列表无分界线——列表滚动渐隐负责衔接。 */
+  /* v6: no divider with the list above — the list scroll fade handles the transition. */
 }
 
 .task7-session-rail__footer-row {
@@ -276,8 +276,8 @@
   padding: 0 0 var(--space-2) 0;
 }
 
-/* 组尾「显示全部 / 显示前 5 条」开关（0827 拍板组内预览截断）：低调文本钮，
-   token 与 hover 语义沿用 item-action，不与会话条目抢视觉层级。 */
+/* Group-footer “Show all / Show first 5” toggle (0827 decision: truncated in-group preview): low-key text button,
+   tokens and hover semantics reuse item-action, so it does not compete with session entries for visual hierarchy. */
 .task7-session-rail__group-toggle {
   align-self: flex-start;
   min-height: 24px;
@@ -304,8 +304,8 @@
   align-items: stretch;
   min-width: 0;
   border-radius: var(--radius-md);
-  /* 裁掉操作区 scrim 的矩形背景溢出——不裁，右侧圆角会被盖成直角
-     （1.0.0 内测点点实拍）。 */
+  /* Clip the rectangular background overflow of the action-area scrim — without clipping, the right rounded corner gets covered into a square corner
+     (captured live in the 1.0.0 internal beta). */
   overflow: hidden;
 }
 
@@ -326,8 +326,8 @@
   background: transparent;
   color: var(--on-surface);
   text-align: start;
-  /* 悬浮背景平滑过渡（0910 拍板去僵硬）；纯 background 过渡，
-     不涉 transform，与 reduced-motion 名单无交集。 */
+  /* Smooth hover background transition (0910 decision to remove stiffness); pure background transition,
+     no transform, no overlap with the reduced-motion list. */
   transition: background var(--duration-fast) var(--ease-out);
 }
 
@@ -372,10 +372,10 @@
   font-family: var(--font-mono);
 }
 
-/* 悬浮动作区（0910 拍板去生硬）：绝对定位浮层＋右缘实、向左渐透明的
-   scrim，垫在图标底下遮住条目文字——不再挤占布局或与摘要搅在一起。
-   scrim 端点色跟随条目 hover 后的底色（普通/current 两档），视觉无缝。
-   垂直居中用 top/bottom 拉伸，不用 transform（避开 reduced-motion 名单）。 */
+/* Hover action area (0910 decision to remove harshness): absolutely positioned overlay + a scrim solid at the right edge, fading transparent leftward,
+   placed under the icons to cover entry text — no longer squeezing layout or tangling with the summary.
+   Scrim end color follows the entry's post-hover background (normal/current tiers) for a seamless look.
+   Vertical centering uses top/bottom stretch, not transform (avoiding the reduced-motion list). */
 .task7-session-rail__item {
   --rail-action-scrim: var(--surface-container);
 }
@@ -429,7 +429,7 @@
   }
 }
 
-/* 二次点击确认态：与 danger hover 同源的错误容器色，提示下一步是删除 */
+/* Second-click confirm state: the error container color shared with danger hover, signaling the next step is deletion */
 .task7-session-rail__item-action--confirm {
   background: var(--error-container);
   color: var(--on-error-container);
@@ -447,7 +447,7 @@
 .task7-session-rail summary:focus-visible,
 .task7-session-rail input:focus-visible {
   outline: none;
-  /* 内缩贴圆角：列表是滚动容器，外扩 outline 会被裁掉半圈。 */
+  /* Inset to hug the rounded corners: the list is a scroll container, so an outward outline would be clipped by half. */
   outline-offset: -2px;
 }
 .task7-session-rail__sr-only {
@@ -489,10 +489,10 @@
 
     }
 
-/* 账号卡（②/②b）：侧栏最末元素，落在「训练历史 / 系统设置」之下。
-   站长 0919 修订（线框 ②/②b 同步）：与页脚两行同一视觉语言——无边框、无填充、
-   同字号（caption / 500）、次级文字色；hover 才轻微高亮（surface-container-low）。
-   橙卡样式作废：不加 primary 边框、不加 primary-container 底、选中态不加橙。 */
+/* Account card (②/②b): the last element of the sidebar, placed below “Training history / System settings”.
+   Site owner 0919 revision (wireframe ②/②b synced): same visual language as the two footer rows — no border, no fill,
+   same font size (caption / 500), secondary text color; only a subtle highlight on hover (surface-container-low).
+   Orange card style is dropped: no primary border, no primary-container background, no orange in selected state. */
 .task7-session-rail__account {
   display: grid;
   flex: none;
@@ -520,7 +520,7 @@
   box-shadow: var(--ring);
 }
 
-/* 展开用户中心：极轻中性底色区分，不加橙（站长 0919）。 */
+/* Expanded user center: a very light neutral background to distinguish it, no orange (site owner 0919). */
 .task7-session-rail__account[aria-current="true"] {
   background: var(--surface-container);
   color: var(--on-surface);

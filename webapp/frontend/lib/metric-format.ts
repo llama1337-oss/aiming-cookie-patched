@@ -10,8 +10,8 @@ import { t, type MessageKey } from "./i18n/core";
 import type { AnalysisMetricPresentation } from "./contracts";
 import type { FrontendEvidenceSegmentsV1, TimelineEvent } from "./types";
 
-/* 事件与行类型的自然语言命名（原稿「事件命名」面板 + 分布图）。
-   i18n 批 1：表值是字典键，经 eventKindLabel() 在调用时解析。 */
+/* Natural-language names for event and row types (original draft "event naming" panel + distribution chart).
+   i18n batch 1: table values are dictionary keys, resolved at call time via eventKindLabel(). */
 const EVENT_KIND_KEYS: Record<string, MessageKey> = {
   kill: "metric.eventKind.kill",
   miss: "metric.eventKind.miss",
@@ -30,7 +30,7 @@ const EVENT_KIND_KEYS: Record<string, MessageKey> = {
   low_confidence: "metric.eventKind.lowConfidence",
 };
 
-/** 事件类型 → 展示词；未知类型原样透传（不编造）。 */
+/** Event type → display word; unknown types pass through unchanged (nothing invented). */
 export function eventKindLabel(kind: string): string {
   const key = EVENT_KIND_KEYS[kind];
   return key === undefined ? kind : t(key);
@@ -106,14 +106,14 @@ export function limitationLabel(limitation: string): string {
   return key === undefined ? limitation : t(key);
 }
 
-/* ── 视频面板复盘升级 P1 事件上轴（brief §二 P1）────────────────────────
-   标记数据契约对齐 videojs-markers 四元组习惯，收敛为 { timeMs, type, label }。
-   数据源是 AnalysisWorkspacePresentation.timeline（presentTimelineEvent 投影）：
-   type/label 后端齐备；时间无现成 ms 字段，由 relative_ms ?? time_s×1000
-   纯前端推导，不改底层合同。 */
+/* ── Video panel review upgrade P1: events on the timeline axis (brief §2 P1) ────────────────────────
+   The marker data contract follows the videojs-markers four-tuple convention, narrowed to { timeMs, type, label }.
+   Data source is AnalysisWorkspacePresentation.timeline (projected by presentTimelineEvent):
+   type/label are fully provided by the backend; there is no ready-made ms time field, so it is derived
+   purely on the frontend from relative_ms ?? time_s×1000, without changing the underlying contract. */
 
-/** 事件类型 → 时间轴标记语义桶（决定 --event-* token 与形状）。
-    miss/death 归入同一"失误"桶（brief：miss/death → --event-miss）。 */
+/** Event type → timeline marker semantic bucket (determines the --event-* token and shape).
+    miss/death go into the same "mistake" bucket (brief: miss/death → --event-miss). */
 const MARKER_TYPE_BUCKETS: Record<string, TimelineMarker["type"]> = {
   kill: "kill",
   miss: "miss",
@@ -128,10 +128,10 @@ export interface TimelineMarker {
 }
 
 /**
- * 把分析 timeline 投影为上轴标记：只保留 kill / miss(death) / peak 三类
- * 高频事件。corrective 本批不上——后端 corrective_frames 是 peak→end 中点
- * 的粗估质心（worker extras 显式标注 corrective_frame_estimated），锚帧精度
- * 不足以支撑「seek 并暂停在锚点帧」的语义。无有效时间的事件丢弃不编造。
+ * Project the analysis timeline into axis markers: keep only the three high-frequency
+ * event types kill / miss(death) / peak. corrective is left out this batch: backend corrective_frames is a rough
+ * centroid estimate at the peak→end midpoint (worker extras explicitly flag corrective_frame_estimated), and the anchor frame precision
+ * is not enough to support “seek and pause at the anchor frame” semantics. Events without a valid time are dropped, not invented.
  */
 export function projectTimelineMarkers(
   events: ReadonlyArray<TimelineEvent>, replayWindow?: [number, number] | null,
@@ -140,7 +140,7 @@ export function projectTimelineMarkers(
   for (const event of events) {
     const type = MARKER_TYPE_BUCKETS[event.type];
     if (!type) continue;
-    // relative_ms 是首选权威值（原样使用）；否则由秒转毫秒。
+    // relative_ms is the preferred authoritative value (used as-is); otherwise convert seconds to milliseconds.
     const sortMs = typeof event.relative_ms === "number" && Number.isFinite(event.relative_ms)
       ? event.relative_ms
       : typeof event.time_s === "number" && Number.isFinite(event.time_s)
@@ -159,18 +159,18 @@ export function projectTimelineMarkers(
   return markers.map(({ timeMs, type, label }) => ({ timeMs, type, label }));
 }
 
-/* ── 视频面板复盘升级 P2 信号片段循环（brief §二 P2＋D2/D4/D5/D6）────────
-   数据核查结论（brief §四核查项 2）：精确信号窗口的权威源是
-   GET /api/sessions/{id}/evidence-segments（frontend_evidence_segments.v1，
-   前端已有 getAnalysisEvidenceSegments 接线）——playback.relative_start_ms /
-   relative_end_ms 由 canonical_time_window 与录像可见窗口 校正为「视频相对
-   毫秒」，availability 门控，segment_id 可关联 analysis:。segment_kind 词表
-   是 worst / typical / improved（worker rank_reason），映射短类型词。
-   接口失败 / 响应为空 / 全部 playback unavailable 时降级：用 P1 的
-   projectTimelineMarkers 结果里的 peak（速度峰值类）锚点 ± 固定窗口做前端
-   推导按钮；kill/miss 保持 P1 的点标记语义不出循环窗。均不改底层合同。 */
+/* ── Video panel review upgrade P2: signal segment looping (brief §2 P2 + D2/D4/D5/D6) ────────
+   Data verification conclusion (brief §4 check item 2): the authoritative source for precise signal windows is
+   GET /api/sessions/{id}/evidence-segments (frontend_evidence_segments.v1,
+   already wired on the frontend as getAnalysisEvidenceSegments). playback.relative_start_ms /
+   relative_end_ms are corrected by canonical_time_window and the recording's visible window into “video-relative
+   milliseconds”, gated by availability, and segment_id can link to analysis:. The segment_kind vocabulary
+   is worst / typical / improved (worker rank_reason), mapped to short type words.
+   On API failure / empty response / all playback unavailable, degrade: use the peak (velocity-peak) anchors
+   from P1's projectTimelineMarkers result ± a fixed window to derive buttons on the frontend;
+   kill/miss keep P1's point-marker semantics and get no loop window. Neither changes the underlying contract. */
 
-/** 视频底部时间段按钮的数据形状：视频相对毫秒区间＋短类型词。 */
+/** Data shape of the time-segment buttons under the video: video-relative ms range + short type word. */
 export interface SegmentButton {
   id: string;
   startMs: number;
@@ -178,8 +178,8 @@ export interface SegmentButton {
   kindLabel: string;
 }
 
-/** segment_kind → 字典键；未知 kind 原样透传（不编造语义）。
-    拍板：worst→「修正最多」与诊断页「最差」解歧；typical→「参照」。 */
+/** segment_kind → dictionary key; unknown kinds pass through unchanged (no invented semantics).
+    Decision: worst → “most corrections” to disambiguate from the diagnosis page's “worst”; typical → “reference”. */
 export const SEGMENT_KIND_KEYS: Record<string, MessageKey> = {
   worst: "metric.segment.worst",
   typical: "metric.segment.typical",
@@ -187,14 +187,14 @@ export const SEGMENT_KIND_KEYS: Record<string, MessageKey> = {
 };
 
 /**
- * 权威路径：evidence-segments 投影 → 时间段按钮。
- * 只接受 playback.available 且起止毫秒齐备、区间有限的段；其余静默丢弃，
- * 交给调用方的降级路径。后端 focus 窗口是「瞬间」级（实测 400-700ms 宽），
- * 原样当循环区间是不到 1 秒的眨眼循环——输出时扩成最小有效循环窗：取
- * 焦点区间与「焦点中心 ± SIGNAL_SEGMENT_FALLBACK_WINDOW_MS」的并集（与
- * 降级路径同一哲学；焦点区间自身 ≥ 2×窗口时并集即原区间，不再扩大）。
- * maxMs 提供时把终点钳在视频时长内（起点恒 ≥ 0）；钳后退化为空区间的段
- * 剔除。结果按起点升序（与时间轴阅读方向一致）。
+ * Authoritative path: evidence-segments projection → time-segment buttons.
+ * Only accept segments with playback.available, both start/end ms present, and a finite range; others are silently dropped
+ * and left to the caller's fallback path. Backend focus windows are “instant”-level (measured 400-700ms wide);
+ * used as-is as loop ranges they would be sub-second blink loops, so on output expand to a minimum effective loop window: take
+ * the union of the focus range and “focus center ± SIGNAL_SEGMENT_FALLBACK_WINDOW_MS” (same
+ * philosophy as the fallback path; when the focus range itself is ≥ 2× the window, the union is the original range and is not expanded).
+ * When maxMs is provided, clamp the end to the video duration (start is always ≥ 0); segments that collapse to an empty range after clamping
+ * are removed. Results are sorted by start ascending (matching the timeline reading direction).
  */
 export function projectEvidenceSegmentButtons(
   payload: FrontendEvidenceSegmentsV1,
@@ -216,7 +216,7 @@ export function projectEvidenceSegmentButtons(
       || typeof endMs !== "number" || !Number.isFinite(endMs)
       || startMs < 0 || endMs <= startMs
     ) continue;
-    // 中心取整到毫秒，避免奇数区间和产生半毫秒窗口。
+    // Round the center to whole ms to avoid half-millisecond windows from odd range sums.
     const centerMs = Math.round((startMs + endMs) / 2);
     const button: SegmentButton = {
       id: segment.segment_id,
@@ -235,14 +235,14 @@ export function projectEvidenceSegmentButtons(
   return buttons.sort((left, right) => left.startMs - right.startMs);
 }
 
-/** 降级窗口半径：锚点前后各 0.75s＝一次约 1.5s 的精读循环（收窄自 2.5s）。 */
+/** Fallback window radius: 0.75s before and after the anchor = a ~1.5s close-reading loop (narrowed from 2.5s). */
 export const SIGNAL_SEGMENT_FALLBACK_WINDOW_MS = 750;
-/** 降级来源可能高产（逐次挥击都算 peak），排超限截断保护按钮排可用性。 */
+/** The fallback source can be prolific (every swing counts as a peak), so truncate past the limit to keep the button row usable. */
 export const SIGNAL_SEGMENT_FALLBACK_LIMIT = 12;
 
 /**
- * 降级路径：peak 标记 ± 固定窗口推导按钮。maxMs 提供时把终点钳在视频时长内；
- * clamp 后退化为空区间的窗口剔除。
+ * Fallback path: derive buttons from peak markers ± a fixed window. When maxMs is provided, clamp the end to the video duration;
+ * windows that collapse to an empty range after clamping are removed.
  */
 export function projectPeakFallbackButtons(
   markers: ReadonlyArray<TimelineMarker>,

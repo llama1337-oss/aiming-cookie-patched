@@ -26,7 +26,7 @@ test.describe("Coach composer model menu", () => {
 
     // Opens a menu listing both catalog models with the current one checked.
     await menuButton.click();
-    const menu = page.getByRole("menu", { name: "当前 Provider 的模型" });
+    const menu = page.getByRole("menu", { name: "Models of the current Provider" });
     await expect(menu).toBeVisible();
     await expect(menu.getByRole("menuitemradio")).toHaveCount(2);
     await expect(menu.getByRole("menuitemradio", { checked: true })).toContainText("GPT-5.4");
@@ -55,7 +55,7 @@ test.describe("Coach composer model menu", () => {
     await page.goto("/");
 
     await expect(page.getByText("Aiming Coach", { exact: true })).toBeVisible();
-    await expect(page.getByRole("textbox", { name: "向 Coach 提问" })).toBeVisible();
+    await expect(page.getByRole("textbox", { name: "Ask Coach" })).toBeVisible();
     await expect(page.locator(".task6-composer-model")).toHaveCount(0);
   });
 });

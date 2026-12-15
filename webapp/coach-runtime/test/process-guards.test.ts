@@ -16,7 +16,7 @@ test("process guards log unhandled rejections and keep the process alive (P1-12)
   });
 
   handlers.unhandledRejection!(new Error("floating rejection"));
-  // 记录而非吞：cause 码 + 错误文本落日志；进程存活（不退出）。
+  // Record rather than swallow: log the cause code + error text; the process stays alive (does not exit).
   assert.match(lines[0]!, /\[process\] unhandledRejection cause=unhandled_rejection/);
   assert.match(lines[0]!, /floating rejection/);
   assert.equal(exitCode, null);
@@ -35,14 +35,14 @@ test("process guards log uncaught exceptions and then exit(1) (P1-12)", () => {
   handlers.uncaughtException!(new Error("unrecoverable state"));
   assert.match(lines[0]!, /\[process\] uncaughtException cause=uncaught_exception/);
   assert.match(lines[0]!, /unrecoverable state/);
-  // uncaughtException 后进程状态不可信：记录后必须退出。
+  // After uncaughtException the process state cannot be trusted: it must exit after logging.
   assert.equal(exitCode, 1);
 });
 
 test("start-sidecar wires the guards before the server starts (P1-12)", async () => {
   const entry = await readFile(path.resolve(import.meta.dirname, "../start-sidecar.ts"), "utf8");
   assert.match(entry, /import \{ installProcessGuards \} from "\.\/src\/process-guards\.ts";/);
-  // 守卫必须先于服务启动安装（覆盖启动早期窗口）。
+  // Guards must be installed before the server starts (covering the early startup window).
   assert.ok(
     entry.indexOf("installProcessGuards()") < entry.indexOf("startSidecarServer({"),
     "installProcessGuards() must run before startSidecarServer",

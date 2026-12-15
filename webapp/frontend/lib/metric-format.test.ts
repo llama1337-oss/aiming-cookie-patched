@@ -10,10 +10,10 @@ import {
 import { translate } from "./i18n/core";
 import type { TimelineEvent } from "./types";
 
-// P1 事件上轴：标记数据契约 { timeMs, type, label } 的投影行为锁定。
-// 规格出处：docs/video-pane-revamp-brief.md §二 P1（type→语义色 token 映射）。
-// P2 信号片段循环：时间段按钮数据映射（权威 evidence-segments）与 peak
-// 降级路径的行为锁定。规格出处：docs/video-pane-revamp-brief.md §二 P2＋D2/D5。
+// P1 events on the axis: locks the projection behavior of the marker data contract { timeMs, type, label }.
+// Spec source: docs/video-pane-revamp-brief.md §2 P1 (type → semantic color token mapping).
+// P2 signal clip loop: locks the time-segment button data mapping (authoritative evidence-segments) and the peak
+// fallback path behavior. Spec source: docs/video-pane-revamp-brief.md §2 P2 + D2/D5.
 
 function event(overrides: Partial<TimelineEvent>): TimelineEvent {
   return { frame: null, time_s: null, relative_ms: null, type: "kill", label: "", source: null, ...overrides };
@@ -26,13 +26,13 @@ test("partial replay markers use the visible media origin and exclude the end", 
 
 test("timeline markers keep kill / miss / peak buckets and drop corrective", () => {
   const markers = projectTimelineMarkers([
-    event({ type: "peak", time_s: 2, label: "速度峰值" }),
-    event({ type: "corrective", time_s: 3, label: "修正" }),
-    event({ type: "kill", time_s: 4, label: "击杀" }),
-    event({ type: "miss", time_s: 5, label: "未命中" }),
-    event({ type: "tracking_loss", time_s: 6, label: "偏离" }),
-    // brief：miss/death 归同一 --event-miss 桶。
-    event({ type: "death", time_s: 7, label: "阵亡" }),
+    event({ type: "peak", time_s: 2, label: "Peak speed" }),
+    event({ type: "corrective", time_s: 3, label: "Correction" }),
+    event({ type: "kill", time_s: 4, label: "Kill" }),
+    event({ type: "miss", time_s: 5, label: "Miss" }),
+    event({ type: "tracking_loss", time_s: 6, label: "Tracking loss" }),
+    // brief: miss/death go into the same --event-miss bucket.
+    event({ type: "death", time_s: 7, label: "Death" }),
   ]);
   assert.deepEqual(
     markers.map((marker) => marker.type),
@@ -42,12 +42,12 @@ test("timeline markers keep kill / miss / peak buckets and drop corrective", () 
 
 test("timeMs derives from relative_ms first, else from time_s×1000, else the event is dropped", () => {
   const markers = projectTimelineMarkers([
-    // relative_ms 是权威值，原样透传不做二次换算。
+    // relative_ms is authoritative; pass it through as-is without re-conversion.
     event({ type: "kill", relative_ms: 12500 }),
     event({ type: "peak", time_s: 3.3333 }),
-    event({ type: "miss", label: "无时间" }),
+    event({ type: "miss", label: "No time" }),
     event({ type: "kill", time_s: Number.NaN }),
-    // 负时间视为无效证据，不编造。
+    // Negative time is treated as invalid evidence; do not fabricate.
     event({ type: "kill", relative_ms: -1 }),
   ]);
   assert.deepEqual(
@@ -58,17 +58,17 @@ test("timeMs derives from relative_ms first, else from time_s×1000, else the ev
 
 test("markers sort ascending by time and keep backend labels with kind-label fallback", () => {
   const markers = projectTimelineMarkers([
-    event({ type: "kill", time_s: 9, label: "击杀" }),
-    event({ type: "peak", time_s: 1, label: "速度峰值" }),
+    event({ type: "kill", time_s: 9, label: "Kill" }),
+    event({ type: "peak", time_s: 1, label: "Peak speed" }),
     event({ type: "miss", time_s: 5, label: "" }),
   ]);
   assert.deepEqual(
     markers.map((marker) => [marker.timeMs, marker.label]),
-    [[1000, "速度峰值"], [5000, "未命中"], [9000, "击杀"]],
+    [[1000, "Peak speed"], [5000, "Miss"], [9000, "Kill"]],
   );
 });
 
-/* ── P2 信号片段循环：按钮数据映射（brief §二 P2 §四核查项 2）────────── */
+/* ── P2 signal clip loop: button data mapping (brief §2 P2, §4 check item 2) ────────── */
 
 function segment(overrides: Record<string, unknown>): Parameters<typeof projectEvidenceSegmentButtons>[0]["segments"][number] {
   return {
@@ -128,8 +128,8 @@ test("P2 authoritative windows map evidence-segments into ordered segment button
       },
     }),
   ]));
-  // 瞬间级 focus 窗口扩成焦点中心 ±0.75s 的最小有效循环窗；未传时长不钳
-  // 右界（交给 VideoView clamp）。id 保留关联锚；结果按起点升序。
+  // Instant-level focus windows expand to a minimum valid loop window of focus center ±0.75s; without a duration, do not clamp
+  // the right bound (left to VideoView clamp). id keeps the association anchor; results sorted by start ascending.
   assert.equal(buttons.length, 2);
   assert.deepEqual(
     buttons.map((button) => button.id),
@@ -143,7 +143,7 @@ test("P2 authoritative windows map evidence-segments into ordered segment button
 
 test("P2 expansion widens moment-scale focus spans around their center and keeps intervals of 1.5s or more untouched", () => {
   const buttons = projectEvidenceSegmentButtons(payload([
-    // 600ms 瞬间窗（实测典型宽度）：中心 4300 → ±750 → [3550, 5050]。
+    // 600ms instant window (typical measured width): center 4300 → ±750 → [3550, 5050].
     segment({
       segment_id: "analysis:42:segment:typical:1",
       segment_kind: "typical",
@@ -156,7 +156,7 @@ test("P2 expansion widens moment-scale focus spans around their center and keeps
         limitations: [],
       },
     }),
-    // 已 ≥ 1.5s 的区间是焦点区间与 ±0.75s 窗的并集＝原区间，不再扩大。
+    // For ranges already ≥ 1.5s, the union of the focus range and the ±0.75s window = the original range; no further expansion.
     segment({
       segment_id: "analysis:42:segment:worst:2",
       playback: {
@@ -168,7 +168,7 @@ test("P2 expansion widens moment-scale focus spans around their center and keeps
         limitations: [],
       },
     }),
-    // 恰好 1.5s：±0.75s 窗与原区间重合，同样原样保留。
+    // Exactly 1.5s: the ±0.75s window coincides with the original range, so it is also kept as-is.
     segment({
       segment_id: "analysis:42:segment:improved:3",
       segment_kind: "improved",
@@ -182,7 +182,7 @@ test("P2 expansion widens moment-scale focus spans around their center and keeps
       },
     }),
   ]));
-  // 同起点平局保持稳定排序（插入序：worst 在 improved 之前）。
+  // Ties on the same start keep a stable order (insertion order: worst before improved).
   assert.deepEqual(
     buttons.map((button) => [button.startMs, button.endMs]),
     [[3550, 5050], [10000, 16000], [10000, 15000]],
@@ -191,7 +191,7 @@ test("P2 expansion widens moment-scale focus spans around their center and keeps
 
 test("P2 expansion clamps to media duration and drops windows that clamp empty", () => {
   const buttons = projectEvidenceSegmentButtons(payload([
-    // 贴视频开头：中心 1100 → [350, 1850]，右界在时长内。
+    // Near video start: center 1100 → [350, 1850], right bound within duration.
     segment({
       segment_id: "analysis:42:segment:a:1",
       playback: {
@@ -203,7 +203,7 @@ test("P2 expansion clamps to media duration and drops windows that clamp empty",
         limitations: [],
       },
     }),
-    // 视频末尾：中心 2750 → [2000, 3500]，右界钳在时长 → [2000, 3000]。
+    // Video end: center 2750 → [2000, 3500], right bound clamped to duration → [2000, 3000].
     segment({
       segment_id: "analysis:42:segment:b:2",
       segment_kind: "typical",
@@ -216,7 +216,7 @@ test("P2 expansion clamps to media duration and drops windows that clamp empty",
         limitations: [],
       },
     }),
-    // 扩窗钳制后整段越过时长（起点 ≥ maxMs）→ 剔除，不产出不可用按钮。
+    // After expansion and clamping the whole segment exceeds duration (start ≥ maxMs) → dropped; no unusable buttons produced.
     segment({
       segment_id: "analysis:42:segment:c:3",
       playback: {
@@ -243,7 +243,7 @@ test("P2 expansion clamps to media duration and drops windows that clamp empty",
 
 test("P2 segment mapping fails closed on unusable playback windows and unknown kinds", () => {
   const buttons = projectEvidenceSegmentButtons(payload([
-    // unavailable 播放档（relative 为 null）→ 丢弃，交给降级路径。
+    // unavailable playback tier (relative is null) → dropped, left to the fallback path.
     segment({
       playback: {
         schema_version: "evidence_segment_playback.v1",
@@ -254,7 +254,7 @@ test("P2 segment mapping fails closed on unusable playback windows and unknown k
         limitations: ["local_video_seek_unavailable"],
       },
     }),
-    // NaN 起点 / 零长区间 → 丢弃。
+    // NaN start / zero-length range → dropped.
     segment({
       segment_id: "analysis:42:segment:x:9",
       playback: {
@@ -277,9 +277,9 @@ test("P2 segment mapping fails closed on unusable playback windows and unknown k
         limitations: [],
       },
     }),
-    // 未知 kind 原样透传不编造语义。
+    // Unknown kind is passed through as-is without fabricating semantics.
     segment({ segment_id: "analysis:42:segment:z:7", segment_kind: "exotic" }),
-    // kind 缺失 → 兜底「片段」。
+    // Missing kind → fallback “Clip”.
     segment({ segment_id: "analysis:42:segment:w:6", segment_kind: null }),
   ]));
   assert.deepEqual(
@@ -294,16 +294,16 @@ test("P2 fallback derives peak-centered windows from P1 markers; kill/miss stay 
     event({ type: "kill", time_s: 20 }),
     event({ type: "miss", time_s: 30 }),
     event({ type: "corrective", time_s: 40 }),
-    event({ type: "peak", time_s: 3.4, label: "甩枪" }),
+    event({ type: "peak", time_s: 3.4, label: "Flick" }),
   ]);
   const buttons = projectPeakFallbackButtons(markers);
   assert.equal(buttons.length, 2);
   const [early, late] = buttons;
   assert.ok(early && late);
-  // 锚点 ± 固定窗口（±0.75s）；label 沿用标记词。
+  // Anchor ± fixed window (±0.75s); label reuses the marker word.
   assert.equal(early.id, "peak-3400");
   assert.deepEqual([early.startMs, early.endMs], [2650, 4150]);
-  assert.equal(early.kindLabel, "甩枪");
+  assert.equal(early.kindLabel, "Flick");
   assert.deepEqual([late.startMs, late.endMs], [9250, 10750]);
 });
 
@@ -314,7 +314,7 @@ test("P2 fallback window bounds clamp to media duration and the row keeps a hard
   );
   const capped = projectPeakFallbackButtons(markers);
   assert.equal(capped.length, SIGNAL_SEGMENT_FALLBACK_LIMIT);
-  // 有时长上限：终点钳在时长内，越界退化为空区间的窗口剔除。
+  // With a duration cap: end clamped within duration; windows that degrade to empty ranges out of bounds are dropped.
   const clamped = projectPeakFallbackButtons(markers, { maxMs: 4000 });
   assert.ok(clamped.length > 0 && clamped.length <= SIGNAL_SEGMENT_FALLBACK_LIMIT);
   for (const button of clamped) {

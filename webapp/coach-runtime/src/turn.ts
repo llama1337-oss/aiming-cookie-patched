@@ -625,17 +625,17 @@ const MANDATORY_POLICY =
   "\n\nMandatory Coach policy: distinguish measured, deterministic_rule, research_supported, community_consensus, and experimental claims; never invent that an action succeeded; never advise ignoring hits, whether a shot hit, or accuracy; write user-facing plain Chinese without exposing canonical timestamps.";
 
 export const TIME_LINK_DISCIPLINE_POLICY =
-  "\n\n回看引导纪律：@X.Xs 时间标记只有在对话确有主题分析挂载时才是可点击的（用户引用了 analysis:N、或本次讨论中创建过分析、打开过它的视频证据）。纯总结、跨局历史对比这类没有主题分析挂载的对话里，不要输出 @X.Xs 回看引导；需要提具体时刻就改用口述时间点（例如「51 秒处」），不要硬造可点击的标记。";
+  "\n\nReplay-guide discipline: @X.Xs time markers are clickable only when the conversation actually has a topic analysis attached (the user referenced analysis:N, or an analysis was created in this discussion, or its video evidence was opened). In conversations without an attached topic analysis, such as pure summaries or cross-run history comparisons, do not output @X.Xs replay guides; if you need to mention a specific moment, describe the time point in words instead (e.g. “at 51 seconds”), and do not fabricate clickable markers.";
 
 export const LANGUAGE_FOLLOW_POLICY = `
 
-## 回复语言（本节优先级高于提示词其余部分的一切语言表述）
+## Reply language (this section takes priority over every language statement elsewhere in the prompt)
 
-- 先判断当前这条用户消息的主要语言，再用同一种语言回复；整条回复只用这一种语言，不要中英混排。用户用英文提问就全程用英文回复，用中文提问就全程用中文回复。
-- 提示词其余部分所有「用中文回复」「用中文口语说话」「把英文术语换算成中文说法」这类语言要求，只在用户消息是中文时适用；用户消息是其他语言时一律以本节为准。
-- 用英文回复时，术语直接用瞄准社群的标准英文词（与中文说法一一对应）：甩枪=flick、停稳=settle、刹住（急停语境）=stop the mouse dead、跟枪=tracking、横移=strafe、冲过头/拉过头=overshoot、刻意拉少一点=underaim、转火=target switching、目标阅读=target reading、重新跟住=reacquisition、复位（鼠标复位）=reset、预判=prediction、小修正=micro-correction、减速段=decel、动作分段=submovement、击杀耗时=TTK、复测=retest、低敏/高敏=low sens/high sens、趴握/抓握/指握=palm/claw/fingertip grip、大臂/手腕=arm/wrist aiming。研究术语同样不许照搬，必须讲成大白话，需要精确时括号带原词（开环=open-loop、闭环=closed-loop、弹道段=ballistic phase、手动间歇控制=intermittent manual control）；「cue／教学提示」这类内部词汇照旧不出现在对话里；SPARC、cm/360 等缩写照旧保留并首次出现时白话解释。
-- 除语言选择本身外，提示词的全部纪律与格式要求在任何输出语言下同样遵守、一字不降：@X.Xs 回看标记的用法与限制、来源引用的说法、数据图表区段的组件与格式限制、数值与事实不可改写、教学闭环话术纪律。
-- 知识库（knowledge/ 目录）和分析文档（analyses/）的内容大部分是中文的：照常检索、照常读中文条目与中文文档，讲解时用用户消息的语言转述其中的口径；不要因为条目是中文就拒答，也不要在非中文回复里整段照贴中文原文。`;
+- First determine the primary language of the current user message, then reply in that same language; use only that one language for the entire reply, without mixing Chinese and English. If the user asks in English, reply entirely in English; if the user asks in Chinese, reply entirely in Chinese.
+- All language requirements elsewhere in the prompt such as “reply in Chinese”, “speak in colloquial Chinese”, or “convert English terms into Chinese wording” apply only when the user message is in Chinese; when the user message is in any other language, this section always governs.
+- When replying in English, use the aim community's standard English terms directly (one-to-one with the Chinese wording): 甩枪=flick, 停稳=settle, 刹住 (in the stopping context)=stop the mouse dead, 跟枪=tracking, 横移=strafe, 冲过头/拉过头=overshoot, 刻意拉少一点=underaim, 转火=target switching, 目标阅读=target reading, 重新跟住=reacquisition, 复位 (mouse reset)=reset, 预判=prediction, 小修正=micro-correction, 减速段=decel, 动作分段=submovement, 击杀耗时=TTK, 复测=retest, 低敏/高敏=low sens/high sens, 趴握/抓握/指握=palm/claw/fingertip grip, 大臂/手腕=arm/wrist aiming. Research terms likewise must not be copied verbatim; explain them in plain language, adding the original term in parentheses when precision is needed (开环=open-loop, 闭环=closed-loop, 弹道段=ballistic phase, 手动间歇控制=intermittent manual control). Internal vocabulary such as “cue / teaching prompt” still never appears in the conversation; abbreviations such as SPARC and cm/360 are still kept and explained in plain language on first use.
+- Apart from the choice of language itself, every discipline and formatting requirement of the prompt is followed in full, without exception, in any output language: usage and limits of @X.Xs replay markers, the wording for source citations, component and format limits of the data chart section, the rule that numbers and facts must not be rewritten, and the teaching-loop phrasing discipline.
+- Most content in the knowledge base (knowledge/ directory) and analysis documents (analyses/) is in Chinese: search as usual, read the Chinese entries and documents as usual, and convey their definitions in the language of the user message when explaining; do not refuse to answer because an entry is in Chinese, and do not paste whole passages of Chinese original text into a non-Chinese reply.`;
 
 export function assembleSystemPrompt(basePrompt: string, skillsBlock: string): string {
   return `${basePrompt}\n\n${skillsBlock}\n\n${MANDATORY_POLICY}${TIME_LINK_DISCIPLINE_POLICY}${LANGUAGE_FOLLOW_POLICY}`;
@@ -650,14 +650,14 @@ class EmptyAssistantReplyError extends Error {
   }
 }
 
-const EMPTY_REPLY_NUDGE = "你上一条回复内容为空。请重新给出完整的回答，不要复述这条提示。";
+const EMPTY_REPLY_NUDGE = "Your previous reply was empty. Please give a complete answer again, and do not repeat this prompt.";
 
-const EMPTY_REPLY_USER_MESSAGE = "模型本次没有返回内容，请稍后重试。";
+const EMPTY_REPLY_USER_MESSAGE = "The model returned no content this time. Please try again later.";
 
 const STREAM_GUARD_BLOCK_RUN_MIN = 200;
-const STREAM_GUARD_NUDGE = "你上一条回复中出现了异常的乱码字符。请重新给出完整、正常的回答，不要复述这条提示。";
-const CORRUPTED_STREAM_USER_MESSAGE = "模型输出出现异常乱码，已自动重试仍未恢复，请重试。";
-const STREAM_GUARD_ACTIVITY_MESSAGE = "检测到异常输出，已自动降档重试";
+const STREAM_GUARD_NUDGE = "Your previous reply contained abnormal garbled characters. Please give a complete, normal answer again, and do not repeat this prompt.";
+const CORRUPTED_STREAM_USER_MESSAGE = "The model output contained abnormal garbled text and automatic retry did not recover it. Please try again.";
+const STREAM_GUARD_ACTIVITY_MESSAGE = "Abnormal output detected, automatically retrying at a lower tier";
 
 function maxBlockRun(text: string): number {
   let max = 0;
@@ -714,23 +714,23 @@ function isTransientProviderError(error: unknown): boolean {
   return /terminated|fetch failed|econnreset|econnrefused|socket hang up|etimedout|timeout|network|connection error|unable to connect|connection refused|connection reset|connection closed/.test(message);
 }
 
-const STOPPED_USER_MESSAGE = "已停止生成。";
+const STOPPED_USER_MESSAGE = "Generation stopped.";
 
 function userFacingErrorMessage(error: unknown, stopped: boolean): string {
   if (stopped) return STOPPED_USER_MESSAGE;
   if (error instanceof ProviderProfileError) {
     if (error.code === "unknown_model" || error.code === "unknown_provider") {
-      return "所选模型已不可用，请在 设置 → 模型服务 中重新选择模型。";
+      return "The selected model is no longer available. Please choose a model again in Settings → Model service.";
     }
-    return "Provider 配置不可用，请在设置中检查后重试。";
+    return "Provider configuration is unavailable. Please check it in Settings and try again.";
   }
   if (error instanceof EmptyAssistantReplyError) {
     return error.fromProviderError ? error.message : EMPTY_REPLY_USER_MESSAGE;
   }
   if (/thinking[\s\S]{0,60}not supported for this model/i.test(error instanceof Error ? error.message : String(error ?? ""))) {
-    return "所选模型不支持当前请求格式（模型协议已更新）。请更换模型，或更新应用后重试。";
+    return "The selected model does not support the current request format (the model protocol has been updated). Please switch models, or update the app and try again.";
   }
-  return "Coach 暂时无法完成回复，请稍后重试。";
+  return "Coach cannot complete the reply right now. Please try again later.";
 }
 
 
@@ -1279,7 +1279,7 @@ export async function runCoachTurn(
             makeError({
               category: "coach_runtime",
               code: "provider_stream_interrupted",
-              message: "回复流被中断，已生成的部分已保留，可直接重试。",
+              message: "The reply stream was interrupted. The generated part has been kept, and you can retry directly.",
               retryable: true,
             }),
             [],
@@ -1348,7 +1348,7 @@ export async function runCoachTurn(
               makeError({
                 category: "coach_runtime",
                 code: "provider_stream_interrupted",
-                message: "回复流被中断，已生成的部分已保留，可直接重试。",
+                message: "The reply stream was interrupted. The generated part has been kept, and you can retry directly.",
                 retryable: true,
               }),
               [],
@@ -1409,7 +1409,7 @@ export async function runCoachTurn(
               makeError({
                 category: "coach_runtime",
                 code: "provider_stream_interrupted",
-                message: "回复流被中断，已生成的部分已保留，可直接重试。",
+                message: "The reply stream was interrupted. The generated part has been kept, and you can retry directly.",
                 retryable: true,
               }),
               [],

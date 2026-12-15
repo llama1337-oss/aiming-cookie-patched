@@ -15,7 +15,7 @@ import {
   installDesktopBridge,
 } from "../fixtures/task7-fixtures";
 
-const CUSTOM_PROVIDER_OPTION = "自定义 Provider 填写 URL 和 API key 后自动识别接口";
+const CUSTOM_PROVIDER_OPTION = "Custom Provider Enter the URL and API key; the protocol is detected automatically";
 
 test("startup keeps its drag band and defers the release notice until product state resolves", async ({ page }) => {
   const bridge = await readFile(path.resolve("fixtures/task7-desktop-bridge.js"), "utf8");
@@ -252,7 +252,7 @@ test.describe("Task 7 browser smoke", () => {
     }));
     await page.goto("/");
     await expect(page).toHaveURL(/\/onboarding$/);
-    await expect(page.getByRole("heading", { name: "连接模型服务", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Connect a model service", exact: true })).toBeVisible();
   });
 
   test("first entry to the workspace after onboarding uses the saved completion state", async ({ page }) => {
@@ -263,10 +263,10 @@ test.describe("Task 7 browser smoke", () => {
     }));
     await page.goto("/");
     await expect(page).toHaveURL(/\/onboarding$/);
-    await page.getByRole("button", { name: "继续" }).click();
-    await page.getByRole("checkbox", { name: /启用自动采集/ }).check();
-    await page.getByRole("button", { name: "进入工作台" }).click();
-    await expect(page.getByRole("textbox", { name: "向 Coach 提问" })).toBeVisible();
+    await page.getByRole("button", { name: "Continue" }).click();
+    await page.getByRole("checkbox", { name: /Enable auto capture/ }).check();
+    await page.getByRole("button", { name: "Enter the workspace" }).click();
+    await expect(page.getByRole("textbox", { name: "Ask Coach" })).toBeVisible();
   });
 
   test("onboarding exposes accessible dropdowns and custom Provider fields without a skip path", async ({ page }) => {
@@ -274,19 +274,19 @@ test.describe("Task 7 browser smoke", () => {
       providerStatus: { ...READY_PROVIDER_STATUS, configured: false, profile_id: null, status: "unconfigured" },
     }));
     await page.goto("/onboarding");
-    const provider = page.getByRole("button", { name: "选择 Provider" });
+    const provider = page.getByRole("button", { name: "Choose a Provider" });
     await expect(provider).toHaveAttribute("aria-haspopup", "listbox");
     await expect(provider).toHaveAttribute("aria-expanded", "false");
     await provider.click();
     await expect(provider).toHaveAttribute("aria-expanded", "true");
     await page.getByRole("option", { name: CUSTOM_PROVIDER_OPTION }).click();
     await expect(page.getByText("Base URL", { exact: true })).toBeVisible();
-    await expect(page.getByRole("button", { name: "读取可用模型" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Load available models" })).toHaveCount(0);
 
-    const skip = page.getByRole("button", { name: "暂时不连接" });
+    const skip = page.getByRole("button", { name: "Skip for now" });
     await expect(skip).toHaveCount(0);
     await expect(page.getByRole("tooltip")).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "测试连接" })).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Test connection" })).toBeDisabled();
   });
 
   test("custom Provider remains available when the built-in catalog is unavailable", async ({ page }) => {
@@ -302,21 +302,21 @@ test.describe("Task 7 browser smoke", () => {
       createdProfile = request.postDataJSON() as Record<string, unknown>;
     });
 
-    const provider = page.getByRole("button", { name: "选择 Provider" });
+    const provider = page.getByRole("button", { name: "Choose a Provider" });
     await expect(provider).toBeEnabled();
     await provider.click();
     await page.getByRole("option", { name: CUSTOM_PROVIDER_OPTION }).click();
-    await expect(page.getByText("Provider 目录暂时不可用，请稍后重试。", { exact: true })).toBeHidden();
+    await expect(page.getByText("The Provider catalog is temporarily unavailable. Please try again later.", { exact: true })).toBeHidden();
 
     await page.getByPlaceholder("https://provider.example/v1").fill("https://provider.example/v1");
     await page.locator('input[type="password"]').fill("custom-secret");
-    const model = page.getByRole("button", { name: "选择 Model" });
+    const model = page.getByRole("button", { name: "Choose a model" });
     await expect(model).toBeVisible();
-    await expect(page.getByText("接口协议", { exact: true })).toHaveCount(0);
+    await expect(page.getByText("API protocol", { exact: true })).toHaveCount(0);
     await model.click();
     await page.getByRole("option", { name: "custom-model-a" }).click();
-    await expect(page.getByRole("button", { name: "测试连接" })).toBeEnabled();
-    await page.getByRole("button", { name: "测试连接" }).click();
+    await expect(page.getByRole("button", { name: "Test connection" })).toBeEnabled();
+    await page.getByRole("button", { name: "Test connection" }).click();
     await expect.poll(() => createdProfile).not.toBeNull();
     expect(createdProfile).toMatchObject({
       model_id: "custom-model-a",
@@ -331,15 +331,15 @@ test.describe("Task 7 browser smoke", () => {
       failures: { "POST /api/provider-profiles/custom/models": 503 },
     }));
     await page.goto("/onboarding");
-    await page.getByRole("button", { name: "选择 Provider" }).click();
+    await page.getByRole("button", { name: "Choose a Provider" }).click();
     await page.getByRole("option", { name: CUSTOM_PROVIDER_OPTION }).click();
 
     await page.getByPlaceholder("https://provider.example/v1").fill("https://provider.example/v1");
     await page.locator('input[type="password"]').fill("custom-secret");
 
-    await expect(page.getByText("无法自动识别接口协议或读取模型列表，请选择协议后手动填写 Model ID。", { exact: true })).toBeVisible();
-    await expect(page.getByText("接口协议", { exact: true })).toBeVisible();
-    await expect(page.getByRole("button", { name: "测试连接" })).toBeDisabled();
+    await expect(page.getByText("Couldn't detect the API protocol or read the model list. Pick a protocol and enter the model ID manually.", { exact: true })).toBeVisible();
+    await expect(page.getByText("API protocol", { exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Test connection" })).toBeDisabled();
     await expect(page.getByText("Model ID", { exact: true })).toBeVisible();
   });
 
@@ -362,11 +362,11 @@ test.describe("Task 7 browser smoke", () => {
       if (testPath) testedProfileIds.push(testPath[1]);
     });
     await page.goto("/onboarding");
-    await page.getByRole("button", { name: "选择 Provider" }).click();
-    await page.getByRole("option", { name: "OpenAI API Key / OAuth / 设备码" }).click();
+    await page.getByRole("button", { name: "Choose a Provider" }).click();
+    await page.getByRole("option", { name: "OpenAI API Key / OAuth / device code" }).click();
 
     const apiKey = page.locator('input[type="password"]');
-    const model = page.getByRole("button", { name: "选择 Model" });
+    const model = page.getByRole("button", { name: "Choose a model" });
     await expect(page.getByText("Model", { exact: true })).toHaveCount(0);
     await apiKey.fill("builtin-secret");
     await expect(model).toBeVisible();
@@ -375,7 +375,7 @@ test.describe("Task 7 browser smoke", () => {
     await page.getByRole("option", { name: "GPT-5.4" }).click();
     await expect(apiKey).toHaveValue("builtin-secret");
 
-    const testConnection = page.getByRole("button", { name: "测试连接" });
+    const testConnection = page.getByRole("button", { name: "Test connection" });
     await expect(testConnection).toBeEnabled();
     await testConnection.click();
     await expect(page.getByText("Provider unavailable", { exact: true })).toBeVisible();
@@ -383,7 +383,7 @@ test.describe("Task 7 browser smoke", () => {
     await expect(testConnection).toBeEnabled();
 
     await testConnection.click();
-    await expect(page.getByRole("button", { name: "继续" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Continue" })).toBeVisible();
     await expect(apiKey).toHaveValue("builtin-secret");
     await expect(page.getByRole("button", { name: "GPT-5.4" })).toBeVisible();
     expect(profileWrites).toEqual(["POST /api/coach/provider-profiles", "PUT /api/coach/provider-profiles/1"]);
@@ -394,25 +394,25 @@ test.describe("Task 7 browser smoke", () => {
     await installApiFixtures(page, apiScenario({ failures: { "GET /api/providers/catalog": 503 } }));
     await page.goto("/settings");
 
-    await expect(page.getByRole("heading", { name: "添加 Provider" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Add Provider" })).toBeVisible();
     const providerSelects = page.locator(".task6-provider-form select");
     await expect(providerSelects).toHaveCount(1);
     await providerSelects.nth(0).selectOption("custom");
     await expect(page.getByText("Base URL", { exact: true })).toBeVisible();
-    await expect(page.getByRole("button", { name: "读取可用模型" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Load available models" })).toHaveCount(0);
   });
 
   test("KovaaK scores stay optional in Settings after onboarding converges to two steps", async ({ page }) => {
     await installApiFixtures(page);
     await page.goto("/onboarding");
-    await page.getByRole("button", { name: "继续" }).click();
-    await expect(page.getByRole("heading", { name: "训练后自动整理证据" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "连接 KovaaK 成绩", exact: true })).toHaveCount(0);
+    await page.getByRole("button", { name: "Continue" }).click();
+    await expect(page.getByRole("heading", { name: "Evidence is organized automatically after training" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Connect KovaaK scores", exact: true })).toHaveCount(0);
 
     await page.unrouteAll({ behavior: "wait" });
     await installApiFixtures(page, apiScenario({ kovaakScores: KOVAAK_SCORES_AVAILABLE }));
     await page.goto("/settings");
-    await expect(page.getByText("KovaaK 成绩", { exact: true }).first()).toBeVisible();
+    await expect(page.getByText("KovaaK scores", { exact: true }).first()).toBeVisible();
     await expect(page.getByRole("heading", { name: /^Control Tracking/ })).toBeVisible();
     await expect(page.getByRole("tab")).toHaveCount(0);
   });
@@ -423,7 +423,7 @@ test.describe("Task 7 browser smoke", () => {
     await page.goto("/settings");
 
     const section = page.locator("#kovaak-directories");
-    const selectButtons = section.getByRole("button", { name: "选择文件夹" });
+    const selectButtons = section.getByRole("button", { name: "Choose folder" });
     await expect(selectButtons).toHaveCount(2);
 
     let putPayload: Record<string, unknown> | null = null;
@@ -436,26 +436,26 @@ test.describe("Task 7 browser smoke", () => {
     const rowButton = (index: number) =>
       section.locator(".kovaak-directory-entry").nth(index).getByRole("button");
     await rowButton(0).click();
-    await expect(section.getByRole("button", { name: "保存并启用" })).toBeDisabled();
+    await expect(section.getByRole("button", { name: "Save and enable" })).toBeDisabled();
     await rowButton(1).click();
-    await expect(section.getByRole("button", { name: "保存并启用" })).toBeEnabled();
-    await section.getByRole("button", { name: "保存并启用" }).click();
+    await expect(section.getByRole("button", { name: "Save and enable" })).toBeEnabled();
+    await section.getByRole("button", { name: "Save and enable" }).click();
 
     await expect.poll(() => putPayload).not.toBeNull();
     expect(putPayload).toEqual({
       stats_dir: "C:\\Task7Fixture\\KovaaK\\stats",
       performance_dir: "C:\\Task7Fixture\\KovaaK\\performances",
     });
-    await expect(section.getByText("已发现 1 个文件")).toHaveCount(2);
-    await expect(section.getByRole("button", { name: "更换文件夹" })).toHaveCount(2);
+    await expect(section.getByText("Found 1 file")).toHaveCount(2);
+    await expect(section.getByRole("button", { name: "Change folders" })).toHaveCount(2);
   });
 
   test("KovaaK connection remains manageable when only the score read fails", async ({ page }) => {
     await installApiFixtures(page, apiScenario({ failures: { "GET /api/kovaak-scores": 503 } }));
     await page.goto("/settings");
-    await expect(page.getByRole("heading", { name: "KovaaK 成绩连接" })).toBeVisible();
-    await expect(page.getByText("KovaaK 成绩暂时无法读取，请稍后重试。")).toBeVisible();
-    await expect(page.getByRole("button", { name: "刷新成绩" })).toBeEnabled();
+    await expect(page.getByRole("heading", { name: "KovaaK scores connection" })).toBeVisible();
+    await expect(page.getByText("KovaaK scores can't be read right now. Please try again later.")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Refresh scores" })).toBeEnabled();
   });
 
   test("legacy Tasks and Analysis URLs redirect to History", async ({ page }) => {
@@ -464,7 +464,7 @@ test.describe("Task 7 browser smoke", () => {
     for (const path of ["/tasks", "/analysis", "/analysis/42", "/analysis?id=42"]) {
       await page.goto(path);
       await expect(page).toHaveURL(/\/history$/);
-      await expect(page.getByRole("heading", { name: "分析记录" })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Analyses" })).toBeVisible();
     }
   });
 
@@ -474,12 +474,12 @@ test.describe("Task 7 browser smoke", () => {
       runs: [RUN_PENDING_MULTIMODAL, RUN_NATIVE],
     }));
     await page.goto("/history");
-    await expect(page.getByRole("heading", { name: "待分析训练" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "训练记录" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "分析记录" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Pending runs" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Training records" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Analyses" })).toBeVisible();
     await expect(page.locator(".task4-sec-count")).toHaveText(["1", "1", "1"]);
-    await expect(page.getByRole("button", { name: "查看摘要" })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "查看 Run" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "View summary" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "View run" })).toHaveCount(0);
     await expect(page.getByRole("link", { name: /Analysis/ })).toHaveCount(0);
   });
 
@@ -491,7 +491,7 @@ test.describe("Task 7 browser smoke", () => {
 
     const statePanels = page.locator(".task4-sec > .ac-state.task4-panel.task4-state-panel");
     await expect(statePanels).toHaveCount(3);
-    await expect(statePanels.nth(1).getByText("还没有分析记录", { exact: true })).toBeVisible();
+    await expect(statePanels.nth(1).getByText("No analysis records yet", { exact: true })).toBeVisible();
 
     const layout = await statePanels.evaluateAll((panels) => panels.map((panel) => {
       const element = panel as HTMLElement;
@@ -517,7 +517,7 @@ test.describe("Task 7 browser smoke", () => {
         messages: [{
           id: 1,
           role: "assistant",
-          content: "我把这次减速问题放在 @1.2s 的证据里。",
+          content: "I put this deceleration issue in the evidence at @1.2s.",
           created_at: attachedAt,
           legacy_session_id: null,
           context_refs: [],
@@ -725,21 +725,21 @@ test.describe("Task 7 browser smoke", () => {
 test("Coach supports the primary conversation as the main workspace", async ({ page }) => {
     await installApiFixtures(page);
     await page.goto("/");
-    await expect(page.getByLabel("Coach 消息").getByText("先稳定接近目标时的减速节奏，再复测同一场景。", { exact: true })).toBeVisible();
+    await expect(page.getByLabel("Coach messages").getByText("First stabilize the decel rhythm when approaching the target, then retest the same scenario.", { exact: true })).toBeVisible();
     await expect(page.locator("#coach-draft")).toBeVisible();
-    await expect(page.getByRole("button", { name: "发送" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Send" })).toBeVisible();
   });
 
   test("Settings exposes Provider, calibration, capture, theme, and storage without secrets", async ({ page }) => {
     await installDesktopBridge(page);
     await installApiFixtures(page);
     await page.goto("/settings");
-    for (const label of ["LLM Provider", "Profile", "自动采集与 Raw Input", "主题", "存储"]) {
+    for (const label of ["LLM Provider", "Profile", "Auto capture and Raw Input", "Theme", "Storage"]) {
       await expect(page.getByRole("link", { name: label, exact: true })).toBeVisible();
     }
-    await expect(page.getByText("Stats 自动读取优先", { exact: false })).toBeVisible();
-    await page.getByRole("link", { name: "存储", exact: true }).click();
-    await expect(page.getByText("Run 录像", { exact: true }).first()).toBeVisible();
+    await expect(page.getByText("Stats auto-read first", { exact: false })).toBeVisible();
+    await page.getByRole("link", { name: "Storage", exact: true }).click();
+    await expect(page.getByText("Run videos", { exact: true }).first()).toBeVisible();
     await expect(page.getByText(/task7-fixture-token|C:\\Task7Fixture/)).toHaveCount(0);
   });
 

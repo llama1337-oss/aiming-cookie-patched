@@ -67,7 +67,7 @@ export function IconCheck(props: IconProps) {
   return <Icon {...props}><path d="m3.5 8.2 2.8 2.8 6.2-6.5" {...stroke} /></Icon>;
 }
 
-/* 训练异常标记（0911 点点拍板）：圆圈感叹号，历史页行内用 14px 红 var(--error)。 */
+/* Training anomaly marker (0911, signed off by Diandian): circled exclamation mark; inline on the history page at 14px red var(--error). */
 export function IconAlertCircle(props: IconProps) {
   return (
     <Icon {...props}>
@@ -78,7 +78,7 @@ export function IconAlertCircle(props: IconProps) {
   );
 }
 
-/* 工作态语义图标（0828：思考/工具步骤行首的 glyph，替代原圆点时间线）。 */
+/* Working-state semantic icons (0828: leading glyph for thinking/tool step rows, replacing the old dot timeline). */
 
 export function IconSpark(props: IconProps) {
   return <Icon {...props}><path d="M8 1.8c.55 3.4 2.1 4.95 5.5 5.5-3.4.55-4.95 2.1-5.5 5.5-.55-3.4-2.1-4.95-5.5-5.5 3.4-.55 4.95-2.1 5.5-5.5Z" fill="currentColor" /></Icon>;

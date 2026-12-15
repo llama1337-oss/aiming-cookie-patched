@@ -1,14 +1,14 @@
 /**
- * 自定义数据存储位置（桌面壳 storage_location 模块的前端客户端）。
+ * Custom data storage location (frontend client for the desktop shell's storage_location module).
  *
- * 权威在 Rust 壳：它解析「生效数据根」（指针文件合法且自定义根可用时用自定义根，
- * 否则回落默认根），壳自身写入与子进程 DATA_ROOT 一律用生效根。前端只做三件事：
- * 读状态、写位置、把稳定码译成当前语言文案（壳不持自然语言）。
+ * The Rust shell is authoritative: it resolves the “effective data root” (the custom root when the pointer file is valid
+ * and the custom root is usable, otherwise it falls back to the default root); the shell's own writes and child-process DATA_ROOT always use the effective root. The frontend does only three things:
+ * read status, write the location, and translate stable codes into copy in the current language (the shell holds no natural language).
  *
- * 生效根切换要重启才生效（迁移在重启时执行），所以这里没有「立即生效」的假象：
- * `restartRequired` 为真时 UI 只提示重启，迁移进度由 `migration` 现场呈现。
- * `partial` = 迁移跑完一轮但仍有条目被占用（os error 32/33）留在 pending：
- * 数据没丢，下次启动自动续迁。
+ * Switching the effective root only takes effect after a restart (migration runs at restart), so there is no illusion of “takes effect immediately” here:
+ * when `restartRequired` is true the UI only prompts for a restart, and migration progress is shown live via `migration`.
+ * `partial` = a migration pass finished but some entries were locked (os error 32/33) and remain pending:
+ * no data is lost; migration resumes automatically on next launch.
  */
 
 import { invoke } from "@tauri-apps/api/core";
@@ -36,18 +36,18 @@ export interface StorageMigrationStatusV1 {
 }
 
 export interface StorageLocationStatusV1 {
-  /** 生效数据根（壳写入与子进程 DATA_ROOT 用的那个）。 */
+  /** Effective data root (the one used for shell writes and child-process DATA_ROOT). */
   effectiveRoot: string;
-  /** 默认数据根（指针文件所在处，自定义根为空时的生效根）。 */
+  /** Default data root (where the pointer file lives; the effective root when no custom root is set). */
   defaultRoot: string;
-  /** 用户请求的自定义根；null = 使用默认位置。 */
+  /** Custom root requested by the user; null = use the default location. */
   customRoot: string | null;
-  /** 请求位置 ≠ 生效根：重启后才切换（届时自动迁移数据）。 */
+  /** Requested location ≠ effective root: switches only after restart (data is migrated automatically then). */
   restartRequired: boolean;
   migration: StorageMigrationStatusV1 | null;
 }
 
-/** 壳返回的稳定错误码 → 字典键（未知码走兜底键，不再回显裸码）。 */
+/** Stable error code returned by the shell → dictionary key (unknown codes use a fallback key instead of echoing the raw code). */
 const STORAGE_LOCATION_ERROR_KEYS: Record<string, MessageKey> = {
   "storage_location.not_absolute": "settings.storage.location.errorNotAbsolute",
   "storage_location.not_a_directory": "settings.storage.location.errorNotDirectory",
@@ -58,11 +58,12 @@ const STORAGE_LOCATION_ERROR_KEYS: Record<string, MessageKey> = {
   "storage_location.migration_in_progress": "settings.storage.location.errorMigrationInProgress",
   "storage_location.migration_unfinished": "settings.storage.location.errorMigrationUnfinished",
   "storage_location.insufficient_space": "settings.storage.location.errorInsufficientSpace",
+  "storage_location.outside_app_data": "settings.storage.location.errorOutsideAppData",
 };
 
 export const STORAGE_LOCATION_UNKNOWN_ERROR: MessageKey = "settings.storage.location.errorUnknown";
 
-/** 壳的错误回包形状：稳定码 + 可选数字（空间不足时带需求/可用字节）。 */
+/** Shape of the shell's error response: stable code + optional numbers (required/available bytes when space is insufficient). */
 export interface StorageLocationErrorV1 {
   code: string;
   requiredBytes?: number;
@@ -82,12 +83,12 @@ function parseStorageLocationError(reason: unknown): StorageLocationErrorV1 | nu
   return null;
 }
 
-/** 稳定码 → 当前语言文案；未知码给兜底句（不把裸码或英文诊断抛给用户）。 */
+/** Stable code → copy in the current language; unknown codes get a fallback sentence (never show raw codes or English diagnostics to the user). */
 export function storageLocationErrorMessage(reason: unknown): string {
   const error = parseStorageLocationError(reason);
   if (!error) return t(STORAGE_LOCATION_UNKNOWN_ERROR);
   if (error.code === "storage_location.insufficient_space") {
-    // 缺数字时不渲染带占位符的句子（插值缺参会把 {required} 原样上屏）。
+    // When numbers are missing, do not render the sentence with placeholders (missing interpolation args would show {required} verbatim).
     if (error.requiredBytes == null || error.availableBytes == null) {
       return t("settings.storage.location.errorInsufficientSpaceUnknown");
     }
@@ -99,7 +100,7 @@ export function storageLocationErrorMessage(reason: unknown): string {
   return t(STORAGE_LOCATION_ERROR_KEYS[error.code] ?? STORAGE_LOCATION_UNKNOWN_ERROR);
 }
 
-/** 字节数 → 人话单位（B/KB/MB/GB，一位小数）；与设置页占用显示同一口径。 */
+/** Bytes → human-readable unit (B/KB/MB/GB, one decimal); same convention as the usage display on the settings page. */
 export function formatStorageBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
   const units = ["B", "KB", "MB", "GB", "TB"];
@@ -118,7 +119,7 @@ export async function getStorageLocationStatus(): Promise<StorageLocationStatusV
   return invoke<StorageLocationStatusV1>("desktop_storage_location_status");
 }
 
-/** 设置存储位置：`null` = 恢复默认位置。壳校验失败时抛出已本地化的消息。 */
+/** Set the storage location: `null` = restore the default location. Throws an already-localized message when shell validation fails. */
 export async function setStorageLocation(path: string | null): Promise<StorageLocationStatusV1> {
   if (!isDesktopRuntime()) {
     throw new Error("Storage location is only available in the desktop app");
@@ -130,7 +131,7 @@ export async function setStorageLocation(path: string | null): Promise<StorageLo
   );
 }
 
-/** 复制到剪贴板；WebView2 之外的降级路径（execCommand）失败时返回 false。 */
+/** Copy to clipboard; returns false when the non-WebView2 fallback path (execCommand) fails. */
 export async function copyTextToClipboard(text: string): Promise<boolean> {
   try {
     if (typeof navigator !== "undefined" && navigator.clipboard) {
@@ -138,7 +139,7 @@ export async function copyTextToClipboard(text: string): Promise<boolean> {
       return true;
     }
   } catch {
-    // 落到下面的降级路径。
+    // Fall through to the fallback path below.
   }
   try {
     const textarea = document.createElement("textarea");
@@ -156,13 +157,13 @@ export async function copyTextToClipboard(text: string): Promise<boolean> {
   }
 }
 
-/** 迁移进度百分比（0-100）；数据量未知或已结束时给 null（不硬造进度）。 */
+/** Migration progress percentage (0-100); null when the data size is unknown or migration has ended (no fabricated progress). */
 export function migrationPercent(migration: StorageMigrationStatusV1): number | null {
   if (migration.phase !== "running" || migration.totalBytes <= 0) return null;
   return Math.min(100, Math.round((migration.copiedBytes / migration.totalBytes) * 100));
 }
 
-/** 迁移失败原因 → 字典键：只翻译壳的已知前缀，其余归「未知原因」。 */
+/** Migration failure reason → dictionary key: only the shell's known prefixes are translated; everything else maps to “unknown reason”. */
 export function migrationFailureKey(migration: StorageMigrationStatusV1): MessageKey {
   const error = migration.error ?? "";
   if (error.startsWith("insufficient_space")) return "settings.storage.location.failureSpace";

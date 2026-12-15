@@ -1,7 +1,7 @@
-// 批 5（task7 + app + ui）en 分片：与 dict/task7.zh.ts 键集保持一致，聚合处
-// en-US.ts 的 satisfies 强制校验。翻译口径见 .zcode/i18n-conventions.md。
+// Batch 5 (task7 + app + ui) en shard: keep the key set in sync with dict/task7.zh.ts; the aggregator
+// en-US.ts enforces this via satisfies. See .zcode/i18n-conventions.md for translation conventions.
 export const task7En = {
-  // components/task7/SessionRail.tsx —— 会话侧栏
+  // components/task7/SessionRail.tsx — session sidebar
   "coach.rail.regionLabel": "Sessions",
   "coach.rail.newSessionButton": "New chat",
   "coach.rail.search": "Search sessions",
@@ -28,7 +28,7 @@ export const task7En = {
   "coach.rail.loginEntry": "Sign in / Sign up ›",
   "coach.rail.resubscribe": "Re-subscribe ›",
 
-  // components/task7/CoachVideoPane.tsx —— Coach 视频讲解面板
+  // components/task7/CoachVideoPane.tsx — Coach video explanation pane
   "coach.video.paneLabel": "Coach video walkthrough",
   "coach.video.eyebrow": "Video walkthrough",
   "coach.video.fallbackTitle": "Training video",
@@ -36,10 +36,10 @@ export const task7En = {
   "coach.video.loading": "Loading local video and evidence",
   "coach.video.unavailableTitle": "Video walkthrough unavailable",
 
-  // ui/primitives.tsx —— Toast 关闭钮 aria
+  // ui/primitives.tsx — Toast close button aria
   "ui.toast.closeLabel": "Close notification",
 
-  // app/error.tsx / app/global-error.tsx —— Next 错误页
+  // app/error.tsx / app/global-error.tsx — Next error pages
   "app.error.title": "This page hit a problem",
   "app.error.body": "Something went wrong on this page. Retrying usually fixes it; if it keeps happening, restart the app.",
   "app.globalError.title": "The app hit a problem",

@@ -61,12 +61,12 @@ test.after(() => {
 async function seedConversation(threadId: number): Promise<void> {
   const session = await ensureSession(threadId);
   const turns: Array<[string, string]> = [
-    ["user", "第一条"],
-    ["assistant", "回复一"],
-    ["user", "第二条"],
-    ["assistant", "回复二"],
-    ["user", "第三条"],
-    ["assistant", "回复三"],
+    ["user", "First message"],
+    ["assistant", "Reply one"],
+    ["user", "Second message"],
+    ["assistant", "Reply two"],
+    ["user", "Third message"],
+    ["assistant", "Reply three"],
   ];
   for (const [role, text] of turns) {
     await session.appendMessage({ role, content: [{ type: "text", text }], timestamp: Date.now() });
@@ -76,21 +76,21 @@ async function seedConversation(threadId: number): Promise<void> {
 test("truncate keeps the prefix and drops the tail on disk state, single-session compatible", async () => {
   await seedConversation(810);
   await truncateSessionFromMessage(810, 2);
-  // readSessionMessages walks the branch from leaf: 前两条保留，其余不再参与
-  assert.deepEqual((await readSessionMessages(810)).map((m) => m.content), ["第一条", "回复一"]);
-  // 详情合同同步反映截断结果
+  // readSessionMessages walks the branch from leaf: the first two are kept, the rest no longer participate
+  assert.deepEqual((await readSessionMessages(810)).map((m) => m.content), ["First message", "Reply one"]);
+  // The detail contract reflects the truncation result in sync
   const detail = await getCoachSessionDetail("desktop-local", 810);
   assert.equal(detail.messages.length, 2);
 
-  // 后续发送仍然可用：appendMessage 沿新 leaf 组链，历史保持单线
+  // Subsequent sends still work: appendMessage chains along the new leaf, history stays linear
   const reopened = await ensureSession(810);
   await reopened.appendMessage({
     role: "user",
-    content: [{ type: "text", text: "编辑后的第一条" }],
+    content: [{ type: "text", text: "Edited first message" }],
     timestamp: Date.now(),
   });
   const afterResend = await readSessionMessages(810);
-  assert.deepEqual(afterResend.map((m) => m.content), ["第一条", "回复一", "编辑后的第一条"]);
+  assert.deepEqual(afterResend.map((m) => m.content), ["First message", "Reply one", "Edited first message"]);
 });
 
 test("truncate to zero empties the conversation and accepts a fresh thread", async () => {
@@ -98,21 +98,21 @@ test("truncate to zero empties the conversation and accepts a fresh thread", asy
   await truncateSessionFromMessage(811, 0);
   assert.deepEqual(await readSessionMessages(811), []);
   const reopened = await ensureSession(811);
-  await reopened.appendMessage({ role: "user", content: [{ type: "text", text: "重新开始" }], timestamp: Date.now() });
-  assert.deepEqual((await readSessionMessages(811)).map((m) => m.content), ["重新开始"]);
+  await reopened.appendMessage({ role: "user", content: [{ type: "text", text: "restart" }], timestamp: Date.now() });
+  assert.deepEqual((await readSessionMessages(811)).map((m) => m.content), ["restart"]);
 });
 
 test("truncate beyond current length is an idempotent no-op", async () => {
   await seedConversation(812);
   await truncateSessionFromMessage(812, 99);
   assert.equal((await readSessionMessages(812)).length, 6);
-  await truncateSessionFromMessage(813, 0); // 不存在的会话：no-op 而非抛错
+  await truncateSessionFromMessage(813, 0); // Nonexistent session: no-op rather than throwing
 });
 
 test("truncate and UI detail share one visible-message enumeration (interrupted-turn markers)", async () => {
-  // 被停止的回合：assistant 无正文但有工具活动 → UI 合成一条空 stopped 标记。
-  // truncate 的 keepMessages 必须按同一条 UI 列表（含标记）计数；截断点落在
-  // 标记上时，产生标记的空 assistant 原料必须保留，否则标记消失。
+  // Stopped turn: assistant has no body but has tool activity → UI synthesizes an empty stopped marker.
+  // truncate's keepMessages must count against the same UI list (including markers); when the cut point lands
+  // on a marker, the empty assistant raw entry that produces it must be kept, otherwise the marker disappears.
   const threadId = 815;
   const session = await ensureSession(threadId);
   const stamp = Date.now();
@@ -139,9 +139,9 @@ test("truncate and UI detail share one visible-message enumeration (interrupted-
     ["user:u0", "assistant:a0", "user:u1", "assistant:#stopped", "user:u2", "assistant:a2"],
   );
   const detail = await getCoachSessionDetail("desktop-local", threadId);
-  assert.equal(detail.messages.length, ui.length, "detail 第 N 条必须与 UI 枚举第 N 条同源");
+  assert.equal(detail.messages.length, ui.length, "detail entry N must share the same source as UI enumeration entry N");
 
-  // keepMessages 落在标记上：保留前 4 条（含标记），底层空 assistant 原料留下。
+  // keepMessages lands on the marker: keep the first 4 (including the marker); the underlying empty assistant raw entry stays.
   await truncateSessionFromMessage(threadId, 4);
   const afterMarker = await readSessionMessagesForUi(threadId);
   assert.deepEqual(
@@ -159,14 +159,14 @@ test("truncate dropping the marker keeps only the visible prefix", async () => {
   await session.appendMessage({ role: "user", content: [{ type: "text", text: "u0" }], timestamp: stamp });
   await session.appendMessage({
     role: "assistant",
-    content: [{ type: "thinking", thinking: "想了但没输出" }],
+    content: [{ type: "thinking", thinking: "Thought but produced no output" }],
     stopReason: "aborted",
     timestamp: stamp,
   });
   await session.appendMessage({ role: "user", content: [{ type: "text", text: "u1" }], timestamp: stamp });
 
   assert.equal((await readSessionMessagesForUi(threadId)).length, 3);
-  // 保留前 2 条 = [u0, marker]；这里改保留前 1 条，标记随之被丢弃。
+  // Keeping the first 2 = [u0, marker]; here we keep only the first 1, so the marker is dropped with it.
   await truncateSessionFromMessage(threadId, 1);
   assert.deepEqual(
     (await readSessionMessagesForUi(threadId)).map((message) => message.content),
@@ -175,15 +175,15 @@ test("truncate dropping the marker keeps only the visible prefix", async () => {
 });
 
 test("truncate keeps the trailing toolResult of the last retained turn", async () => {
-  // 保留回合末尾的非可见条目（toolResult）属于该回合：截断点必须覆盖到下一
-  // 可见消息前一条，否则会留下「有 toolCall 无 toolResult」的悬空调用。
+  // Non-visible entries (toolResult) at the end of a kept turn belong to that turn: the cut point must extend to just before
+  // the next visible message, otherwise a dangling call with “toolCall but no toolResult” is left behind.
   const threadId = 817;
   const session = await ensureSession(threadId);
   const stamp = Date.now();
   await session.appendMessage({ role: "user", content: [{ type: "text", text: "u0" }], timestamp: stamp });
   await session.appendMessage({
     role: "assistant",
-    content: [{ type: "text", text: "先读一下" }, { type: "toolCall", id: "call-x", name: "read", arguments: {} }],
+    content: [{ type: "text", text: "Let me read it first" }, { type: "toolCall", id: "call-x", name: "read", arguments: {} }],
     stopReason: "toolUse",
     timestamp: stamp,
   });
@@ -191,14 +191,14 @@ test("truncate keeps the trailing toolResult of the last retained turn", async (
     role: "toolResult",
     toolCallId: "call-x",
     toolName: "read",
-    content: [{ type: "text", text: "结果" }],
+    content: [{ type: "text", text: "Result" }],
     isError: false,
     timestamp: stamp,
   });
   await session.appendMessage({ role: "user", content: [{ type: "text", text: "u1" }], timestamp: stamp });
 
   await truncateSessionFromMessage(threadId, 2);
-  // 重新打开会话读取新 leaf（原 session 对象缓存旧分支）。
+  // Reopen the session to read the new leaf (the original session object caches the old branch).
   const reopened = await ensureSession(threadId);
   const branch = await reopened.getBranch();
   assert.equal(branch[branch.length - 1]?.type, "message");
@@ -209,16 +209,16 @@ test("truncate keeps the trailing toolResult of the last retained turn", async (
   );
   assert.deepEqual(
     (await readSessionMessagesForUi(threadId)).map((message) => message.content),
-    // 截断后分支停在「半截话 + toolResult」上（回合没有终稿）：读侧如实补一条
-    // 中断标记（1012 报障修复：回复没说完必须可见），内容为空串。
-    ["u0", "先读一下", ""],
+    // After truncation the branch stops at “partial reply + toolResult” (the turn has no final text): the read side faithfully adds an
+    // interruption marker (fix for report 1012: an unfinished reply must be visible), with empty-string content.
+    ["u0", "Let me read it first", ""],
   );
 });
 
 test("truncateCoachSession route wrapper returns the refreshed detail and enforces contracts", async () => {
   await seedConversation(814);
   const detail = await truncateCoachSession("desktop-local", 814, 4);
-  assert.deepEqual(detail.messages.map((m) => m.content), ["第一条", "回复一", "第二条", "回复二"]);
+  assert.deepEqual(detail.messages.map((m) => m.content), ["First message", "Reply one", "Second message", "Reply two"]);
 
   await assert.rejects(
     () => truncateCoachSession("desktop-local", 814, -1),
@@ -240,8 +240,8 @@ test("POST /v1/sessions/:id/truncate answers 200 with refreshed detail and expli
     const ok = await request(server, "POST", "/v1/sessions/820/truncate", JSON.stringify({ keep_messages: 2 }));
     assert.equal(ok.statusCode, 200);
     assert.deepEqual((ok.json as { messages: Array<{ content: string }> }).messages.map((m) => m.content), [
-      "第一条",
-      "回复一",
+      "First message",
+      "Reply one",
     ]);
 
     const invalidKeep = await request(server, "POST", "/v1/sessions/820/truncate", JSON.stringify({ keep_messages: -2 }));

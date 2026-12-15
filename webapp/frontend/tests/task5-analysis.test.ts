@@ -216,7 +216,7 @@ test("workspace presents the attached training and completion times without inte
     analysis_completed_at: "2026-07-25T06:33:00Z",
   }));
 
-  // 批 3 起展示文案与字典同源断言（文案改词测试不碎）。
+  // From batch 3 on, display copy is asserted against the same dictionary source (copy rewording does not break tests).
   assert.equal(
     presentation?.recordLabel,
     translate("zh-CN", "analysis.record.label", {
@@ -439,7 +439,7 @@ test("workspace presents only known Switching identifiers as natural user text",
     ],
   );
   assert.equal(presentation?.issues[0]?.signal, translate("zh-CN", "analysis.switching.slowBaseline"));
-  assert.equal(presentation?.issues[0]?.priorityReason, "切换耗时");
+  assert.equal(presentation?.issues[0]?.priorityReason, "Transition time");
   assert.deepEqual(presentation?.issues[0]?.metricRefs, ["target_switching.transition_time_ms"]);
   assert.deepEqual(presentation?.issues[0]?.eventRefs, ["event.switch_chain"]);
   assert.equal(presentation?.issues[1]?.signal, translate("zh-CN", "analysis.switching.arrivalBaseline"));
@@ -463,7 +463,7 @@ test("native-only and multimodal visual failure remain honest without erasing na
   assert.equal(presentAnalysisWorkspace(legacyNative)?.input.preview, true);
   assert.equal(presentAnalysisWorkspace(legacyNative)?.video.kind, "native-only");
 
-  // 回放不再按档位否决：input_native 只要后端给出可回放 MP4 就能播。
+  // Replay is no longer vetoed by tier: input_native can play as long as the backend provides a playable MP4.
   const replayableNative = session({ input_mode: "input_native", result: native });
   assert.equal(presentAnalysisWorkspace(replayableNative)?.video.kind, "seekable");
 
@@ -720,7 +720,7 @@ test("diagnosis keeps available metrics descriptive when scenario resolution is 
   );
 });
 
-/** Fixture 直取 diagnosis（v2 类型里 diagnosis 可选；fixture 恒带）。 */
+/** Fixture reads diagnosis directly (diagnosis is optional in v2 types; fixtures always include it). */
 function diagnosisOf(value: AnalysisResultV2) {
   const diagnosis = value.deterministic.diagnosis;
   if (!diagnosis) throw new Error("fixture must carry a diagnosis");
@@ -749,7 +749,7 @@ test("B3: two-stage profile description keys on stable archetype_id, zh label st
   assert.equal(enProfile?.label, "Two-stage profile");
   assert.equal(enProfile?.description, translate("zh-CN", "analysis.profile.twoStageDescription"));
 
-  // 存量中文结果：archetype_id 不是 two_stage 时按 zh label 兜底匹配。
+  // Legacy Chinese results: when archetype_id is not two_stage, fall back to matching by zh label.
   const legacyResult = result();
   diagnosisOf(legacyResult).profile = {
     archetype_id: "decel-wave",
@@ -786,14 +786,14 @@ test("B3: target-relative claim detection is bilingual", () => {
     if (!issues || issues.length === 0) throw new Error("fixture must carry an issue");
     return issues[0];
   };
-  // zh 旧数据：中文关键词命中 → candidateExplanation 换成 signal 展示。
+  // zh legacy data: Chinese keyword hit → candidateExplanation is replaced by signal for display.
   const zh = base();
   issueOf(zh).plain_language_meaning = "落点总是过冲";
   assert.equal(
     presentAnalysisWorkspace(session({ result: zh }))?.issues[0].candidateExplanation,
     translate("zh-CN", "analysis.diagnosis.decelLong"),
   );
-  // B3 en 数据：英文关键词命中。
+  // B3 en data: English keyword hit.
   const en = base();
   issueOf(en).plain_language_meaning = "The crosshair overshoots the target";
   assert.equal(

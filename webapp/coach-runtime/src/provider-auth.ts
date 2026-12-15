@@ -277,13 +277,13 @@ type InternalOperation = {
 type ManagerOptions = {
   loadProviders?: () => Promise<PiAuthProvider[]>;
   terminalRetentionMs?: number;
-  /** 结构化错误日志出口（coach-error.log）；测试注入 spy。 */
+  /** Structured error log sink (coach-error.log); tests inject a spy. */
   writeLog?: (line: string) => void;
 };
 
-// issue#8：login/refresh 的真实失败原因此前被空 catch 吞掉，只能吐固定文案。
-// UI message 受「sanitized terminal failure」契约约束保持固定（不得透出 provider 错误
-// 自由文本），详情走 coach-error.log（报障包自动带出）供诊断。
+// issue#8: the real failure reason for login/refresh used to be swallowed by an empty catch, leaving only a fixed message.
+// The UI message stays fixed under the “sanitized terminal failure” contract (must not expose provider error
+// free text); details go to coach-error.log (automatically included in the bug report bundle) for diagnosis.
 const REDACTED_QUERY_KEYS = "access_token|refresh_token|device_code|code|token|api_key|key|state";
 
 function redactErrorDetail(error: unknown): string {
@@ -596,7 +596,7 @@ export class ProviderAuthOperationManager {
     }
   }
 
-  /** 失败详情（脱敏+截断）落 coach-error.log；UI message 维持固定文案（sanitized 契约）。 */
+  /** Failure details (redacted + truncated) are persisted to coach-error.log; the UI message keeps its fixed text (sanitized contract). */
   private logAuthFailure(operation: InternalOperation, code: "login_failed" | "refresh_failed", error: unknown): void {
     try {
       const detail = redactErrorDetail(error);
@@ -611,7 +611,7 @@ export class ProviderAuthOperationManager {
         })}`,
       );
     } catch {
-      // 日志构造/写出失败不影响终态落定
+      // Failures building/writing the log must not affect settling the terminal state
     }
   }
 

@@ -163,7 +163,7 @@ test("POST /v1/provider-profiles/test rejects an invalid candidate without persi
     const res = await request(server, "POST", "/v1/provider-profiles/test", JSON.stringify({
       kind: "custom_openai_compatible",
       name: "Local Lab",
-      // base_url 缺失 → 候选档不完整，必须 400 且不落库。
+      // Missing base_url → incomplete candidate profile; must return 400 and not persist.
       model_id: "custom-model-a",
       api_key: "draft-key",
     }));
@@ -184,7 +184,7 @@ test("POST /v1/provider-profiles/test reports an unresolvable draft without pers
     }));
     assert.equal(res.statusCode, 200);
     const status = res.json as Record<string, unknown>;
-    // 复用既有投影：干跑失败也以 200 + 状态字段表达。
+    // Reuse the existing projection: a failed dry run is also expressed as 200 + status fields.
     assert.equal(status.status, "model_unavailable");
     assert.equal(status.configured, false);
     assert.equal(status.profile_id, null);
@@ -212,7 +212,7 @@ test("POST /v1/provider-profiles/test verifies a passing draft without persistin
       assert.equal(status.configured, true);
       assert.equal(status.status, "ready");
 
-      // 干跑成功同样零持久化：DATA_ROOT 每个字节保持原样。
+      // A successful dry run likewise persists nothing: every byte of DATA_ROOT stays unchanged.
       assert.deepEqual(dataRootFingerprint(dataRoot), before);
       const listed = await request(server, "GET", "/v1/provider-profiles");
       assert.deepEqual((listed.json as { profiles: unknown[] }).profiles, []);
@@ -247,7 +247,7 @@ test("POST /v1/provider-profiles/test leaves an existing stored profile untouche
       await request(server, "POST", "/v1/provider-profiles/test", body);
     }
 
-    // 已存在档案时干跑也不得改写 active、next_id 或已存 key。
+    // When profiles already exist, a dry run must not rewrite active, next_id, or stored keys either.
     assert.deepEqual(dataRootFingerprint(dataRoot), before);
     const store = loadProviderStore();
     assert.equal(store.profiles.length, 1);
@@ -267,7 +267,7 @@ test("POST /v1/provider-profiles/test probes a model-less custom draft without p
         kind: "custom_openai_compatible",
         name: "Local Lab",
         base_url: baseUrl,
-        // model_id 缺省 → 免模型连通探测（点点 0911 两步式向导）。
+        // model_id omitted → model-free connectivity probe (Diandian 0911 two-step wizard).
         model_id: "",
         api_key: "draft-key",
       }));
@@ -287,7 +287,7 @@ test("POST /v1/provider-profiles/test probes a model-less builtin draft for reac
   await withServer(async (server) => {
     const before = dataRootFingerprint(dataRoot);
     const profilesBefore = loadProviderStore().profiles.length;
-    // 未知 provider → model_unavailable（不发网络请求）。
+    // Unknown provider → model_unavailable (no network request).
     const unknown = await request(server, "POST", "/v1/provider-profiles/test", JSON.stringify({
       kind: "builtin",
       provider_id: "not-a-provider",
@@ -297,7 +297,7 @@ test("POST /v1/provider-profiles/test probes a model-less builtin draft for reac
     assert.equal(unknown.statusCode, 200);
     assert.equal((unknown.json as Record<string, unknown>).status, "model_unavailable");
 
-    // 已知 provider 但没有可用凭据 → connection_failed（同样零持久化）。
+    // Known provider but no usable credentials → connection_failed (also persists nothing).
     const noKey = await request(server, "POST", "/v1/provider-profiles/test", JSON.stringify({
       kind: "builtin",
       provider_id: "opencode-go",
@@ -318,7 +318,7 @@ test("POST /v1/provider-profiles/test probes an unreachable custom endpoint as c
     const res = await request(server, "POST", "/v1/provider-profiles/test", JSON.stringify({
       kind: "custom_openai_compatible",
       name: "Local Lab",
-      // 端口 1 无监听，连接立即被拒；两种协议都失败才判失败。
+      // Nothing listens on port 1, so the connection is refused immediately; it fails only if both protocols fail.
       base_url: "http://127.0.0.1:1/v1",
       model_id: "",
       api_key: "draft-key",

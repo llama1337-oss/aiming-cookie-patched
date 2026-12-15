@@ -1,22 +1,22 @@
 /**
- * 刷新/重启后的「在途 run」复接钉扎（0919 P2 缺陷）。
+ * Pinning of the "in-flight run" for re-attach after refresh/restart (0919 P2 defect).
  *
- * 缺陷现象：发送消息后刷新页面（停止按钮刚出现的窗口内），run 彻底从界面
- * 消失（无停止按钮、无流式、无"生成中"提示），而服务端回合照常跑完、回复
- * 已落库——用户必须切走再切回才能看到回复，体感"石沉大海"。
+ * Symptom: refreshing the page after sending a message (within the window where the stop button has just appeared) makes the run
+ * vanish from the UI entirely (no stop button, no streaming, no "generating" hint), while the server-side turn finishes normally and the reply
+ * is persisted. The user has to switch away and back to see the reply; it feels like the message "sank without a trace".
  *
- * 根因：run 状态只活在 CoachPanel 内存里，刷新后无人知道本会话还有 in-flight
- * 的 agent-run，SSE 不续订、终态无人收敛（连落库消息都没人拉）。
- * 这里把「会话 → 在途 run_ref」钉在 localStorage：受理发送时落盘，回合终态
- * 时清除；页面加载/会话绑定时回读，以 GET /v1/agent-runs/:ref 复接。
+ * Root cause: run state lives only in CoachPanel memory, so after a refresh nobody knows this session still has an in-flight
+ * agent-run; SSE is not resubscribed and the terminal state is never reconciled (not even the persisted messages get fetched).
+ * Here we pin "session -> in-flight run_ref" in localStorage: write it when a send is accepted, clear it when the turn reaches
+ * a terminal state; read it back on page load/session binding and re-attach via GET /v1/agent-runs/:ref.
  *
- * 纯逻辑无 React 依赖（与 composer.ts 草稿信封同款），node:test 直测。
- * 持久化是增强不是功能依赖：存储不可用/数据损坏一律静默降级为"无钉扎"。
+ * Pure logic with no React dependency (same style as the draft envelope in composer.ts), tested directly with node:test.
+ * Persistence is an enhancement, not a functional dependency: unavailable storage/corrupt data always silently degrades to "no pin".
  */
 
-/** localStorage 键：{ sessionId, runRef, pinnedAt } 数组，最新在后。 */
+/** localStorage key: array of { sessionId, runRef, pinnedAt }, newest last. */
 export const ACTIVE_RUN_STORAGE_KEY = "aiming-cookie.coach-active-runs";
-/** 钉扎条数上限：只有"最近活跃过的少数会话"可能被刷新复接，防止无界增长。 */
+/** Max number of pins: only "a few recently active sessions" can be re-attached after refresh; prevents unbounded growth. */
 const ACTIVE_RUN_PINS_MAX = 8;
 
 export interface ActiveRunPin {
@@ -43,7 +43,7 @@ function isActiveRunPin(value: unknown): value is ActiveRunPin {
     && typeof candidate.pinnedAt === "number";
 }
 
-/** 读取全部钉扎；损坏数据按空处理（单条损坏不牵连其余条目）。 */
+/** Read all pins; corrupt data is treated as empty (one corrupt entry does not affect the others). */
 export function readActiveRunPins(storage: Storage | null | undefined): ActiveRunPin[] {
   if (!storageAvailable(storage)) return [];
   let raw: string | null;
@@ -69,11 +69,11 @@ function writeActiveRunPins(storage: Storage, pins: ActiveRunPin[]): void {
     }
     storage.setItem(ACTIVE_RUN_STORAGE_KEY, JSON.stringify(pins.slice(-ACTIVE_RUN_PINS_MAX)));
   } catch {
-    // 配额满/隐私模式等写失败必须静默：持久化是增强不是功能依赖。
+    // Write failures (quota full, private mode, etc.) must be silent: persistence is an enhancement, not a functional dependency.
   }
 }
 
-/** 本会话当前钉扎的在途 run_ref；无钉扎返回 null。 */
+/** The in-flight run_ref currently pinned for this session; returns null if none. */
 export function activeRunRefForSession(storage: Storage | null | undefined, sessionId: number): string | null {
   if (!Number.isInteger(sessionId) || sessionId <= 0) return null;
   const pins = readActiveRunPins(storage);
@@ -84,7 +84,7 @@ export function activeRunRefForSession(storage: Storage | null | undefined, sess
   return null;
 }
 
-/** 落一条钉扎（同会话覆盖旧值，最新的排到末尾）。 */
+/** Write a pin (overwrites the old value for the same session; the newest goes to the end). */
 export function pinActiveRunRef(
   storage: Storage | null | undefined,
   sessionId: number,
@@ -98,7 +98,7 @@ export function pinActiveRunRef(
   writeActiveRunPins(storage, [...kept, { sessionId, runRef, pinnedAt: now }]);
 }
 
-/** 解除某会话的钉扎（回合终态、run 已丢失等）。 */
+/** Remove a session's pin (turn reached terminal state, run lost, etc.). */
 export function clearActiveRunRef(storage: Storage | null | undefined, sessionId: number): void {
   if (!storageAvailable(storage)) return;
   writeActiveRunPins(storage, readActiveRunPins(storage).filter((pin) => pin.sessionId !== sessionId));

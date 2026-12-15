@@ -4,9 +4,9 @@ import { test } from "node:test";
 import { describeEncoderPath } from "./encoder-path-label";
 import { translate } from "./i18n/core";
 
-// 性能栏编码路径映射合同：序列化值来自 window_capture.rs 的 HardwareEncoderPath
-// （serde camelCase）。硬件两档 → 正常文案，软件回退 → 警示文案，null → 未在
-// 录制占位；未知新枚举值原样透出，不编造解释、不崩。
+// Performance panel encoder-path mapping contract: serialized values come from HardwareEncoderPath in window_capture.rs
+// (serde camelCase). Both hardware tiers -> normal copy, software fallback -> warning copy, null -> not
+// recording placeholder; unknown new enum values pass through as-is, no invented explanation, no crash.
 
 test("both hardware encoder paths map to the same low-overhead label with ok tone", () => {
   for (const value of ["mediaFoundationHardwareH264", "mediaFoundationHardwareAdapterLuidH264"]) {
@@ -14,7 +14,7 @@ test("both hardware encoder paths map to the same low-overhead label with ok ton
     assert.equal(display.tone, "ok");
     assert.equal(display.key, "settings.performance.encoderHardware");
     assert.equal(display.raw, null);
-    assert.equal(translate("zh-CN", display.key), "硬件编码（省资源）");
+    assert.equal(translate("zh-CN", display.key), "Hardware encoding (low overhead)");
     assert.notEqual(translate("en-US", display.key), display.key);
   }
 });
@@ -24,7 +24,7 @@ test("software fallback maps to the warning label with warning tone", () => {
   assert.equal(display.tone, "warning");
   assert.equal(display.key, "settings.performance.encoderSoftware");
   assert.equal(display.raw, null);
-  assert.equal(translate("zh-CN", display.key), "软件编码（CPU 占用较高，游戏时可能卡顿）");
+  assert.equal(translate("zh-CN", display.key), "Software encoding (high CPU usage, may stutter games)");
   assert.notEqual(translate("en-US", display.key), display.key);
 });
 
@@ -34,7 +34,7 @@ test("null or undefined encoder path means not recording (placeholder, neutral t
     assert.equal(display.tone, "idle");
     assert.equal(display.key, "settings.performance.notRecording");
     assert.equal(display.raw, null);
-    assert.equal(translate("zh-CN", display.key), "未在录制");
+    assert.equal(translate("zh-CN", display.key), "Not recording");
   }
 });
 

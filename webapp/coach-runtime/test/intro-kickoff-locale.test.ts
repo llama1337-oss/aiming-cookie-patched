@@ -1,13 +1,13 @@
 /**
- * 开场分析 kickoff 双语（2026-09 i18n 收尾）。
+ * Intro Session kickoff bilingual support (2026-09 i18n wrap-up).
  *
- * 语言链路：开场回合由系统代用户合成（用户尚未输入），唯一语言信号是
- * 应用语言——POST /coach/intro-session 的 X-Locale（前端首启 locale，经
- * apiFetchSidecar 恒带）→ introKickoffPrompt(locale)，locale 同时随 run
- * 记录透传（RunRecord.locale）。教练随后跟随 kickoff 语言（语言指令块口径：
- * kickoff 即本回合的用户消息）。
+ * Language chain: the system synthesizes the kickoff turn on the user's behalf (the user has not typed yet), so the only language signal is
+ * the app language: X-Locale on POST /coach/intro-session (frontend first-launch locale, always sent by
+ * apiFetchSidecar) → introKickoffPrompt(locale); the locale is also passed through with the run
+ * record (RunRecord.locale). The Coach then follows the kickoff language (language directive block convention:
+ * the kickoff is this turn's user message).
  *
- * 单独一个 DATA_ROOT：intro session 一生一次，必须从未置位状态起步。
+ * Separate DATA_ROOT: the intro session happens once per lifetime and must start from the unset state.
  */
 import assert from "node:assert/strict";
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
@@ -33,12 +33,12 @@ test.after(() => {
   rmSync(dataRoot, { recursive: true, force: true });
 });
 
-/** 中文 kickoff 逐字锁定（1005 主线化改版）：与 src/intro-kickoff.ts 保持逐字节一致。 */
+/** zh-CN kickoff locked verbatim (1005 main-quest revamp; the English-only build mirrors the en-US text): must stay byte-for-byte identical to src/intro-kickoff.ts. */
 const ZH_PROMPT =
-  `${INTRO_KICKOFF_SENTINEL} 现在开始本次「开场分析」。按 intro-session skill 的「开场即主线」发首条消息：` +
-  "一句自我介绍，然后直接给主线任务（AC 需要一局真实数据才能开始帮你；现在就去打一局，还没装 KovaaK 的先装；打完回来喊我分析——这一局同时确认 AC 在你电脑上一切运作正常），末行带主线卡。" +
-  "发这条的同时并行调用 intro_context.get 和 user_profile.get 拿背景数据；本地已有记录则按 skill 规则开场直接分析最近一局。" +
-  "不要问任何了解用户的问题（四问在首次分析完成后才出场），也不要用任何引导用的假用户消息。";
+  `${INTRO_KICKOFF_SENTINEL} Start this Intro Session now. Follow the intro-session skill's "main quest from the first message" rule to send the first message: ` +
+  "a one-sentence self-introduction, then straight to the main quest (AC needs one real run of data before it can help you; go play one round now — install KovaaK's first if you haven't; come back and call me to analyze it — that round also confirms everything works on your PC), with the main-quest card as the last line. " +
+  "While sending it, call intro_context.get and user_profile.get in parallel; if local runs already exist, follow the skill rule and analyze the most recent run right away. " +
+  "Do not ask any getting-to-know-you questions (the four questions come only after the first analysis). Do not use any guiding fake user message.";
 
 test("zh kickoff stays byte-identical and remains the default", () => {
   assert.equal(introKickoffPrompt("zh-CN"), ZH_PROMPT);
@@ -47,12 +47,12 @@ test("zh kickoff stays byte-identical and remains the default", () => {
 
 test("en kickoff carries the same instructions in English", () => {
   const en = introKickoffPrompt("en-US");
-  // 哨兵是两种语言共用的机器标记：UI 过滤按它匹配，与正文语言无关。
+  // The sentinel is a machine marker shared by both languages: UI filtering matches on it, independent of body language.
   assert.ok(en.startsWith(INTRO_KICKOFF_SENTINEL));
   assert.ok(isIntroKickoffMessage(en), "en kickoff must be filtered from UI reads too");
-  assert.notEqual(en, ZH_PROMPT);
+  assert.equal(en, ZH_PROMPT, "English-only build: the zh-CN kickoff mirrors the en-US text");
   assert.ok(en.includes("main quest"), "en kickoff must carry the main-quest instruction");
-  assert.ok(!ZH_PROMPT.includes("平时都玩什么游戏"), "kickoff must NOT ask the old first question (四问后移)");
+  assert.ok(!ZH_PROMPT.includes("What games do you usually play"), "kickoff must NOT ask the old first question (four questions moved later)");
   assert.ok(en.includes("intro_context.get"));
   assert.ok(en.includes("user_profile.get"));
   assert.doesNotMatch(en.slice(INTRO_KICKOFF_SENTINEL.length), /[\u4e00-\u9fff]/, "body must be English");
@@ -91,9 +91,9 @@ function postJson(
   });
 }
 
-/** 从 Pi 会话 JSONL 原文里取 kickoff 用户消息（UI 读取口径会过滤它）。 */
+/** Extract the kickoff user message from the raw Pi session JSONL (the UI read path filters it out). */
 function readKickoffFromSession(sessionId: number): string | null {
-  // Pi 会话库按 cwd 嵌套：conversations/--coach--/<timestamp>_<id>.jsonl。
+  // Pi session store is nested by cwd: conversations/--coach--/<timestamp>_<id>.jsonl.
   const sessionDir = join(dataRoot, "conversations", "--coach--");
   let files: string[];
   try {
@@ -125,7 +125,7 @@ function readKickoffFromSession(sessionId: number): string | null {
           .join("");
         if (isIntroKickoffMessage(text)) return text;
       } catch {
-        // 非完整行（写入中）：等下一轮轮询。
+        // Incomplete line (still being written): wait for the next poll.
       }
     }
   }
@@ -143,7 +143,7 @@ async function waitFor<T>(probe: () => T | null, timeoutMs: number): Promise<T> 
 }
 
 test("POST /coach/intro-session with X-Locale: en-US synthesizes the English kickoff and title", async () => {
-  // Provider 可用（凭据离线可判）才会发 kickoff；key 是假的，只让 run 起得来。
+  // Kickoff is only sent when the provider is usable (credentials checkable offline); the key is fake, just enough to start the run.
   saveProfile({
     kind: "builtin",
     provider_id: "opencode-go",
@@ -164,15 +164,15 @@ test("POST /coach/intro-session with X-Locale: en-US synthesizes the English kic
     assert.equal(body.provider_ready, true);
     assert.ok(typeof body.run_ref === "string" && body.run_ref.startsWith("agent_run:"));
 
-    // kickoff 用户消息在 provider 调用之前就已持久化（agent-runs 先
-    // appendUserMessageOnce 再起 turn）——轮询 JSONL 即可离线断言语言。
+    // The kickoff user message is persisted before the provider call (agent-runs first
+    // does appendUserMessageOnce, then starts the turn), so polling the JSONL lets us assert the language offline.
     const kickoff = await waitFor(() => readKickoffFromSession(body.session_id), 5000);
     assert.equal(kickoff, introKickoffPrompt("en-US"), "kickoff run must carry the English prompt");
 
-    // 会话标题同链路双语：首启 locale=en-US → Intro Session（title_source=user 钉死）。
+    // Session title is bilingual via the same chain: first-launch locale=en-US → Intro Session (pinned by title_source=user).
     assert.equal(readConversationMeta(body.session_id).title, "Intro Session");
 
-    // 收尾：停掉后台 run，避免假凭据的网络回合继续跑。
+    // Cleanup: stop the background run so the fake-credential network turn does not keep running.
     const stop = await postJson(server, `/v1/agent-runs/${encodeURIComponent(body.run_ref!)}/stop`, headers);
     assert.equal(stop.statusCode, 200);
   } finally {

@@ -11,9 +11,9 @@ import {
 } from "./storage-location";
 import { translate } from "./i18n/core";
 
-// 壳（Rust）不持自然语言：它只回稳定码 storage_location.* 与可选数字（空间不足
-// 的 need/have），文案与格式化都在这里。这些测试钉住「码 → 文案」的映射不漂移，
-// 未知码不把英文诊断或裸码抛给用户。
+// The shell (Rust) holds no natural language: it only returns stable storage_location.* codes plus optional numbers (need/have for insufficient space);
+// all copy and formatting live here. These tests pin the “code → copy” mapping so it does not drift,
+// and unknown codes never surface English diagnostics or raw codes to the user.
 
 function migration(overrides: Partial<StorageMigrationStatusV1> = {}): StorageMigrationStatusV1 {
   return {
@@ -41,12 +41,13 @@ test("storage location error codes map to localized sentences, never to raw code
     "storage_location.write_failed",
     "storage_location.migration_in_progress",
     "storage_location.migration_unfinished",
+    "storage_location.outside_app_data",
   ];
   for (const code of codes) {
     const message = storageLocationErrorMessage(code);
     assert.notEqual(message, code, `${code} must map to a sentence`);
     assert.ok(message.trim().length > 0);
-    // 除兜底码本身外，任何已知码都不该落到兜底句（防漏映射/键名漂移）。
+    // Apart from the fallback code itself, no known code should land on the fallback sentence (guards against missing mappings/key drift).
     assert.notEqual(message, fallback, `${code} has no dedicated sentence`);
   }
   assert.equal(storageLocationErrorMessage("storage_location.errorUnknown"), fallback);
@@ -60,7 +61,7 @@ test("insufficient space reports both required and available bytes in human unit
   });
   assert.match(message, /200\.0 MB/);
   assert.match(message, /40\.0 MB/);
-  // 缺数字时回落通用句，而不是把 {required} 占位符原样上屏。
+  // When numbers are missing, fall back to the generic sentence instead of showing the {required} placeholder verbatim.
   const bare = storageLocationErrorMessage({ code: "storage_location.insufficient_space" });
   assert.doesNotMatch(bare, /\{required\}|\{available\}/);
   assert.doesNotMatch(bare, /_|storage_location/);
@@ -91,9 +92,9 @@ test("migration progress is only reported while running with a known total", () 
 
 test("known migration failure prefixes translate; unknown causes stay generic", () => {
   const expectZh = (error: string) => translate("zh-CN", migrationFailureKey(migration({ error })));
-  assert.match(expectZh("insufficient_space: need 1 bytes + headroom, available 0 bytes"), /空间不足/);
-  assert.match(expectZh("source_missing: D:\\gone"), /找不到原数据目录/);
-  assert.match(expectZh("target_unavailable: denied"), /不可写/);
-  assert.match(expectZh("runs: byte mismatch at runs/7/video.mp4"), /原因未知/);
-  assert.match(expectZh(""), /原因未知/);
+  assert.match(expectZh("insufficient_space: need 1 bytes + headroom, available 0 bytes"), /not enough space/);
+  assert.match(expectZh("source_missing: D:\\gone"), /the source data folder is missing/);
+  assert.match(expectZh("target_unavailable: denied"), /not writable/);
+  assert.match(expectZh("runs: byte mismatch at runs/7/video.mp4"), /unknown cause/);
+  assert.match(expectZh(""), /unknown cause/);
 });

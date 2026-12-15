@@ -8,7 +8,7 @@ import { Button, ErrorState } from "@/ui/primitives";
 export default function PageError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
   const t = useT();
   useEffect(() => {
-    // Next 约定：记录错误与栈，方便用户截图报障。
+    // Next convention: log the error and stack so users can screenshot it when reporting issues.
     console.error(error);
   }, [error]);
 

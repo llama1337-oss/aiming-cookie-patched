@@ -51,18 +51,18 @@ function registry(): EvidenceKeyRegistry {
 
 type LoadedArtifact = { artifact: AnyDict; analysisRef: string; derivedArtifact: AnyDict };
 
-// ── Artifact / catalog 缓存（性能审计 TS-2）─────────────────────────────
-// 同一回合内对同一 analysis 常连发多条命令，此前每条都同步重读+重解析整个
-// evidence.json，表目录还各自 structuredClone 重建（可达数百 KB/条），阻塞
-// 流式 partial 帧下发。按 (analysisId → mtimeMs+size) 进程内缓存解析结果；
-// 文件被后端重写时 stat 变化自然失效。表目录按 artifact 对象身份（WeakMap）
-// 只构建一次，随缓存淘汰一并回收。
+// ── Artifact / catalog cache (performance audit TS-2) ─────────────────────────────
+// Within one turn, multiple commands are often fired against the same analysis; previously each one synchronously re-read and re-parsed the whole
+// evidence.json, and the table catalog was also rebuilt via structuredClone each time (up to several hundred KB per command), blocking
+// delivery of streaming partial frames. Parsed results are cached in-process by (analysisId → mtimeMs+size);
+// when the backend rewrites the file, the stat change naturally invalidates it. The table catalog is keyed by artifact object identity (WeakMap)
+// and built only once, reclaimed together with cache eviction.
 const ARTIFACT_CACHE_LIMIT = 8;
 type ArtifactCacheEntry = { mtimeMs: number; size: number; artifact: AnyDict };
 const artifactCache = new Map<string, ArtifactCacheEntry>();
 const catalogCache = new WeakMap<object, ReturnType<typeof buildProcessedEventTableCatalog>>();
 
-/** 表目录按 artifact 身份缓存：同一解析结果的多条命令共享一次构建。 */
+/** Table catalog cached by artifact identity: multiple commands on the same parse result share one build. */
 export function cachedProcessedTableCatalog(artifact: AnyDict): ReturnType<typeof buildProcessedEventTableCatalog> {
   const hit = catalogCache.get(artifact);
   if (hit) return hit;
@@ -80,14 +80,14 @@ export function loadArtifact(analysisRef: string, _ownerId: string): LoadedArtif
   const artifactPath = join(getAnalysesDir(), analysisId, "evidence.json");
   if (!existsSync(artifactPath)) return null;
 
-  // (mtimeMs, size) 未变即复用上次解析结果：同回合成串命令零重复 IO；后端
-  // 重写文件时 stat 变化自然失效。stat 失败用哨兵值（0,0）＝缓存永不命中。
+  // If (mtimeMs, size) is unchanged, reuse the last parse result: chained commands in one turn incur zero repeated IO; when the backend
+  // rewrites the file, the stat change naturally invalidates it. On stat failure use a sentinel (0,0) = cache never hits.
   let stat: { mtimeMs: number; size: number } = { mtimeMs: 0, size: 0 };
   try {
     const info = statSync(artifactPath);
     stat = { mtimeMs: info.mtimeMs, size: info.size };
   } catch {
-    // 按「缓存不命中」处理，走重读兜底。
+    // Treat as a “cache miss” and fall back to re-reading.
   }
   const cached = artifactCache.get(analysisId);
   let artifact: AnyDict;
@@ -98,7 +98,7 @@ export function loadArtifact(analysisRef: string, _ownerId: string): LoadedArtif
     if (parsed === null) return null;
     artifact = parsed;
     artifactCache.set(analysisId, { ...stat, artifact });
-    // 进程生命周期上限（审计「进程生命周期视角」主题）：超限淘汰最早入队项。
+    // Process-lifetime cap (audit theme “process lifetime perspective”): when exceeded, evict the earliest-enqueued entry.
     if (artifactCache.size > ARTIFACT_CACHE_LIMIT) {
       const oldest = artifactCache.keys().next().value;
       if (oldest !== undefined && oldest !== analysisId) artifactCache.delete(oldest);
@@ -118,7 +118,7 @@ export function loadArtifact(analysisRef: string, _ownerId: string): LoadedArtif
   return { artifact, analysisRef, derivedArtifact };
 }
 
-/** 读+解析 evidence.json；不存在/损坏回 null（与原直读路径语义一致）。 */
+/** Read + parse evidence.json; return null if missing/corrupt (same semantics as the original direct-read path). */
 function parseArtifactFile(artifactPath: string): AnyDict | null {
   try {
     return JSON.parse(readFileSync(artifactPath, "utf-8")) as AnyDict;
@@ -166,9 +166,9 @@ export function buildAnalysisBrief(
     if (compactSegments.length > 0) {
       brief.evidence_segments = compactSegments.slice(0, 24);
       brief.video_time_note =
-        "relative_start_ms/relative_end_ms 是视频播放时间（从 0 开始）。" +
-        "你没有视频帧读取能力，只能说'在这个时间段请重点观察什么'，" +
-        "不能说'我看到画面里……'。";
+        "relative_start_ms/relative_end_ms are video playback times (starting from 0). " +
+        "You cannot read video frames; you may only say 'during this time range, focus on observing X', " +
+        "and must not say 'I see in the footage...'.";
     }
   }
 
@@ -575,7 +575,7 @@ function aggregateGroups(
 // ── Processed table events ──
 
 function processedTableEvents(artifact: AnyDict, tableRef: string): [AnyDict, AnyDict[]] {
-  // TS-2：表目录按 artifact 身份缓存（每条命令不再各自 structuredClone 重建）。
+  // TS-2: table catalog cached by artifact identity (commands no longer each rebuild via structuredClone).
   const tables = cachedProcessedTableCatalog(artifact);
   const table = tables.find((t) => t.table_ref === tableRef);
   if (!table) throw new Error("table not found");
@@ -790,7 +790,7 @@ function cmdRunFacts(ctx: EvidenceCtx, params: AnyDict): NativeResult {
   const { artifact, analysisRef: ref } = requireArtifact(ctx, analysisRef);
   let facts = artifact.canonical_run_facts;
   if (!facts || typeof facts !== "object") {
-    return evidenceFailed("facts_unavailable", "CanonicalRunFacts 不可用");
+    return evidenceFailed("facts_unavailable", "CanonicalRunFacts unavailable");
   }
   const requested = params.sections ?? "all";
   if (requested !== "all") {
@@ -1247,7 +1247,7 @@ function cmdEvidenceCompare(ctx: EvidenceCtx, params: AnyDict): NativeResult {
       try {
         segment = findSegment(artifact, ref);
       } catch {
-        return evidenceFailed("not_found", "EvidenceSegment 不存在");
+        return evidenceFailed("not_found", "EvidenceSegment not found");
       }
     }
 
@@ -1266,7 +1266,7 @@ function cmdEvidenceCompare(ctx: EvidenceCtx, params: AnyDict): NativeResult {
         .filter((m: AnyDict) => metricKeys.includes(m.metric_key))
         .map(safeMetric);
     } else {
-      // TS-2：表目录按 artifact 身份缓存（对比路径与查询路径共享一次构建）。
+      // TS-2: table catalog cached by artifact identity (comparison and query paths share one build).
       const processedTables = cachedProcessedTableCatalog(artifact);
 
       if (comparisonScope === "segment" && processedTables.length === 0) {

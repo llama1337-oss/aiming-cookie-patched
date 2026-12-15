@@ -26,8 +26,8 @@ export function PageHeading({
   );
 }
 
-// i18n 批 2：与 history.status.* 同码同值的条目共用键（字典是单一事实源），
-// 仅「部分可用 / 已对齐」两值无既有键，落在 analysis.evidence.* 下。
+// i18n batch 2: entries with the same code and value as history.status.* share keys (the dictionary is the single source of truth),
+// only the two values “partially usable / aligned” have no existing key; they live under analysis.evidence.*.
 const EVIDENCE_KEYS: Record<string, MessageKey> = {
   available: "history.status.available",
   attached: "history.status.attached",
@@ -70,7 +70,7 @@ export function PreviewBadge() {
   return <Badge className="task3-preview-badge">{t("analysis.badge.preview")}</Badge>;
 }
 
-// 三种分析模式与 contracts 的 analysis.input.* 同词，共用键；未知模式单独落键。
+// The three analysis modes use the same words as analysis.input.* in contracts and share keys; unknown modes get their own key.
 const MODE_LABEL_KEYS: Record<string, MessageKey> = {
   multimodal: "analysis.input.multimodal",
   input_native: "analysis.input.native",

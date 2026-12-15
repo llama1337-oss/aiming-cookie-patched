@@ -145,7 +145,7 @@ test("history labels retain display data without turning refs into user copy", (
   const item = analysis({
     training_at: "2026-07-25T00:00:00Z",
     analysis_completed_at: "2026-07-25T00:01:00Z",
-    presentation_label: "1wall6targets | 训练：2026-07-25T00:00:00Z | 分析：2026-07-25T00:01:00Z",
+    presentation_label: "1wall6targets | Training: 2026-07-25T00:00:00Z | Analysis: 2026-07-25T00:01:00Z",
   });
   assert.doesNotMatch(item.presentation_label ?? "", /run:1|analysis:9/);
   assert.equal(item.training_at, "2026-07-25T00:00:00Z");

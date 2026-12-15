@@ -92,7 +92,7 @@ export class AgentRunError extends Error {
   }
 }
 
-const INVALID_ENCODING_USER_MESSAGE = "输入内容包含异常字符（疑似输入法故障），请重新输入";
+const INVALID_ENCODING_USER_MESSAGE = "Input contains invalid characters (possibly an input method glitch). Please try again.";
 
 function countReplacementChars(text: string): number {
   let count = 0;
@@ -412,7 +412,7 @@ async function runAgentTurn(
     }
 
     if (response.ok) {
-      const reply = response.reply ?? "(本次未能生成回复)";
+      const reply = response.reply ?? "(No reply could be generated this time)";
       const redactedReply = redactRuntimeSecrets(reply, secrets);
 
 

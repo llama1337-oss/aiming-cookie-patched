@@ -164,16 +164,16 @@ test("POST /v1/provider-profiles keeps the user display name for builtin profile
     await clearProfiles(server);
     const created = await request(server, "POST", "/v1/provider-profiles", JSON.stringify({
       kind: "builtin",
-      name: "我的 DeepSeek",
+      name: "My DeepSeek",
       provider_id: "opencode-go",
       model_id: "deepseek-v4-flash",
     }));
     assert.equal(created.statusCode, 201);
-    assert.equal((created.json as Record<string, unknown>).name, "我的 DeepSeek");
+    assert.equal((created.json as Record<string, unknown>).name, "My DeepSeek");
     const stored = findStoredProfile(loadProviderStore(), (created.json as { id: number }).id);
     assert.ok(stored);
     if (stored.kind !== "builtin") assert.fail("expected a builtin profile");
-    assert.equal(stored.name, "我的 DeepSeek");
+    assert.equal(stored.name, "My DeepSeek");
 
     const unnamed = await request(server, "POST", "/v1/provider-profiles", BUILTIN_BODY);
     assert.equal(unnamed.statusCode, 201);
@@ -186,7 +186,7 @@ test("PUT /v1/provider-profiles/{id} without a name keeps the stored builtin dis
     await clearProfiles(server);
     const created = await createProfile(server, {
       kind: "builtin",
-      name: "我的 DeepSeek",
+      name: "My DeepSeek",
       provider_id: "opencode-go",
       model_id: "deepseek-v4-flash",
       api_key: "sk-live-key",
@@ -197,7 +197,7 @@ test("PUT /v1/provider-profiles/{id} without a name keeps the stored builtin dis
       model_id: "deepseek-v4-pro",
     }));
     assert.equal(updated.statusCode, 200);
-    assert.equal((updated.json as Record<string, unknown>).name, "我的 DeepSeek");
+    assert.equal((updated.json as Record<string, unknown>).name, "My DeepSeek");
   });
 });
 
@@ -320,7 +320,7 @@ test("PUT /v1/provider-profiles/{id} rejects a builtin model outside the current
     assert.equal(updated.statusCode, 400);
     assert.equal(
       (updated.json as { detail: string }).detail,
-      "所选模型不可用，请选择当前 Provider 目录中的模型",
+      "The selected model is unavailable. Choose a model from the current Provider catalog",
     );
     assert.equal(loadProfile()?.model_id, "deepseek-v4-flash");
   });
@@ -337,7 +337,7 @@ test("POST /v1/provider-profiles rejects a builtin model outside the current cat
     assert.equal(res.statusCode, 400);
     assert.equal(
       (res.json as { detail: string }).detail,
-      "所选模型不可用，请选择当前 Provider 目录中的模型",
+      "The selected model is unavailable. Choose a model from the current Provider catalog",
     );
     assert.equal(loadProfile(), null);
   });
@@ -359,7 +359,7 @@ test("POST /v1/provider-profiles/model rejects a relay model outside the single-
     assert.equal(res.statusCode, 400);
     assert.equal(
       (res.json as { detail: string }).detail,
-      "所选模型不可用，请选择当前 Provider 目录中的模型",
+      "The selected model is unavailable. Choose a model from the current Provider catalog",
     );
     assert.equal(loadProfile()?.model_id, "deepseek-v4.1-flash");
   });
@@ -580,7 +580,7 @@ test("POST /v1/provider-profiles/custom/models proxies the custom /models endpoi
   });
 });
 
-test("POST /v1/provider-profiles/custom/models with profile_id discovers via the stored credential (点点 09-08)", async () => {
+test("POST /v1/provider-profiles/custom/models with profile_id discovers via the stored credential (Diandian 09-08)", async () => {
   const seen: Array<{ url: string; auth: string | undefined }> = [];
   const realFetch = globalThis.fetch;
   globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
@@ -601,7 +601,7 @@ test("POST /v1/provider-profiles/custom/models with profile_id discovers via the
     await clearProfiles(server);
     const created = await createProfile(server, {
       kind: "custom_openai_compatible",
-      name: "自家中转站",
+      name: "our own relay",
       base_url: "https://relay.example/v1",
       model_id: "relay-model-x",
       api_key: "stored-key",
@@ -712,7 +712,7 @@ test("POST /v1/provider-profiles/model rejects a model outside the provider cata
     await request(server, "POST", "/v1/provider-profiles", BUILTIN_BODY);
     const res = await request(server, "POST", "/v1/provider-profiles/model", MODEL_SWITCH_BODY("not-a-real-model"));
     assert.equal(res.statusCode, 400);
-    assert.equal((res.json as { detail: string }).detail, "所选模型不可用，请选择当前 Provider 目录中的模型");
+    assert.equal((res.json as { detail: string }).detail, "The selected model is unavailable. Choose a model from the current Provider catalog");
     const listed = await request(server, "GET", "/v1/provider-profiles");
     assert.equal((listed.json as { profiles: Array<{ model_id: string }> }).profiles[0].model_id, "deepseek-v4-flash");
   });
@@ -1045,7 +1045,7 @@ function stubCustomModelsFetch(): () => void {
 
 const CUSTOM_BODY = JSON.stringify({
   kind: "custom_openai_compatible",
-  name: "自家中转站",
+  name: "our own relay",
   base_url: "http://127.0.0.1:9/v1",
   model_id: "mock-model-a",
   api_key: "sk-custom",
@@ -1088,7 +1088,7 @@ test("PUT without discovered_models keeps the stored list; rename does not wipe 
     }
     const updated = await request(server, "PUT", `/v1/provider-profiles/${id}`, JSON.stringify({
       kind: "custom_openai_compatible",
-      name: "改名后的中转",
+      name: "Renamed relay",
       base_url: "http://127.0.0.1:9/v2",
       model_id: "mock-model-a",
     }));

@@ -1,21 +1,21 @@
-/* Settings + Coach — 统一使用 app tokens（ui/theme.css） */
+/* Settings + Coach — uniformly uses app tokens (ui/theme.css) */
 
 /* ── Settings page ─────────────────────────────────────────── */
-/* 骨架与教练工作区同款：左栏复用会话列表栏（.task7-session-rail）的宽度 /
-   衬托底色 / 圆角选中态，条目是分区切换按钮（点按只显示对应屏，
-   scroll spy 随锚点长卷一起退役）；右侧永远只有一屏内容。 */
+/* Same skeleton as the Coach workspace: the left rail reuses the session list rail (.task7-session-rail) width /
+   backing color / rounded selected state; entries are section toggle buttons (clicking shows only that screen,
+   scroll spy retired along with the long anchor scroll); the right side always shows exactly one screen. */
 
 .task6-settings-page {
-  /* v6 面板化（0910）：本页即浮起圆角面板（外层 overlay 只做承托底 +
-     4px 空隙），高度填满承托层；内部左栏整高固定、内容列自己滚动
-     （滚动条在面板内），分层只靠色差。 */
+  /* v6 panelization (0910): this page is itself a floating rounded panel (outer overlay only provides the backing +
+     4px gap), height fills the backing layer; inside, the left rail is fixed full-height and the content column scrolls itself
+     (scrollbar inside the panel); layering relies only on color contrast. */
   display: flex;
   align-items: stretch;
   height: 100%;
   overflow: hidden;
   border-radius: var(--radius-lg);
-  /* 0910 四轮：底色改工作区底——导航列融入其中（同左栏一体语言）；
-     0912 拍板：右屏主列升格为独立圆角面板（色差 + 圆角分层，去 border 线）。 */
+  /* 0910 round four: background changed to workspace background — nav column blends in (same unified language as the left rail);
+     0912 decision: right-screen main column promoted to a standalone rounded panel (color contrast + rounded layering, border lines removed). */
   background: var(--surface-container-low);
   color: var(--on-surface);
 }
@@ -28,17 +28,17 @@
   margin: 0 auto var(--space-5);
   color: var(--on-surface);
   font: 600 var(--text-display)/1.25 var(--font-display);
-  /* 兼作窗口拖拽区（顶栏拆除后 0910 拍板的补偿），拖拽不应选中文本。 */
+  /* Doubles as window drag region (compensation decided 0910 after the top bar was removed); dragging should not select text. */
   user-select: none;
 }
 
-/* 左栏（同款断点宽度：264px / 288px，与 .task7-session-rail 一致）。
-   v6 面板化：面板整高固定列（随面板 stretch），不再随内容滚动。 */
+/* Left rail (same breakpoint widths: 264px / 288px, matching .task7-session-rail).
+   v6 panelization: fixed full-height column of the panel (stretches with the panel), no longer scrolls with content. */
 .task6-settings-nav {
   flex: 0 0 288px;
   width: 288px;
   align-self: stretch;
-  /* 0910 四轮：与内容列之间不再用 border 线——内容列圆角子面板自己分层。 */
+  /* 0910 round four: no more border line against the content column — the content column's rounded sub-panel layers itself. */
   background: var(--surface-container-low);
 }
 
@@ -48,7 +48,7 @@
   padding: var(--space-3) var(--space-2) var(--space-4);
 }
 
-/* 与 .task7-session-rail 同款的两档断点宽度。 */
+/* Same two breakpoint widths as .task7-session-rail. */
 @media (max-width: 1359px) and (min-width: 1120px) {
   .task6-settings-nav {
     flex-basis: 264px;
@@ -69,7 +69,7 @@
   gap: var(--space-1);
   margin-bottom: var(--space-3);
   padding-inline: var(--space-1);
-  /* 兼作窗口拖拽区（顶栏拆除后 0910 拍板的补偿），拖拽不应选中文本。 */
+  /* Doubles as window drag region (compensation decided 0910 after the top bar was removed); dragging should not select text. */
   user-select: none;
 }
 
@@ -90,8 +90,8 @@
   background: var(--surface-container);
 }
 
-/* 条目样式同会话列表：ui/600 主行、radius-md、选中态衬一层容器色。
-   条目是切换按钮（不再是锚点）：重置 button 默认呈现以保持原观感。 */
+/* Entry style matches the session list: ui/600 main line, radius-md, selected state backed with container color.
+   Entries are toggle buttons (no longer anchors): reset default button rendering to keep the original look. */
 .task6-settings-nav-link {
   display: block;
   width: 100%;
@@ -105,8 +105,8 @@
   font-weight: 600;
   text-align: start;
   cursor: pointer;
-  /* hover/激活底色过渡（1002 动效审计）：全 app 可点面都走 150ms 色变，
-     导航条目是唯一瞬换的。 */
+  /* hover/active background transition (1002 motion audit): every clickable surface app-wide uses a 150ms color change;
+     nav entries were the only ones switching instantly. */
   transition: background-color var(--duration-fast) var(--ease-out);
 }
 
@@ -125,10 +125,10 @@
   }
 }
 
-/* 主列（0912 拍板）：主列本身就是满铺浅色面板——撑满左栏右侧全部，
-   顶带（窗口拖拽区）是面板内第一行，内容滚动区在其下；与左栏/窗缘
-   保持 4px 缝（承托底透出）。三键常浮在面板右上（窗口 y 4~48），滚动
-   容器从键下缘起，滚动条贴面板右缘（0911 审计 §10.2）。 */
+/* Main column (0912 decision): the main column itself is a full-bleed light panel — fills everything right of the left rail;
+   the top band (window drag region) is the first row inside the panel, the scrolling content area sits below; keeps a
+   4px gap to the left rail/window edge (backing shows through). The three buttons float at the panel's top right (window y 4~48); the scroll
+   container starts at the buttons' bottom edge, scrollbar hugs the panel's right edge (0911 audit §10.2). */
 .task6-settings-main {
   flex: 1;
   min-width: 0;
@@ -143,62 +143,62 @@
 
 .task6-settings-topband {
   flex: none;
-  /* 4px 顶距 + 44px 键高 = 底缘 48px，与历史页顶带（0911 起三键 4px 起）同横带。 */
+  /* 4px top offset + 44px button height = 48px bottom edge, same band as the history page top band (three buttons start at 4px since 0911). */
   height: 48px;
-  /* 透明拖拽带（面板色透出）；底缘 hairline 与内容滚动区分隔。 */
+  /* Transparent drag band (panel color shows through); bottom hairline separates it from the scrolling content area. */
   border-bottom: 1px solid var(--outline-variant);
-  /* 兼作窗口拖拽区（顶栏拆除后 0910 拍板的补偿），拖拽不应选中文本。 */
+  /* Doubles as window drag region (compensation decided 0910 after the top bar was removed); dragging should not select text. */
   user-select: none;
 }
 
 .task6-settings-content {
   flex: 1;
   min-height: 0;
-  /* 0912 拍板：内容列降为面板内全宽透明滚动区（滚动条贴面板右缘）；
-     原圆角子面板语言（底色 / 圆角 / 有界居中 / 4px 缝）由主列承接。 */
+  /* 0912 decision: content column demoted to a full-width transparent scroll area inside the panel (scrollbar hugs panel right edge);
+     the former rounded sub-panel language (background / radius / bounded centering / 4px gap) is taken over by the main column. */
   width: 100%;
   padding: var(--space-5) var(--space-6) var(--space-6);
-  /* 内容列居中：Notice 与各屏 section 统一有界消费宽度（980）。 */
+  /* Content column centered: Notice and each screen's section share a bounded consumed width (980). */
   display: flex;
   flex-direction: column;
   align-items: center;
-  /* v6 面板化：滚动容器在面板内部滚动（滚动条在面板内）。 */
+  /* v6 panelization: the scroll container scrolls inside the panel (scrollbar inside the panel). */
   overflow-y: auto;
 }
 
 .task6-settings-content > * {
   width: 100%;
-  /* 0912 点点拍板：内容往中间集中，不随面板撑开（原 980 几乎满幅）。 */
+  /* 0912 Diandian decision: content concentrates toward the center instead of stretching with the panel (980 was nearly full width). */
   max-width: 760px;
 }
 
-/* 设置页输入框统一升到标准档 36px（点点 0912：紧凑 32px 偏细不好看）。 */
+/* Settings page inputs uniformly raised to the standard 36px size (Diandian 0912: compact 32px looked too thin). */
 .task6-settings-content .ac-field__control {
   height: var(--control-height);
 }
 
-/* 切换屏互斥显示（hidden 属性）：每屏都是当前唯一可见分区，屏与屏之间
-   不再有分区间距；锚点平滑滚动随锚点长卷一起退役。 */
+/* Toggled screens display mutually exclusively (hidden attribute): each screen is the only visible section, so there is
+   no more spacing between sections; anchor smooth scrolling retired along with the long anchor scroll. */
 .task6-settings-section {
   scroll-margin-top: var(--space-4);
 }
 
-/* 屏切换入场桥（1002 动效审计）：hidden 切换是整屏瞬跳——可见屏复用
-   task6-enter（定义于 task6.css，两文件在 layout 全局加载）播 200ms
-   淡入＋上浮；hidden 每次移除时选择器重新命中，动画自动重放。
-   本文件无 fixed 后代，transform 动画无锚定副作用。 */
+/* Screen-switch entrance bridge (1002 motion audit): toggling hidden is an instant whole-screen jump — the visible screen reuses
+   task6-enter (defined in task6.css; both files load globally in layout) to play a 200ms
+   fade-in + rise; each time hidden is removed the selector matches again and the animation replays automatically.
+   This file has no fixed descendants, so the transform animation has no anchoring side effects. */
 .task6-settings-section:not([hidden]) {
   animation: task6-enter var(--duration-surface) var(--ease-out) both;
 }
 
-/* 合并屏（通用 / KovaaK / 高级）内的小节：保留原分区标题层级，
-   小节间距沿用原分区间距 token。 */
+/* Subsections within merged screens (General / KovaaK / Advanced): keep the original section heading hierarchy;
+   subsection spacing reuses the original section spacing token. */
 .task6-settings-subsection + .task6-settings-subsection {
   margin-top: var(--space-6);
 }
 
-/* KovaaK 屏（0912 拍板）：两小节之间加 hairline 分割，上下各留 space-3。
-   只挂在该屏第二小节，不影响通用 / 高级合并屏的节奏。 */
+/* KovaaK screen (0912 decision): hairline divider between the two subsections, space-3 above and below.
+   Attached only to this screen's second subsection, so General / Advanced merged screens keep their rhythm. */
 .task6-settings-subsection.task6-settings-subsection-divided {
   margin-top: var(--space-3);
   padding-top: var(--space-3);
@@ -213,7 +213,7 @@
   flex-wrap: wrap;
 }
 
-/* 0912 点点拍板：全部屏头统一两行式——标题一行、说明小字换行到第二行。 */
+/* 0912 Diandian decision: all screen headers use a two-line layout — title on one line, small description wrapping to the second. */
 .task6-settings-section-header .task6-settings-section-note {
   flex-basis: 100%;
 }
@@ -233,7 +233,7 @@
   font-size: var(--text-caption);
 }
 
-/* ── Provider 主从式：左档案列表 + 右详情（添加走模态向导） ────────── */
+/* ── Provider master-detail: profile list on the left + details on the right (adding goes through a modal wizard) ────────── */
 
 .task6-provider-master {
   display: flex;
@@ -241,7 +241,7 @@
   align-items: flex-start;
 }
 
-/* 列表卡：贴内容的窄卡（0912 线框），内边距同线框 list card 8px。 */
+/* List card: narrow card hugging content (0912 wireframe), padding matches the wireframe list card 8px. */
 .task6-provider-list-card {
   flex: 0 0 190px;
 }
@@ -326,7 +326,7 @@
   align-items: center;
   gap: var(--space-2);
   flex-wrap: wrap;
-  /* 定高（点点 0912：切换档案时头部按钮有无导致内容上下跳）。 */
+  /* Fixed height (Diandian 0912: header buttons appearing/disappearing when switching profiles made content jump). */
   min-height: var(--control-height-compact);
 }
 
@@ -365,26 +365,26 @@
   margin: var(--space-3) 0 0;
 }
 
-/* 连接行等高（点点 0912：builtin 只读文本行与 custom 输入行同高，
-   切换档案时右侧内容不上下跳动）。 */
+/* Connection rows equal height (Diandian 0912: builtin read-only text rows match custom input rows,
+   so right-side content does not jump when switching profiles). */
 .task6-provider-conn-row dd {
   justify-content: center;
   min-height: var(--control-height);
 }
 
-/* 线框 .frow 密度：标签列 96px 定宽、值从标签列同一条左缘起；行 padding
-   上下 ~7px（取最近 token space-2=8px），单行文字行总高 ~34px（12*1.5+16）。 */
+/* Wireframe .frow density: label column fixed at 96px, values start at the same left edge after the label column; row padding
+   ~7px top/bottom (nearest token space-2=8px), single-line text row total height ~34px (12*1.5+16). */
 .task6-provider-conn-row {
   display: flex;
   align-items: center;
   gap: var(--space-3);
   padding: var(--space-2) 0;
-  /* 0911 点点：字段行之间不放横分割线，靠行距分层。 */
+  /* 0911 Diandian: no horizontal dividers between field rows; layering via row spacing. */
   font-size: var(--text-caption);
   line-height: 1.5;
 }
 
-/* 行内输入控件与全设置页同高（36px 标准档）——紧凑覆盖已退役。 */
+/* Inline input controls match the rest of the settings page height (36px standard) — compact override retired. */
 
 .task6-provider-conn-row dt {
   flex: none;
@@ -402,9 +402,9 @@
   color: var(--on-surface);
 }
 
-/* Key 掩码行（0912 线框）：胶囊与输入框同高 36px、拉通整行宽，
-   眼睛固定最右（点点：不管显示还是掩码，位置都不能动）。
-   眼睛=显示/隐藏存档明文 Key；点 Key 文字=进入粘贴编辑。 */
+/* Key mask row (0912 wireframe): pill matches input height 36px and spans the full row width;
+   eye icon fixed at far right (Diandian: its position must not move whether shown or masked).
+   Eye = show/hide the stored plaintext Key; clicking the Key text = enter paste-edit mode. */
 .task6-provider-keymask {
   display: flex;
   align-items: center;
@@ -437,7 +437,7 @@
   cursor: pointer;
 }
 
-/* 显示明文时用正文字色（点点：显示出来的 Key 要读得清）。 */
+/* Use body text color when showing plaintext (Diandian: the revealed Key must be readable). */
 .task6-provider-keymask-text[data-revealed="true"] {
   color: var(--on-surface);
 }
@@ -493,10 +493,10 @@
   cursor: not-allowed;
 }
 
-/* 测活状态行（线框）：状态文字紧跟标签列左对齐（单行省略），「测试连接」
-   按钮同一行行尾（margin-left:auto），不换行、不居中。选择器带
-   .task6-provider-conn-row 前缀压过下方 dd 规则的 column 方向
-   （否则 0-1-0 输给 0-1-1，按钮会掉到下一行居中）。 */
+/* Health check status row (wireframe): status text left-aligned right after the label column (single-line ellipsis), “Test connection”
+   button at the end of the same row (margin-left:auto), no wrapping, no centering. The selector carries the
+   .task6-provider-conn-row prefix to override the column direction from the dd rule below
+   (otherwise 0-1-0 loses to 0-1-1 and the button drops to the next line, centered). */
 .task6-provider-conn-row .task6-provider-liveness {
   flex-direction: row;
   align-items: center;
@@ -521,25 +521,25 @@
 }
 
 .task6-provider-balance {
-  /* 0912 点点：余额数字加大醒目。 */
+  /* 0912 Diandian: larger, more prominent balance number. */
   color: var(--on-surface);
   font: 600 var(--text-title)/1.2 var(--font-display);
 }
 
-/* 内置档 Base URL：禁用输入框兜住几何，但视觉灰化表达不可改。 */
+/* Built-in profile Base URL: disabled input holds the geometry, visually grayed to show it cannot be changed. */
 .task6-provider-conn-row .ac-field__control[disabled],
 .task6-provider-conn-row .ac-field__control[readonly] {
   color: var(--on-surface-variant);
   background: var(--surface-container);
 }
 
-/* 余额读取失败的人话（401=Key 失效 / 站点不可达），行内小红字。 */
+/* Plain-language balance fetch failure (401 = Key invalid / site unreachable), small inline red text. */
 .task6-provider-balance-error {
   color: var(--error);
   font-size: var(--text-caption);
 }
 
-/* 官方档（线框 B 形态）：标题行静态名 + 计费方式下拉。 */
+/* Official profile (wireframe form B): static name in the title row + billing method dropdown. */
 
 .task6-provider-name-plain {
   color: var(--on-surface);
@@ -600,7 +600,7 @@
   font-weight: 600;
 }
 
-/* 官方档套餐卡（会员系统未上线：占位禁用态）。 */
+/* Official profile plan card (membership system not launched: placeholder disabled state). */
 .task6-provider-plan {
   margin-top: var(--space-3);
   padding: var(--space-3) var(--space-4);
@@ -630,13 +630,13 @@
   font-size: var(--text-caption);
 }
 
-/* 会员计划卡里的「管理 / 解绑」链接态（会员系统上线前禁用带提示）。 */
+/* “Manage / Unlink” link state in the membership plan card (disabled with a hint until the membership system launches). */
 .task6-provider-plan-link {
   color: var(--primary);
   cursor: help;
 }
 
-/* 官方档剩余额度卡（占位禁用态）：数值 + 进度条。 */
+/* Official profile remaining quota card (placeholder disabled state): value + progress bar. */
 .task6-provider-quota {
   margin-top: var(--space-3);
   padding: var(--space-3) var(--space-4);
@@ -649,7 +649,7 @@
   opacity: 0.75;
 }
 
-/* 「剩余额度」标签在卡外（0912 线框）：卡内首行是「本月剩余 + 重置于X」。 */
+/* “Remaining quota” label sits outside the card (0912 wireframe): the card's first line is “Remaining this month + resets on X”. */
 .task6-provider-quota-label {
   margin: var(--space-3) 0 var(--space-1);
   color: var(--on-surface-variant);
@@ -701,7 +701,7 @@
   background: var(--tertiary);
 }
 
-/* 官方档模型列表：catalog 只读目录，超高可滚动。 */
+/* Official profile model list: read-only catalog directory, scrollable when too tall. */
 .task6-provider-models {
   margin-top: var(--space-3);
 }
@@ -722,8 +722,8 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
-  /* 0912 点点拍板：模型行行距加大（原 space-2 太挤）；分隔线只在行间
-     （线框首行上方无线）。 */
+  /* 0912 Diandian decision: larger model row spacing (space-2 was too cramped); dividers only between rows
+     (no line above the first row in the wireframe). */
   padding: var(--space-3) 0;
   font-size: var(--text-caption);
 }
@@ -732,14 +732,14 @@
   border-top: 1px solid var(--outline-variant);
 }
 
-/* 模型读取失败的人话（0912 线框「连接失败，请检查设置」）。 */
+/* Plain-language model fetch failure (0912 wireframe “Connection failed, please check settings”). */
 .task6-provider-model-error {
   margin: 0;
   color: var(--error);
   font-size: var(--text-caption);
 }
 
-/* 「⟳ 获取模型」行尾右置。 */
+/* “⟳ Fetch models” right-aligned at row end. */
 .task6-provider-model-actions {
   display: flex;
   justify-content: flex-end;
@@ -772,13 +772,13 @@
   background: var(--event-kill);
 }
 
-/* 官方档未连接（无档案实例）：灰点＝未配置，区别于探测不通的红。 */
+/* Official profile not connected (no profile instance): gray dot = not configured, distinct from the red of a failed probe. */
 .task6-provider-dot[data-unconfigured="true"] {
   background: var(--outline);
 }
 
-/* 添加向导：步骤条 + 类型目录（完整厂商列表可滚动）+ 两步表单；
-   最后一步测连通过才解锁「完成」。 */
+/* Add wizard: stepper + type catalog (full vendor list scrollable) + two-step form;
+   the final step unlocks “Done” only after the connection test passes. */
 
 .task6-wizard-steps {
   display: flex;
@@ -796,7 +796,7 @@
   font-weight: 600;
 }
 
-/* 点点 0911 拍板：类型卡不止四张，完整厂商目录可滚动。 */
+/* Diandian 0911 decision: more than four type cards, full vendor catalog scrollable. */
 .task6-wizard-type-grid {
   display: flex;
   flex-direction: column;
@@ -851,15 +851,15 @@
   margin: 0;
 }
 
-/* Profile 字段：线框 frow 语言——单列堆叠，每行左标签（定宽）+ 右值一列左对齐。 */
+/* Profile fields: wireframe frow language — single-column stack, each row has a left label (fixed width) + right value column, left-aligned. */
 .task6-profile-fields {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-2);
 }
 
-/* 「左标签 + 右值」一行式表单语言（全设置页统一；LLM Provider 屏已是此
-   形态）。标签定宽 96px、次要文字色；右侧放输入控件或只读值。 */
+/* “Left label + right value” single-row form language (unified across settings; the LLM Provider screen already uses this
+   form). Label fixed at 96px, secondary text color; right side holds an input control or read-only value. */
 .task6-form-row {
   display: flex;
   align-items: center;
@@ -880,21 +880,21 @@
   min-width: 0;
 }
 
-/* 卡内自包含小字行：紧跟卡内标题的说明（线框 card .desc 语言）。 */
+/* Self-contained small text line in a card: description right after the card title (wireframe card .desc language). */
 .task6-card-desc {
   margin: 2px 0 var(--space-3);
   color: var(--on-surface-variant);
   font-size: var(--text-caption);
 }
 
-/* 卡内右下角动作行（Profile 默认值卡三态按钮）。 */
+/* Action row at a card's bottom right (three-state buttons in the Profile defaults card). */
 .task6-card-actions {
   display: flex;
   justify-content: flex-end;
   margin-top: var(--space-3);
 }
 
-/* Theme mode cards（添加向导类型选择复用） */
+/* Theme mode cards (reused by the add wizard type selection) */
 
 .task6-mode-card {
   display: flex;
@@ -926,9 +926,9 @@
   font-size: var(--text-ui);
 }
 
-/* 主题分区：三张横排主题预览卡（线框形态）——上半是目标主题的配色预览块，
-   下方是名称；选中卡描边 accent（app token 为 --primary，与线框 --accent 同值）。
-   预览块用字面色：它表达的是目标主题的样子，不随当前主题翻转。 */
+/* Theme section: three horizontal theme preview cards (wireframe form) — top half is a color preview block of the target theme,
+   name below; selected card has an accent outline (app token is --primary, same value as wireframe --accent).
+   Preview blocks use literal colors: they show what the target theme looks like and do not flip with the current theme. */
 
 .task6-theme-cards {
   display: flex;
@@ -965,7 +965,7 @@
   outline-offset: 2px;
 }
 
-/* 点点 0912：选中态只留一圈描边——已选中时不再叠加 focus 圈。 */
+/* Diandian 0912: selected state keeps only one outline — no extra focus ring once selected. */
 .task6-theme-card:focus-within[data-selected="true"] {
   outline: none;
 }
@@ -995,8 +995,8 @@
   font-weight: 600;
 }
 
-/* 应用更新（0912 线框复刻）：第一行 = 「应用更新」+ 状态 chip；
-   第二行 = 当前版本与过程提示（左）+ 行尾「检查更新」。 */
+/* App updates (0912 wireframe replica): first row = “App updates” + status chip;
+   second row = current version and progress hint (left) + “Check for updates” at row end. */
 
 .task6-app-update-head {
   display: flex;
@@ -1040,12 +1040,12 @@
   font-weight: 600;
 }
 
-/* 警示 tone（性能栏软编回退复用此 chip）：橙 = 整理中/警示同款语义色。 */
+/* Warning tone (reused by the performance bar's software-encode fallback chip): orange = same semantic color as organizing/warning. */
 .task6-update-chip[data-tone="warning"] {
   color: var(--event-peak);
 }
 
-/* 下载进度（update-download-progress 视觉稿）：形态对齐 task3 更新卡的进度条。 */
+/* Download progress (update-download-progress mockup): shape matches the progress bar of the task3 update card. */
 .task6-app-update-progress {
   display: grid;
   gap: var(--space-2);
@@ -1079,7 +1079,7 @@
   100% { transform: translateX(300%); }
 }
 
-/* 元信息：左 = 百分比 · 已下载/总量，右 = 速度/安装中（tabular-nums 数字稳定）。 */
+/* Meta info: left = percent · downloaded/total, right = speed/installing (tabular-nums keeps digits stable). */
 .task6-update-meta {
   display: flex;
   align-items: baseline;
@@ -1103,14 +1103,14 @@
   }
 }
 
-/* 卡内标题：通用屏自包含卡的标题行沿用分组标题字级。 */
+/* In-card title: the title row of self-contained cards on general screens reuses the group title font size. */
 
 .task6-profile-group-title {
   margin: 0;
   font: 600 var(--text-body)/1.25 var(--font-display);
 }
 
-/* Status / Capture rows：每行 = 功能名+说明在左，开关或状态在右。 */
+/* Status / Capture rows: each row = feature name + description on the left, toggle or status on the right. */
 
 .task6-toggle-rows {
   display: flex;
@@ -1172,9 +1172,9 @@
   font-weight: 600;
 }
 
-/* 最近采集事件：线框 rowline 形态——纯行（无边框壳），行悬停高亮；
-   语义色圆点（绿=已就绪、橙=整理中/未录制、灰=缺失）+ 场景名 + 行尾精简
-   状态词；完整归因收进行悬停 title。 */
+/* Recent capture events: wireframe rowline style — plain rows (no bordered shell), row highlights on hover;
+   semantic color dot (green = ready, orange = processing/not recorded, gray = missing) + scenario name + concise
+   status word at row end; full attribution goes into the row hover title. */
 
 .task6-capture-event-list {
   display: flex;
@@ -1256,7 +1256,7 @@
   flex: none;
 }
 
-/* Storage：总占用大数字 + 分类占比条；清理动作独立放底部。 */
+/* Storage: big total-usage number + category share bar; cleanup actions placed separately at the bottom. */
 
 .task6-storage-total {
   display: flex;
@@ -1290,8 +1290,8 @@
   border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
 }
 
-/* 线框图例（0912 点点）：每分类一行内联——色块+名称+大小·%，
-   整排流式换行，不再两行挤一格。 */
+/* Wireframe legend (0912 Diandian): each category inline on one row — swatch + name + size·%,
+   the whole row wraps fluidly, no longer two lines crammed into one cell. */
 .task6-storage-legend {
   display: flex;
   flex-wrap: wrap;
@@ -1323,7 +1323,7 @@
   align-items: flex-start;
 }
 
-/* 清理条目之间的浅分割线（点点 0912 拍板）。 */
+/* Light divider between cleanup entries (Diandian 0912 sign-off). */
 .task6-storage-row + .task6-storage-row {
   border-top: 1px solid var(--outline-variant);
 }
@@ -1336,7 +1336,7 @@
   font-size: var(--text-ui);
 }
 
-/* 清理行副行第二行：实际文件名（可得时），等宽小字、超长省略。 */
+/* Second subline of a cleanup row: actual file name (when available), small monospace, truncated with ellipsis. */
 .task6-storage-row-files {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1345,22 +1345,22 @@
   font-size: var(--text-micro);
 }
 
-/* 清理行的破坏性动作降级为描边幽灵（默认灰字灰描边），悬停才转语义色，
-   不再使用大红实心按钮成排贬值。特异性压过 theme 的 ghost hover。 */
+/* Destructive actions in cleanup rows are downgraded to outlined ghost buttons (gray text and outline by default), turning semantic color only on hover,
+   no more rows of big solid red buttons diluting their weight. Specificity overrides the theme ghost hover. */
 .ac-button.task6-btn-danger-ghost[data-variant="ghost"]:hover:not(:disabled):not([aria-disabled="true"]) {
   border-color: var(--error);
   color: var(--error);
   background: transparent;
 }
 
-/* 0912 点点拍板：两卡拆分后，清理小标题上不再要分割线（卡边界即分隔）。 */
+/* 0912 Diandian sign-off: after splitting into two cards, the cleanup subtitle no longer needs a divider (the card edge separates). */
 .task6-storage-cleanup {
   display: grid;
   gap: var(--space-2);
 }
 
-/* 存储位置卡（2026-09-28）：当前生效根一行「标签 + 等宽路径 + 复制」，
-   路径可选中复制；动作行两个按钮右置，与 Profile 卡同一「右下动作」语言。 */
+/* Storage location card (2026-09-28): the currently active root on one row “label + monospace path + copy”,
+   path is selectable for copying; the action row has two right-aligned buttons, same “bottom-right actions” language as the Profile card. */
 .task6-storage-location {
   display: flex;
   align-items: center;
@@ -1375,7 +1375,7 @@
   font-size: var(--text-caption);
   color: var(--on-surface);
   overflow-wrap: anywhere;
-  /* 顶带/导航的 user-select:none 不带到这里：路径要能手动选中复制。 */
+  /* Do not carry the top band/nav user-select:none here: the path must be manually selectable for copying. */
   user-select: text;
 }
 
@@ -1453,11 +1453,11 @@
   }
 }
 
-/* Provider 屏说明小字换行到标题下一行（0911 点点）；仅该屏 header 用 stacked 修饰。 */
+/* Provider screen description text wraps to the line below the title (0911 Diandian); only this screen header uses the stacked modifier. */
 .task6-settings-section-header-stacked .task6-settings-section-note { flex-basis: 100%; }
 
-/* 采集源状态点（点点 0912 拍板）：紧跟「自动采集」标题；绿=整条管线
-   （含外部遥测源）正常；橙=有源异常，悬浮显示「采集服务不正常」。 */
+/* Capture source status dot (Diandian 0912 sign-off): right after the “Auto capture” title; green = whole pipeline
+   (including external telemetry sources) healthy; orange = a source has issues, hover shows “Capture service not working properly”. */
 .task6-capture-status-dot {
   flex: none;
   width: 8px;
@@ -1471,8 +1471,8 @@
   cursor: help;
 }
 
-/* 会员档详情（WP-C）：账号视图 + 余量百分比 + 管理/退出。
-   旧「会员计划 / API 计费」下拉与余额金额已退役。 */
+/* Membership tier details (WP-C): account view + remaining quota percentage + manage/sign out.
+   The old “Membership plan / API billing” dropdown and balance amount are retired. */
 .task6-provider-member-actions {
   display: flex;
   gap: var(--space-2);

@@ -39,7 +39,7 @@ export function KovaaKDirectoriesPanel({ context, onContinue }: KovaaKDirectorie
   const [directories, setDirectories] = useState<KovaaKLocalDirectoriesV1 | null>(null);
   const [selected, setSelected] = useState<Partial<Record<DirectoryKind, string>>>({});
   const [operation, setOperation] = useState<Operation>("loading");
-  // i18n 批 2 解耦：反馈语气随调用点显式给出，不再按中文子串（includes("已")）猜。
+  // i18n batch 2 decoupling: the feedback tone is passed explicitly by each call site, no longer guessed from a Chinese substring (the old includes check on the "already" character).
   const [feedback, setFeedback] = useState<{ tone: "warning" | "error"; text: string } | null>(null);
 
   const statusText = useCallback((directory: KovaaKLocalDirectoriesV1[DirectoryKind]): string => {
@@ -80,7 +80,7 @@ export function KovaaKDirectoriesPanel({ context, onContinue }: KovaaKDirectorie
     }
   };
 
-  /** 线框合并形态（settings）的单一「更换文件夹」：依次弹出 Stats、Performance 两个选择器。 */
+  /** Single “Change folder” for the merged wireframe layout (settings): opens the Stats and Performance pickers in sequence. */
   const pickBothDirectories = async () => {
     await selectDirectory("stats");
     await selectDirectory("performance");
@@ -116,9 +116,9 @@ export function KovaaKDirectoriesPanel({ context, onContinue }: KovaaKDirectorie
   }
 
   const confirmed = Boolean(directories?.stats.path && directories?.performance.path);
-  // 0912 线框拍板（settings）：自动发现成功且没有待保存的手动选择时，
-  // 压缩成一行说明 + 一行「自动发现」+ 单个「更换文件夹」；失败/手动选择
-  // 时才展开逐文件夹回退与「保存并启用」。
+  // 0912 wireframe decision (settings): when auto-discovery succeeds and there is no pending manual selection,
+  // collapse into one line of description + one “Auto-discovered” line + a single “Change folder”; only on failure/manual selection
+  // do we expand the per-folder fallback and “Save and enable”.
   const mergedSettingsView = context === "settings" && confirmed
     && !selected.stats && !selected.performance;
   const mergedDesc = () => {
@@ -165,7 +165,7 @@ export function KovaaKDirectoriesPanel({ context, onContinue }: KovaaKDirectorie
                   <span className="task6-form-row-label">{t(detail.labelKey)}</span>
                   <div className="kovaak-directory-entry-info">
                     <p>{t(detail.descriptionKey)}</p>
-                    {/* 只读状态是纯文本行，不再用输入框/徽标壳。 */}
+                    {/* Read-only status is a plain text line, no longer wrapped in an input/badge shell. */}
                     <p>
                       {selected[kind]
                         ? t("kovaak.directories.selectedPending")
@@ -179,7 +179,7 @@ export function KovaaKDirectoriesPanel({ context, onContinue }: KovaaKDirectorie
               );
             })}
           </div>
-          {/* 线框形态：「保存并启用」不独占整行——与提示小字同行，按钮在行尾。 */}
+          {/* Wireframe layout: “Save and enable” does not take a full row — it shares the line with the hint text, button at the end. */}
           <div className="kovaak-directories-footer">
             <p className="kovaak-module-note">{t("kovaak.directories.manualHint")}</p>
             <Button disabled={operation !== "idle" || !selected.stats || !selected.performance} onClick={() => void save()} variant="secondary">{t("kovaak.directories.saveAndEnable")}</Button>

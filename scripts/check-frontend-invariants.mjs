@@ -17,8 +17,8 @@ const outDir = resolve(process.argv[2] ?? defaultOutDir);
 const chunksDir = join(outDir, "_next", "static", "chunks");
 
 if (!existsSync(chunksDir)) {
-  console.error(`${TAG} 找不到 chunk 目录：${chunksDir}`);
-  console.error(`${TAG} 先跑一次前端构建（cd webapp/frontend && npm run build:tauri）再来校验。`);
+  console.error(`${TAG} Chunk directory not found: ${chunksDir}`);
+  console.error(`${TAG} Run a frontend build first (cd webapp/frontend && npm run build:tauri), then validate again.`);
   process.exit(2);
 }
 
@@ -51,7 +51,7 @@ for (const file of chunkFiles) {
 
   if (source.includes(ENV_SYMBOL)) {
     violations.push(
-      relative + ": 仍残留 " + ENV_SYMBOL + " 运行时引用 —— 该构建没在构建期读到 .env.production.local（token 未内联）",
+      relative + ": still contains " + ENV_SYMBOL + " runtime reference — this build did not read .env.production.local at build time (token not inlined)",
     );
   }
   if (!source.includes(HEADER_NAME) || !sourceFile) continue;
@@ -82,15 +82,15 @@ for (const file of chunkFiles) {
       }
 
       if (length === 0) {
-        violations.push(relative + ": " + HEADER_NAME + " 的值是空字符串（token 未内联）");
+        violations.push(relative + ": " + HEADER_NAME + " value is an empty string (token not inlined)");
       } else if (length != null) {
-        inlined.push(relative + ": " + HEADER_NAME + " 已内联，值长度 " + length);
+        inlined.push(relative + ": " + HEADER_NAME + " inlined, value length " + length);
       } else if (ts.isIdentifier(value) || ts.isPropertyAccessExpression(value)) {
         violations.push(
-          relative + ": " + HEADER_NAME + " 的取值来自运行时表达式（" + expression.slice(0, 24) + "…）—— token 未内联",
+          relative + ": " + HEADER_NAME + " value comes from a runtime expression (" + expression.slice(0, 24) + "...) — token not inlined",
         );
       } else {
-        violations.push(relative + ": " + HEADER_NAME + " 的取值不可解析（" + expression.slice(0, 24) + "）");
+        violations.push(relative + ": " + HEADER_NAME + " value cannot be parsed (" + expression.slice(0, 24) + ")");
       }
     }
     ts.forEachChild(node, inspect);
@@ -99,17 +99,17 @@ for (const file of chunkFiles) {
 }
 
 if (!headerSeen && violations.length === 0) {
-  violations.push(`${HEADER_NAME} 未出现在任何 chunk —— 诊断包上传链路不在产物里`);
+  violations.push(`${HEADER_NAME} does not appear in any chunk — the diagnostic bundle upload path is missing from the build output`);
 }
 
-console.log(`${TAG} 扫描 ${chunkFiles.length} 个 chunk：${chunksDir}`);
+console.log(`${TAG} Scanning ${chunkFiles.length} chunks: ${chunksDir}`);
 for (const line of inlined) console.log(`  OK  ${line}`);
 if (violations.length > 0) {
-  console.error(`${TAG} 违反 ${violations.length} 项构建不变量：`);
-  for (const line of violations) console.error(`  失败 ${line}`);
+  console.error(`${TAG} ${violations.length} build invariant(s) violated:`);
+  for (const line of violations) console.error(`  FAIL ${line}`);
   console.error(
-    `${TAG} 提示：确认 webapp/frontend/.env.production.local 存在且被构建目录读取（scripts/build-tauri-frontend.ps1 会把它镜像进 staging）。`,
+    `${TAG} Hint: make sure webapp/frontend/.env.production.local exists and is read by the build directory (scripts/build-tauri-frontend.ps1 mirrors it into staging).`,
   );
   process.exit(1);
 }
-console.log(`${TAG} OK：诊断包上传 token 已在构建期内联进客户端 chunk`);
+console.log(`${TAG} OK: diagnostic bundle upload token was inlined into client chunks at build time`);

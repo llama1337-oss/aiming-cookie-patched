@@ -789,9 +789,9 @@ export async function getDefaultProviderStatus(
   return (await res.json()) as ProviderProfileStatus;
 }
 
-/** 官方中转档余额（点点 0912 拍板）：sidecar 用存档 key 查 new-api 计费端点，
- * 前端只拿算好的数字。401=Key 无效；502=站点不可达。
- * @deprecated WP-C 退役：会员档额度以百分比由 `/api/me` 下发，改用 fetchMemberStatus。 */
+/** Official relay-tier balance (decided by Diandian on 0912): the sidecar queries the new-api billing endpoint with the stored key;
+ * the frontend only receives the computed numbers. 401 = invalid key; 502 = site unreachable.
+ * @deprecated Retired by WP-C: membership-tier quota is delivered as a percentage via `/api/me`; use fetchMemberStatus instead. */
 export async function getOfficialRelayBalance(
   opts: { signal?: AbortSignal; userId?: string } = {},
 ): Promise<OfficialRelayBalance> {
@@ -1209,15 +1209,15 @@ export async function createCoachSession(
   return (await res.json()) as CoachSessionOut;
 }
 
-// ── 开场分析（Intro Session，PRD §6.1.1）────────────────────────────────
+// ── Intro Session (Intro Session, PRD §6.1.1) ────────────────────────────────
 //
-// sidecar 契约（coach-runtime 并行实现中，尚未进入后端 OpenAPI，故此处手写
-// 局部类型）：GET /coach/intro-session → 首启创建状态 + has_messages（会话是否已
-// 有可见消息，used 于 Provider 恢复后补跑开场分析的空白自愈）；POST 幂等创建/取回
-// 会话，Provider 可用且会话空白时由 sidecar 发出首条开场消息（kickoff run），并回
-// provider_ready/run_ref。前端只触发与呈现，标题由 sidecar 定，前端不传。
-// 契约稳定后并入 types.ts。
-// 类型定义在 lib/intro-session.ts（触发逻辑与 api 客户端共用同一来源）。
+// sidecar contract (coach-runtime is being implemented in parallel and is not yet in the backend OpenAPI, so these are handwritten
+// local types): GET /coach/intro-session → first-launch creation state + has_messages (whether the session already
+// has visible messages; used to self-heal a blank session by re-running the Intro Session after the provider recovers); POST idempotently creates/fetches
+// the session; when the provider is available and the session is blank, the sidecar sends the first intro message (kickoff run) and returns
+// provider_ready/run_ref. The frontend only triggers and renders; the title is set by the sidecar, not passed by the frontend.
+// Merge into types.ts once the contract stabilizes.
+// Types are defined in lib/intro-session.ts (trigger logic and the api client share the same source).
 
 export async function getIntroSession(
   opts: { signal?: AbortSignal } = {},

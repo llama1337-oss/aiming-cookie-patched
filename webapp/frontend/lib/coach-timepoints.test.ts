@@ -12,9 +12,9 @@ import {
 
 test("coach chips reuse the shared @time parser: point/range forms and ms conversion", () => {
   const points = projectCoachTimepoints([
-    "回看 @4.8s，看那一甩。",
-    "再看 @51.5s。",
-    "区间 @38.2-43.7s 这一下。",
+    "Replay @4.8s, watch that flick.",
+    "Look again at @51.5s.",
+    "The range @38.2-43.7s, this one.",
   ]);
   assert.deepEqual(
     points.map((point) => point.timeMs),
@@ -32,17 +32,17 @@ test("label takes the nearest Chinese phrase before the @time, truncated to 12 c
   assert.equal(points[1]?.label.length, 12);
 });
 
-test("label falls back to the phrase after the @time, then to 「回看点」", () => {
+test("label falls back to the phrase after the @time, then to “replay”", () => {
   const after = projectCoachTimepoints(["回看 @2.1s 对比一下"]);
   assert.equal(after[0]?.label, "对比一下");
   const bare = projectCoachTimepoints(["@3.4s。"]);
-  assert.equal(bare[0]?.label, "回看点");
+  assert.equal(bare[0]?.label, "replay");
 });
 
 test("merges all assistant messages, sorts ascending and dedupes within ±300ms keeping the first", () => {
   const points = projectCoachTimepoints([
-    "先说 @9.1s 这次。",
-    "再看 @4.8s 和 @4.7s、@14.3s。",
+    "First, @9.1s this one.",
+    "Then look at @4.8s and @4.7s, @14.3s.",
   ]);
   assert.deepEqual(
     points.map((point) => point.timeMs),
@@ -53,7 +53,7 @@ test("merges all assistant messages, sorts ascending and dedupes within ±300ms 
 });
 
 test("caps the merged multi-turn list at eight points", () => {
-  const text = Array.from({ length: 10 }, (_, index) => `第${index}处 @${index + 1}.0s 看这里`).join("；");
+  const text = Array.from({ length: 10 }, (_, index) => `Spot ${index} @${index + 1}.0s look here`).join("; ");
   const points = projectCoachTimepoints([text]);
   assert.equal(COACH_TIMEPOINT_LIMIT, 8);
   assert.equal(points.length, 8);
@@ -65,16 +65,16 @@ test("caps the merged multi-turn list at eight points", () => {
 
 test("empty or anchor-free input yields no chips (renderer falls back to evidence segments)", () => {
   assert.deepEqual(projectCoachTimepoints([]), []);
-  assert.deepEqual(projectCoachTimepoints(["这局没有时间锚点，纯口头讲解。"]), []);
+  assert.deepEqual(projectCoachTimepoints(["This run has no time anchors, verbal explanation only."]), []);
 });
 
 test("maxMs drops anchors beyond the video duration once metadata is known", () => {
-  const points = projectCoachTimepoints(["@4.8s 开头 @14.3s 中段 @51.5s 末尾"], { maxMs: 20000 });
+  const points = projectCoachTimepoints(["@4.8s start @14.3s middle @51.5s end"], { maxMs: 20000 });
   assert.deepEqual(
     points.map((point) => point.timeMs),
     [4800, 14300],
   );
-  assert.equal(projectCoachTimepoints(["@51.5s 末尾"]).length, 1);
+  assert.equal(projectCoachTimepoints(["@51.5s end"]).length, 1);
 });
 
 
@@ -97,8 +97,8 @@ test("english labels fall back to the phrase after the @time, then to the englis
   assert.equal(punctuated[0]?.label, "micro-correction");
   const bare = projectCoachTimepoints(["go @3.4s"]);
   assert.equal(bare[0]?.label, "replay");
-  const symbolOnly = projectCoachTimepoints(["@3.4s。"]);
-  assert.equal(symbolOnly[0]?.label, "回看点");
+  const symbolOnly = projectCoachTimepoints(["@3.4s."]);
+  assert.equal(symbolOnly[0]?.label, "replay");
 });
 
 test("mixed-language sessions pick the branch per message, not per session", () => {

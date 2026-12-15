@@ -1,5 +1,5 @@
-// usage-reporter：真值回声心跳的纯逻辑与推送链路。
-// 网络全部走 fetch stub（member-auth.test.ts 同款）；DATA_ROOT 隔离 provider 档。
+// usage-reporter: pure logic and push pipeline for the ground-truth echo heartbeat.
+// All network calls go through a fetch stub (same as member-auth.test.ts); DATA_ROOT isolates the provider profile.
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
@@ -21,7 +21,7 @@ function resetDataRoot(): void {
   reporter.resetUsageReporterForTest();
 }
 
-/** fetch stub：按路径给 JSON，记录 url + init（含 headers/body）供断言。 */
+/** fetch stub: returns JSON by path, records url + init (including headers/body) for assertions. */
 function stubFetch(routes: Record<string, { status: number; body: unknown }>): {
   calls: Array<{ url: string; init: RequestInit | undefined }>;
   restore: () => void;
@@ -61,7 +61,7 @@ test("throttled gates on the min interval but always lets the first push through
 
 test("push skips without a member profile and never touches the network (BYOK included)", async () => {
   resetDataRoot();
-  // 只有 BYOK 档：绝不能拿 BYOK 档去查会员余量或推 accounts。
+  // BYOK profile only: must never use a BYOK profile to query membership quota or push accounts.
   saveProviderStore({
     schema_version: 2,
     active_id: 1,
@@ -104,14 +104,14 @@ test("push reads /api/me with the member JWT and echoes the sub remaining back t
     assert.equal(result.ok && result.remaining, 3_750_000);
     const me = stub.calls.find((call) => new URL(call.url).pathname === "/api/me");
     assert.ok(me);
-    assert.equal(me.init?.method, undefined); // GET 缺省
+    assert.equal(me.init?.method, undefined); // GET by default
     assert.equal(new URL(me.url).host, "accounts.test");
     assert.equal((me.init?.headers as Record<string, string>)?.Authorization, `Bearer ${JWT}`);
     const report = stub.calls.find((call) => new URL(call.url).pathname === "/api/me/usage-report");
     assert.ok(report);
     assert.equal(report.init?.method, "POST");
     assert.equal(new URL(report.url).host, "accounts.test");
-    // 回声 = /api/me 展示的服务端真值，客户端不做任何换算/改写
+    // Echo = the server-side ground truth shown by /api/me; the client does no conversion/rewriting
     assert.deepEqual(JSON.parse(String(report.init?.body)), { remaining: 3_750_000 });
     assert.equal((report.init?.headers as Record<string, string>)?.Authorization, `Bearer ${JWT}`);
   } finally {
@@ -131,7 +131,7 @@ test("an immediate second push is throttled into the same dispatch window", asyn
     assert.equal(first.ok, true);
     const second = await reporter.pushMemberUsageOnce();
     assert.equal(!second.ok && second.reason, "throttled");
-    assert.equal(stub.calls.length, 2); // 一条 /api/me 读取 + 一条上报，没有重复
+    assert.equal(stub.calls.length, 2); // One /api/me read + one report, no duplicates
   } finally {
     stub.restore();
   }

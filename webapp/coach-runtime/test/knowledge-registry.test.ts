@@ -138,8 +138,8 @@ test("scenario prescriptions resolve only to canonical active scenario profiles"
     loadRawScenarioRegistry(), pendingManifest,
   ).has(pendingManifest.entries[0].scenario_profile_ref));
 
-  // [2026-10-05] 活跃性校验只约束当前版本：WHJ 退役后其 ref 在当前注册表上
-  // 被拒（历史版本的冻结语义见下一条测试）。
+  // [2026-10-05] The liveness check only constrains the current version: after WHJ is retired, its ref is
+  // rejected on the current registry (frozen semantics of historical versions are covered in the next test).
   for (const scenarioProfileRef of [
     "scenario:movement.unreviewed@99",
     "scenario:static.retired@1",
@@ -158,8 +158,8 @@ test("scenario prescriptions resolve only to canonical active scenario profiles"
 });
 
 test("historical registries keep frozen scenario prescriptions loadable", () => {
-  // [2026-10-05] 历史版本数据零改动：场景退役不追溯重校验历史注册表，
-  // v3-v13 当年有效的 WHJ 指向照常加载，其校验也不因今日退役而炸。
+  // [2026-10-05] Historical version data is untouched: retiring a scenario does not retroactively revalidate historical registries;
+  // the WHJ references valid back in v3-v13 load as usual, and their validation does not blow up because of today's retirement.
   const frozen = structuredClone(loadKnowledgeRegistry("2026-07-28.v3"));
   if (frozen.schema_version !== "coach_knowledge_registry.v2") throw new Error("missing v3 registry");
   const frozenPrescribed = frozen.entries.find((entry) => entry.entry_id === "static.flicking-terminal-control");
@@ -331,7 +331,7 @@ test("v6 adds reviewed community practice without device recommendations", () =>
   assert.match(reactive.scope.text, /has not changed/i);
   assert.match(smoothness.mechanisms.at(-1)?.text ?? "", /continuous reading/i);
   const staticSource = registry.sources.find((source) => source.source_ref === "community.qiluno.bilibili.static-guide");
-  assert.equal(staticSource?.author_or_org, "天才烧酒琪露诺");
+  assert.equal(staticSource?.author_or_org, "Tiancai Shaojiu Qiluno");
   assert.equal(staticSource?.source_level, "coach_first_party");
   assert.equal(staticSource?.published_at, "2024-03-10");
   assert.match(staticSource?.locator ?? "", /BV1Xt421L72J/);
@@ -339,7 +339,7 @@ test("v6 adds reviewed community practice without device recommendations", () =>
   assert.equal(tension.entry_version, 3);
   assert.ok(tension.mechanisms.some((section) => /arm/i.test(section.text) && /wrist/i.test(section.text)));
   assert.ok(!JSON.stringify(registry).match(/\b(?:logitech|wooting|op1|gpx)\b/i));
-  assert.ok(!JSON.stringify(registry).match(/90%|94%|转化率97|One War/i));
+  assert.ok(!JSON.stringify(registry).match(/90%|94%|conversion rate 97|One War/i));
 });
 
 test("v5 remains loadable after v6 is packaged", () => {
@@ -611,9 +611,9 @@ test("v12 intake keeps the 51 v11 entries and adds 60 corpus prescriptions", () 
     const newEntry = registry.entries[i];
     assert.equal(newEntry.entry_id, oldEntry.entry_id);
     if (oldEntry.entry_id === "tracking.predictable-speed-matching") {
-      // [2026-10-05] WHJ 判型锚点退役：处方场景指向按既有三档语义降级——
-      // 移出"本机可开"（结构化 scenario_prescription 与它锚定的
-      // near_transfer_retest 随能力档退役），处方知识主体逐字节保留。
+      // [2026-10-05] WHJ classification anchor retired: prescription scenario references degrade per the existing three-tier semantics —
+      // removed from "Available locally" (the structured scenario_prescription and the
+      // near_transfer_retest it anchors retire with the capability tier); the prescription knowledge body is kept byte-for-byte.
       for (const key of Object.keys(oldEntry)) {
         if (key === "supported_uses" || key === "scenario_prescription" || key === "near_transfer_retest") continue;
         assert.deepEqual(newEntry[key as keyof typeof newEntry], oldEntry[key as keyof typeof oldEntry], `${oldEntry.entry_id}.${key}`);
@@ -656,30 +656,30 @@ test("v12 intake keeps the 51 v11 entries and adds 60 corpus prescriptions", () 
     assert.equal(entry.sources.length, 1);
     assert.ok(entry.mechanisms.length > 0);
     const provenance = entry.mechanisms[0].text;
-    assert.match(provenance, /出处：/);
-    assert.match(provenance, /原文引用：/);
-    assert.ok(entry.limitations.some((item) => item.includes("置信度")), entry.entry_id);
-    assert.match(entry.scope.text, /场景可用性：/);
+    assert.match(provenance, /Source: /);
+    assert.match(provenance, /Original quote: /);
+    assert.ok(entry.limitations.some((item) => item.includes("Confidence")), entry.entry_id);
+    assert.match(entry.scope.text, /Scenario availability: /);
   }
 
   // P030 resolves local + official + unresolved together.
   const overflick = prescriptions.find((entry) =>
     entry.entry_id === "prescription.p030.static-clicking-terminal-control");
   if (!overflick) throw new Error("missing P030 prescription entry");
-  assert.match(overflick.scope.text, /本机可开：/);
-  assert.match(overflick.scope.text, /官方库：/);
-  assert.match(overflick.scope.text, /未解析：/);
-  assert.match(overflick.scope.text, /转写存疑，未对应到官方场景/);
+  assert.match(overflick.scope.text, /Available locally: /);
+  assert.match(overflick.scope.text, /Official library: /);
+  assert.match(overflick.scope.text, /Unresolved: /);
+  assert.match(overflick.scope.text, /transcription uncertain, not matched to an official scenario/);
 
   // v11 stays loadable as history after v12 is packaged.
   assert.equal(loadKnowledgeRegistry("2026-09-10.v11").registry_version, "2026-09-10.v11");
 });
 
 test("v15 adds the reading_scope sub-axis; everything else carries over from v14", () => {
-  // v15 是 Tile Frenzy 停稳错配审计的施工单 #1：可选 reading_scope 图语义
-  // 子轴（白名单语义，缺席=不限读图），打标 8 条停稳类 + metronome 节拍条目
-  // （migrations/2026-10-07-v14-to-v15-audit.json）。entry_version 全部不动
-  // ——诊断引用面钉着 knowledge:static.flicking-terminal-control@3。
+  // v15 is work order #1 of the Tile Frenzy settle-mismatch audit: optional reading_scope chart-semantics
+  // sub-axis (allowlist semantics, absent = no reading restriction), tagging 8 settle entries + the metronome cadence entry
+  // (migrations/2026-10-07-v14-to-v15-audit.json). entry_version is left unchanged for all
+  // — the diagnostic citation surface pins knowledge:static.flicking-terminal-control@3.
   const registry = loadKnowledgeRegistry();
   assert.equal(registry.registry_version, "2026-10-07.v15");
   assert.equal(registry.schema_version, "coach_knowledge_registry.v3");
@@ -697,7 +697,7 @@ test("v15 adds the reading_scope sub-axis; everything else carries over from v14
   };
   const amended = new Set(audit.amended_entry_ids);
 
-  // Audited set 之外逐字节承自 v14（含 v14 当日已冻结的 Pokey Bowl/标注修订）。
+  // Outside the audited set, everything is inherited byte-for-byte from v14 (including the Pokey Bowl/annotation revisions frozen on the v14 date).
   for (const old of v14.entries) {
     const fresh = registry.entries.find((entry) => entry.entry_id === old.entry_id);
     assert.ok(fresh, old.entry_id);
@@ -732,7 +732,7 @@ test("v15 adds the reading_scope sub-axis; everything else carries over from v14
     assert.ok(fresh.scope.text.startsWith(old.scope.text), old.entry_id);
   }
 
-  // 仲裁锚点：停稳派 cue 只在精瞄读图出场；节拍配速法带速度吞吐优先。
+  // Arbitration anchor: settle-school cues appear only in precision-aim readings; the metronome pacing method carries speed-throughput priority.
   const braking = registry.entries.find((entry) =>
     entry.entry_id === "community.continuous-braking-cue");
   assert.ok(braking && braking.reading_scope);
@@ -741,9 +741,9 @@ test("v15 adds the reading_scope sub-axis; everything else carries over from v14
     entry.entry_id === "community.aimwiki.metronome-pacing-method");
   assert.ok(metronome && metronome.reading_scope);
   assert.deepEqual(metronome.reading_scope, ["speed_throughput", "precision_terminal"]);
-  assert.match(metronome.scope.text, /速度吞吐型读图优先教案/);
+  assert.match(metronome.scope.text, /Priority lesson for speed-throughput readings/);
 
-  // 张力自查条目经评估不打标：不是收尾确认教学法，速度吞吐图上仍要可用。
+  // The tension self-check entry was evaluated and left untagged: it is not a finish-confirmation teaching method and must stay usable on speed-throughput charts.
   const tension = registry.entries.find((entry) =>
     entry.entry_id === "community.aimwiki.tension-screen-signs-and-drills");
   assert.ok(tension);
@@ -869,8 +869,8 @@ test("loadKnowledgeRegistryFromPath rejects bad paths and invalid registries", (
 });
 
 test("source keys follow the Python contract: published_at optional, unknown keys rejected", () => {
-  // 缺 published_at 的合法 source 必须过校验（与 _normalize_source_v2 对齐），
-  // 归一化输出补回 published_at: null。
+  // A valid source missing published_at must pass validation (aligned with _normalize_source_v2);
+  // the normalized output fills back published_at: null.
   const withoutPublishedAt = structuredClone(loadRawV4());
   if (!withoutPublishedAt.sources?.[0]) throw new Error("missing source template");
   for (const source of withoutPublishedAt.sources) {
@@ -880,7 +880,7 @@ test("source keys follow the Python contract: published_at optional, unknown key
   assert.ok((validated.sources ?? []).length > 0);
   for (const source of validated.sources ?? []) assert.equal(source.published_at, null);
 
-  // 未知键照旧拒绝（required ⊆ keys ⊆ required|{published_at}）。
+  // Unknown keys are still rejected (required ⊆ keys ⊆ required|{published_at}).
   const unknownKey = structuredClone(loadRawV4());
   if (!unknownKey.sources?.[0]) throw new Error("missing source template");
   (unknownKey.sources[0] as Record<string, unknown>).publication_note = "extra key";

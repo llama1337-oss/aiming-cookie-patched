@@ -53,7 +53,7 @@ export function KovaaKConnectionPanel({ context, onContinue, onSkip }: KovaaKCon
     if (!value) return t("kovaak.connection.observedNone");
     const date = new Date(value);
     if (Number.isNaN(date.getTime())) return t("kovaak.connection.observedFallback");
-    // 时间格式跟随当前 locale（批 1 formatHistoryDate 同款改法）。
+    // Time format follows the current locale (same change as formatHistoryDate in batch 1).
     return new Intl.DateTimeFormat(getLocale() === "en-US" ? "en-US" : "zh-CN", { dateStyle: "medium", timeStyle: "short" }).format(date);
   }, [t]);
 
@@ -89,8 +89,8 @@ export function KovaaKConnectionPanel({ context, onContinue, onSkip }: KovaaKCon
       setInputError(t("kovaak.connection.steamIdInvalid"));
       return;
     }
-    // 点点 0912 拍板：settings 去掉同意勾选门槛（愿意输入并点读取即表达意图）；
-    // onboarding 向导仍保留勾选。后端合同 identity_consent 恒为 true。
+    // Diandian 0912 decision: settings drops the consent checkbox gate (entering a URL and clicking read already expresses intent);
+    // the onboarding wizard still keeps the checkbox. Backend contract identity_consent is always true.
     if (context === "onboarding" && !identityConsent) {
       setInputError(t("kovaak.connection.consentRequired"));
       return;
@@ -145,14 +145,14 @@ export function KovaaKConnectionPanel({ context, onContinue, onSkip }: KovaaKCon
   };
 
   const busy = operation !== "idle";
-  // 成功反馈用裸绿字（点点 0912：不要带框的 Status 壳）。
+  // Success feedback uses plain green text (Diandian 0912: no boxed Status shell).
   const feedbackMessage = feedback
     ? feedback.tone === "success"
       ? <span className="task6-ok">{feedback.message}</span>
       : <Notice tone={feedback.tone}>{feedback.message}</Notice>
     : null;
 
-  /* ── 状态 4：正在读取（局部骨架，不阻塞其它操作） ───────────── */
+  /* ── State 4: reading (local skeleton, does not block other actions) ───────────── */
   if (operation === "loading") {
     return (
       <div className="kovaak-panel" data-context={context}>
@@ -168,8 +168,8 @@ export function KovaaKConnectionPanel({ context, onContinue, onSkip }: KovaaKCon
     );
   }
 
-  /* ── 状态 1–3：未连接 / URL 无效 / 尚未同意 ─────────────────── */
-  // 线框形态：输入与「读取成绩」同一行，按钮在行尾。
+  /* ── States 1–3: not connected / invalid URL / consent not given ─────────────────── */
+  // Wireframe layout: input and “Read scores” on the same row, button at the end of the row.
   const connectRow = (
     <div className="kovaak-connect-row">
       <FieldControl
@@ -187,7 +187,7 @@ export function KovaaKConnectionPanel({ context, onContinue, onSkip }: KovaaKCon
     <div className="kovaak-module">
       {context === "settings" ? (
         <>
-          {/* 0912 线框拍板：卡内自包含标题；同意勾选与说明文字全部退役。 */}
+          {/* 0912 wireframe decision: self-contained title inside the card; consent checkbox and explanatory text fully retired. */}
           <h3 className="task6-profile-group-title">{t("kovaak.connection.settingsTitle")}</h3>
           <p className="task6-card-desc">{t("kovaak.connection.settingsDesc")}</p>
         </>
@@ -220,8 +220,8 @@ export function KovaaKConnectionPanel({ context, onContinue, onSkip }: KovaaKCon
     </div>
   );
 
-  /* ── 已连接（点点 0912 拍板）：分数与档位详情不上屏（版权考量），只显示连接状态；
-       成绩数据仍保存在本机，Coach 分析时会在后台读取。 ─────────────── */
+  /* ── Connected (Diandian 0912 decision): scores and tier details are not shown on screen (copyright concerns), only connection status;
+       score data is still stored locally, and the Coach reads it in the background during analysis. ─────────────── */
   const connectedView = (
     <div className="kovaak-module">
       <div className="kovaak-connected">

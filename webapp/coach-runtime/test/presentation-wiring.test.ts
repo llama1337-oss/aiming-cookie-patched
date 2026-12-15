@@ -22,18 +22,18 @@ saveProfile({
   credential: { type: "api_key", key: "presentation-wiring-key" },
 });
 
-// 冻结讲解形态：文字 + 一个 openui 区段 + 文字结论。
+// Frozen presentation shape: text + one openui section + text conclusion.
 const REPLY = [
-  "这局过早点火占了失误的近一半——看下面的分布：",
+  "Premature firing accounts for nearly half the misses in this run — see the distribution below:",
   "",
   "```openui-lang",
   "root = Card([chart])",
   "chart = BarChart(labels, [series])",
-  "labels = [\"过早点火\", \"追枪过头\"]",
-  "series = Series(\"失误次数\", [23, 12])",
+  "labels = [\"Premature firing\", \"Over-chasing\"]",
+  "series = Series(\"Miss count\", [23, 12])",
   "```",
   "",
-  "所以下一步只练一件事：出掩体后停半拍再压。",
+  "So the next step is to practice just one thing: pause half a beat after leaving cover, then press.",
 ].join("\n");
 
 function comparable(presentation: CoachPresentation) {
@@ -46,7 +46,7 @@ function comparable(presentation: CoachPresentation) {
 
 test("completed run carries the coach_presentation.v1 terminal snapshot (SSE/polling payload)", async () => {
   const streamFn: StreamFn = async () => streamAssistant([{ type: "text", text: REPLY }], "stop");
-  const run = createAgentRun("presentation-owner", "分析一下这局", { sessionId: 9501, streamFn });
+  const run = createAgentRun("presentation-owner", "Analyze this run", { sessionId: 9501, streamFn });
   await waitForTask(run.run_ref);
 
   const final = getAgentRun("presentation-owner", run.run_ref);
@@ -60,9 +60,9 @@ test("completed run carries the coach_presentation.v1 terminal snapshot (SSE/pol
     comparable(splitPresentation(REPLY, "completed")),
     "completion projection must equal a fresh projection of the raw reply",
   );
-  // 旧字段照旧：openui DSL 不进 partial_text。
+  // Old fields unchanged: openui DSL does not go into partial_text.
   assert.ok(!(final.partial_text ?? "").includes("root = Card"));
-  assert.ok((final.partial_text ?? "").includes("所以下一步只练一件事"));
+  assert.ok((final.partial_text ?? "").includes("So the next step is to practice just one thing"));
 });
 
 test("history replay projects the same segments from the persisted JSONL raw text", async () => {
@@ -80,12 +80,12 @@ test("history replay projects the same segments from the persisted JSONL raw tex
     "history projection must be derived from the JSONL raw text with the same splitter",
   );
 
-  // 侧栏预览也不能漏出 DSL。
+  // The sidebar preview must not leak the DSL either.
   const list = await listCoachSessions("presentation-owner");
   const session = list.sessions.find((item) => item.id === 9501);
   assert.ok(session);
   assert.ok(!(session.last_message_preview ?? "").includes("root = Card"));
-  assert.ok((session.last_message_preview ?? "").includes("所以下一步只练一件事"));
+  assert.ok((session.last_message_preview ?? "").includes("So the next step is to practice just one thing"));
 });
 
 test("live partial stream delivers openui segments while legacy text stays DSL-free", async () => {
@@ -95,7 +95,7 @@ test("live partial stream delivers openui segments while legacy text stays DSL-f
     await gate;
     return streamAssistant([{ type: "text", text: REPLY }], "stop");
   };
-  const run = createAgentRun("presentation-owner", "分析一下这局", { sessionId: 9502, streamFn });
+  const run = createAgentRun("presentation-owner", "Analyze this run", { sessionId: 9502, streamFn });
   const partials: Array<{ text: string; presentation: CoachPresentation | null }> = [];
   const unsubscribe = subscribeAgentRun("presentation-owner", run.run_ref, {
     onPartial: (text, _thinking, presentation) => {
@@ -119,7 +119,7 @@ test("live partial stream delivers openui segments while legacy text stays DSL-f
 test("openui-only reply still streams a projection even though legacy text is empty", async () => {
   const chartOnly = "```openui-lang\nroot = Card([chart])\nchart = BarChart(labels, [series])\n```";
   const streamFn: StreamFn = async () => streamAssistant([{ type: "text", text: chartOnly }], "stop");
-  const run = createAgentRun("presentation-owner", "画个图", { sessionId: 9504, streamFn });
+  const run = createAgentRun("presentation-owner", "Draw a chart", { sessionId: 9504, streamFn });
   const partials: Array<{ text: string; presentation: CoachPresentation | null }> = [];
   const unsubscribe = subscribeAgentRun("presentation-owner", run.run_ref, {
     onPartial: (text, _thinking, presentation) => {
@@ -141,9 +141,9 @@ test("openui-only reply still streams a projection even though legacy text is em
 });
 
 test("failed turn relabels the last streaming snapshot as failed without inventing text", async () => {
-  const partialReply = "这局的核心问题：\n\n```openui-lang\nroot = Card([m1])\nm1 = MetricIndicatorInline(\"23%\"";
+  const partialReply = "The core problem in this run:\n\n```openui-lang\nroot = Card([m1])\nm1 = MetricIndicatorInline(\"23%\"";
   const streamFn: StreamFn = async () => streamAssistant([{ type: "text", text: partialReply }], "error");
-  const run = createAgentRun("presentation-owner", "分析这局", { sessionId: 9503, streamFn });
+  const run = createAgentRun("presentation-owner", "Analyze this run", { sessionId: 9503, streamFn });
   await waitForTask(run.run_ref);
 
   const final = getAgentRun("presentation-owner", run.run_ref);
@@ -157,7 +157,7 @@ test("failed turn relabels the last streaming snapshot as failed without inventi
   );
 });
 
-// ── coach_ui_action.v1（§5.3 动作权限）───────────────────────────────────
+// ── coach_ui_action.v1 (§5.3 action permissions) ───────────────────────────────────
 
 test("parseCoachUiActionV1 accepts well-formed gestures and rejects malformed ones", async () => {
   const { parseCoachUiActionV1 } = await import("../src/presentation/index.ts");
@@ -167,11 +167,11 @@ test("parseCoachUiActionV1 accepts well-formed gestures and rejects malformed on
     interaction_id: "msg-12:3",
     message_id: "msg-12",
     segment_id: "seg-1",
-    message: "逐发分析这 23 发过早点火",
+    message: "Analyze these 23 premature shots one by one",
   };
   const parsed = parseCoachUiActionV1(valid);
   assert.ok(parsed);
-  assert.equal(parsed.message, "逐发分析这 23 发过早点火");
+  assert.equal(parsed.message, "Analyze these 23 premature shots one by one");
   assert.equal(parsed.kind, "to_assistant");
   assert.equal(parseCoachUiActionV1({ ...valid, message_id: 42 })?.message_id, 42);
   assert.equal(parseCoachUiActionV1({ ...valid, message_id: null })?.message_id, null);
@@ -192,13 +192,13 @@ test("parseCoachUiActionV1 accepts well-formed gestures and rejects malformed on
     "non to_assistant kinds are out of the v1 action whitelist",
   );
   assert.equal(parseCoachUiActionV1({ ...valid, message: "   " }), null, "empty message");
-  assert.equal(parseCoachUiActionV1({ ...valid, message: "标".repeat(2001) }), null, "over-length message");
+  assert.equal(parseCoachUiActionV1({ ...valid, message: "x".repeat(2001) }), null, "over-length message");
   assert.equal(parseCoachUiActionV1({ ...valid, segment_id: "" }), null, "empty segment_id");
 });
 
 test("createAgentRun records a coach_ui_action audit event and leaves turn input untouched", async () => {
-  const streamFn: StreamFn = async () => streamAssistant([{ type: "text", text: "好，按发拆给你看。" }], "stop");
-  const run = createAgentRun("presentation-owner", "逐发分析这 23 发过早点火", {
+  const streamFn: StreamFn = async () => streamAssistant([{ type: "text", text: "OK, here it is broken down shot by shot." }], "stop");
+  const run = createAgentRun("presentation-owner", "Analyze these 23 premature shots one by one", {
     sessionId: 9505,
     streamFn,
     uiAction: {
@@ -207,7 +207,7 @@ test("createAgentRun records a coach_ui_action audit event and leaves turn input
       interaction_id: "msg-9:1",
       message_id: "msg-9",
       segment_id: "seg-0",
-      message: "逐发分析这 23 发过早点火",
+      message: "Analyze these 23 premature shots one by one",
     },
   });
   await waitForTask(run.run_ref);
@@ -220,10 +220,10 @@ test("createAgentRun records a coach_ui_action audit event and leaves turn input
   assert.ok(audit, "ui_action gesture must leave a visible audit event");
   assert.equal(audit.phase, "queued");
   assert.equal((audit.payload as Record<string, unknown>).segment_id, "seg-0");
-  // 回合输入语义不受影响：模型收到的就是按钮 message 文本本身。
-  assert.equal(final.partial_text, "好，按发拆给你看。");
+  // Turn input semantics are unaffected: the model receives exactly the button message text.
+  assert.equal(final.partial_text, "OK, here it is broken down shot by shot.");
 
-  const plain = createAgentRun("presentation-owner", "普通输入", { sessionId: 9506, streamFn });
+  const plain = createAgentRun("presentation-owner", "Plain input", { sessionId: 9506, streamFn });
   await waitForTask(plain.run_ref);
   const plainFinal = getAgentRun("presentation-owner", plain.run_ref);
   assert.ok(plainFinal);

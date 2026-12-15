@@ -35,14 +35,14 @@
             status: "scenario_unmapped",
             scenario_profile_ref: null,
             display_name: null,
-            message: "该训练项目没有可验证的 KovaaK 场景",
+            message: "This training item has no verifiable KovaaK scenario",
           };
         }
         return {
           status: "scenario_dispatched",
           scenario_profile_ref: scenarioProfileRef,
           display_name: "1wall 6targets small",
-          message: "已请求打开 KovaaK，请确认目标场景已加载",
+          message: "KovaaK launch requested. Make sure the target scenario has loaded",
         };
       }
       if (command === "plugin:dialog|open") {

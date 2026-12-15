@@ -146,13 +146,13 @@ test("Coach terminal settle guards on the session key, not effect-cleanup cancel
     panel.match(
       /await Promise\.all\(\[refresh\(\), refreshCurrentTraining\(\)\]\);[\s\S]*?if \(activeSessionKeyRef\.current !== settleKey\) return;[\s\S]*?if \(next\.status === "succeeded"\) settleSucceeded\(next\);/g,
     ) ?? [];
-  assert.equal(guards.length, 2, "finalize 与轮询两条终态路径都以会话键守卫 settle");
+  assert.equal(guards.length, 2, "Both terminal paths (finalize and polling) guard settle with the session key");
   assert.doesNotMatch(
     panel,
     /if \(cancelled\) return;\s*\n\s*if \(next\.status === "succeeded"\) settleSucceeded\(next\);/,
   );
   const captures = panel.match(/const settleKey = activeSessionKeyRef\.current;/g) ?? [];
-  assert.ok(captures.length >= 2, "两条终态路径各在 await 前捕获一次 settleKey");
+  assert.ok(captures.length >= 2, "Each terminal path captures settleKey once before await");
 });
 
 test("stop and interrupt-and-send guard both setRun and refresh behind the same session key", async () => {
@@ -161,7 +161,7 @@ test("stop and interrupt-and-send guard both setRun and refresh behind the same 
     panel.match(
       /if \(activeSessionKeyRef\.current === settleKey\) \{\s*setRun\(stopped\);\s*void refresh\(\)\.catch\(\(\) => \{\}\);\s*\}/g,
     ) ?? [];
-  assert.equal(guarded.length, 2, "stop 与立即打断两条路径的 setRun+refresh 同守卫");
+  assert.equal(guarded.length, 2, "setRun+refresh in both the stop and interrupt-now paths share the same guard");
   const stopBody = panel.slice(panel.indexOf("const stop = async"), panel.indexOf("const headerState"));
   assert.match(stopBody, /const settleKey = activeSessionKeyRef\.current;/);
   const promoteBody = panel.slice(

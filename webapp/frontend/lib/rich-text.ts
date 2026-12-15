@@ -1,23 +1,23 @@
 /**
- * 受限富文本解析器（frontend-parity 批 7，digests §10）。
+ * Restricted rich-text parser (frontend-parity batch 7, digests §10).
  *
- * 只解析 sidecar 白名单归一化后放行的受控子集：GFM 表格、有序/无序列表、
- * 行内加粗（**…**）、引用块（`>`，承载 Coach 的「下一步」等结构化块）。纯逻辑、
- * 无 React 依赖，流式容错原则＝未闭合的表格/
- * 列表按已收到部分渲染、不吞任何字符；唯一例外是代码围栏——沿用 sidecar
- * 归一化语义，围栏开启后的内容一并隐藏，终稿闭合后自然收敛。
- * 输出为纯数据节点树，由 CoachMessageText 渲染成 React 结构；全程不经
- * dangerouslySetInnerHTML，任意 HTML 由 React 转义为惰性文本（XSS 红线）。
+ * Parses only the controlled subset allowed through the sidecar whitelist normalization: GFM tables, ordered/unordered lists,
+ * inline bold (**...**), and blockquotes (`>`, carrying structured Coach blocks such as “Next step”). Pure logic,
+ * no React dependency; streaming tolerance principle = unclosed tables/
+ * lists render whatever has arrived, never swallowing any characters; the only exception is code fences — following sidecar
+ * normalization semantics, everything after a fence opens is hidden, converging naturally once the final text closes it.
+ * Output is a pure data node tree rendered into React structure by CoachMessageText; never goes through
+ * dangerouslySetInnerHTML, and any HTML is escaped by React into inert text (XSS red line).
  */
 
 export const MAX_TABLE_COLUMNS = 5;
 
-// ── 聊天 @time 时间标记（视频面板复盘升级 P0.3，brief §二.3 D7）─────────────
+// ── Chat @time timestamps (video panel review upgrade P0.3, brief §2.3 D7) ─────────────
 //
-// 渲染层格式化＝JSONL 原文不动、历史消息零迁移：解析层只产出 chip 数据，
-// 显示文案（00:51.5 / 00:38–00:43）由格式化函数给出，点击仍跳原始毫秒。
+// Formatting at render layer = JSONL source untouched, zero migration for history messages: the parser only emits chip data,
+// display text (00:51.5 / 00:38–00:43) comes from formatter functions; clicks still jump to the original milliseconds.
 
-/** 单点 @51.5s；区间 @38.2-43.7s——连字符衔接两个数值，秒缀只在区间末尾。 */
+/** Single point @51.5s; range @38.2-43.7s — a hyphen joins the two values, and the seconds suffix appears only at the end of the range. */
 export const TIME_TOKEN_PATTERN = /@(\d+(?:\.\d+)?)(?:-(\d+(?:\.\d+)?))?s/g;
 
 export type TimeChip =
@@ -31,9 +31,9 @@ function pad2(value: number): string {
 }
 
 /**
- * 时间码显示格式（D7）：分钟补两位 00:xx 起步；秒带小数时保留一位
- * （51.5 → 00:51.5，整数不补 .0）；超过 1 小时进位到 h:mm:ss 且不再展示
- * 亚秒精度。
+ * Timecode display format (D7): minutes padded to two digits, starting at 00:xx; seconds with a decimal keep one place
+ * (51.5 → 00:51.5, integers do not get .0); over 1 hour rolls over to h:mm:ss and no longer shows
+ * sub-second precision.
  */
 export function formatTimecode(seconds: number): string {
   if (!Number.isFinite(seconds)) return "00:00";
@@ -51,7 +51,7 @@ export function formatTimecode(seconds: number): string {
     : `${pad2(minutes)}:${pad2(wholeSeconds)}`;
 }
 
-/** 区间渲染为「起–止」整秒（en dash）：38.2–43.7 → 00:38–00:43。 */
+/** Ranges render as “start–end” whole seconds (en dash): 38.2–43.7 → 00:38–00:43. */
 export function formatTimecodeRange(startSeconds: number, endSeconds: number): string {
   return `${formatTimecode(Math.max(0, Math.floor(startSeconds)))}–${formatTimecode(Math.max(0, Math.floor(endSeconds)))}`;
 }
@@ -77,8 +77,8 @@ function chipFromMatch(match: RegExpExecArray): TimeChip {
 }
 
 /**
- * 把一段文本拆成 @time 芯片与普通文本分段（芯片原文保留在 chip.raw，
- * 展示文案取 chip.label）。无命中时原样单段返回，一字不动。
+ * Split a piece of text into @time chips and plain-text segments (chip source kept in chip.raw,
+ * display text taken from chip.label). With no match, returns a single unchanged segment.
  */
 export function parseTimeSegments(text: string): TimeSegment[] {
   const segments: TimeSegment[] = [];
@@ -98,11 +98,11 @@ export function parseTimeSegments(text: string): TimeSegment[] {
   return segments.length ? segments : [{ text }];
 }
 
-export type RichInline = { text: string; bold: boolean; /** 受控命名链接（白名单域，仅 https）的 href。 */ link?: string };
+export type RichInline = { text: string; bold: boolean; /** href of a controlled named link (whitelisted domain, https only). */ link?: string };
 
 export type RichItem = {
   segments: RichInline[];
-  /** 深一级的嵌套子块（实践中是嵌套列表）。 */
+  /** Nested child blocks one level deeper (in practice, nested lists). */
   children: RichNode[];
 };
 
@@ -114,12 +114,12 @@ export type RichNode =
   | { kind: "table"; header: RichCell[] | null; rows: RichCell[][]; numericCols: boolean[] }
   | { kind: "blockquote"; children: RichNode[] };
 
-// ── 受控命名链接 ─────────────────────────────────────────────────────────
+// ── Controlled named links ─────────────────────────────────────────────────────────
 //
-// 只放行白名单链接渲染为可点击 <a>（单一来源在此）：联盟域/主页的 https，
-// 以及 steam:// 深链（「社区基准训练单」一键装进 KovaaK）。其余一切链接
-// 形状（非白名单域、http、javascript: 等）一律保持字面文本。React 转义 +
-// 无 innerHTML 的红线不因链接放行而松动。
+// Only whitelisted links render as clickable <a> (single source of truth here): https for affiliate domains/homepage,
+// plus steam:// deep links (one-click install of the “community benchmark training list” into KovaaK). All other link
+// shapes (non-whitelisted domains, http, javascript:, etc.) stay literal text. The React escaping +
+// no-innerHTML red line is not loosened by allowing links.
 
 export const COACH_LINK_HOSTS: ReadonlySet<string> = new Set([
   "s.click.taobao.com",
@@ -127,15 +127,15 @@ export const COACH_LINK_HOSTS: ReadonlySet<string> = new Set([
   "space.bilibili.com",
 ]);
 
-/** 深链协议白名单：steam:// 由桌面端 commander/系统处理器拉起外部 Steam 客户端。 */
+/** Deep-link protocol whitelist: steam:// is handed by the desktop commander/system handler to launch the external Steam client. */
 export const COACH_LINK_PROTOCOLS: ReadonlySet<string> = new Set(["steam:"]);
 
 function isAllowedHref(href: string): boolean {
   try {
     const url = new URL(href);
-    // steam://run/<appid>/?… 无 https 域语义：协议在名单内且确有内容就放行。
-    // 注意不能用 hostname 判空——Chromium 对 steam: 这类外部协议解析出的
-    // hostname 是空串（Node 里是 "run"），单测环境测不出这个分歧（真机踩过）。
+    // steam://run/<appid>/?... has no https domain semantics: allow if the protocol is whitelisted and there is actual content.
+    // Note: cannot check for empty hostname — for external protocols like steam:, Chromium parses
+    // hostname as an empty string (Node gives "run"); unit tests cannot catch this divergence (hit on a real machine).
     if (COACH_LINK_PROTOCOLS.has(url.protocol)) return url.href.length > url.protocol.length + 2;
     return url.protocol === "https:" && COACH_LINK_HOSTS.has(url.hostname);
   } catch {
@@ -143,19 +143,19 @@ function isAllowedHref(href: string): boolean {
   }
 }
 
-// ── 行内加粗与命名链接 ───────────────────────────────────────────────────
+// ── Inline bold and named links ───────────────────────────────────────────────────
 
-/** 裸 URL 的终止字符：空白与中英文常见标点（URL 本体不含这些）。 */
+/** Terminators for bare URLs: whitespace and common Chinese/English punctuation (the URL itself contains none of these). */
 const BARE_URL_TERMINATOR = /[\s）」】》>"'，。；、！？：,;:!?)}\]]/;
 
 /**
- * 裸 steam 深链的合法字符集（RFC3986 reserved+unreserved）：`?`/`;`/`&`/`=`
- * 都是 `steam://run/<appid>/?action=…;sharecode=…` 的组成部分，不能被通用
- * 终止符截断；命中集合外字符（空白、CJK 标点、引号等）即到界。
+ * Valid character set for bare steam deep links (RFC3986 reserved+unreserved): `?`/`;`/`&`/`=`
+ * are all parts of `steam://run/<appid>/?action=...;sharecode=...` and must not be cut by the generic
+ * terminators; hitting a character outside the set (whitespace, CJK punctuation, quotes, etc.) ends it.
  */
 const BARE_STEAM_URL_CHAR = /[A-Za-z0-9\-._~:/?#[\]@!$&'()*+,;=%]/;
 
-/** 裸 URL 扫描的候选前缀（https 联盟域 + steam 深链）。 */
+/** Candidate prefixes for bare URL scanning (https affiliate domains + steam deep links). */
 const BARE_URL_PREFIXES = ["https://", "steam://"] as const;
 
 function isBareUrlEndAt(text: string, index: number, steam: boolean): boolean {
@@ -164,9 +164,9 @@ function isBareUrlEndAt(text: string, index: number, steam: boolean): boolean {
 }
 
 /**
- * 扫描一段文本里最早出现的白名单裸 URL（模型不按命名链接形状输出时的
- * 兜底）：https 联盟域/主页，或 steam:// 深链。返回 [起点, 终点)，无则 null。
- * 终点 = 第一个终止字符或文本末尾；不在白名单的 host/协议按字面文本处理。
+ * Scan a piece of text for the earliest whitelisted bare URL (fallback for when the model
+ * does not output named-link shape): https affiliate domains/homepage, or steam:// deep links. Returns [start, end), or null if none.
+ * End = first terminator or end of text; non-whitelisted hosts/protocols are treated as literal text.
  */
 function findBareAllowedUrl(text: string, from: number): { start: number; end: number } | null {
   let best: { start: number; end: number } | null = null;
@@ -188,13 +188,13 @@ function findBareAllowedUrl(text: string, from: number): { start: number; end: n
 }
 
 /**
- * 把一段文本拆成行内分段：** 配对为加粗，`[文字](href)` 且 href 在白名单内
- * （https 联盟域/主页，或 steam:// 深链）配对为链接；白名单裸 URL（含
- * steam://）也链接化（兜底，不吞字面）；
- * 落单的 ** 与不成形状的 [ 连同其内容保持字面（流式
- * 中途未闭合时一字不吞，闭合片段到达后由下一次全量重解析自然收敛）。
- * 链接 href 按第一个 `)` 截断——联盟链接（淘宝/京东）均为百分号编码，
- * 不含裸括号。
+ * Split text into inline segments: ** pairs become bold, `[text](href)` with a whitelisted href
+ * (https affiliate domains/homepage, or steam:// deep links) becomes a link; whitelisted bare URLs (including
+ * steam://) are also linkified (fallback, nothing swallowed);
+ * an unpaired ** or malformed [ stays literal along with its content (when unclosed mid-
+ * stream nothing is swallowed; once the closing fragment arrives, the next full reparse converges naturally).
+ * Link href is truncated at the first `)` — affiliate links (Taobao/JD) are all percent-encoded
+ * and contain no bare parentheses.
  */
 export function parseBoldSegments(text: string): RichInline[] {
   const out: RichInline[] = [];
@@ -248,15 +248,15 @@ export function parseBoldSegments(text: string): RichInline[] {
   return out;
 }
 
-// ── 表格 ─────────────────────────────────────────────────────────────────
+// ── Tables ─────────────────────────────────────────────────────────────────
 
-/** 数值形状：41.2% / 1.8s / 120ms / 1:30 / 12/20 / 87 等。尾部单位双语：
- *  中文「分钟/秒/米」，英文 min(s)/sec(s)——1-3 个小写字母的英文单位
- *  （s/m/ms/cm/min/sec）本就由 [a-z]{1,3} 覆盖，显式列出补上复数形并锚定
- *  单位语义（教练表格语言跟随用户消息语言，2026-09 语言指令块拍板）。 */
+/** Numeric shapes: 41.2% / 1.8s / 120ms / 1:30 / 12/20 / 87, etc. Bilingual trailing units:
+ *  Chinese “minutes/seconds/meters”, English min(s)/sec(s) — 1-3 lowercase-letter English units
+ *  (s/m/ms/cm/min/sec) are already covered by [a-z]{1,3}; listing them explicitly adds plurals and anchors
+ *  unit semantics (Coach table language follows user message language, decided in the 2026-09 language directive block). */
 const NUMERIC_CELL_RE = /^[-+(]?\d[\d.,]*(?:[:/]\d[\d.,]*)?\s?(?:%|min(?:s)?|sec(?:s)?|[a-z]{1,3}|分钟|秒|米)?[)\]]?$/;
 
-/** 按未转义竖线切行；`\|` 还原成字面 `|`。 */
+/** Split a line on unescaped pipes; `\|` is restored to a literal `|`. */
 function splitRowCells(line: string): string[] {
   const cells: string[] = [];
   let current = "";
@@ -278,18 +278,18 @@ function splitRowCells(line: string): string[] {
 
 const DELIMITER_CELL_RE = /^:?-{1,}:?$/;
 
-/** 去掉行首尾围管后按竖线切格（`\|` 还原为字面）。 */
+/** Strip leading/trailing pipes, then split cells on pipes (`\|` restored to literal). */
 function rowToCells(line: string): string[] {
   return splitRowCells(line.trim().replace(/^\|/, "").replace(/\|$/, ""));
 }
 
-/** GFM 分隔行（| --- | :---: | …）。 */
+/** GFM separator row (| --- | :---: | ...). */
 function isTableDelimiter(line: string): boolean {
   const cells = rowToCells(line);
   return cells.length >= 2 && cells.every((cell) => DELIMITER_CELL_RE.test(cell));
 }
 
-/** 数值列判定：>60% 非空单元格命中数值形状 → tabular-nums 对齐语义。 */
+/** Numeric column check: >60% of non-empty cells match numeric shape → tabular-nums alignment semantics. */
 function detectNumericColumns(rows: string[][], columnCount: number): boolean[] {
   return Array.from({ length: columnCount }, (_, column) => {
     let filled = 0;
@@ -304,23 +304,23 @@ function detectNumericColumns(rows: string[][], columnCount: number): boolean[] 
   });
 }
 
-// ── 列表 ─────────────────────────────────────────────────────────────────
+// ── Lists ─────────────────────────────────────────────────────────────────
 
-/** ASCII 标记后必须有空格；中文顿号「、」习惯上不空格也认。 */
+/** ASCII markers must be followed by a space; the Chinese enumeration comma “,” is accepted without a space by convention. */
 const LIST_ITEM_RE = /^(\s*)([-*+] |\d{1,9}[.)] |\d{1,9}、 ?)(.*)$/;
 
 type OpenList = { node: Extract<RichNode, { kind: "list" }>; level: number };
 
-// ── 主解析 ───────────────────────────────────────────────────────────────
+// ── Main parser ───────────────────────────────────────────────────────────────
 
 const FENCE_RE = /^(?:`{3,}|~{3,})/;
 const FENCE_CLOSE_RE = /^ {0,3}(?:`{3,}|~{3,})\s*$/;
-/** 引用块行：≤3 空格缩进的 `>`（后随一个可选空格），内容是剥记号后的余下部分。 */
+/** Blockquote line: `>` indented by ≤3 spaces (followed by an optional space); content is the remainder after stripping the marker. */
 const QUOTE_LINE_RE = /^ {0,3}>\s?(.*)$/;
 
 /**
- * 把受限 Markdown 文本解析为节点树。每条流式 revision 全量重解析，
- * 无跨调用状态；容错约定见文件头。
+ * Parse restricted Markdown text into a node tree. Each streaming revision is fully reparsed,
+ * with no cross-call state; see the file header for tolerance conventions.
  */
 export function parseRichText(text: string): RichNode[] {
   const lines = text.split("\n");
@@ -340,8 +340,8 @@ export function parseRichText(text: string): RichNode[] {
   };
 
   /**
-   * 弹栈至正确深度后返回承接容器：同层同类 → 续用现有列表；
-   * 否则新建（必要时挂到上一层最后 item 的 children 下）。
+   * Pop the stack to the correct depth and return the receiving container: same level and same type → reuse the existing list;
+   * otherwise create a new one (attached under the last item's children of the parent level if needed).
    */
   const listFor = (level: number, ordered: boolean): RichItem[] => {
     let top = openLists[openLists.length - 1];
@@ -368,8 +368,8 @@ export function parseRichText(text: string): RichNode[] {
     const line = lines[index];
     const trimmed = line.trim();
 
-    // 围栏：开启后吞至闭合行或文末（sidecar 已剥，前端兜底同一语义）。
-    // 悬挂段落先落盘，防止围栏行吞掉它上面的正文。
+    // Fence: once opened, swallow up to the closing line or end of text (sidecar already strips; frontend falls back to the same semantics).
+    // Flush the pending paragraph first so the fence line does not swallow the body text above it.
     if (FENCE_RE.test(trimmed)) {
       closeLists();
       index += 1;
@@ -382,9 +382,9 @@ export function parseRichText(text: string): RichNode[] {
       continue;
     }
 
-    // 引用块：连续 `>` 行归一段，剥记号后递归解析成内层节点。
-    // 容错同全表语义——流式中途未闭合时按已收到部分渲染，一字不吞；
-    // 只作呈现容器，不引入任何 HTML 通道（内层仍走受限子集）。
+    // Blockquote: consecutive `>` lines form one block; after stripping markers, recursively parse into inner nodes.
+    // Fault tolerance matches full-table semantics — if unclosed mid-stream, render what has been received so far, dropping nothing;
+    // Acts only as a presentation container; introduces no HTML channel (inner content still uses the restricted subset).
     if (QUOTE_LINE_RE.test(line)) {
       closeLists();
       const inner: string[] = [];
@@ -399,7 +399,7 @@ export function parseRichText(text: string): RichNode[] {
       continue;
     }
 
-    // 表格开启：本行含竖线且下一行是分隔行。
+    // Table opens: this line contains a pipe and the next line is a separator row.
     if (
       index + 1 < lines.length
       && line.includes("|")
@@ -429,7 +429,7 @@ export function parseRichText(text: string): RichNode[] {
       continue;
     }
 
-    // 列表项的悬挂续行（缩进普通行）：并入最内层 item 的末段。
+    // Hanging continuation line of a list item (indented plain line): merge into the last paragraph of the innermost item.
     if (openLists.length > 0 && /^\s{2,}\S/.test(line)) {
       const items = deepestItems(openLists);
       const last = items[items.length - 1];
@@ -439,7 +439,7 @@ export function parseRichText(text: string): RichNode[] {
       }
     }
 
-    // 其余普通行：只在确有打开列表时结束它们；多行文本同段合并。
+    // Other plain lines: close lists only if any are actually open; merge multi-line text into the same paragraph.
     if (openLists.length > 0) closeLists();
     paragraph.push(line);
   }
@@ -453,8 +453,8 @@ function deepestItems(stack: OpenList[]): RichItem[] {
   return top.node.items;
 }
 
-/** 表格组装：列数钳制（>5 列整表降级为段落保真）＋数值列探测。
- *  rawRows = [表头行, ...数据行]（分隔行在主循环已被消费）。 */
+/** Table assembly: column-count clamp (>5 columns downgrades the whole table to paragraphs for fidelity) + numeric column detection.
+ *  rawRows = [header row, ...data rows] (the separator row was already consumed in the main loop). */
 function buildTable(rawRows: string[]): RichNode {
   const header = rowToCells(rawRows[0]);
   const bodyRaw = rawRows.slice(1);

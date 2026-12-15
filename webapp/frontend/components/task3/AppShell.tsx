@@ -247,7 +247,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       try {
         const state = await getProductState();
         if (cancelled) return;
-        // 与启动路由同一门控：未完成 onboarding 明确无需恢复，立即停止。
+        // Same gate as the startup route: onboarding not completed means no restore is needed, stop immediately.
         if (state.availability === "available" && state.onboarding_completed !== true) return;
         await setDesktopCaptureEnabled(true);
         return;
@@ -780,9 +780,9 @@ export function AppShell({ children }: { children: ReactNode }) {
               >
                 <ErrorBoundary>
                     {coachHomeActive ? (
-                      /* 首页无顶栏（v6 拍板）保留，但顶部槽位放一条透明拖拽
-                         带：首页右侧顶栏也能拖窗口，不再只能拖 logo 区
-                         （0911 点点）。左键空白才拖（OnBackground 助手）。 */
+                      /* Home page keeps no top bar (v6 decision), but the top slot holds a transparent drag
+                         strip: the home page's right-side top area can also drag the window, not just the logo area
+                         (0911 feedback). Only left-click on empty space drags (OnBackground helper). */
                       <div
                         aria-hidden="true"
                         className="task3-home-drag-band"

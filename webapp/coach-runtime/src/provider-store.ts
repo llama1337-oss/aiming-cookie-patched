@@ -139,7 +139,7 @@ function migrateLegacyProfile(
       kind,
       provider_id: providerId,
       model_id: modelId,
-      // 旧 Python 文档若带名称也一并迁移；没有则投影回落 provider_id。
+      // If the legacy Python document carries a name, migrate it too; otherwise the projection falls back to provider_id.
       ...(typeof profile.name === "string" && profile.name.trim() ? { name: profile.name.trim() } : {}),
       ...(credential ? { credential } : {}),
     };
@@ -225,11 +225,11 @@ function parseStoreDocument(config: unknown): ProviderProfileStore {
 }
 
 /**
- * 官方会员档模型锁自愈（C2，2026-10-01 点点拍板）：模型锁只有
- * deepseek-v4.1-flash 一个（无可选性），存量档案若还指着已下架模型
- * （WP-C 时代的 deepseek-v4-pro 选择），解析恒 unknown_model 死路——
- * 读取时静默改写为锁内模型并落盘，最多事后提示「模型已自动更新」。
- * 只动 provider_id 命中官方档的条目；BYOK/自定义档自由填名是设计内能力。
+ * Self-healing of the official membership-tier model lock (C2, decided by Diandian on 2026-10-01): the model lock contains only
+ * deepseek-v4.1-flash (no choice). If an existing profile still points at a delisted model
+ * (the deepseek-v4-pro selection from the WP-C era), resolution always hits the unknown_model dead end —
+ * so on read we silently rewrite it to the locked model and persist it, at most showing a “Model was updated automatically” notice afterward.
+ * Only entries whose provider_id matches the official tier are touched; free-form names in BYOK/custom profiles are a by-design capability.
  */
 function healRelayModelLock(store: ProviderProfileStore): ProviderProfileStore {
   let healed = false;
@@ -245,7 +245,7 @@ function healRelayModelLock(store: ProviderProfileStore): ProviderProfileStore {
   try {
     saveProviderStore(store);
   } catch {
-    // 落盘失败不拦读取：本次内存里已是修复值，下次读取会再试。
+    // A persist failure does not block reads: the in-memory value is already fixed for now, and the next read will retry.
   }
   return store;
 }

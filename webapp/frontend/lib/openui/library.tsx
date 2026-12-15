@@ -1,18 +1,18 @@
 "use client";
 
 /**
- * Coach 受限 OpenUI 组件库（ARCHITECTURE §5.3 第一刀白名单）。
+ * Coach restricted OpenUI component library (ARCHITECTURE §5.3 first-cut allowlist).
  *
- * 策略：以 react-ui 官方 `openuiLibrary` 为基底，用 `extend()` 删除一切
- * 白名单外组件（Image/ImageGallery/Form/Input/Query/Mutation/Table/...），
- * 再 override 三个需要安全适配的组件：
- * - TextContent / Callout：内部 Markdown 渲染替换为前端受限 rich-text
- *   （复用 `lib/rich-text` 的解析与 `CoachMessageText` 的受限呈现），
- *   不引入图片、任意外链或 HTML 通道；
- * - Button：action 槽收紧为只接受 @ToAssistant，并按生成/渲染状态禁用。
+ * Strategy: use react-ui's official `openuiLibrary` as the base, use `extend()` to remove every
+ * component outside the allowlist (Image/ImageGallery/Form/Input/Query/Mutation/Table/...),
+ * then override three components that need safety adaptation:
+ * - TextContent / Callout: internal Markdown rendering is replaced with frontend restricted rich-text
+ *   (reusing `lib/rich-text` parsing and `CoachMessageText` restricted rendering),
+ *   introducing no image, arbitrary external link, or HTML channel;
+ * - Button: the action slot is narrowed to accept only @ToAssistant, and disabled by generation/render state.
  *
- * library_id + library_version 是运行时 Renderer 与提示词生成的单一来源；
- * 数值必须与 sidecar `src/presentation/types.ts` 的冻结值一致。
+ * library_id + library_version are the single source for the runtime Renderer and prompt generation;
+ * values must match the frozen values in sidecar `src/presentation/types.ts`.
  */
 
 import { ACTION_STEPS, defineComponent, steps, useIsStreaming, useTriggerAction, type ActionPlan } from "@openuidev/react-lang";
@@ -29,28 +29,28 @@ import {
 } from "./presentation";
 
 /**
- * 禁入清单（合同 §5.3，1102 由白名单制反转为黑名单制）。
+ * Blocklist (contract §5.3; 1102 flipped from an allowlist to a blocklist model).
  *
- * 原则：基底库（@openuidev/react-ui genui-lib）的全量组件默认全部放行——
- * 图表全家（饼/散点/面积/雷达/横向柱/环形/堆叠）、表格、标签页、手风琴、
- * 步骤条、标签、列表、卡片族、Image 三件套、表单输入族、Modal 等都可用；
- * 上游新增的安全组件自动生效，不再逐个审批。
+ * Principle: all components of the base library (@openuidev/react-ui genui-lib) are allowed by default —
+ * the full chart family (pie/scatter/area/radar/horizontal bar/donut/stacked), tables, tabs, accordions,
+ * steppers, tags, lists, the card family, the Image trio, form inputs, Modal, etc. are all available;
+ * safe components added upstream take effect automatically, no per-component approval.
  *
- * 唯一禁入 = MarkDownRenderer：它渲染任意 HTML/脚本，而本 app 的 CSP 不限
- * script-src 且 webview 持有 Tauri IPC 桥（文件/桌面令牌），注入脚本等同
- * 应用接管。文本一律走 RestrictedTextContent/RestrictedCallout 的消毒器
- * （CoachMessageText 受限节点树）。动作层另有双重闸：RestrictedButton/
- * RestrictedIconButton 只放 @ToAssistant，宿主 onAction 只认
- * continue_conversation；Query/Mutation 语句由 deriveOpenUIRenderState
- * 的 hasForbiddenCalls 拒收。
+ * The only blocked one = MarkDownRenderer: it renders arbitrary HTML/scripts, while this app's CSP does not restrict
+ * script-src and the webview holds the Tauri IPC bridge (file/desktop tokens), so injected scripts amount to
+ * app takeover. All text goes through the RestrictedTextContent/RestrictedCallout sanitizer
+ * (CoachMessageText restricted node tree). The action layer has a double gate: RestrictedButton/
+ * RestrictedIconButton only allow @ToAssistant, and the host onAction only accepts
+ * continue_conversation; Query/Mutation statements are rejected by deriveOpenUIRenderState's
+ * hasForbiddenCalls.
  */
 export const OPENUI_BLOCKLIST = ["MarkDownRenderer"] as const;
 
 export type OpenUIBlockedComponent = (typeof OPENUI_BLOCKLIST)[number];
 
 /**
- * @ToAssistant 按钮可用性闸门：默认关闭。只有展示组件在
- * generation_status=completed 且局部渲染状态 ready 时置 true。
+ * @ToAssistant button availability gate: off by default. Set to true only when the presentation component is at
+ * generation_status=completed and the local render state is ready.
  */
 export const CoachOpenUIActionsEnabledContext = createContext(false);
 
@@ -66,8 +66,8 @@ const baseTextContent = openuiLibrary.components["TextContent"]!;
 const baseCallout = openuiLibrary.components["Callout"]!;
 
 /**
- * 受限 TextContent：排版尺寸沿用 OpenUI 合同，正文走 CoachMessageText
- * 的受限节点树（GFM 表格/列表/加粗/引用块/@time），不经过 MarkDownRenderer。
+ * Restricted TextContent: typography sizes follow the OpenUI contract; body text goes through CoachMessageText's
+ * restricted node tree (GFM tables/lists/bold/blockquotes/@time), never through MarkDownRenderer.
  */
 const RestrictedTextContent = defineComponent({
   name: "TextContent",
@@ -101,8 +101,8 @@ const CALLOUT_VARIANTS: Record<string, string> = {
 };
 
 /**
- * 受限 Callout：标题保持纯文本；description 走受限 rich-text 呈现，
- * 不再调用 react-ui 的 MarkDownRenderer（禁止任意链接/图片/HTML）。
+ * Restricted Callout: title stays plain text; description uses restricted rich-text rendering,
+ * no longer calling react-ui's MarkDownRenderer (no arbitrary links/images/HTML).
  */
 const RestrictedCallout = defineComponent({
   name: "Callout",
@@ -125,8 +125,8 @@ const RestrictedCallout = defineComponent({
 });
 
 /**
- * 第一刀动作槽：只允许 @ToAssistant（单个动作步骤）。@OpenUrl / Action([...])
- * 在解析期即被判为类型不符，不会进入运行时。
+ * First-cut action slot: only @ToAssistant (a single action step) is allowed. @OpenUrl / Action([...])
+ * are rejected as type mismatches at parse time and never reach the runtime.
  */
 const RestrictedButtonSchema = z.object({
   label: z.string(),
@@ -144,8 +144,8 @@ const VARIANT_MAP: Record<string, "primary" | "secondary" | "tertiary"> = {
 };
 
 /**
- * 受限 Button：@ToAssistant 手势 = 用户点击发起新回合。流式、降级、中断
- * 三种状态下按钮禁用（gate 默认 false）；历史重放不会自动触发点击。
+ * Restricted Button: @ToAssistant gesture = a user click starts a new turn. The button is disabled while
+ * streaming, degraded, or interrupted (gate defaults to false); history replay never auto-triggers clicks.
  */
 const RestrictedButton = defineComponent({
   name: "Button",
@@ -157,8 +157,8 @@ const RestrictedButton = defineComponent({
     const isStreaming = useIsStreaming();
     const actionsEnabled = useContext(CoachOpenUIActionsEnabledContext);
     const label = props.label == null ? "" : String(props.label);
-    // 即使模型绕过了 schema 写进 @OpenUrl/@Run，也只允许 @ToAssistant：
-    // 非白名单动作的按钮直接禁用，点击不会进入 onAction。
+    // Even if the model bypasses the schema and writes @OpenUrl/@Run, only @ToAssistant is allowed:
+    // buttons with non-allowlisted actions are disabled outright; clicks never reach onAction.
     const plan = props.action as ActionPlan | undefined;
     const actionAllowed =
       !plan?.steps ||
@@ -184,10 +184,10 @@ const RestrictedButton = defineComponent({
 });
 
 /**
- * 受限 IconButton：与 RestrictedButton 同款动作闸。基底 IconButton 的动作面
- * 不加限制，故以覆盖件形式进库——渲染基底组件本身，但把非 @ToAssistant 的
- * action 摘掉（摘掉后基底渲染为无动作按钮，点击无效果）。宿主 onAction
- * 只认 continue_conversation，是第二道闸。
+ * Restricted IconButton: same action gate as RestrictedButton. The base IconButton's action surface
+ * is unrestricted, so it enters the library as an override — it renders the base component itself but strips
+ * any non-@ToAssistant action (once stripped, the base renders an action-less button; clicks do nothing). The host onAction
+ * only accepts continue_conversation, which is the second gate.
  */
 const baseIconButton = openuiLibrary.components["IconButton"]!;
 const BaseIconButton = baseIconButton.component as unknown as (
@@ -211,7 +211,7 @@ const RestrictedIconButton = defineComponent({
   },
 });
 
-/** 唯一移除 = MarkDownRenderer（任意 HTML/脚本）；其余全量放行。 */
+/** The only removal = MarkDownRenderer (arbitrary HTML/scripts); everything else is allowed. */
 const restrictedBase = openuiLibrary.extend({
   components: {
     remove: [...OPENUI_BLOCKLIST],
@@ -220,13 +220,13 @@ const restrictedBase = openuiLibrary.extend({
 });
 
 /**
- * coach 库 = 基底库全量组件（黑名单制，仅移除 MarkDownRenderer）+
- * 四个受限覆盖件（TextContent/Callout 走消毒器、Button/IconButton 只放
- * @ToAssistant）。分组沿用基底库自带分组；基底 root 已是 Stack，id 由
- * 常量 COACH_OPENUI_LIBRARY_ID 兜底（spec.id 为空时 skill-reference 回退）。
+ * coach library = all base library components (blocklist model, only MarkDownRenderer removed) +
+ * four restricted overrides (TextContent/Callout go through the sanitizer, Button/IconButton only allow
+ * @ToAssistant). Groups follow the base library's own groups; the base root is already Stack, and the id
+ * falls back to the constant COACH_OPENUI_LIBRARY_ID (skill-reference falls back when spec.id is empty).
  */
 export const coachOpenUILibrary = restrictedBase;
 
-/** 运行时与提示词共用的库身份（导出只读常量，避免调用方各自硬编码）。 */
+/** Library identity shared by runtime and prompts (exported read-only constants so callers do not each hardcode it). */
 export const OPENUI_LIBRARY_ID = COACH_OPENUI_LIBRARY_ID;
 export const OPENUI_LIBRARY_VERSION = COACH_OPENUI_LIBRARY_VERSION;

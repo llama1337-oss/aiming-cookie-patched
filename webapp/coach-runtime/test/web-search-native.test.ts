@@ -69,7 +69,7 @@ test("stripHtml and truncatePage bound their output", () => {
   const long = "x".repeat(9000);
   const clipped = truncatePage(long, 8000);
   assert.ok(clipped.startsWith("x".repeat(8000)));
-  assert.match(clipped, /已截断/);
+  assert.match(clipped, /truncated/);
 });
 
 test("isValidHttpUrl accepts http/https only", () => {
@@ -112,7 +112,7 @@ test("runWebSearch degrades to Wikipedia on DDG failure and reports the fallback
   const outcome = await runWebSearch("aim training", fetchImpl);
   assert.equal(outcome.status, "succeeded");
   assert.equal(outcome.provider, "wikipedia");
-  assert.match(outcome.message ?? "", /回退 Wikipedia/);
+  assert.match(outcome.message ?? "", /fell back to Wikipedia/);
   assert.equal(outcome.items[0]?.title, "Aim (video game)");
   assert.equal(outcome.items[0]?.url, "https://en.wikipedia.org/wiki/Aim_(video_game)");
   assert.equal(outcome.items[0]?.snippet, "Aim training methods");
@@ -124,7 +124,7 @@ test("runWebSearch returns a readable failure when both providers fail", async (
   const outcome = await runWebSearch("anything", fetchImpl);
   assert.equal(outcome.status, "failed");
   assert.deepEqual(outcome.items, []);
-  assert.match(outcome.message ?? "", /联网搜索失败/);
+  assert.match(outcome.message ?? "", /Web search failed/);
 });
 
 test("runWebSearch rejects an empty query instead of issuing a request", async () => {
@@ -133,7 +133,7 @@ test("runWebSearch rejects an empty query instead of issuing a request", async (
     called = true;
     return new Response(DDG_HTML, { status: 200 });
   }) as unknown as typeof fetch;
-  await assert.rejects(() => runWebSearch("   ", fetchImpl), /非空/);
+  await assert.rejects(() => runWebSearch("   ", fetchImpl), /non-empty/);
   assert.equal(called, false);
 });
 
@@ -178,8 +178,8 @@ test("runFetchPage reports both failures readably and validates the URL", async 
   assert.equal(failed.status, "failed");
   assert.match(failed.message ?? "", /HTTP 429/);
 
-  await assert.rejects(() => runFetchPage("file:///etc/passwd", fetchImpl), /http 或 https/);
-  await assert.rejects(() => runFetchPage("not-a-url", fetchImpl), /http 或 https/);
+  await assert.rejects(() => runFetchPage("file:///etc/passwd", fetchImpl), /http or https/);
+  await assert.rejects(() => runFetchPage("not-a-url", fetchImpl), /http or https/);
 });
 
 test("htmlToText strips scripts, styles and tags", () => {

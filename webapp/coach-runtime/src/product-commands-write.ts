@@ -8,8 +8,8 @@
  * complex session management (coach.session.*, coach.context.detach) are NOT
  * native — they delegate to the Python backend bridge or the REST API.
  * analysis.create_from_run is native via the Python REST API (see
- * python-analysis.ts; [fix 2026-10-04] D：done 但有残缺的 run 在复用结果里
- * 暴露 force 重跑入口，也由 python-analysis.ts 承载); teaching_session.update
+ * python-analysis.ts; [fix 2026-10-04] D: for runs that are done but incomplete, the reused result
+ * exposes a force re-run entry, also handled by python-analysis.ts); teaching_session.update
  * is native below.
  */
 import { randomUUID } from "node:crypto";
@@ -297,7 +297,7 @@ export async function executeNativeAnalysisDelete(
       audit_ref: auditRef,
       warning_or_error: {
         code: "internal_error",
-        message: error instanceof Error ? error.message : "analysis.delete 参数无效",
+        message: error instanceof Error ? error.message : "Invalid analysis.delete parameters",
       },
     };
   }
@@ -308,7 +308,7 @@ export async function executeNativeAnalysisDelete(
       status: "failed",
       command_id: commandId,
       audit_ref: auditRef,
-      warning_or_error: { code: "python_backend_unavailable", message: "Python 分析后端未就绪，请稍后重试" },
+      warning_or_error: { code: "python_backend_unavailable", message: "Python analysis backend is not ready, please try again later" },
     };
   }
 
@@ -330,7 +330,7 @@ export async function executeNativeAnalysisDelete(
       command_id: commandId,
       audit_ref: auditRef,
       result_ref: ref,
-      warning_or_error: { code: "delete_failed", message: "Analysis 删除失败" },
+      warning_or_error: { code: "delete_failed", message: "Failed to delete analysis" },
     };
   }
 
@@ -351,7 +351,7 @@ export async function executeNativeAnalysisDelete(
         command_id: commandId,
         audit_ref: auditRef,
         result_ref: ref,
-        warning_or_error: { code: "not_found", message: "Analysis 不存在" },
+        warning_or_error: { code: "not_found", message: "Analysis not found" },
       };
     }
     return {
@@ -376,7 +376,7 @@ export async function executeNativeAnalysisDelete(
     result_ref: ref,
     warning_or_error: {
       code: "delete_failed",
-      message: detail ? `Analysis 删除失败: ${detail}` : "Analysis 删除失败",
+      message: detail ? `Failed to delete analysis: ${detail}` : "Failed to delete analysis",
     },
   };
 }
@@ -426,7 +426,7 @@ export async function executeNativeAnalysisRetry(
       audit_ref: auditRef,
       warning_or_error: {
         code: "internal_error",
-        message: error instanceof Error ? error.message : "analysis.retry 参数无效",
+        message: error instanceof Error ? error.message : "Invalid analysis.retry parameters",
       },
     };
   }
@@ -438,7 +438,7 @@ export async function executeNativeAnalysisRetry(
       command_id: commandId,
       audit_ref: auditRef,
       result_ref: ref,
-      warning_or_error: { code: "python_backend_unavailable", message: "Python 分析后端未就绪，请稍后重试" },
+      warning_or_error: { code: "python_backend_unavailable", message: "Python analysis backend is not ready, please try again later" },
     };
   }
 
@@ -459,7 +459,7 @@ export async function executeNativeAnalysisRetry(
       command_id: commandId,
       audit_ref: auditRef,
       result_ref: ref,
-      warning_or_error: { code: "retry_failed", message: "Analysis 重试失败" },
+      warning_or_error: { code: "retry_failed", message: "Failed to retry analysis" },
     };
   }
 
@@ -498,7 +498,7 @@ export async function executeNativeAnalysisRetry(
     result_ref: ref,
     warning_or_error: {
       code: response.status === 404 ? "not_found" : "retry_failed",
-      message: detail ? `Analysis 重试失败: ${detail}` : "Analysis 重试失败",
+      message: detail ? `Failed to retry analysis: ${detail}` : "Failed to retry analysis",
     },
   };
 }
@@ -618,7 +618,7 @@ type PlanLookup = { plan: AnyDict } | { error: HandlerResult };
 
 function requireStoredPlan(planRef: string, doc: PlanDoc): PlanLookup {
   const plan = doc.plans[planRef];
-  if (!isPlainRecord(plan)) return { error: fail("not_found", "Training Plan 不存在") };
+  if (!isPlainRecord(plan)) return { error: fail("not_found", "Training Plan not found") };
   return { plan };
 }
 
@@ -983,8 +983,8 @@ const teachingSessionUpdate: WriteHandler = (params, _ownerId) => {
 // identification chain with the layer order user confirmation
 // (confirmed_by="user", scenario_override) > Coach judgement
 // (confirmed_by="coach", coach_judged) > automatic waterfall.
-// [2026-10-04] confirmed_by 扩展："coach" 记录 Coach 自身的家族判定
-// （同图判过即记住）；用户确认仍写 "user"，且不被 Coach 判定覆盖。
+// [2026-10-04] confirmed_by extension: "coach" records the Coach's own family judgment
+// (remembered once judged from the same image); user confirmations still write "user" and are not overridden by Coach judgments.
 
 const SCENARIO_OVERRIDES_SCHEMA = "scenario_overrides.v1";
 const SCENARIO_OVERRIDE_FAMILIES = new Set([
@@ -1020,7 +1020,7 @@ const scenarioMemorySet: WriteHandler = (params, _ownerId) => {
   ) {
     return fail(
       "invalid_scenario_memory",
-      'confirmed_by must be "user" (用户确认) or "coach" (Coach 判定)',
+      'confirmed_by must be "user" (user confirmation) or "coach" (Coach judgment)',
     );
   }
   if (note !== undefined && note !== null && (typeof note !== "string" || note.length > 200)) {
@@ -1037,11 +1037,11 @@ const scenarioMemorySet: WriteHandler = (params, _ownerId) => {
     && prior && typeof prior === "object" && !Array.isArray(prior)
     && (prior as AnyDict).confirmed_by === "user"
   ) {
-    // 读侧层序（用户确认 > Coach 判定）在写入侧兑现：用户亲自确认过的
-    // 家族记忆不接受 Coach 判定降级覆盖。
+    // The read-side precedence (user confirmation > Coach judgment) is enforced on the write side: family memory
+    // personally confirmed by the user cannot be downgraded/overridden by a Coach judgment.
     return fail(
       "invalid_scenario_memory",
-      "该场景已由用户亲自确认家族（confirmed_by=user），Coach 判定不能覆盖；如家族有误请引导用户用 confirmed_by=\"user\" 更正",
+      "The family for this scenario was personally confirmed by the user (confirmed_by=user), so a Coach judgment cannot override it; if the family is wrong, guide the user to correct it with confirmed_by=\"user\"",
     );
   }
   const overrides: AnyDict = { ...existingOverrides };

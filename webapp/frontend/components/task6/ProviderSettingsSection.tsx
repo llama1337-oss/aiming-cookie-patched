@@ -154,7 +154,7 @@ function providerTypeLabel(profile: ProviderProfile, catalog: ProviderCatalogV1 
   return entry?.provider_name ?? profile.provider_id ?? t("settings.provider.builtinFallback");
 }
 
-/** 测活时间的人话相对时长（线框：上次测活成功 · N 小时前）。 */
+/** Human-friendly relative time since the last health check (wireframe: last health check passed · N hours ago). */
 function relativeTime(value: string | null | undefined): string {
   if (!value) return "";
   const time = new Date(value).getTime();
@@ -520,8 +520,8 @@ export function ProviderSettingsSection({
     }
   };
 
-  /** 换 Key（点点 0912 拍板：粘贴完回车/失焦即存，无按钮、无确认弹窗）。
-   *  官方档未建档时（合成档案 id=-1），保存 Key 即创建 relay 档（0911 拍板）。 */
+  /** Change key (decided by Diandian on 0912: save on Enter/blur after pasting, no button, no confirmation dialog).
+   *  If the official profile does not exist yet (synthetic profile id=-1), saving the key creates a relay profile (decided 0911). */
   const saveNewCredential = async (profile: ProviderProfile) => {
     const key = credentialDraft;
     if (!key) return;

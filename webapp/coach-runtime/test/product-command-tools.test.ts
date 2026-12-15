@@ -692,16 +692,16 @@ test("native retry fails closed on backend errors without echoing secrets", asyn
 test("native command results are capped before entering the context", async () => {
   const { capResultText } = await import("../src/product-command-tools.ts");
   const small = capResultText(JSON.stringify({ result: { ok: true } }));
-  assert.ok(!small.includes("截断"), "small results pass through unchanged");
+  assert.ok(!small.includes("truncated"), "small results pass through unchanged");
 
-  // 设计内满配（signal_window ≈85KB）必须原样通过，不被误伤。
+  // A fully loaded in-spec result (signal_window ≈85KB) must pass through unchanged, not be falsely truncated.
   const maxedSignalWindow = JSON.stringify({ result: { blob: "y".repeat(90_000) } });
-  assert.ok(!capResultText(maxedSignalWindow).includes("截断"), "legal maxed-out queries pass intact");
+  assert.ok(!capResultText(maxedSignalWindow).includes("truncated"), "legal maxed-out queries pass intact");
 
   const giant = JSON.stringify({ result: { blob: "y".repeat(130_000) } });
   const capped = capResultText(giant);
   assert.ok(capped.length < 110_000, `capped result should stay bounded, got ${capped.length}`);
-  assert.match(capped, /结果超限已截断：原文 \d+ 字符/);
+  assert.match(capped, /Result exceeded limit and was truncated: original was \d+ characters/);
 });
 
 test("history.list hits the result cap on oversized fixtures end-to-end", async () => {
@@ -718,6 +718,6 @@ test("history.list hits the result cap on oversized fixtures end-to-end", async 
   const tool = createProductCommandTool(null);
   const result = await tool.execute("history-capped", { command_name: "history.list", parameters: {} });
   const text = result.content[0]?.text ?? "";
-  assert.match(text, /结果超限已截断：原文 \d+ 字符/);
+  assert.match(text, /Result exceeded limit and was truncated: original was \d+ characters/);
   assert.ok(text.length < 110_000, `capped history.list should stay bounded, got ${text.length}`);
 });

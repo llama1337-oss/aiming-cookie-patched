@@ -35,8 +35,8 @@ test.after(() => {
 test("buildContext writes no debug log by default (TS-3)", async () => {
   delete process.env.COACH_DEBUG_CONTEXT_LOG;
   const wrapped = wrapCoachSession(fakeSession([
-    { role: "user", content: [{ type: "text", text: "问" }] },
-    { role: "assistant", content: [{ type: "text", text: "答" }] },
+    { role: "user", content: [{ type: "text", text: "Q" }] },
+    { role: "assistant", content: [{ type: "text", text: "Answer" }] },
   ]), []);
   await (wrapped as { buildContext(): Promise<unknown> }).buildContext();
   await new Promise((resolve) => setTimeout(resolve, 80));
@@ -45,11 +45,11 @@ test("buildContext writes no debug log by default (TS-3)", async () => {
 
 test("COACH_DEBUG_CONTEXT_LOG=1 enables async append with 1MB rotation (TS-3)", async () => {
   process.env.COACH_DEBUG_CONTEXT_LOG = "1";
-  // 预置超限旧日志，验证轮转：旧内容进 .1，新写入落在新文件。
+  // Pre-seed an oversized old log to verify rotation: old content moves to .1, new writes land in a fresh file.
   writeFileSync(DEBUG_LOG, "x".repeat(1_000_001), "utf8");
   const wrapped = wrapCoachSession(fakeSession([
-    { role: "user", content: [{ type: "text", text: "问" }] },
-    { role: "assistant", content: [{ type: "text", text: "答" }] },
+    { role: "user", content: [{ type: "text", text: "Q" }] },
+    { role: "assistant", content: [{ type: "text", text: "Answer" }] },
   ]), []);
   await (wrapped as { buildContext(): Promise<unknown> }).buildContext();
 

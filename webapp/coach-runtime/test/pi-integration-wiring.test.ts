@@ -85,7 +85,7 @@ function withServer(run: (server: http.Server) => Promise<void>): Promise<void> 
   });
 }
 
-// ── 带非零 usage 的门控假流 ────────────────────────────────────────────────
+// ── Gated fake stream with non-zero usage ────────────────────────────────────────────────
 
 const USAGE = {
   input: 1234,
@@ -157,7 +157,7 @@ async function waitForRounds(rounds: RoundHandle[], count: number): Promise<void
   assert.ok(rounds.length >= count, `expected ${count} provider rounds, saw ${rounds.length}`);
 }
 
-// ── extractUsage（纯函数）──────────────────────────────────────────────────
+// ── extractUsage (pure function) ──────────────────────────────────────────────────
 
 test("extractUsage maps pi usage fields and normalizes cost object", () => {
   const mapped = extractUsage({
@@ -181,7 +181,7 @@ test("extractUsage returns null for missing or empty usage", () => {
   assert.equal(extractUsage({ role: "assistant", usage: {} }), null);
 });
 
-// ── shouldCompactNow（pi 内建估算 + 阈值判定的接线）────────────────────────
+// ── shouldCompactNow (wiring of pi built-in estimation + threshold check) ────────────────────────
 
 test("shouldCompactNow refuses unknown context windows without touching the session", async () => {
   const probes: string[] = [];
@@ -221,13 +221,13 @@ test("shouldCompactNow follows the last assistant usage against the context wind
   assert.equal(await shouldCompactNow(small, 128_000), false);
 });
 
-// ── 0908 回归锁：usage 失真的超长中文会话首请求必触发压缩 ────────────────
+// ── 0908 regression lock: first request of an overlong Chinese session with distorted usage must trigger compaction ────────────────
 //
-// 场景复刻：40 条滑窗时代（2026-08-13~09-24）的旧会话，末条 assistant 的
-// usage 只反映当时 40 条窗口的请求大小（~30K）；JSONL 里全量历史都在。
-// 本用例的总字符量刻意选在 chars/4 也不够触发的带内（400K 中文字符 →
-// naive chars/4 = 100K < 111,616 阈值），同时锁住两层：旧代码（usage-only）
-// 与朴素字符修复（chars/4）都返回 false，只有 CJK 感知 + max 才救得回来。
+// Scenario replica: an old session from the 40-message sliding-window era (2026-08-13~09-24); the last assistant message's
+// usage only reflects the request size of the 40-message window at the time (~30K); the JSONL holds the full history.
+// Total character count of this case is deliberately chosen in the band where chars/4 is not enough to trigger (400K Chinese chars ->
+// naive chars/4 = 100K < 111,616 threshold), locking two layers at once: the old code (usage-only)
+// and the naive character fix (chars/4) both return false; only CJK-aware + max can rescue it.
 test("shouldCompactNow triggers on stale-usage super-long CJK history (0908 regression lock)", async () => {
   const { InMemorySessionRepo, estimateContextTokens } = (await loadPiAgent()) as {
     InMemorySessionRepo: new () => { create: () => Promise<any> };
@@ -236,8 +236,8 @@ test("shouldCompactNow triggers on stale-usage super-long CJK history (0908 regr
   const session = await new InMemorySessionRepo().create();
 
   const STALE_WINDOW_USAGE = { input: 30_000, output: 500, cacheRead: 0, cacheWrite: 0, totalTokens: 30_500 };
-  // 每条 10K 中文字符 × 40 条 = 400K 字符（真实 ≈0.6 token/字符 → ≈240K
-  // tokens，超 128K 窗、请求体按 ~5B/token 折算 ≈1.2MB——正是 413 复现带）。
+  // 10K Chinese chars per message x 40 messages = 400K chars (real ≈0.6 token/char -> ≈240K
+  // tokens, exceeding the 128K window; request body at ~5B/token ≈1.2MB — exactly the 413 repro band).
   const chineseText = "教练对话历史模拟：瞄准训练复盘要兼顾灵敏度、场景识别与转火决策。".repeat(400);
   for (let i = 0; i < 40; i++) {
     await session.appendMessage({ role: "user", content: [{ type: "text", text: chineseText }] });
@@ -249,64 +249,64 @@ test("shouldCompactNow triggers on stale-usage super-long CJK history (0908 regr
     });
   }
 
-  // 前置证明：pi 的 usage 基准估算确实低于阈值（滑窗时代失真数字），
-  // 旧判定（usage-only）在此返回 false → 首请求直发全量历史。
+  // Precondition proof: pi's usage-based estimate is indeed below the threshold (distorted sliding-window-era number),
+  // the old check (usage-only) returns false here -> first request sends the full history directly.
   const context = await session.buildContext();
   const usageEstimate = estimateContextTokens(context.messages);
   assert.ok(usageEstimate.tokens < 111_616, `usage estimate should undershoot: ${usageEstimate.tokens}`);
 
-  // 回归锁：CJK 感知字符估算（400K × 0.7 = 280K）必须救回来。
+  // Regression lock: CJK-aware character estimate (400K x 0.7 = 280K) must rescue it.
   assert.equal(await shouldCompactNow(session, 128_000), true);
 });
 
-// ── 折叠回归锁：compaction 之后估算必须基于折叠视图（缓存护栏）───────────
+// ── Folding regression lock: after compaction the estimate must be based on the folded view (cache guardrail) ───────────
 //
-// 朴素对 getBranch() 全量字符估算会把已压缩历史永远计入 → 首次压缩后
-// 每轮触发重压缩 → 请求前缀每轮重写、前缀缓存全废（0927 缓存修复禁区）。
+// A naive full-character estimate over getBranch() would always count already-compacted history -> after the first compaction
+// re-compaction triggers every turn -> request prefix rewritten every turn, prefix cache fully wasted (0927 cache fix no-go zone).
 test("shouldCompactNow estimates on the folded view after compaction (no re-compact loop)", async () => {
   const { InMemorySessionRepo } = (await loadPiAgent()) as {
     InMemorySessionRepo: new () => { create: () => Promise<any> };
   };
   const session = await new InMemorySessionRepo().create();
 
-  // 压缩前的怪物历史（30 条 × ~13K 中文字符 ≈ 390K 字符；朴素 getBranch
-  // 全量字符估算 ≈390K × 0.7 ≈ 273K > 阈值——若不折叠必误报）。
-  const chineseText = "历史包袱：这段对话在压缩前占据大量上下文。".repeat(600);
+  // Monster history before compaction (30 messages x ~13K Chinese chars ≈ 390K chars; naive getBranch
+  // full-character estimate ≈390K x 0.7 ≈ 273K > threshold — without folding it must false-positive).
+  const chineseText = "Historical baggage: this conversation occupied a lot of context before compaction.".repeat(600);
   for (let i = 0; i < 30; i++) {
     await session.appendMessage({ role: "user", content: [{ type: "text", text: chineseText }] });
   }
-  // 真实 compaction entry：firstKeptEntryId 指向最后一条消息（全史压掉）。
+  // Real compaction entry: firstKeptEntryId points to the last message (entire history compacted).
   const branch = await session.getBranch();
   const lastId = (branch[branch.length - 1] as { id: string }).id;
-  await session.appendCompaction("摘要：训练复盘完成，用户转向新话题。", lastId, 400_000);
+  await session.appendCompaction("Summary: training review finished, user moved to a new topic.", lastId, 400_000);
 
-  // 压缩后追加一轮正常对话（post-compaction usage 是折叠后的真实口径）。
-  await session.appendMessage({ role: "user", content: [{ type: "text", text: "我们继续聊转火练习。" }] });
+  // Append a normal exchange after compaction (post-compaction usage is the real post-fold convention).
+  await session.appendMessage({ role: "user", content: [{ type: "text", text: "Let us keep talking about target switching practice." }] });
   await session.appendMessage({
     role: "assistant",
-    content: [{ type: "text", text: "好的，从上一个话题的结论继续。" }],
+    content: [{ type: "text", text: "OK, continuing from the conclusion of the previous topic." }],
     usage: { input: 8_000, output: 300, cacheRead: 0, cacheWrite: 0, totalTokens: 8_300 },
     stopReason: "stop",
   });
 
-  // 折叠视图（摘要 + 保留尾部 + 新对话）远低于阈值 → 不该再压缩。
-  // 朴素 getBranch 全量估算（≈390K 字符 × 0.7 ≈ 273K）在此会误报 true。
+  // Folded view (summary + kept tail + new conversation) is far below the threshold -> should not compact again.
+  // A naive getBranch full estimate (≈390K chars x 0.7 ≈ 273K) would false-positive true here.
   assert.equal(await shouldCompactNow(session, 128_000), false);
 });
 
-// ── live：usage 透出到 run state ──────────────────────────────────────────
+// ── live: usage surfaced to run state ──────────────────────────────────────────
 
 test("agent run state surfaces provider usage from the final assistant message", async () => {
   const rounds: RoundHandle[] = [];
   const buildStreamFn = await makeGatedStreamFn();
 
-  const run = createAgentRun("wiring-owner-usage", "看看这轮用了多少", {
+  const run = createAgentRun("wiring-owner-usage", "See how much this turn used", {
     sessionId: 7501,
     streamFn: buildStreamFn(rounds),
   });
 
   await waitForRounds(rounds, 1);
-  rounds[0].finish("回答正文");
+  rounds[0].finish("Answer body");
   await waitForTask(run.run_ref);
 
   const done = getAgentRun("wiring-owner-usage", run.run_ref);
@@ -318,14 +318,14 @@ test("agent run state surfaces provider usage from the final assistant message",
   assert.equal(done.usage?.cost, USAGE.cost.total);
 });
 
-// ── live：next_turn 排进同 run 的下一轮 ────────────────────────────────────
+// ── live: next_turn queued as the next round of the same run ────────────────────────────────────
 
 test("POST /v1/agent-runs/:ref/next-turn drains into a same-run follow-on turn", async () => {
   await withServer(async (server) => {
     const rounds: RoundHandle[] = [];
     const buildStreamFn = await makeGatedStreamFn();
 
-    const run = createAgentRun("wiring-owner-nextturn", "开始第一轮讨论", {
+    const run = createAgentRun("wiring-owner-nextturn", "Start the first round of discussion", {
       sessionId: 7502,
       streamFn: buildStreamFn(rounds),
     });
@@ -336,7 +336,7 @@ test("POST /v1/agent-runs/:ref/next-turn drains into a same-run follow-on turn",
       server,
       "POST",
       `/v1/agent-runs/${encodeURIComponent(run.run_ref)}/next-turn`,
-      JSON.stringify({ text: "追问：紧接着展开第二点" }),
+      JSON.stringify({ text: "Follow-up: expand on the second point right after" }),
       "wiring-owner-nextturn",
     );
     assert.equal(queued.statusCode, 200);
@@ -347,15 +347,15 @@ test("POST /v1/agent-runs/:ref/next-turn drains into a same-run follow-on turn",
       queued: true,
     });
 
-    // 首轮放行 → 排水循环立刻用同一 harness 发起第二轮（承载排队文本）。
-    rounds[0].finish("第一轮结论");
+    // First round released -> drain loop immediately starts the second round with the same harness (carrying the queued text).
+    rounds[0].finish("Round one conclusion");
     await waitForRounds(rounds, 2);
     assert.ok(
-      rounds[1].contextText.includes("追问：紧接着展开第二点"),
+      rounds[1].contextText.includes("Follow-up: expand on the second point right after"),
       "next-turn text must lead the follow-on provider round",
     );
 
-    rounds[1].finish("第二轮展开完成");
+    rounds[1].finish("Second round expansion done");
     await waitForTask(run.run_ref);
 
     const done = getAgentRun("wiring-owner-nextturn", run.run_ref);
@@ -370,14 +370,14 @@ test("POST /v1/agent-runs/:ref/next-turn answers explicit error codes like steer
       server,
       "POST",
       "/v1/agent-runs/agent_run:does-not-exist/next-turn",
-      JSON.stringify({ text: "迟到的追问" }),
+      JSON.stringify({ text: "Late follow-up" }),
     );
     assert.equal(missing.statusCode, 404);
     assert.deepEqual(missing.json, { detail: "Coach agent run is unavailable" });
 
-    const run = createAgentRun("wiring-owner-late", "先跑完这一轮", {
+    const run = createAgentRun("wiring-owner-late", "Finish this round first", {
       sessionId: 7503,
-      streamFn: () => streamAssistant([{ type: "text", text: "已完成" }], "stop"),
+      streamFn: () => streamAssistant([{ type: "text", text: "Done" }], "stop"),
     });
     await waitForTask(run.run_ref);
 
@@ -385,7 +385,7 @@ test("POST /v1/agent-runs/:ref/next-turn answers explicit error codes like steer
       server,
       "POST",
       `/v1/agent-runs/${encodeURIComponent(run.run_ref)}/next-turn`,
-      JSON.stringify({ text: "运行都结束了才来的一句话" }),
+      JSON.stringify({ text: "A message that arrived after the run had already ended" }),
       "wiring-owner-late",
     );
     assert.equal(late.statusCode, 409);
@@ -393,11 +393,11 @@ test("POST /v1/agent-runs/:ref/next-turn answers explicit error codes like steer
   });
 });
 
-// ── live：会话级 stats 端点 ────────────────────────────────────────────────
+// ── live: session-level stats endpoint ────────────────────────────────────────────────
 
 test("GET /v1/sessions/:id/stats returns pi session stats; unknown id answers 404", async () => {
   await withServer(async (server) => {
-    const created = await request(server, "POST", "/v1/sessions", JSON.stringify({ title: "统计测试" }));
+    const created = await request(server, "POST", "/v1/sessions", JSON.stringify({ title: "Stats test" }));
     assert.equal(created.statusCode, 201);
     const sessionId = (created.json as { id: number }).id;
 

@@ -7,7 +7,7 @@ import {
   subscribeCoachRunActive,
 } from "./coach-run-activity";
 
-// 模块级单例的用例各自还原初始值，互不泄漏（node --test 同进程顺序执行）。
+// Test cases for the module-level singleton each restore the initial value so nothing leaks between them (node --test runs them sequentially in the same process).
 
 test("setCoachRunActive stores and toggles the active flag", () => {
   const original = getCoachRunActive();
@@ -29,13 +29,13 @@ test("subscribeCoachRunActive notifies only on real change and unsubscribe stops
     setCoachRunActive(false);
     const seen: boolean[] = [];
     const unsubscribe = subscribeCoachRunActive(() => seen.push(getCoachRunActive()));
-    setCoachRunActive(false); // 同值幂等：不广播。
+    setCoachRunActive(false); // Same value is idempotent: no broadcast.
     assert.deepEqual(seen, []);
     setCoachRunActive(true);
     setCoachRunActive(true);
     assert.deepEqual(seen, [true]);
     unsubscribe();
-    setCoachRunActive(false); // 已退订：不再收到。
+    setCoachRunActive(false); // Unsubscribed: no longer receives updates.
     assert.deepEqual(seen, [true]);
     assert.equal(getCoachRunActive(), false);
   } finally {

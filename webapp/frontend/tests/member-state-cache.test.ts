@@ -3,8 +3,8 @@ import { test } from "node:test";
 
 import type { MemberMe } from "@/lib/types";
 
-// readMemberCache 在模块加载期就会读一次缓存：先装 window/localStorage 再动态
-// import（node 无 window，不装会走 SSR 空分支测不到持久化路径）。
+// readMemberCache reads the cache once at module load: install window/localStorage first, then dynamically
+// import (node has no window; without it we hit the SSR empty branch and cannot test the persistence path).
 type LocalStorageLike = {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
@@ -49,15 +49,15 @@ test("readMemberCache returns the stored object when the cache shape is intact",
 test("readMemberCache silently discards corrupt caches (missing user / pools, member not boolean)", async () => {
   const { readMemberCache } = await import("@/lib/member-state");
   const cases: unknown[] = [];
-  // 缺 user（member.ts:325 的 me.user.email 无守卫）。
+  // Missing user (me.user.email at member.ts:325 has no guard).
   const { user: _user, ...withoutUser } = goodMe;
   cases.push(withoutUser);
-  // 缺 pools（member.ts:111 的 me.pools.sub 无守卫）。
+  // Missing pools (me.pools.sub at member.ts:111 has no guard).
   const { pools: _pools, ...withoutPools } = goodMe;
   cases.push(withoutPools);
-  // member 非布尔。
+  // member is not a boolean.
   cases.push({ ...goodMe, member: "yes" });
-  // user 不是对象 / email 非字符串 / pools 不是对象。
+  // user is not an object / email is not a string / pools is not an object.
   cases.push({ ...goodMe, user: "u1" });
   cases.push({ ...goodMe, user: { ...goodMe.user, email: 42 } });
   cases.push({ ...goodMe, pools: "oops" });

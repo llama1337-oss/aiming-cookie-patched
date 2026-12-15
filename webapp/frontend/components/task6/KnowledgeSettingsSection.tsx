@@ -25,14 +25,14 @@ type ConfirmAction = {
 type WizardStep = 1 | 2 | 3;
 type SourceKind = "folder" | "zip";
 
-// 设置页「知识库」栏（kb-sdk WP-12，按点点 2026-09-20 线框实现）：
-// 官方档常驻置顶（等同 Provider 官方档语义）+ 已装包单列列表（点行=激活，
-// 整库替换、单一生效）+ 三步导入向导（选路径 → 校验结果 → 激活确认）。
-// 线框 kb-row/kb-list 等局部类不新增 CSS——行/点/徽标/步骤条复用
-// task6-settings.css 现成类，kb 专属细节（回退条动作、错误明细、摘要框）
-// 用 token 内联，双主题自然跟随。
+// Settings page "Knowledge base" section (kb-sdk WP-12, implemented per Diandian's 2026-09-20 wireframe):
+// official tier pinned on top (same semantics as the Provider official tier) + single-column list of installed packs (click row = activate,
+// whole-library replacement, only one active) + three-step import wizard (choose path → validation result → confirm activation).
+// No new CSS for wireframe-local classes like kb-row/kb-list — rows/dots/badges/step bar reuse
+// existing task6-settings.css classes; kb-specific details (fallback bar actions, error details, summary box)
+// are inlined with tokens, so both themes follow naturally.
 
-// i18n 批 4（§2c）：label/sub 是字典键，渲染时经 t() 解析。
+// i18n batch 4 (§2c): label/sub are dictionary keys, resolved via t() at render time.
 const WIZARD_STEP_LABELS = ["settings.knowledge.wizardStepPick", "settings.knowledge.wizardStepVerify", "settings.knowledge.wizardStepActivate"] as const satisfies readonly MessageKey[];
 
 const OFFICIAL_ROW_SUB_KEY: MessageKey = "settings.knowledge.officialSub";
@@ -42,15 +42,15 @@ const SOURCE_KIND_KEYS: Record<SourceKind, { label: MessageKey; sub: MessageKey 
   zip: { label: "settings.knowledge.sourceZip", sub: "settings.knowledge.sourceZipSub" },
 };
 
-/** 「9月18日」短日期；解析失败不硬造（不渲染该片段）。 */
+/** Short date like “Sep 18”; on parse failure do not fabricate (skip rendering that fragment). */
 function formatInstalledDay(iso: string): string | null {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return null;
-  // 日期格式跟随当前 locale（批 1 formatHistoryDate 同款改法）。
+  // Date format follows the current locale (same change as batch 1 formatHistoryDate).
   return new Intl.DateTimeFormat(getLocale() === "en-US" ? "en-US" : "zh-CN", { month: "long", day: "numeric" }).format(date);
 }
 
-/** 校验清单行（线框 check-row 语言）：语义符号 + 文本。 */
+/** Validation checklist row (wireframe check-row style): semantic symbol + text. */
 function CheckRow({ mark, tone, children }: { mark: string; tone: "ok" | "warn" | "bad"; children: ReactNode }) {
   const colors = { ok: "var(--event-kill)", warn: "var(--event-peak)", bad: "var(--error)" } as const;
   return (
@@ -68,9 +68,9 @@ export function KnowledgeSettingsSection({ notify }: { notify: (message: string)
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [confirmAction, setConfirmAction] = useState<ConfirmAction>(null);
-  // 坏包回退提示条的「知道了」：仅本次浏览会话内隐藏；提示本身是从 GET
-  // 数据推导的近似（active=official 存在坏包，或 active 指针仍指坏包），
-  // 如实陈述现状。
+  // “Got it” on the bad-pack fallback bar: hidden only for this browsing session; the notice itself is
+  // an approximation derived from GET data (active=official with a bad pack present, or active pointer still on a bad pack),
+  // stating the current state truthfully.
   const [fallbackDismissed, setFallbackDismissed] = useState(false);
 
   const reload = useCallback(async () => {
@@ -95,15 +95,15 @@ export function KnowledgeSettingsSection({ notify }: { notify: (message: string)
     try {
       const response = await activateKnowledgePack(active);
       await reload();
-      // 生效语义以 backend warnings 为准：sidecar 重物化成功=已生效；
-      // sidecar 不可达=重启应用后生效。warnings 为空时退回本地文案。
+      // Effective semantics follow backend warnings: sidecar re-materialization succeeded = already in effect;
+      // sidecar unreachable = takes effect after app restart. Fall back to local copy when warnings is empty.
       notify(response.warnings[0] ?? successMessage);
     } catch {
       notify(t("settings.knowledge.switchFailed"));
     }
   };
 
-  // 点官方行=切回官方（停用第三方）；确认弹窗按线框文案。
+  // Clicking the official row = switch back to official (disable third-party); confirm dialog uses wireframe copy.
   const requestActivateOfficial = () => {
     if (!listing || listing.active === "official") return;
     setConfirmAction({
@@ -113,7 +113,7 @@ export function KnowledgeSettingsSection({ notify }: { notify: (message: string)
     });
   };
 
-  // 点包行=激活；invalid 包不可激活（线框：红点+「校验失败」，点击只提示）。
+  // Clicking a pack row = activate; invalid packs cannot be activated (wireframe: red dot + “Validation failed”, click only shows a hint).
   const requestActivatePack = (pack: KnowledgePackItemV1) => {
     if (!listing || listing.active === pack.pack_id) return;
     if (!pack.valid) {
@@ -127,8 +127,8 @@ export function KnowledgeSettingsSection({ notify }: { notify: (message: string)
     });
   };
 
-  // 卸载：active 包确认文案明确「自动回退官方知识库」；两者都提示
-  // 历史分析 display-only 语义（C3）。
+  // Uninstall: confirm copy for the active pack explicitly says “automatically falls back to the official knowledge base”; both show
+  // the display-only semantics for past analyses (C3).
   const requestUninstall = (pack: KnowledgePackItemV1) => {
     const isActive = listing?.active === pack.pack_id;
     setConfirmAction({
@@ -148,14 +148,14 @@ export function KnowledgeSettingsSection({ notify }: { notify: (message: string)
     });
   };
 
-  // ── 导入向导（三步模态：①来源与路径 ②校验结果 ③激活确认） ──
+  // ── Import wizard (three-step modal: ① source and path ② validation result ③ confirm activation) ──
   const [wizardOpen, setWizardOpen] = useState(false);
   const [wizardStep, setWizardStep] = useState<WizardStep>(1);
   const [sourceKind, setSourceKind] = useState<SourceKind>("folder");
   const [sourcePath, setSourcePath] = useState("");
   const [importing, setImporting] = useState(false);
-  // 第 2 步两态：importResult=校验通过且已安装（待激活）；importRejection=
-  // 422 明细上屏并锁「下一步」（失败不写入任何文件）。
+  // Step 2 has two states: importResult = validation passed and installed (pending activation); importRejection =
+  // 422 details shown on screen and “Next” locked (failure writes no files).
   const [importResult, setImportResult] = useState<{
     response: KnowledgePackImportResponseV1;
     pack: KnowledgePackItemV1 | null;
@@ -174,8 +174,8 @@ export function KnowledgeSettingsSection({ notify }: { notify: (message: string)
   };
 
   const browse = async () => {
-    // 文件夹走系统原生选择器（同 KovaaK 本地目录先例）；zip 暂无文件
-    // 选择器导出（v1 文本输入，见交付说明）。
+    // Folders use the native system picker (same precedent as the KovaaK local directory); zip has no file
+    // picker export yet (v1 text input, see delivery notes).
     try {
       const path = await pickDesktopDirectory(t("settings.knowledge.browseDialogTitle"));
       if (path) setSourcePath(path);
@@ -184,8 +184,8 @@ export function KnowledgeSettingsSection({ notify }: { notify: (message: string)
     }
   };
 
-  // 离开第 1 步即触发 import（校验+安装一体，C6）；成功后取最新列表把
-  // has_mapping/作者等元信息带给第 3 步摘要，列表刷新失败不阻塞向导。
+  // Leaving step 1 triggers import (validate + install in one, C6); on success fetch the latest list to bring
+  // has_mapping/author and other metadata into the step 3 summary; list refresh failure does not block the wizard.
   const runImport = async () => {
     const trimmed = sourcePath.trim();
     if (!trimmed || importing) return;
@@ -200,7 +200,7 @@ export function KnowledgeSettingsSection({ notify }: { notify: (message: string)
         setListing(next);
         pack = next.packs.find((item) => item.pack_id === response.pack_id) ?? null;
       } catch {
-        // 第 3 步摘要退回 import 响应字段。
+        // Step 3 summary falls back to import response fields.
       }
       setImportResult({ response, pack });
       setWizardStep(2);
@@ -216,7 +216,7 @@ export function KnowledgeSettingsSection({ notify }: { notify: (message: string)
     }
   };
 
-  // 完成并激活：C6 import → activate；安装后直接取消则包保持已装未激活。
+  // Finish and activate: C6 import → activate; cancelling right after install leaves the pack installed but inactive.
   const finishWizard = async () => {
     if (!importResult || activating) return;
     setActivating(true);
@@ -224,8 +224,8 @@ export function KnowledgeSettingsSection({ notify }: { notify: (message: string)
       const response = await activateKnowledgePack(importResult.response.pack_id);
       await reload();
       setWizardOpen(false);
-      // 同 activate()：生效语义以 backend warnings 为准（sidecar 不可达时
-      // 重启应用后生效），warnings 为空时退回本地文案。
+      // Same as activate(): effective semantics follow backend warnings (when sidecar is unreachable
+      // it takes effect after app restart); fall back to local copy when warnings is empty.
       notify(
         response.warnings[0]
         ?? t("settings.knowledge.installedActivated", { name: importResult.pack?.display_name ?? importResult.response.pack_id }),
@@ -239,7 +239,7 @@ export function KnowledgeSettingsSection({ notify }: { notify: (message: string)
 
   const wizardBack = () => {
     if (importing || wizardStep <= 1) return;
-    // 回到第 1 步即丢弃上次校验结论：路径/类型再变动必须重跑校验。
+    // Returning to step 1 discards the previous validation verdict: any path/type change must re-run validation.
     setImportResult(null);
     setImportRejection(null);
     setWizardStep((step) => (step - 1) as WizardStep);
@@ -247,9 +247,9 @@ export function KnowledgeSettingsSection({ notify }: { notify: (message: string)
 
   const packs = listing?.packs ?? [];
   const invalidPack = packs.find((pack) => !pack.valid) ?? null;
-  // 回退条覆盖两种现状：active=official 但存在坏包；或 active 指针仍指坏包
-  // （后端已按官方口径回退，包行「使用中+校验失败」的矛盾由本条消歧）。
-  // 用 active 指向的包本体判断，避免多坏包时 find 顺序误判。
+  // The fallback bar covers two states: active=official but a bad pack exists; or the active pointer still on a bad pack
+  // (backend already fell back per the official convention; this bar disambiguates the contradictory “In use + Validation failed” pack row).
+  // Judge by the pack the active pointer refers to, avoiding misjudgment from find order when there are multiple bad packs.
   const activePack = packs.find((pack) => pack.pack_id === listing?.active) ?? null;
   const activePackInvalid = activePack !== null && !activePack.valid;
   const showFallbackBar = listing !== null && invalidPack !== null && !fallbackDismissed
@@ -291,7 +291,7 @@ export function KnowledgeSettingsSection({ notify }: { notify: (message: string)
           {listing ? (
             <>
               <div aria-label={t("settings.knowledge.listAria")} className="task6-provider-list">
-                {/* 官方档常驻置顶：点按=切回官方（停用第三方），行尾绿点=有效。 */}
+                {/* Official tier pinned on top: click = switch back to official (disable third-party); green dot at row end = valid. */}
                 <div
                   aria-current={listing.active === "official" || undefined}
                   className="task6-provider-list-item"

@@ -11,10 +11,10 @@ import {
   type ReleaseNoticeItemType,
 } from "@/lib/release-notice";
 
-// 更新公告右下通知卡（0924 拍板线框 v2，形态照
-// .zcode/wireframes/release-announce-2026-09-24.html 视图 A）：kicker + 标题 +
-// 标签条目列表 + 「知道了」主按钮 + 「查看完整更新日志」文字按钮。
-// 条目内容来自共享 changelog（只消费 zh 字段），最多 3 条，超出部分经外链查看。
+// Release notice card in the bottom-right corner (wireframe v2 approved 0924; layout follows
+// .zcode/wireframes/release-announce-2026-09-24.html view A): kicker + title +
+// tagged entry list + “Got it” primary button + “View full changelog” text button.
+// Entry content comes from the shared changelog (consumes only the zh field), max 3 entries; the rest are viewed via external link.
 const TYPE_LABEL_KEYS: Record<ReleaseNoticeItemType, MessageKey> = {
   new: "release.notice.tagNew",
   imp: "release.notice.tagImp",

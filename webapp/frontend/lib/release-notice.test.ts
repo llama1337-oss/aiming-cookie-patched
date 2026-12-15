@@ -32,18 +32,18 @@ const item = (type: ReleaseNoticeItem["type"], zh: string): ReleaseNoticeItem =>
   en: zh,
 });
 
-test("版本对比：lastSeen 缺失或与当前版本不同 → 弹；相同 → 不弹", () => {
+test("Version comparison: lastSeen missing or different from current version → show; same → don't show", () => {
   assert.equal(shouldShowReleaseNotice(null, "1.3.0"), true);
   assert.equal(shouldShowReleaseNotice("1.2.4", "1.3.0"), true);
   assert.equal(shouldShowReleaseNotice("1.3.0", "1.3.0"), false);
 });
 
-test("fail-closed：拿不到当前版本（空串）一律不弹，即使 lastSeen 也为空", () => {
+test("fail-closed: if current version is unavailable (empty string), never show, even when lastSeen is also empty", () => {
   assert.equal(shouldShowReleaseNotice(null, ""), false);
   assert.equal(shouldShowReleaseNotice("1.3.0", ""), false);
 });
 
-test("点「知道了」后写入 lastSeen 键，读回一致；未写入时读到 null", () => {
+test("Clicking “Got it” writes the lastSeen key and reads back the same; reads null when not written", () => {
   const storage = fakeStorage();
   assert.equal(readReleaseNoticeSeen(storage), null);
   writeReleaseNoticeSeen(storage, "1.3.0");
@@ -52,20 +52,20 @@ test("点「知道了」后写入 lastSeen 键，读回一致；未写入时读�
   assert.equal(RELEASE_NOTICE_SEEN_KEY, "releaseNotice.lastSeenVersion");
 });
 
-test("条目截断：卡片最多展示前 3 条", () => {
+test("Entry truncation: the card shows at most the first 3 entries", () => {
   assert.equal(RELEASE_NOTICE_MAX_ITEMS, 3);
   const items = [
-    item("new", "一"),
-    item("new", "二"),
-    item("imp", "三"),
-    item("fix", "四"),
+    item("new", "One"),
+    item("new", "Two"),
+    item("imp", "Three"),
+    item("fix", "Four"),
   ];
   const visible = visibleReleaseItems(items);
   assert.equal(visible.length, 3);
-  assert.deepEqual(visible.map((entry) => entry.zh), ["一", "二", "三"]);
+  assert.deepEqual(visible.map((entry) => entry.zh), ["One", "Two", "Three"]);
 });
 
-test("changelog 没有当前版本块 → 不弹（返回 null，fail-closed）", () => {
+test("changelog has no block for the current version → don't show (returns null, fail-closed)", () => {
   const data: ChangelogData = {
     versions: [{ version: "1.2.2", date: "2026-09-18", items: [item("fix", "x")] }],
   };
@@ -74,30 +74,30 @@ test("changelog 没有当前版本块 → 不弹（返回 null，fail-closed）"
   assert.equal(findReleaseEntryIn(data, "1.2.2")?.version, "1.2.2");
 });
 
-test("zh 主行与「——」副行拆分；无分隔符时副行为 null", () => {
-  assert.deepEqual(splitReleaseItemText("自定义知识库——导入第三方知识包，训练讲解随包更新"), {
-    main: "自定义知识库",
-    sub: "导入第三方知识包，训练讲解随包更新",
+test("Split zh main line and “——” sub line; sub line is null when there is no separator", () => {
+  assert.deepEqual(splitReleaseItemText("Custom knowledge base——import third-party knowledge packs, training explanations update with the pack"), {
+    main: "Custom knowledge base",
+    sub: "import third-party knowledge packs, training explanations update with the pack",
   });
-  assert.deepEqual(splitReleaseItemText("若干稳定性问题"), { main: "若干稳定性问题", sub: null });
+  assert.deepEqual(splitReleaseItemText("Several stability issues"), { main: "Several stability issues", sub: null });
 });
 
-test("共享 changelog 内容：当前打包版本（package.json 版本）的块存在且可被应用卡消费（否则升级后永远不弹）", async () => {
+test("Shared changelog content: the block for the current packaged version (package.json version) exists and can be consumed by the app card (otherwise it never shows after upgrading)", async () => {
   const pkg = (await import("../package.json", { with: { type: "json" } })).default;
   const entry = findReleaseEntryIn(changelogData, pkg.version);
-  assert.ok(entry, `changelog.json 缺少 v${pkg.version} 块`);
-  assert.ok(entry.date, "版本块缺 date");
-  // 条目数不设下限（1003 点点拍板：修一个大 bug 也值得发一版，1 条热修是合法形态）；
-  // 只锁条目类型枚举合法，防 changelog 写错 type 导致卡片徽标渲染异常。
+  assert.ok(entry, `changelog.json is missing the v${pkg.version} block`);
+  assert.ok(entry.date, "Version block is missing date");
+  // No minimum entry count (decided 1003 by Diandian: fixing one big bug is worth a release; a single hotfix entry is a valid shape);
+  // Only lock the entry type enum to valid values, so a wrong type in changelog does not break the card badge rendering.
   assert.ok(entry.items.length >= 1);
   for (const releaseItem of entry.items) {
     assert.ok(
       releaseItem.type === "new" || releaseItem.type === "imp" || releaseItem.type === "fix",
-      `未知条目类型: ${String(releaseItem.type)}`,
+      `Unknown entry type: ${String(releaseItem.type)}`,
     );
   }
 });
 
-test("完整更新日志外链指向落地页 changelog 锚点", () => {
+test("Full changelog external link points to the landing page changelog anchor", () => {
   assert.equal(CHANGELOG_URL, "https://aimingcookie.com/#changelog");
 });

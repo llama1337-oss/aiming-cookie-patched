@@ -106,8 +106,8 @@ test("primary text roles remain readable in both themes", () => {
 });
 
 test("common chrome text-on-container pairs keep AA contrast in both themes", () => {
-  // design-system.md 的中性化（选中/hover/徽章全走 surface 阶梯）之后，
-  // 这些灰阶配对成了实际承担文字的背景，锁住 4.5 下限。
+  // After the design-system.md neutralization (selected/hover/badges all use the surface ladder),
+  // these gray pairings became the backgrounds that actually carry text; lock the 4.5 minimum.
   const pairs: Array<[string, string]> = [
     ["on-surface", "surface-container"],
     ["on-surface", "surface-container-high"],
@@ -212,8 +212,8 @@ test("dialog and toast motion is state-driven and compositor-friendly", () => {
 test("toast body is click-transparent so it never blocks the composer send key", () => {
   const css = readFileSync(join(frontendRoot, "ui", "theme.css"), "utf8");
 
-  // Toast 固定在窗口右下角，与 Coach composer 发送键几何重叠（0.1.12 真机
-  // 「发送键要点好几次」）：5 秒存活期内正文不得拦截下层点击，只留关闭钮可点。
+  // Toast is pinned to the bottom-right of the window, geometrically overlapping the Coach composer send button (0.1.12 real-device
+  // “had to click the send button several times”): during its 5-second lifetime the body must not intercept clicks below; only the close button stays clickable.
   assert.match(css, /\.ac-toast\s*\{[^}]*pointer-events:\s*none;/);
   assert.match(css, /\.ac-toast__close\s*\{[^}]*pointer-events:\s*auto;/);
 });

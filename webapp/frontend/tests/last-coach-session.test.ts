@@ -40,7 +40,7 @@ test("last coach session helpers reject corrupted values", () => {
 
 test("last coach session helpers tolerate a missing storage", () => {
   assert.equal(readLastCoachSessionId(null), null);
-  writeLastCoachSessionId(null, 7); // 静默不抛
+  writeLastCoachSessionId(null, 7); // Silent, does not throw
 });
 
 test("last coach session helpers survive a storage that throws", () => {
@@ -53,20 +53,20 @@ test("last coach session helpers survive a storage that throws", () => {
     setItem: () => { throw new Error("SecurityError"); },
   };
   assert.equal(readLastCoachSessionId(throwing), null);
-  writeLastCoachSessionId(throwing, 7); // 静默不抛
+  writeLastCoachSessionId(throwing, 7); // Silent, does not throw
 });
 
 test("AppShell restores the last viewed session only on cold start", async () => {
   const shell = await source("components/task3/AppShell.tsx");
-  // 一次性消费：列表加载前不消耗恢复机会，且只消费一次。
+  // One-time consumption: the restore chance is not consumed before the list loads, and is consumed only once.
   assert.match(shell, /hasRestoredLastSessionRef/);
   assert.match(shell, /!hasRestoredLastSessionRef\.current && coachSessions\.length > 0/);
   assert.match(shell, /hasRestoredLastSessionRef\.current = true/);
-  // 恢复数据源：上次会话 id 有效且仍存在于列表才采纳。
+  // Restore source: the last session id is adopted only if valid and still present in the list.
   assert.match(shell, /readLastCoachSessionId\(window\.localStorage\)/);
   assert.match(shell, /coachSessions\.some\(\(session\) => Number\(session\.id\) === lastViewedId\)/);
-  // 失效/未选中时回退 primary 会话（上次对话的延续）。
+  // When invalid/unselected, fall back to the primary session (continuation of the last conversation).
   assert.match(shell, /const primary = coachSessions\.find\(\(session\) => session\.kind === "primary"\)/);
-  // 选中变化即记录，供下次启动恢复。
+  // Record on every selection change, for restoring on next launch.
   assert.match(shell, /writeLastCoachSessionId\(window\.localStorage, selectedCoachSessionId\)/);
 });

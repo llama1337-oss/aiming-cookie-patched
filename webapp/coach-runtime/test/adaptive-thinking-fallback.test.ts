@@ -1,7 +1,7 @@
-// adaptive-thinking-fallback 测试（2026-10-12 野外 haiku-5.5 案）：Anthropic
-// 新模型家族废弃 thinking.type.enabled（要求 adaptive + output_config.effort），
-// BYOK 未知模型走老协议必 400。fetch 层识别特征 → 请求体手术重发一次。
-// 依赖全部注入（假 base fetch + 假日志），单测零真实网络。
+// adaptive-thinking-fallback tests (2026-10-12 in-the-wild haiku-5.5 case): Anthropic
+// new model families deprecate thinking.type.enabled (they require adaptive + output_config.effort),
+// so BYOK unknown models on the old protocol always get 400. The fetch layer detects the signature -> performs surgery on the request body and resends once.
+// All dependencies are injected (fake base fetch + fake logger); unit tests use zero real network.
 import assert from "node:assert/strict";
 import test from "node:test";
 
@@ -20,7 +20,7 @@ function errorResponse(status: number, text: string): Response {
   return new Response(text, { status });
 }
 
-// ── rewriteThinkingEnabledBody：请求体手术 ──────────────────────────────────
+// ── rewriteThinkingEnabledBody: request body surgery ──────────────────────────────────
 
 test("rewrite converts thinking.enabled to adaptive, keeps display, drops budget_tokens", () => {
   const body = JSON.stringify({
@@ -35,7 +35,7 @@ test("rewrite converts thinking.enabled to adaptive, keeps display, drops budget
   assert.equal(parsed.thinking.type, "adaptive");
   assert.equal(parsed.thinking.display, "summarized");
   assert.ok(!("budget_tokens" in parsed.thinking));
-  // 手术只动 thinking，其余字段原样。
+  // The surgery only touches thinking; all other fields stay as-is.
   const original = JSON.parse(body) as Record<string, unknown>;
   assert.equal(parsed.model, original.model);
   assert.equal(parsed.max_tokens, original.max_tokens);
@@ -54,7 +54,7 @@ test("rewrite returns null for non-thinking, adaptive, and non-JSON bodies (idem
   );
 });
 
-// ── isThinkingUnsupportedResponse：响应特征判定 ─────────────────────────────
+// ── isThinkingUnsupportedResponse: response signature detection ─────────────────────────────
 
 test("matches anthropic thinking-unsupported 400 body", () => {
   assert.equal(isThinkingUnsupportedResponse(400, ANTHROPIC_400_BODY), true);
@@ -67,7 +67,7 @@ test("does not match other 400s, other statuses, or empty bodies", () => {
   assert.equal(isThinkingUnsupportedResponse(400, ""), false);
 });
 
-// ── createAdaptiveThinkingFetch：一次自愈重发 ────────────────────────────────
+// ── createAdaptiveThinkingFetch: one self-healing resend ────────────────────────────────
 
 test("retries once with rewritten body on thinking-unsupported 400 and returns the retry response", async () => {
   const calls: Array<{ body?: unknown }> = [];
@@ -89,7 +89,7 @@ test("retries once with rewritten body on thinking-unsupported 400 and returns t
   const retryBody = JSON.parse(String(calls[1]!.body)) as { thinking: Record<string, unknown> };
   assert.equal(retryBody.thinking.type, "adaptive");
   assert.ok(!("budget_tokens" in retryBody.thinking));
-  // 诊断行随 coach-error.log 落盘（随报障包带出）。
+  // Diagnostic lines are written to coach-error.log (carried out with the bug report bundle).
   assert.equal(logs.length, 1);
   assert.ok(logs[0]!.includes("[adaptive-fallback]"));
 });
@@ -130,13 +130,13 @@ test("non-matching 400 and bodyless requests pass through untouched", async () =
   assert.equal(calls, 2);
 });
 
-// ── C：分类稳定码与可重试语义 ────────────────────────────────────────────────
+// ── C: stable classification codes and retryable semantics ────────────────────────────────────────────────
 
 test("classifyCoachFailureCode maps thinking-protocol 400 to model_protocol_unsupported (order guard)", () => {
-  // 报障包 20261012-192831-5e704b84 野外原文整串（pi 把 HTTP body 原样拼进 Error）。
+  // Full original in-the-wild string from bug report bundle 20261012-192831-5e704b84 (pi splices the HTTP body verbatim into the Error).
   assert.equal(classifyCoachFailureCode(new Error(ANTHROPIC_400_BODY)), "model_protocol_unsupported");
-  // 不被鉴权/额度/过载宽 pattern 抢走：invalid_request_error 含 "invalid" 但
-  // auth 族要求 invalid api key；400 不在 429/50x 族。
+  // Not captured by the broad auth/quota/overload patterns: invalid_request_error contains "invalid" but
+  // the auth family requires invalid api key; 400 is not in the 429/50x family.
   assert.equal(classifyCoachFailureCode(new Error('400 invalid_request_error: max_tokens too large')), "turn_failed");
 });
 

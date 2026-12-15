@@ -31,16 +31,16 @@ saveProfile({
   credential: { type: "api_key", key: "passthrough-test-key" },
 });
 
-const THINKING = "先看命中率，再对比基线。";
+const THINKING = "Check accuracy first, then compare against the baseline.";
 
 test("reasoning streams carry thinking_text through partial broadcasts and run state", async () => {
   const seen: Array<{ text: string; thinking: string | null }> = [];
-  const created = createAgentRun("passthrough-owner", "讲讲这局的问题", {
+  const created = createAgentRun("passthrough-owner", "Talk about the problems in this run", {
     sessionId: 71,
     streamFn: async () =>
       streamAssistant([
         { type: "thinking", thinking: THINKING },
-        { type: "text", text: "这局的主要问题是第 6 杆的开镜延迟。" },
+        { type: "text", text: "The main problem in this run is the scope-in delay on shot 6." },
       ], "stop"),
   });
   const unsubscribe = subscribeAgentRun("passthrough-owner", created.run_ref, {
@@ -67,10 +67,10 @@ test("reasoning streams carry thinking_text through partial broadcasts and run s
 
 test("non-reasoning streams keep thinking_text null end to end", async () => {
   const seen: Array<{ text: string; thinking: string | null }> = [];
-  const created = createAgentRun("passthrough-owner", "直接总结。", {
+  const created = createAgentRun("passthrough-owner", "Summarize directly.", {
     sessionId: 72,
     streamFn: async () =>
-      streamAssistant([{ type: "text", text: "好的，直接总结如下。" }], "stop"),
+      streamAssistant([{ type: "text", text: "OK, here is the summary." }], "stop"),
   });
   const unsubscribe = subscribeAgentRun("passthrough-owner", created.run_ref, {
     onPartial: (text, thinking) => {
@@ -100,10 +100,10 @@ test("tool activities carry args_preview, result_preview, and duration_ms", asyn
         arguments: { path: "passthrough-notes.txt" },
       }], "toolUse");
     }
-    return streamAssistant([{ type: "text", text: "已读取训练记录。" }], "stop");
+    return streamAssistant([{ type: "text", text: "Read the training records." }], "stop");
   };
 
-  const created = createAgentRun("passthrough-owner", "读一下训练记录", { sessionId: 73, streamFn });
+  const created = createAgentRun("passthrough-owner", "Read the training records", { sessionId: 73, streamFn });
   await waitForTask(created.run_ref);
 
   const final = getAgentRun("passthrough-owner", created.run_ref);
@@ -126,13 +126,13 @@ test("tool activities carry args_preview, result_preview, and duration_ms", asyn
 });
 
 test("thinking passthrough keeps only the trailing window (8KB buffer, 12KB transport cap)", async () => {
-  const long = `${"头".repeat(1)}${"思".repeat(9_000)}`;
-  const created = createAgentRun("passthrough-owner", "长思考", {
+  const long = `${"H".repeat(1)}${"T".repeat(9_000)}`;
+  const created = createAgentRun("passthrough-owner", "Long thinking", {
     sessionId: 74,
     streamFn: async () =>
       streamAssistant([
         { type: "thinking", thinking: long },
-        { type: "text", text: "结论如下。" },
+        { type: "text", text: "Conclusion follows." },
       ], "stop"),
   });
   await waitForTask(created.run_ref);
@@ -144,7 +144,7 @@ test("thinking passthrough keeps only the trailing window (8KB buffer, 12KB tran
   // slice in agent-runs must never deliver more than that.
   assert.equal(final.partial_thinking?.length, 8_000);
   assert.equal(final.partial_thinking, long.slice(-8_000));
-  assert.ok(!final.partial_thinking?.includes("头"));
+  assert.ok(!final.partial_thinking?.includes("H"));
 });
 
 function collectSseFrames(
@@ -192,13 +192,13 @@ function sseEvents(body: string, name: string): Array<Record<string, unknown>> {
 test("SSE partial frames carry thinking_text alongside a string text payload", async () => {
   // The delayed stream keeps the run alive long enough for the SSE
   // subscription to attach before the first thinking broadcast.
-  const created = createAgentRun("passthrough-sse-owner", "推理一下", {
+  const created = createAgentRun("passthrough-sse-owner", "Reason about it", {
     sessionId: 75,
     streamFn: async () => {
       await new Promise((resolve) => setTimeout(resolve, 100));
       return streamAssistant([
-        { type: "thinking", thinking: "先分析瞄准轨迹。" },
-        { type: "text", text: "分析完成。" },
+        { type: "thinking", thinking: "First analyze the aim trajectory." },
+        { type: "text", text: "Analysis complete." },
       ], "stop");
     },
   });
@@ -219,7 +219,7 @@ test("SSE partial frames carry thinking_text alongside a string text payload", a
       assert.equal(typeof frame.text, "string");
     }
     assert.ok(
-      partials.some((frame) => frame.thinking_text === "先分析瞄准轨迹。"),
+      partials.some((frame) => frame.thinking_text === "First analyze the aim trajectory."),
       `a partial frame should carry the live thinking: ${JSON.stringify(partials)}`,
     );
     assert.ok(partials.every((frame) => frame.thinking_text === null || typeof frame.thinking_text === "string"));
@@ -239,14 +239,14 @@ test("NDJSON partial frames accept thinking-only revisions and carry thinking_te
       await options?.onPartial?.({
         revision: 1,
         text: null,
-        thinking_text: "推理中……",
+        thinking_text: "Reasoning...",
         elapsed_ms: 5,
         provider_rounds: 1,
       });
       await options?.onPartial?.({
         revision: 2,
-        text: "答案如下。",
-        thinking_text: "推理中……",
+        text: "Answer follows.",
+        thinking_text: "Reasoning...",
         elapsed_ms: 9,
         provider_rounds: 1,
       });
@@ -254,7 +254,7 @@ test("NDJSON partial frames accept thinking-only revisions and carry thinking_te
         schema_version: "coach_runtime_turn.v1",
         run_id: "agent_run:passthrough-ndjson",
         ok: true,
-        reply: "答案如下。",
+        reply: "Answer follows.",
         partial_reply: null,
         error: null,
         notes: [],
@@ -294,9 +294,9 @@ test("NDJSON partial frames accept thinking-only revisions and carry thinking_te
     // Thinking-only revision: text is null, thinking rides the frame.
     assert.equal(frames[0].revision, 1);
     assert.equal(frames[0].text, null);
-    assert.equal(frames[0].thinking_text, "推理中……");
-    assert.equal(frames[1].text, "答案如下。");
-    assert.equal(frames[1].thinking_text, "推理中……");
+    assert.equal(frames[0].thinking_text, "Reasoning...");
+    assert.equal(frames[1].text, "Answer follows.");
+    assert.equal(frames[1].thinking_text, "Reasoning...");
     assert.equal((frames[2].response as { ok: boolean }).ok, true);
   } finally {
     await new Promise<void>((resolve, reject) => {

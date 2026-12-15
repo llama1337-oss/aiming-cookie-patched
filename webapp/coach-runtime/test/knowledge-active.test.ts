@@ -45,7 +45,7 @@ function packConfig(active: string): Record<string, unknown> {
       {
         pack_id: active,
         pack_version: "1.0.0",
-        display_name: "示例知识包",
+        display_name: "Example knowledge pack",
         author: "Example community",
         installed_at: "2026-09-20T00:00:00Z",
         has_mapping: false,
@@ -229,6 +229,6 @@ test("an explicit official active resolves the official registry", () => {
 
 test("activePackDisplayName reads the installed entry from the config", () => {
   writeConfig(packConfig("com.example.good"));
-  assert.equal(activePackDisplayName("com.example.good"), "示例知识包");
+  assert.equal(activePackDisplayName("com.example.good"), "Example knowledge pack");
   assert.equal(activePackDisplayName("com.example.other"), undefined);
 });

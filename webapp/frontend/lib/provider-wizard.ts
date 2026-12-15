@@ -1,28 +1,28 @@
 /**
- * LLM Provider 添加向导的纯逻辑（无 React、无请求）。
+ * Pure logic for the LLM provider add wizard (no React, no requests).
  *
- * 合同（点点 0911 线框拍板）：两步向导——①选类型（类型卡只显示名字，无说明
- * 副文案；完整厂商目录可滚动，不再写死四张卡）；②名称与凭据（显示名称 +
- * API Key，自定义多一行 Base URL），底部「测试」：失败红字「连接失败」留在
- * 本步，成功绿字「✓ 连接成功」且按钮变「完成」写入列表。
+ * Contract (Diandian 0911 wireframe sign-off): two-step wizard — (1) pick a type (type cards show only the name, no
+ * description subtext; the full vendor catalog is scrollable, no longer four hardcoded cards); (2) name and credentials (display name +
+ * API Key, custom adds a Base URL row), with a “Test” button at the bottom: on failure, red text “Connection failed” stays on
+ * this step; on success, green text “✓ Connected” and the button turns into “Done”, which writes to the list.
  *
- * 类型目录从内置 catalog（/v1/providers/catalog）派生，并把会员档
- *（aiming-cookie-relay）**置顶为「Aiming Cookie（推荐）」**（WP-C：线框 ①
- * 要求它出现在「连接模型服务」下拉里且排第一，账号订阅、登录即用）；
- * 目录缺失时回落固定四项，「自定义 OpenAI 兼容」恒兜底在末尾。卡片可用性
- * 仍按目录存在与否置灰（目录缺失置灰逻辑保留）。
+ * The type catalog is derived from the built-in catalog (/v1/providers/catalog), with the membership tier
+ * (aiming-cookie-relay) **pinned to the top as “Aiming Cookie (recommended)”** (WP-C: wireframe (1)
+ * requires it to appear first in the “Connect model service” dropdown; account subscription, ready after sign-in);
+ * when the catalog is missing, fall back to a fixed four entries, with “Custom OpenAI-compatible” always the fallback at the end. Card availability
+ * is still grayed out based on catalog presence (the missing-catalog gray-out logic is kept).
  *
- * 选中会员档后向导第 2 步整页换成「登录并订阅」流（弹系统浏览器 + deep-link 回），
- * 不走 API key 表单；BYOK（自定义 Provider）路径一行逻辑不动。
+ * When the membership tier is selected, wizard step 2 is replaced entirely by a “Sign in and subscribe” flow (opens the system browser + deep-link back),
+ * bypassing the API key form; the BYOK (custom provider) path is unchanged.
  *
- * 内置类型的端点由后端 vendored 目录按 provider_id 决定（sidecar 的
- * parseProviderProfile 不接受 builtin 自带 base_url），因此向导对内置类型
- * 只展示只读端点 Preview；只有自定义类型才显示可编辑 Base URL。
+ * Endpoints for built-in types are determined by the backend vendored catalog per provider_id (the sidecar's
+ * parseProviderProfile does not accept a builtin with its own base_url), so for built-in types the wizard
+ * only shows a read-only endpoint Preview; only custom types show an editable Base URL.
  *
- * 测试与模型解耦（点点拍板）：模型列表在测试成功后才展示/获取；内置类型
- * 不选模型也能先测连——sidecar /test 对缺 model 的候选档走免模型连通探测。
- * 因此连通检查的指纹只绑定影响连通判定的字段，模型/名称/思考力度的后续
- * 调整不令已通过的测试失效。
+ * Testing is decoupled from models (Diandian sign-off): the model list is only shown/fetched after a successful test; built-in types
+ * can test connectivity without picking a model — sidecar /test runs a model-free connectivity probe for candidates missing a model.
+ * Therefore the connectivity-check fingerprint only binds fields that affect the connectivity verdict; later changes to
+ * model/name/reasoning effort do not invalidate a passed test.
  */
 
 import { officialRelayProviderLabel, OFFICIAL_RELAY_PROVIDER_ID } from "@/lib/provider-helpers";
@@ -39,14 +39,14 @@ import type {
 export interface WizardTypeOption {
   id: string;
   label: string;
-  /** 自定义类型：显示可编辑 Base URL 并走协议自动探测。 */
+  /** Custom type: shows an editable Base URL and uses protocol auto-detection. */
   custom: boolean;
 }
 
 /**
- * 自定义档显示名的字典键（i18n 批 1）：brand 名（DeepSeek/OpenAI/Anthropic）
- * 不需要翻译；WIZARD_TYPES 里只有自定义档的 label 放键，消费时经
- * resolveWizardTypeLabel() 解析（不在模块加载期固化）。
+ * Dictionary key for the custom tier display name (i18n batch 1): brand names (DeepSeek/OpenAI/Anthropic)
+ * need no translation; in WIZARD_TYPES only the custom tier label holds a key, resolved at use time via
+ * resolveWizardTypeLabel() (not frozen at module load time).
  */
 const WIZARD_CUSTOM_TYPE_LABEL_KEY: MessageKey = "settings.provider.wizard.customType";
 
@@ -64,23 +64,23 @@ export const WIZARD_TYPES: readonly WizardTypeOption[] = [
 const WIZARD_CUSTOM_FALLBACK: WizardTypeOption = { id: "custom", label: WIZARD_CUSTOM_TYPE_LABEL_KEY, custom: true };
 
 /**
- * 第 1 步类型卡列表（点点 0911 线框拍板）：从内置 catalog 派生完整厂商
- * 目录（官方中转除外），末尾恒兜底「自定义 OpenAI 兼容」；catalog 缺失时
- * 回落固定四项。渲染层负责对目录缺失的内置卡置灰。
+ * Step 1 type card list (Diandian 0911 wireframe sign-off): derives the full vendor
+ * catalog from the built-in catalog (excluding the official relay), always ending with the “Custom OpenAI-compatible” fallback; when the catalog is missing,
+ * falls back to a fixed four entries. The render layer grays out built-in cards missing from the catalog.
  */
 export function wizardTypeOptions(catalog: ProviderCatalogV1 | null): WizardTypeOption[] {
   const builtin = (catalog?.providers ?? [])
     .filter((provider) => provider.provider_id !== OFFICIAL_RELAY_PROVIDER_ID)
     .map((provider) => ({ id: provider.provider_id, label: provider.provider_name, custom: false }));
   if (!builtin.length) return WIZARD_TYPES.map((type) => ({ ...type, label: resolveWizardTypeLabel(type.label) }));
-  // 会员档置顶（线框 ①）：目录里存在才置顶，缺失时列表与旧行为一致。
+  // Pin the membership tier to the top (wireframe (1)): only if it exists in the catalog; otherwise the list matches old behavior.
   const member = (catalog?.providers ?? []).some((provider) => provider.provider_id === OFFICIAL_RELAY_PROVIDER_ID)
     ? [{ id: OFFICIAL_RELAY_PROVIDER_ID, label: officialRelayProviderLabel(), custom: false }]
     : [];
   return [...member, ...builtin, { ...WIZARD_CUSTOM_FALLBACK, label: resolveWizardTypeLabel(WIZARD_CUSTOM_FALLBACK.label) }];
 }
 
-/** 会员档：第 2 步整页换「登录并订阅」流（不走 API key 表单）。 */
+/** Membership tier: step 2 is replaced by the “Sign in and subscribe” flow (no API key form). */
 export function isMemberWizardType(typeId: string): boolean {
   return typeId === OFFICIAL_RELAY_PROVIDER_ID;
 }
@@ -90,7 +90,7 @@ export const WIZARD_STEP_COUNT = 2;
 export interface WizardDraft {
   typeId: string;
   name: string;
-  /** 仅自定义类型可编辑；内置类型后端按 provider_id 固定端点。 */
+  /** Only custom types are editable; for built-in types the backend fixes the endpoint per provider_id. */
   baseUrl: string;
   modelId: string;
   apiKey: string;
@@ -98,7 +98,7 @@ export interface WizardDraft {
 }
 
 export function emptyWizardDraft(): WizardDraft {
-  // 打开向导时无预选类型（线框）：选卡后「下一步」才解锁。
+  // No preselected type when the wizard opens (wireframe): “Next” unlocks only after picking a card.
   return { typeId: "", name: "", baseUrl: "", modelId: "", apiKey: "", reasoningEffort: "" };
 }
 
@@ -106,7 +106,7 @@ export function isWizardCustom(typeId: string): boolean {
   return WIZARD_TYPES.find((type) => type.id === typeId)?.custom ?? false;
 }
 
-/** 内置类型在当前 catalog 是否可用（vendored 目录缺失时选项置灰）。 */
+/** Whether a built-in type is available in the current catalog (option grayed out when missing from the vendored catalog). */
 export function wizardCatalogProvider(
   catalog: ProviderCatalogV1 | null,
   typeId: string,
@@ -120,9 +120,9 @@ export function wizardDefaultName(catalog: ProviderCatalogV1 | null, typeId: str
 }
 
 /**
- * 实际请求地址 Preview（纯拼接，不发请求）。拼接规则与 sidecar 一致：
- * - OpenAI 兼容：`{base}/chat/completions`，base 原样保留（带不带 /v1 都行）。
- * - Anthropic 兼容：base 去尾部 `/v1` 后拼 `/v1/messages`。
+ * Preview of the actual request URL (pure concatenation, no request). Same joining rules as the sidecar:
+ * - OpenAI-compatible: `{base}/chat/completions`, base kept as-is (with or without /v1).
+ * - Anthropic-compatible: strip trailing `/v1` from base, then append `/v1/messages`.
  */
 export function previewCustomRequestUrl(kind: CustomProviderKind, baseUrl: string): string {
   const trimmed = baseUrl.trim().replace(/\/+$/, "");
@@ -133,7 +133,7 @@ export function previewCustomRequestUrl(kind: CustomProviderKind, baseUrl: strin
   return `${trimmed}/chat/completions`;
 }
 
-/** 内置类型的只读端点 Preview（catalog 提供的 base_url）。 */
+/** Read-only endpoint Preview for built-in types (base_url provided by the catalog). */
 export function previewBuiltinRequestUrl(
   catalog: ProviderCatalogV1 | null,
   typeId: string,
@@ -141,7 +141,7 @@ export function previewBuiltinRequestUrl(
   return wizardCatalogProvider(catalog, typeId)?.base_url ?? "";
 }
 
-/** 显示名称重名软提示（点点拍板：只提示不阻断，大小写不敏感）。 */
+/** Soft warning for duplicate display names (Diandian sign-off: warn only, do not block; case-insensitive). */
 export function wizardNameConflicts(name: string, existingNames: readonly string[]): boolean {
   const candidate = name.trim().toLowerCase();
   if (!candidate) return false;
@@ -150,25 +150,25 @@ export function wizardNameConflicts(name: string, existingNames: readonly string
 
 export interface WizardBuildContext {
   isCustom: boolean;
-  /** 自定义类型协议自动探测确认后落定的 kind。 */
+  /** The kind settled after protocol auto-detection is confirmed for a custom type. */
   customKind: CustomProviderKind;
-  /** 自定义类型发现的模型（带来 context_window / max_tokens 元数据）。 */
+  /** Models discovered for a custom type (carrying context_window / max_tokens metadata). */
   selectedCustomModel?: CustomProviderModel;
-  /** 内置目录里选中模型是否确认支持推理（决定 reasoning_effort 是否随表单提交）。 */
+  /** Whether the selected model in the built-in catalog is confirmed to support reasoning (decides whether reasoning_effort is submitted with the form). */
   builtinModelIsReasoning: boolean;
-  /** 内置类型在 catalog 中可用（provider 存在才可建）。 */
+  /** Built-in type is available in the catalog (can only be created if the provider exists). */
   builtinProviderAvailable: boolean;
-  /** 表单名为空时的回落名（与旧表单语义一致）。 */
+  /** Fallback name when the form name is empty (same semantics as the old form). */
   defaultName: string;
-  /** 第一个档案自动设为当前。 */
+  /** The first profile is automatically set as current. */
   isFirstProfile: boolean;
 }
 
 /**
- * 连通性检查绑定的表单指纹：仅覆盖影响连通判定的字段（类型、端点、Key）。
- * 模型在测试成功后才选择、名称与思考力度不影响连通、自定义协议 kind 是由
- * 端点+Key 派生的结论——均不参与：测试通过后挑选模型不得令「✓ 连接成功」
- * 失效（点点 0911 拍板）。
+ * Form fingerprint bound to the connectivity check: covers only fields that affect the connectivity verdict (type, endpoint, Key).
+ * The model is chosen only after a successful test, name and reasoning effort do not affect connectivity, and the custom protocol kind is
+ * derived from endpoint + Key — none participate: picking a model after the test passes must not invalidate “✓ Connected”
+ * (Diandian 0911 sign-off).
  */
 export function wizardCheckFingerprint(draft: WizardDraft): string {
   return JSON.stringify({
@@ -184,8 +184,8 @@ export type WizardProbeContext = Pick<
 >;
 
 /**
- * 「测试」按钮的候选 payload：内置不选模型也可先测连（sidecar 对缺 model
- * 的候选走免模型连通探测）。凭据/端点不齐备时返回 null（按钮禁用）。
+ * Candidate payload for the “Test” button: built-ins can test connectivity without a model (the sidecar runs a model-free
+ * connectivity probe for candidates missing a model). Returns null when credentials/endpoint are incomplete (button disabled).
  */
 export function buildWizardProbePayload(
   draft: WizardDraft,
@@ -215,7 +215,7 @@ export function buildWizardProbePayload(
   };
 }
 
-/** 表单齐备：能构建入库 payload（「完成」写入列表的门槛）。 */
+/** Form complete: a persist payload can be built (the threshold for “Done” writing to the list). */
 export function wizardPayloadReady(draft: WizardDraft, context: WizardBuildContext): boolean {
   if (!draft.modelId.trim()) return false;
   if (context.isCustom) {
@@ -225,8 +225,8 @@ export function wizardPayloadReady(draft: WizardDraft, context: WizardBuildConte
 }
 
 /**
- * 干跑与入库共用同一份候选 payload（「检查连接」验的就是将来要存的内容）。
- * 未齐备时返回 null。
+ * Dry run and persist share the same candidate payload (“Check connection” verifies exactly what will be saved).
+ * Returns null when incomplete.
  */
 export function buildWizardPayload(
   draft: WizardDraft,

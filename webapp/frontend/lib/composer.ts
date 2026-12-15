@@ -1,17 +1,17 @@
 /**
- * Composer 编排纯助手（frontend-parity 批 5，digests §11）。
+ * Pure Composer orchestration helpers (frontend-parity batch 5, digests §11).
  *
- * 只承载可独立验证的纯逻辑：队列 chips 预览截断、草稿三级持久键、
- * @ 引用下拉的触发/过滤/落词、↑ 发送历史索引步进。React 状态编排留在
- * CoachPanel；这里不 import React，便于 node:test 直接覆盖。
+ * Holds only independently verifiable pure logic: queue chip preview truncation, three-tier draft persistence keys,
+ * @ mention dropdown trigger/filter/insertion, and ↑ send-history index stepping. React state orchestration stays in
+ * CoachPanel; nothing here imports React, so node:test can cover it directly.
  */
 
 import { t } from "./i18n/core";
 import type { CoachQuote } from "./quote";
 
-// ── 运行中队列 chips（item 1）────────────────────────────────────────────
+// ── Running queue chips (item 1) ────────────────────────────────────────────
 
-/** chips 预览 96 字符截断（超出补省略号），规格出处 digests §11。 */
+/** Chip preview truncated at 96 chars (ellipsis appended when longer); spec source: digests §11. */
 export const QUEUE_PREVIEW_MAX_CHARS = 96;
 
 export function truncateQueuePreview(text: string, max: number = QUEUE_PREVIEW_MAX_CHARS): string {
@@ -19,8 +19,8 @@ export function truncateQueuePreview(text: string, max: number = QUEUE_PREVIEW_M
   return collapsed.length > max ? `${collapsed.slice(0, max)}…` : collapsed;
 }
 
-/** 本批队列是前端权威态（引擎 steer/followUp 无逐条取消动词）：每条可视可编辑可删。 */
-export type QueuedChip = { id: number; text: string; /** 随这条消息一起发送的结构化分析引用。 */ refs?: string[] };
+/** In this batch the queue is frontend-authoritative (engine steer/followUp has no per-item cancel verb): each item is visible, editable and deletable. */
+export type QueuedChip = { id: number; text: string; /** Structured analysis references sent along with this message. */ refs?: string[] };
 
 export function removeQueuedChip(items: QueuedChip[], id: number): QueuedChip[] {
   return items.filter((item) => item.id !== id);
@@ -30,13 +30,13 @@ export function updateQueuedChip(items: QueuedChip[], id: number, text: string):
   return items.map((item) => (item.id === id ? { ...item, text } : item));
 }
 
-// ── 停止中派生 ───────────────────────────────────────────────────────────
+// ── Stopping-state derivation ───────────────────────────────────────────────
 
 /**
- * runtime stop 合同：stop 受理即追加
- * type=status / code=run_stop_requested 事件（phase 原样），status 保持
- * queued/running，任务真结束才落 stopped/completed。事件保留在 run.events，
- * 刷新/重连后仍可恢复。UI 據此派生「停止中」：事件在场＝停止已受理未终态。
+ * Runtime stop contract: once stop is accepted, a
+ * type=status / code=run_stop_requested event is appended (phase unchanged); status stays
+ * queued/running and only becomes stopped/completed when the task truly ends. The event stays in run.events,
+ * so it survives refresh/reconnect. The UI derives “stopping” from it: event present = stop accepted, not yet terminal.
  */
 export const RUN_STOP_REQUESTED_CODE = "run_stop_requested";
 
@@ -44,11 +44,11 @@ export function hasStopRequestedEvent(events: Array<{ type: string; code: string
   return events.some((event) => event.type === "status" && event.code === RUN_STOP_REQUESTED_CODE);
 }
 
-// ── 草稿三级持久键（item 4）──────────────────────────────────────────────
+// ── Three-tier draft persistence keys (item 4) ──────────────────────────────
 
 /**
- * 三级键：sessionId 会话级 | PENDING_CONVO 待定会话 | NEW_CONVO 新对话。
- * 多窗格实例追加 pane 后缀防互相覆盖；空后缀保持键稳定。
+ * Three tiers: sessionId per session | PENDING_CONVO pending session | NEW_CONVO new conversation.
+ * Multi-pane instances append a pane suffix to avoid overwriting each other; an empty suffix keeps keys stable.
  */
 export type CoachDraftScope =
   | { kind: "session"; sessionId: number }
@@ -98,7 +98,7 @@ export function writeCoachDraft(storage: Storage | null | undefined, key: string
     if (value) storage.setItem(key, value);
     else storage.removeItem(key);
   } catch {
-    // 配额满/隐私模式等写失败必须静默：持久化是增强不是功能依赖。
+    // Write failures (quota full, private mode, etc.) must be silent: persistence is an enhancement, not a dependency.
   }
 }
 
@@ -106,13 +106,13 @@ export function clearCoachDraft(storage: Storage | null | undefined, key: string
   writeCoachDraft(storage, key, "");
 }
 
-// ── 草稿 envelope v2（划选引用持久化，digests §11 批5 + quote-feature 调研 §3.2）──
+// ── Draft envelope v2 (selection quote persistence, digests §11 batch 5 + quote-feature research §3.2) ──
 
 /**
- * 拍板③：引用块随草稿持久化。存储值升级为 JSON envelope
- * `{ v: 2, text, quotes }`；读取端遇到历史纯文本值（不以 `{` 开头）按
- * legacy v1 处理——text 原样、quotes 为空。text/quotes 双空时移除键，
- * 与旧 writeCoachDraft 的「空值清除」语义一致。
+ * Decision ③: quote blocks persist with the draft. The stored value is upgraded to a JSON envelope
+ * `{ v: 2, text, quotes }`; on read, legacy plain-text values (not starting with `{`) are treated as
+ * legacy v1: text as-is, quotes empty. When both text and quotes are empty the key is removed,
+ * matching the old writeCoachDraft “clear on empty” semantics.
  */
 export type CoachDraftEnvelopeV2 = { v: 2; text: string; quotes: CoachQuote[] };
 export type RestoredCoachDraft = { text: string; quotes: CoachQuote[] };
@@ -132,7 +132,7 @@ export function readCoachDraftEnvelope(storage: Storage | null | undefined, key:
     return { text: "", quotes: [] };
   }
   if (!raw) return { text: "", quotes: [] };
-  // 不以 { 开头＝legacy v1 纯文本草稿。
+  // Not starting with { = legacy v1 plain-text draft.
   if (!raw.startsWith("{")) return { text: raw, quotes: [] };
   try {
     const parsed = JSON.parse(raw) as { v?: unknown; text?: unknown; quotes?: unknown };
@@ -142,7 +142,7 @@ export function readCoachDraftEnvelope(storage: Storage | null | undefined, key:
       quotes: Array.isArray(parsed.quotes) ? parsed.quotes.filter(isCoachQuoteEntry) : [],
     };
   } catch {
-    // 以 { 开头但不是合法 envelope：按 legacy 文本保底，不丢用户草稿。
+    // Starts with { but is not a valid envelope: fall back to legacy text so the user draft is not lost.
     return { text: raw, quotes: [] };
   }
 }
@@ -161,25 +161,25 @@ export function writeCoachDraftEnvelope(
     const envelope: CoachDraftEnvelopeV2 = { v: 2, text: value.text, quotes: value.quotes };
     storage.setItem(key, JSON.stringify(envelope));
   } catch {
-    // 配额满/隐私模式等写失败必须静默：持久化是增强不是功能依赖。
+    // Write failures (quota full, private mode, etc.) must be silent: persistence is an enhancement, not a dependency.
   }
 }
 
-// ── @ 引用下拉（item 3，LibreChat Mention 骨架）──────────────────────────
+// ── @ mention dropdown (item 3, LibreChat Mention skeleton) ──────────────────
 
 export type MentionCandidate = {
-  /** 机器引用（analysis:N，随发送结构化挂载）或场景名（写入正文）。 */
+  /** Machine reference (analysis:N, attached structurally on send) or scenario name (written into the body). */
   token: string;
-  /** 下拉展示主标签（人话：场景名 · 对局时间）。 */
+  /** Main dropdown label (human-readable: scenario name · run time). */
   label: string;
-  /** 下拉右侧类型说明。 */
+  /** Type description on the right side of the dropdown. */
   hint: string;
 };
 
 /**
- * 汇总引用候选：analysis:N 引用物取自讨论挂载/进行中分析/最近完成的分析，
- * 主标签由调用方合成（场景名 · 对局时间，人话，绝不出现 analysis:N 机器码——
- * 0911 点点）；场景名候选来自训练安排/会话快照。输入重复时去重，顺序稳定。
+ * Collects mention candidates: analysis:N references come from discussion attachments/in-progress analyses/recently completed analyses;
+ * the main label is composed by the caller (scenario name · run time, human-readable, never the analysis:N machine code —
+ * 0911 feedback); scenario name candidates come from the training schedule/session snapshot. Duplicates are removed, order is stable.
  */
 export function buildMentionCandidates(input: {
   analysisIds?: number[];
@@ -209,8 +209,8 @@ export function buildMentionCandidates(input: {
 const MENTION_QUERY_ALLOWED = /[\p{L}\p{N}_.:#-]/u;
 
 /**
- * 解析光标处正在输入的 @ 查询片段。无触发、@ 前不是边界（行首或空白）、
- * 片段内出现非法字符（空白/第二个 @ 等）都返回 null＝关闭下拉。
+ * Parses the @ query fragment being typed at the cursor. Returns null (= close dropdown) when there is no trigger,
+ * the char before @ is not a boundary (line start or whitespace), or the fragment contains invalid chars (whitespace/a second @, etc.).
  */
 export function activeMentionQuery(text: string, caret: number): string | null {
   if (!text || caret <= 0 || caret > text.length) return null;
@@ -221,7 +221,7 @@ export function activeMentionQuery(text: string, caret: number): string | null {
   const queryChars = [...before.slice(at + 1)];
   let query = "";
   for (const char of queryChars) {
-    if (/\s/.test(char)) return null; // 已有空格：token 化完成，禁止再触发
+    if (/\s/.test(char)) return null; // Already has a space: tokenization done, do not retrigger
     if (char === "@" || !MENTION_QUERY_ALLOWED.test(char)) return null;
     query += char;
   }
@@ -237,8 +237,8 @@ export function filterMentionCandidates(candidates: MentionCandidate[], query: s
 }
 
 /**
- * 用选中 token 替换光标前的 "@query" 片段，并补一个尾随空格：
- * 该空格保证 token 不会因继续输入被重新解析为查询（token 化防再触发）。
+ * Replaces the "@query" fragment before the cursor with the selected token and appends a trailing space:
+ * the space ensures further typing will not re-parse the token as a query (prevents retrigger after tokenization).
  */
 export function applyMentionSelection(text: string, caret: number, token: string): { text: string; caret: number } {
   const before = text.slice(0, caret);
@@ -249,11 +249,11 @@ export function applyMentionSelection(text: string, caret: number, token: string
   return { text: nextText, caret: nextCaret };
 }
 
-// ── ↑ 发送历史（item 5，会话内存即可）────────────────────────────────────
+// ── ↑ Send history (item 5, in-memory per session is enough) ────────────────
 
 /**
- * 在发送历史上步进。index===null 表示未在翻历史：
- * up 从最近一条开始；越过最旧/最新回退到 null（恢复原草稿）。
+ * Steps through send history. index===null means not browsing history:
+ * up starts from the most recent entry; going past the oldest/newest returns to null (restores the original draft).
  */
 export function stepSentHistory(
   historyLength: number,

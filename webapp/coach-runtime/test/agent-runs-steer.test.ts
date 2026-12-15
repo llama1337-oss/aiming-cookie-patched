@@ -173,7 +173,7 @@ test("POST /v1/agent-runs/:ref/steer answers explicit error codes without a sess
       server,
       "POST",
       "/v1/agent-runs/agent_run:does-not-exist/steer",
-      JSON.stringify({ text: "转向" }),
+      JSON.stringify({ text: "Steer" }),
     );
     assert.equal(missing.statusCode, 404);
     assert.deepEqual(missing.json, { detail: "Coach agent run is unavailable" });
@@ -182,7 +182,7 @@ test("POST /v1/agent-runs/:ref/steer answers explicit error codes without a sess
       server,
       "POST",
       "/v1/agent-runs/agent_run:does-not-exist/follow-up",
-      JSON.stringify({ text: "接着问" }),
+      JSON.stringify({ text: "Follow-up question" }),
     );
     assert.equal(missingFollowUp.statusCode, 404);
 
@@ -192,7 +192,7 @@ test("POST /v1/agent-runs/:ref/steer answers explicit error codes without a sess
       [JSON.stringify([]), "Request body must be a JSON object"],
       [JSON.stringify({}), "text is required"],
       [JSON.stringify({ text: "   " }), "text must be a non-empty string"],
-      [JSON.stringify({ text: "转向", drain_mode: "whenever" }), 'drain_mode must be "all" or "one-at-a-time"'],
+      [JSON.stringify({ text: "Steer", drain_mode: "whenever" }), 'drain_mode must be "all" or "one-at-a-time"'],
     ] as Array<[string, string]>) {
       const res = await request(server, "POST", "/v1/agent-runs/agent_run:does-not-exist/steer", body);
       assert.equal(res.statusCode, 400, `status for body ${body}`);
@@ -203,9 +203,9 @@ test("POST /v1/agent-runs/:ref/steer answers explicit error codes without a sess
 
 test("POST /v1/agent-runs/:ref/steer and /follow-up refuse runs that are not actively running", async () => {
   await withServer(async (server) => {
-    const run = createAgentRun("steer-owner-a", "先回答我这一个问题就好", {
+    const run = createAgentRun("steer-owner-a", "Just answer this one question first", {
       sessionId: 7001,
-      streamFn: () => streamAssistant([{ type: "text", text: "已完成" }], "stop"),
+      streamFn: () => streamAssistant([{ type: "text", text: "Done" }], "stop"),
     });
     await waitForTask(run.run_ref);
     const finished = getAgentRun("steer-owner-a", run.run_ref);
@@ -217,7 +217,7 @@ test("POST /v1/agent-runs/:ref/steer and /follow-up refuse runs that are not act
         server,
         "POST",
         `/v1/agent-runs/${encodeURIComponent(run.run_ref)}/${verb}`,
-        JSON.stringify({ text: "运行都结束了才来的一句话" }),
+        JSON.stringify({ text: "A message that arrived after the run had already ended" }),
         "steer-owner-a",
       );
       assert.equal(res.statusCode, 409, `${verb} on a finished run`);
@@ -233,7 +233,7 @@ test("POST /v1/agent-runs/:ref/steer forwards into the running Pi session mid-tu
     const rounds: RoundHandle[] = [];
     const buildStreamFn = await makeGatedStreamFn();
 
-    const run = createAgentRun("steer-owner-live", "开始讨论第一局", {
+    const run = createAgentRun("steer-owner-live", "Let's start discussing the first run", {
       sessionId: 7101,
       streamFn: buildStreamFn(rounds),
     });
@@ -244,7 +244,7 @@ test("POST /v1/agent-runs/:ref/steer forwards into the running Pi session mid-tu
       server,
       "POST",
       `/v1/agent-runs/${encodeURIComponent(run.run_ref)}/steer`,
-      JSON.stringify({ text: "转向：重点讲准度问题" }),
+      JSON.stringify({ text: "Steer: focus on accuracy" }),
       "steer-owner-live",
     );
     assert.equal(steered.statusCode, 200);
@@ -257,14 +257,14 @@ test("POST /v1/agent-runs/:ref/steer forwards into the running Pi session mid-tu
 
     // Releasing the first round lets the loop reach its steering drain point;
     // the queued user turn must appear in the NEXT provider call's context.
-    rounds[0].finish("第一轮部分结论");
+    rounds[0].finish("Partial conclusion from round one");
     await waitForRounds(rounds, 2);
     assert.ok(
-      rounds[1].contextText.includes("转向：重点讲准度问题"),
+      rounds[1].contextText.includes("Steer: focus on accuracy"),
       "steered text must be injected into the follow-up provider round",
     );
 
-    rounds[1].finish("已按转向补充");
+    rounds[1].finish("Supplemented per the steer");
     await waitForTask(run.run_ref);
 
     const done = getAgentRun("steer-owner-live", run.run_ref);
@@ -278,7 +278,7 @@ test("POST /v1/agent-runs/:ref/follow-up queues behind an active stop boundary",
     const rounds: RoundHandle[] = [];
     const buildStreamFn = await makeGatedStreamFn();
 
-    const run = createAgentRun("steer-owner-followup", "请总结刚才的练习", {
+    const run = createAgentRun("steer-owner-followup", "Please summarize the practice just now", {
       sessionId: 7102,
       streamFn: buildStreamFn(rounds),
     });
@@ -289,7 +289,7 @@ test("POST /v1/agent-runs/:ref/follow-up queues behind an active stop boundary",
       server,
       "POST",
       `/v1/agent-runs/${encodeURIComponent(run.run_ref)}/follow-up`,
-      JSON.stringify({ text: "追问：下一段该练什么" }),
+      JSON.stringify({ text: "Follow-up: what should I practice next" }),
       "steer-owner-followup",
     );
     assert.equal(followUp.statusCode, 200);
@@ -300,16 +300,16 @@ test("POST /v1/agent-runs/:ref/follow-up queues behind an active stop boundary",
       queued: true,
     });
 
-    rounds[0].finish("本轮总结");
+    rounds[0].finish("Summary for this round");
     // Follow-up drains exactly where the agent would otherwise stop: one more
     // provider round must start carrying the queued question.
     await waitForRounds(rounds, 2);
     assert.ok(
-      rounds[1].contextText.includes("追问：下一段该练什么"),
+      rounds[1].contextText.includes("Follow-up: what should I practice next"),
       "follow-up text must ride the next provider round after the stop boundary",
     );
 
-    rounds[1].finish("补答：下一段练跟枪");
+    rounds[1].finish("Additional answer: practice tracking next");
     await waitForTask(run.run_ref);
     const done = getAgentRun("steer-owner-followup", run.run_ref);
     assert.ok(done);
@@ -322,26 +322,26 @@ test("steer enqueue surfaces a queue_update activity event on the run stream", a
     const rounds: RoundHandle[] = [];
     const buildStreamFn = await makeGatedStreamFn();
 
-    const run = createAgentRun("steer-owner-queue-update", "先聊第一局的走位", {
+    const run = createAgentRun("steer-owner-queue-update", "Let's talk about movement in the first run first", {
       sessionId: 7104,
       streamFn: buildStreamFn(rounds),
     });
     await waitForRounds(rounds, 1);
 
-    // Pi 的 steer() 在返回前同步发布 queue_update；经 turn.ts 最小透传
-    // （digests §11 批 5），POST 返回时事件必须已在 run events 里。
+    // Pi's steer() publishes queue_update synchronously before returning; via minimal passthrough in turn.ts
+    // (digests §11 batch 5), the event must already be in run events when POST returns.
     const steered = await request(
       server,
       "POST",
       `/v1/agent-runs/${encodeURIComponent(run.run_ref)}/steer`,
-      JSON.stringify({ text: "转向：重点讲压枪" }),
+      JSON.stringify({ text: "Steer: focus on recoil control" }),
       "steer-owner-queue-update",
     );
     assert.equal(steered.statusCode, 200);
 
-    rounds[0].finish("第一轮结论");
+    rounds[0].finish("Round one conclusion");
     await waitForRounds(rounds, 2);
-    rounds[1].finish("补充完成");
+    rounds[1].finish("Supplement complete");
     await waitForTask(run.run_ref);
 
     const done = getAgentRun("steer-owner-queue-update", run.run_ref);
@@ -351,7 +351,7 @@ test("steer enqueue surfaces a queue_update activity event on the run stream", a
     const updates = done.events.filter((event) => event.code === "queue_updated");
     assert.ok(updates.length >= 1, "engine queue_update must surface as a queue_updated activity event");
     const first = updates[0]!;
-    // 合同内 type（phase），payload 携带引擎队列实况供前端 chips 对账。
+    // In-contract type (phase); payload carries live engine queue state so frontend chips can reconcile.
     assert.equal(first.type, "phase");
     assert.equal(first.payload?.kind, "queue");
     assert.deepEqual(
@@ -362,7 +362,7 @@ test("steer enqueue surfaces a queue_update activity event on the run stream", a
       },
       { steer: 1, follow_up: 0, next_turn: 0 },
     );
-    // 各排水点的后续更新也要可见：队列清空后 steer_count 归零。
+    // Later updates at each drain point must also be visible: steer_count returns to zero once the queue is cleared.
     const last = updates[updates.length - 1]!;
     assert.equal(last.payload?.steer_count, 0);
   });
@@ -373,14 +373,14 @@ test("drain_mode all forwards QueueMode so queued steers land in a single round"
     const rounds: RoundHandle[] = [];
     const buildStreamFn = await makeGatedStreamFn();
 
-    const run = createAgentRun("steer-owner-mode", "继续复盘", {
+    const run = createAgentRun("steer-owner-mode", "Continue the review", {
       sessionId: 7103,
       streamFn: buildStreamFn(rounds),
     });
 
     await waitForRounds(rounds, 1);
 
-    for (const text of ["第一条：加练 tracking", "第二条：复习灵敏度"]) {
+    for (const text of ["Item one: extra tracking practice", "Item two: review sensitivity"]) {
       const queued = await request(
         server,
         "POST",
@@ -391,20 +391,20 @@ test("drain_mode all forwards QueueMode so queued steers land in a single round"
       assert.equal(queued.statusCode, 200);
     }
 
-    rounds[0].finish("轮次结论");
+    rounds[0].finish("Round conclusion");
     await waitForRounds(rounds, 2);
     assert.ok(
-      rounds[1].contextText.includes("第一条：加练 tracking")
-        && rounds[1].contextText.includes("第二条：复习灵敏度"),
+      rounds[1].contextText.includes("Item one: extra tracking practice")
+        && rounds[1].contextText.includes("Item two: review sensitivity"),
       '"all" drain mode must empty the whole queue into one round',
     );
     assert.ok(
-      rounds[1].contextText.indexOf("第一条：加练 tracking")
-        < rounds[1].contextText.indexOf("第二条：复习灵敏度"),
+      rounds[1].contextText.indexOf("Item one: extra tracking practice")
+        < rounds[1].contextText.indexOf("Item two: review sensitivity"),
       "queued order is preserved",
     );
 
-    rounds[1].finish("一次性回应两条");
+    rounds[1].finish("Respond to both items at once");
     await waitForTask(run.run_ref);
     const done = getAgentRun("steer-owner-mode", run.run_ref);
     assert.ok(done);

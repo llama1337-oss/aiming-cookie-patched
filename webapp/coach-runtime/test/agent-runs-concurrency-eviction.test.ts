@@ -4,8 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
-// 独立 data root：node --test 每文件独立进程，runs Map 与会话文件都只在本
-// 文件内有效，不污染检出目录。
+// Isolated data root: node --test runs each file in its own process, so the runs Map and session files are only valid within this
+// file and do not pollute the checkout directory.
 const dataRoot = mkdtempSync(join(tmpdir(), "coach-agent-runs-gate-"));
 process.env.DATA_ROOT = dataRoot;
 
@@ -30,29 +30,29 @@ saveProfile({
 });
 
 test("createAgentRun refuses a second concurrent turn on the same session (P1-11)", async () => {
-  // 占用 run：streamFn 挂起，保持 running 直到测试放行。
+  // Occupying run: streamFn hangs, staying running until the test releases it.
   let release: (() => void) | null = null;
   const blocked = new Promise<void>((resolve) => { release = resolve; });
-  const first = createAgentRun("busy-owner", "第一问", {
+  const first = createAgentRun("busy-owner", "First question", {
     sessionId: 9001,
     streamFn: async () => {
       await blocked;
-      return streamAssistant([{ type: "text", text: "好" }], "stop");
+      return streamAssistant([{ type: "text", text: "OK" }], "stop");
     },
   });
   try {
     assert.throws(
-      () => createAgentRun("busy-owner", "第二问", { sessionId: 9001 }),
+      () => createAgentRun("busy-owner", "Second question", { sessionId: 9001 }),
       (error: unknown) => error instanceof AgentRunError && error.code === "session_busy",
       "second create on the same session must trip session_busy",
     );
-    // 不同 owner 的同一会话同样被闸（并发语义按会话算，不按 owner 算）。
+    // The same session from a different owner is also gated (concurrency is per session, not per owner).
     assert.throws(
-      () => createAgentRun("other-owner", "多窗口", { sessionId: 9001 }),
+      () => createAgentRun("other-owner", "Multiple windows", { sessionId: 9001 }),
       (error: unknown) => error instanceof AgentRunError && error.code === "session_busy",
     );
-    // 新会话不受影响。
-    const other = createAgentRun("busy-owner", "别的会话", { sessionId: 9006 });
+    // A new session is unaffected.
+    const other = createAgentRun("busy-owner", "Another session", { sessionId: 9006 });
     await stopAgentRun("busy-owner", other.run_ref);
   } finally {
     release!();
@@ -61,9 +61,9 @@ test("createAgentRun refuses a second concurrent turn on the same session (P1-11
 });
 
 test("retryAgentRun trips session_busy while another run is active on the session (P1-11)", async () => {
-  // A：首拍 provider 错误 → failed + retryable；B：挂起进行中占同一会话；
-  // retry(A) 必须以 session_busy 拒绝（重试也是往同一 JSONL 追加的新 turn）。
-  const failedRun = createAgentRun("retry-gate-owner", "失败的一问", {
+  // A: provider error on first beat → failed + retryable; B: hangs in progress, occupying the same session;
+  // retry(A) must be rejected with session_busy (a retry is also a new turn appended to the same JSONL).
+  const failedRun = createAgentRun("retry-gate-owner", "A failed question", {
     sessionId: 9003,
     streamFn: async () => streamAssistant([], "error"),
   });
@@ -74,11 +74,11 @@ test("retryAgentRun trips session_busy while another run is active on the sessio
 
   let release: (() => void) | null = null;
   const blocked = new Promise<void>((resolve) => { release = resolve; });
-  const activeRun = createAgentRun("retry-gate-owner", "占用会话的一问", {
+  const activeRun = createAgentRun("retry-gate-owner", "A question occupying the session", {
     sessionId: 9003,
     streamFn: async () => {
       await blocked;
-      return streamAssistant([{ type: "text", text: "好" }], "stop");
+      return streamAssistant([{ type: "text", text: "OK" }], "stop");
     },
   });
   try {
@@ -94,25 +94,25 @@ test("retryAgentRun trips session_busy while another run is active on the sessio
 });
 
 test("terminal runs are evicted after the TTL sweep (TS-1)", async () => {
-  const run = createAgentRun("evict-owner", "淘汰我", {
+  const run = createAgentRun("evict-owner", "Evict me", {
     sessionId: 9004,
-    streamFn: async () => streamAssistant([], "error"), // 快速终态，不碰真网络
+    streamFn: async () => streamAssistant([], "error"), // Fast terminal state, no real network
   });
-  await waitForTask(run.run_ref); // streamFn error → failed（终态）
+  await waitForTask(run.run_ref); // streamFn error → failed (terminal state)
   const failed = getAgentRun("evict-owner", run.run_ref);
   assert.ok(failed && failed.status === "failed");
 
-  // TTL 之前不淘汰。
+  // No eviction before TTL.
   assert.equal(sweepTerminalRuns(Date.now() + 1000), 0);
   assert.ok(getAgentRun("evict-owner", run.run_ref));
-  // TTL 之后淘汰（前面用例的终态 run 会一并淘汰，断言 ≥1 而非精确值）；
-  // GET 随之 404（前端轮询早已停拍）。
+  // Evicted after TTL (terminal runs from earlier cases are evicted too, so assert ≥1 rather than an exact value);
+  // GET then returns 404 (frontend polling has long stopped).
   assert.ok(sweepTerminalRuns(Date.now() + 31 * 60 * 1000) >= 1);
   assert.equal(getAgentRun("evict-owner", run.run_ref), null);
 });
 
 test("getAgentRunEventsSince returns only events past the cursor (TS-1)", async () => {
-  const run = createAgentRun("cursor-owner", "增量拉取", { sessionId: 9005, streamFn: async () => streamAssistant([], "error") });
+  const run = createAgentRun("cursor-owner", "incremental fetch", { sessionId: 9005, streamFn: async () => streamAssistant([], "error") });
   await waitForTask(run.run_ref);
   const full = getAgentRunEventsSince("cursor-owner", run.run_ref, 0);
   assert.ok(full);
@@ -124,7 +124,7 @@ test("getAgentRunEventsSince returns only events past the cursor (TS-1)", async 
   assert.equal(incremental.events.length, 0);
   assert.equal(incremental.latest_sequence, full.latest_sequence);
 
-  // 越权/未知 run → null（404 语义不变）。
+  // Unauthorized/unknown run → null (404 semantics unchanged).
   assert.equal(getAgentRunEventsSince("wrong-owner", run.run_ref, 0), null);
   assert.equal(getAgentRunEventsSince("cursor-owner", "agent_run:none", 0), null);
 });

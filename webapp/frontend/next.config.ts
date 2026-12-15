@@ -6,11 +6,11 @@ import type { NextConfig } from "next";
 const staticExport = process.env.AIMING_COOKIE_STATIC_EXPORT === "1";
 
 /**
- * 基础设施域名构建期注入：读仓库根 infra-urls.local.txt（gitignore 的本地文件，
- * KEY=VALUE 每行一对），经下方 env 键内联为 NEXT_PUBLIC_*。缺文件/缺键一律保持
- * example.invalid 占位回落——公开源码构建即此形态，构建不因缺本地文件失败。
- * tauri 打包会把本文件复制进 .tauri-static/ 再构建，故沿目录向上查找仓库根，
- * 不写死相对层级。
+ * Build-time injection of infrastructure domains: reads infra-urls.local.txt at the repo root (a gitignored local file,
+ * one KEY=VALUE pair per line) and inlines the values as NEXT_PUBLIC_* via the env keys below. A missing file or key always
+ * falls back to the example.invalid placeholder — public source builds take this form, and the build never fails for lack of the local file.
+ * Tauri packaging copies this file into .tauri-static/ before building, so we search upward through directories for the repo root
+ * instead of hardcoding the relative depth.
  */
 const INFRA_ENV_FALLBACKS: Record<string, string> = {
   NEXT_PUBLIC_ACCOUNTS_BASE_URL: "https://accounts.example.invalid",
@@ -40,7 +40,7 @@ function loadInfraEnv(): Record<string, string> {
       dir = parent;
     }
   } catch {
-    // 读不到注入文件时保持占位回落（见上），不让构建失败。
+    // If the injection file cannot be read, keep the placeholder fallback (see above); do not fail the build.
   }
   return resolved;
 }

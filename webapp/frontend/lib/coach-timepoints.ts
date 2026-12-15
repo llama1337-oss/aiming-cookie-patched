@@ -12,7 +12,7 @@ export const COACH_TIMEPOINT_DEDUPE_MS = 300;
 
 const LABEL_MIN_CHARS = 4;
 const LABEL_MAX_CHARS = 12;
-const COACH_TIMEPOINT_FALLBACK_LABEL = "回看点";
+const COACH_TIMEPOINT_FALLBACK_LABEL = "replay";
 const COACH_TIMEPOINT_FALLBACK_LABEL_EN = "replay";
 
 const HAN_RE = /[\u3400-\u4dbf\u4e00-\u9fff]/;

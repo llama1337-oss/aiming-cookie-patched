@@ -16,7 +16,7 @@ test.after(() => {
   rmSync(dataRoot, { recursive: true, force: true });
 });
 
-// ── 测试脚手架 ────────────────────────────────────────────────────────────
+// ── Test scaffolding ────────────────────────────────────────────────────────────
 
 interface HookEvent {
   preparation: Record<string, unknown>;
@@ -29,8 +29,8 @@ interface SummaryCall {
   systemPrompt: string | undefined;
 }
 
-/** fake models：completeSimple 记录每次摘要调用的 prompt；failOnCall 指定
- * 第几次调用返回 stopReason=error（模拟中途块失败）。 */
+/** fake models: completeSimple records the prompt of each summary call; failOnCall specifies
+ * which call returns stopReason=error (simulates a mid-chain chunk failure). */
 function createSummaryRecorder(replies: string[], failOnCall?: number) {
   const calls: SummaryCall[] = [];
   const models = {
@@ -44,7 +44,7 @@ function createSummaryRecorder(replies: string[], failOnCall?: number) {
       }
       return {
         role: "assistant",
-        content: [{ type: "text", text: replies[Math.min(index, replies.length - 1)] ?? "摘要" }],
+        content: [{ type: "text", text: replies[Math.min(index, replies.length - 1)] ?? "Summary" }],
         stopReason: "stop",
         usage: { input: 100 + index, output: 10, cacheRead: 0, cacheWrite: 0, totalTokens: 110 + index },
       };
@@ -53,7 +53,7 @@ function createSummaryRecorder(replies: string[], failOnCall?: number) {
   return { models, calls };
 }
 
-/** 注册 hook 并捕获 handler，返回可直接调用的入口。 */
+/** Register the hook and capture the handler; return a directly callable entry point. */
 function captureHook(options: {
   models: unknown;
   estimateMessage: (message: unknown) => number;
@@ -77,7 +77,7 @@ function captureHook(options: {
 }
 
 const messageOf = (text: string) => ({ role: "user", content: [{ type: "text", text }] });
-// 估算器 stub：每条消息 50 "tokens"（与内容无关，便于构造块边界）。
+// Estimator stub: 50 "tokens" per message (content-independent, makes chunk boundaries easy to construct).
 const EST_50 = () => 50;
 
 function preparationOf(messages: unknown[], overrides: Record<string, unknown> = {}): Record<string, unknown> {
@@ -93,47 +93,47 @@ function preparationOf(messages: unknown[], overrides: Record<string, unknown> =
   };
 }
 
-// ── 未超阈值：返回 undefined，走 pi 原生单次摘要 ──────────────────────────
+// ── Under threshold: return undefined, use pi's native single-pass summary ──────────────────────────
 
 test("below threshold the hook returns undefined so pi native single-call path stays intact", async () => {
-  const { models, calls } = createSummaryRecorder(["不该被调用"]);
+  const { models, calls } = createSummaryRecorder(["Should not be called"]);
   const invoke = captureHook({ models, estimateMessage: EST_50, thresholdTokens: 1_000, chunkTokens: 400 });
-  // 4 条 × 50 = 200 ≤ 1000 → undefined
+  // 4 messages × 50 = 200 ≤ 1000 → undefined
   const result = await invoke({ preparation: preparationOf([messageOf("a"), messageOf("b"), messageOf("c"), messageOf("d")]) });
   assert.equal(result, undefined);
   assert.equal(calls.length, 0);
 });
 
-// ── 超阈值：分块链式摘要 ──────────────────────────────────────────────────
+// ── Over threshold: chunked chained summary ──────────────────────────────────────────────────
 
 test("above threshold messages are chunked and summaries chain via previousSummary", async () => {
-  const { models, calls } = createSummaryRecorder(["块一摘要", "块二摘要", "块三摘要"]);
+  const { models, calls } = createSummaryRecorder(["Chunk one summary", "Chunk two summary", "Chunk three summary"]);
   const invoke = captureHook({ models, estimateMessage: EST_50, thresholdTokens: 100, chunkTokens: 110 });
   const result = await invoke({
     preparation: preparationOf([messageOf("m1"), messageOf("m2"), messageOf("m3"), messageOf("m4"), messageOf("m5")]),
   });
 
-  // 5 条 × 50 = 250 > 100 → 分块；每块 2 条（2×50=100 ≤ 110，第 3 条开新块）→ 3 次调用
+  // 5 messages × 50 = 250 > 100 → chunked; 2 per chunk (2×50=100 ≤ 110, 3rd starts a new chunk) → 3 calls
   assert.equal(calls.length, 3);
-  // 第 1 块无前情；第 2/3 块 prompt 里带前块摘要（previousSummary 链式 UPDATE）
-  assert.ok(!calls[0].promptText.includes("块一摘要"), "first chunk must not carry a previous summary");
-  assert.ok(calls[1].promptText.includes("块一摘要"), "second chunk must chain first summary");
-  assert.ok(calls[2].promptText.includes("块二摘要"), "third chunk must chain second summary");
-  // 每块 prompt 只含本块消息
+  // Chunk 1 has no prior context; chunks 2/3 carry the previous chunk summary in the prompt (previousSummary chained UPDATE)
+  assert.ok(!calls[0].promptText.includes("Chunk one summary"), "first chunk must not carry a previous summary");
+  assert.ok(calls[1].promptText.includes("Chunk one summary"), "second chunk must chain first summary");
+  assert.ok(calls[2].promptText.includes("Chunk two summary"), "third chunk must chain second summary");
+  // Each chunk prompt contains only that chunk's messages
   assert.ok(calls[0].promptText.includes("m1") && calls[0].promptText.includes("m2"));
   assert.ok(!calls[0].promptText.includes("m3"));
-  // CompactResult：末块摘要为最终产出，usage 为三块之和（110+111+112）
+  // CompactResult: last chunk summary is the final output, usage is the sum of three chunks (110+111+112)
   assert.ok(result && result.compaction);
-  assert.equal(result.compaction.summary, "块三摘要");
+  assert.equal(result.compaction.summary, "Chunk three summary");
   assert.equal((result.compaction.usage as { totalTokens: number }).totalTokens, 333);
   assert.equal(result.compaction.firstKeptEntryId, "kept-entry-1");
   assert.equal(result.compaction.tokensBefore, 123_456);
 });
 
-// ── split-turn 的 turnPrefixMessages 并入分块链（保真降级路径不丢内容）───
+// ── split-turn turnPrefixMessages merged into the chunk chain (fidelity fallback path loses no content) ───
 
 test("split-turn prefix messages are folded into the chunk chain", async () => {
-  const { models, calls } = createSummaryRecorder(["块一摘要", "块二摘要"]);
+  const { models, calls } = createSummaryRecorder(["Chunk one summary", "Chunk two summary"]);
   const invoke = captureHook({ models, estimateMessage: EST_50, thresholdTokens: 100, chunkTokens: 110 });
   const result = await invoke({
     preparation: preparationOf([messageOf("m1"), messageOf("m2")], {
@@ -141,17 +141,17 @@ test("split-turn prefix messages are folded into the chunk chain", async () => {
       isSplitTurn: true,
     }),
   });
-  // 4 条 × 50 = 200 > 100 → 两块；prefix 消息进链（不丢内容）
+  // 4 messages × 50 = 200 > 100 → two chunks; prefix messages enter the chain (no content lost)
   assert.equal(calls.length, 2);
   assert.ok(calls[1].promptText.includes("prefix"), "prefix messages must be summarized, not dropped");
   assert.ok(result && result.compaction);
-  assert.equal(result.compaction.summary, "块二摘要");
+  assert.equal(result.compaction.summary, "Chunk two summary");
 });
 
-// ── 中途块失败：抛错（harness.compact 整体失败，对话不拦）─────────────────
+// ── Mid-chain chunk failure: throws (harness.compact fails as a whole, chat not blocked) ─────────────────
 
 test("a failing chunk rejects the handler so compaction fails loudly", async () => {
-  const { models } = createSummaryRecorder(["块一摘要", "块二摘要"], 1);
+  const { models } = createSummaryRecorder(["Chunk one summary", "Chunk two summary"], 1);
   const invoke = captureHook({ models, estimateMessage: EST_50, thresholdTokens: 100, chunkTokens: 110 });
   await assert.rejects(
     invoke({ preparation: preparationOf([messageOf("m1"), messageOf("m2"), messageOf("m3"), messageOf("m4")]) }),
@@ -159,13 +159,13 @@ test("a failing chunk rejects the handler so compaction fails loudly", async () 
   );
 });
 
-// ── fileOps 镜像：summary 尾部追加文件清单标签 ────────────────────────────
+// ── fileOps mirror: append file list tags to the end of summary ────────────────────────────
 
 test("fileOps ledger is mirrored onto the chunked summary", async () => {
-  const { models } = createSummaryRecorder(["最终摘要"]);
+  const { models } = createSummaryRecorder(["Final summary"]);
   const invoke = captureHook({
     models,
-    estimateMessage: () => 10_000, // 单块即超阈值
+    estimateMessage: () => 10_000, // A single chunk already exceeds the threshold
     thresholdTokens: 1_000,
     chunkTokens: 50_000,
   });
@@ -178,19 +178,19 @@ test("fileOps ledger is mirrored onto the chunked summary", async () => {
   const compaction = result.compaction as { summary: string; details: { readFiles: string[]; modifiedFiles: string[] } };
   assert.equal(
     compaction.summary,
-    "最终摘要\n\n<read-files>\na.ts\nb.ts\n</read-files>\n\n<modified-files>\nc.ts\n</modified-files>",
+    "Final summary\n\n<read-files>\na.ts\nb.ts\n</read-files>\n\n<modified-files>\nc.ts\n</modified-files>",
   );
   assert.deepEqual(compaction.details.readFiles, ["a.ts", "b.ts"]);
   assert.deepEqual(compaction.details.modifiedFiles, ["c.ts"]);
 });
 
-// ── 压缩清洗指令（2026-10-07 批）：分块链摘要必带剔除规则 ─────────────────
-// 事件不带 customInstructions（如 pi 内部触发的压缩）时兜底注入清洗指令，
-// 每块摘要 prompt 都要携带（compaction-cleanup.ts）。
+// ── Compaction cleanup instructions (2026-10-07 batch): chunked chain summary must carry strip rules ─────────────────
+// When the event has no customInstructions (e.g. compaction triggered inside pi), inject cleanup instructions as fallback,
+// and every chunk summary prompt must carry them (compaction-cleanup.ts).
 test("chunked summaries carry the compaction cleanup instructions when the event has none", async () => {
-  const { models, calls } = createSummaryRecorder(["块一摘要", "块二摘要"]);
+  const { models, calls } = createSummaryRecorder(["Chunk one summary", "Chunk two summary"]);
   const invoke = captureHook({ models, estimateMessage: EST_50, thresholdTokens: 100, chunkTokens: 110 });
-  // 4 条 × 50 = 200 > 100 → 两块，事件无 customInstructions。
+  // 4 messages × 50 = 200 > 100 → two chunks, event has no customInstructions.
   await invoke({
     preparation: preparationOf([messageOf("m1"), messageOf("m2"), messageOf("m3"), messageOf("m4")]),
   });
@@ -198,13 +198,13 @@ test("chunked summaries carry the compaction cleanup instructions when the event
   for (const call of calls) {
     assert.ok(call.promptText.includes("Additional focus:"), "summary prompt must carry custom instructions");
     assert.ok(call.promptText.includes("WHJ"), "retired scenario-name keywords must be in the cleanup rules");
-    assert.ok(call.promptText.includes("免责声明"), "disclaimer keywords must be in the cleanup rules");
-    assert.ok(call.promptText.includes("训练事实"), "the keep-rule must preserve training facts");
+    assert.ok(call.promptText.includes("disclaimer"), "disclaimer keywords must be in the cleanup rules");
+    assert.ok(call.promptText.includes("training facts"), "the keep-rule must preserve training facts");
   }
 });
 
 test("event-provided customInstructions pass through to the summary calls unchanged", async () => {
-  const { models, calls } = createSummaryRecorder(["块一摘要", "块二摘要"]);
+  const { models, calls } = createSummaryRecorder(["Chunk one summary", "Chunk two summary"]);
   const invoke = captureHook({ models, estimateMessage: EST_50, thresholdTokens: 100, chunkTokens: 110 });
   await invoke({
     preparation: preparationOf([messageOf("m1"), messageOf("m2"), messageOf("m3"), messageOf("m4")]),
@@ -216,11 +216,11 @@ test("event-provided customInstructions pass through to the summary calls unchan
   }
 });
 
-// ── 单条消息超块上限：块内截断兜底（业界防线）───────────────────────────
+// ── Single message exceeds chunk limit: in-chunk truncation fallback (industry safeguard) ───────────────────────────
 
 test("a single message larger than one chunk is truncated in-chunk and the chain completes", async () => {
-  const { models, calls } = createSummaryRecorder(["块一摘要", "块二摘要"]);
-  // 估算器按文本字符折算（英文 chars/4 口径），贴近真实路径。
+  const { models, calls } = createSummaryRecorder(["Chunk one summary", "Chunk two summary"]);
+  // Estimator converts by text characters (English chars/4 convention), close to the real path.
   const textOf = (m: unknown): number => {
     const content = (m as { content?: unknown }).content;
     if (typeof content === "string") return content.length;
@@ -235,31 +235,31 @@ test("a single message larger than one chunk is truncated in-chunk and the chain
   const estimator = (m: unknown) => Math.ceil(textOf(m) / 4);
   const invoke = captureHook({ models, estimateMessage: estimator, thresholdTokens: 100, chunkTokens: 60 });
 
-  // 怪物正文（880 字符 ≈ 220 tokens ≫ 60 单块）+ 一条会开新块的普通消息。
-  const head = "头部内容必须保留".repeat(30);
-  const tail = "尾部内容必须被截掉".repeat(100);
+  // Monster body (880 chars ≈ 220 tokens ≫ 60 per chunk) + one normal message that starts a new chunk.
+  const head = "Head content must be kept".repeat(30);
+  const tail = "Tail content must be cut off".repeat(100);
   const monster = `${head}${tail}`;
-  const normal = messageOf("普通消息继续分块链。".repeat(10));
+  const normal = messageOf("Normal message continues the chunk chain.".repeat(10));
   const preparation = preparationOf([messageOf(monster), normal]);
 
   const result = await invoke({ preparation });
 
-  // 截断生效：第 1 块 prompt 保留头部、带截断标注、不含尾部。
+  // Truncation in effect: chunk 1 prompt keeps the head, has the truncation marker, excludes the tail.
   assert.equal(calls.length, 2, "truncated monster + next message should form two chunks");
   assert.ok(calls[0].promptText.includes(head.slice(0, 20)), "chunk keeps the head of the oversized message");
   assert.ok(calls[0].promptText.includes("message truncated"), "chunk carries the truncation marker");
-  assert.ok(!calls[0].promptText.includes("尾部内容"), "chunk must not contain the dropped tail");
-  // 链式正常走完：第 2 块带前块摘要，最终产出是末块摘要。
-  assert.ok(calls[1].promptText.includes("块一摘要"), "chain continues after the oversized message");
-  assert.ok(calls[1].promptText.includes("普通消息继续分块链"), "next message rides the following chunk");
+  assert.ok(!calls[0].promptText.includes("Tail content"), "chunk must not contain the dropped tail");
+  // Chain completes normally: chunk 2 carries the previous summary, final output is the last chunk summary.
+  assert.ok(calls[1].promptText.includes("Chunk one summary"), "chain continues after the oversized message");
+  assert.ok(calls[1].promptText.includes("Normal message continues the chunk chain"), "next message rides the following chunk");
   assert.ok(result && result.compaction);
-  assert.equal(result.compaction.summary, "块二摘要");
-  // 会话数据零改动：preparation 原消息仍是全量（截断只发生在摘要 prompt 副本上）。
+  assert.equal(result.compaction.summary, "Chunk two summary");
+  // Session data untouched: preparation's original messages are still complete (truncation only happens on the summary prompt copy).
   const original = (preparation.messagesToSummarize[0] as { content: Array<{ text: string }> }).content[0].text;
   assert.equal(original.length, monster.length);
 });
 
-// ── harness 层等效超长会话集成：怪物会话 → harness.compact() 分块救活 ────
+// ── Harness-level equivalent oversized session integration: monster session → harness.compact() rescued by chunking ────
 
 test("harness-level monster session compacts via chunked summaries and leaves the folded view small", async () => {
   const { AgentHarness, InMemorySessionRepo } = (await loadPiAgent()) as {
@@ -270,9 +270,9 @@ test("harness-level monster session compacts via chunked summaries and leaves th
     InMemorySessionRepo: new () => { create: () => Promise<any> };
   };
 
-  // 怪物会话：40 对 × ~11K 中文字符 ≈ 896K 字符 ≈ 627K tokens（CJK 0.7）
-  // ——对齐 0908 实测的 62 万 tokens 形态；末条 assistant 带滑窗时代失真
-  // usage（~30K）。
+  // Monster session: 40 pairs × ~11K Chinese chars ≈ 896K chars ≈ 627K tokens (CJK 0.7)
+  // — matches the 620K-token shape measured on 0908; last assistant carries sliding-window-era distorted
+  // usage (~30K).
   const STALE_WINDOW_USAGE = { input: 30_000, output: 500, cacheRead: 0, cacheWrite: 0, totalTokens: 30_500 };
   const chineseText = "教练对话历史模拟：瞄准训练复盘要兼顾灵敏度、场景识别与转火决策。".repeat(400);
   const session = await new InMemorySessionRepo().create();
@@ -286,19 +286,19 @@ test("harness-level monster session compacts via chunked summaries and leaves th
     });
   }
 
-  // 修复后的判定必须触发（旧代码在此返回 false → 直发全量 → 2.5MB+ 请求体）。
+  // The fixed check must trigger (old code returned false here → sent everything → 2.5MB+ request body).
   assert.equal(await shouldCompactNow(session, 128_000), true);
 
-  const { models, calls } = createSummaryRecorder(Array.from({ length: 24 }, (_, i) => `第${i + 1}块摘要`));
+  const { models, calls } = createSummaryRecorder(Array.from({ length: 24 }, (_, i) => `Chunk ${i + 1} summary`));
   const fakeModel = { id: "fake-model", maxTokens: 0 };
   const harness = new AgentHarness({ session, models, model: fakeModel, tools: [] });
-  // 默认参数（96K 阈值 / 48K 每块）；估算器按块内消息数近似（每条 7K）→
-  // 80 条 × 7K = 560K → ≥3 块。
+  // Default params (96K threshold / 48K per chunk); estimator approximates by message count per chunk (7K each) →
+  // 80 messages × 7K = 560K → ≥3 chunks.
   registerCompactionFallback(harness as never, { models, model: fakeModel, estimateMessage: () => 7_000 });
 
   await harness.compact();
 
-  // compaction entry 已落库：摘要是末块产出，usage 是分块之和。
+  // compaction entry persisted: summary is the last chunk output, usage is the sum of chunks.
   const branch = await session.getBranch();
   const entry = branch[branch.length - 1] as {
     type: string;
@@ -314,6 +314,6 @@ test("harness-level monster session compacts via chunked summaries and leaves th
   }
   assert.ok((entry.usage?.totalTokens ?? 0) > 0, "compaction entry should carry summed chunk usage");
 
-  // 压缩后折叠视图回落阈值以下：不会每轮重压缩（缓存护栏）。
+  // After compaction the folded view falls below threshold: no re-compaction every turn (cache guardrail).
   assert.equal(await shouldCompactNow(session, 128_000), false);
 });

@@ -23,9 +23,9 @@ test("History and Settings use a centered bounded consumption width", async () =
     source("components/task6/task6-settings.css"),
   ]);
   assert.match(historyStyles, /\.task4-col\s*\{[\s\S]*max-width:\s*580px[\s\S]*margin-inline:\s*auto/);
-  // 设置页右屏升格为满铺浅色面板后（点点拍板），内容列降为面板内全宽
-  // 透明滚动区；有界居中消费宽度（0912 点点：980 收窄到 760 集中）由滚动区
-  // 直接子元素承载；设置页输入框统一 36px 标准档。
+  // After the settings page right pane was promoted to a full-bleed light panel (Diandian's call), the content column became a full-width
+  // transparent scroll area inside the panel; the bounded, centered content width (0912 Diandian: narrowed from 980 to 760 for focus) is carried by the scroll area's
+  // direct child element; settings page inputs use the standard 36px size throughout.
   assert.match(settingsStyles, /\.task6-settings-content\s*\{[^}]*width:\s*100%;/);
   assert.match(settingsStyles, /\.task6-settings-content\s*\{[^}]*overflow-y:\s*auto;/);
   assert.match(settingsStyles, /\.task6-settings-content\s*>\s*\*\s*\{[^}]*max-width:\s*760px;/);
@@ -49,7 +49,7 @@ test("Coach opens a center video pane from time-link analysis refs", async () =>
 });
 
 test("legacy Tasks and Analysis URLs are compatibility redirects", async () => {
-  // /analyze 页面已整体移除（History 承接分析入口），不再保留 redirect。
+  // The /analyze page has been removed entirely (History now hosts the analysis entry point); the redirect is no longer kept.
   const routes = await Promise.all([
     source("app/tasks/page.tsx"),
     source("app/analysis/page.tsx"),
@@ -63,8 +63,8 @@ test("legacy Tasks and Analysis URLs are compatibility redirects", async () => {
 test("Settings exposes a return action in every top-level state", async () => {
   const settings = await source("components/task6/SettingsWorkspace.tsx");
   assert.match(settings, /function SettingsExit/);
-  // 渐进渲染（加载慢专项 D）后 loading 不再整页 return：主框架（含退出
-  // 按钮）常驻，独立顶层状态只剩错误兜底页，因此出现次数从 3 降为 2。
+  // After progressive rendering (slow-loading workstream D), loading no longer returns a full page: the main frame (including the exit
+  // button) stays mounted, and the only standalone top-level state left is the error fallback page, so the occurrence count drops from 3 to 2.
   assert.doesNotMatch(settings, /if \(loading\) return/);
   assert.ok((settings.match(/<SettingsExit/g) ?? []).length >= 2);
 });

@@ -5,7 +5,7 @@ import { Badge, Button, Empty, Notice, Status } from "@/ui/primitives";
 
 import styles from "./task5.module.css";
 
-// i18n 批 3：legacy 候选层级标签是字典键（MessageKey），渲染时经 t() 解析（§2c）。
+// i18n batch 3: legacy candidate tier labels are dictionary keys (MessageKey), resolved via t() at render time (§2c).
 const LEGACY_CANDIDATE_LEVEL_KEYS: Record<string, MessageKey> = {
   symptom: "analysis.diagnosis.levelSymptom",
   physical: "analysis.diagnosis.levelPhysical",

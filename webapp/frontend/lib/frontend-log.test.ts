@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
-// frontend-log 在模块加载时读 window 挂全局兜底、并缓存环形内存；
-// 这里先装一个最小 window（记录监听器 + 假 Tauri invoke），再动态加载。
+// frontend-log reads window at module load to attach the global fallback, and caches an in-memory ring buffer;
+// so we first install a minimal window (records listeners + fake Tauri invoke), then load the module dynamically.
 type InvokeCall = { command: string; args: Record<string, unknown> };
 
 const listeners: Record<string, Array<(event: unknown) => void>> = {};
@@ -24,7 +24,7 @@ const fakeWindow = {
 
 Reflect.set(globalThis, "window", fakeWindow);
 
-// 模块只加载一次（module cache）；window 在顶层已就位，全局兜底能挂上。
+// The module loads only once (module cache); window is already in place at the top level, so the global fallback can attach.
 let modulePromise: Promise<typeof import("./frontend-log")> | null = null;
 function loadModule(): Promise<typeof import("./frontend-log")> {
   modulePromise ??= import("./frontend-log");

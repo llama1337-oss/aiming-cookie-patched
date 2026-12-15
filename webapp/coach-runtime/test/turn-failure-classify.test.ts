@@ -3,19 +3,19 @@ import test from "node:test";
 
 const { classifyCoachFailureCode, isRetryableFailureCode } = await import("../src/turn.ts");
 
-// 1008 报障包野外原文：pi storage 层把 node EBUSY 原文透传进 SessionError。
+// Field-report original text from the 1008 bug-report bundle: the pi storage layer passes the raw node EBUSY text through into SessionError.
 const EBUSY_TURN_ERROR = new Error(
-  "Failed to append session entry 8417efff: EBUSY: resource busy or locked, open 'D:\\集锦\\kvk\\conversations\\--coach--\\2026-09-28T21-12-54-084Z_2.jsonl'",
+  "Failed to append session entry 8417efff: EBUSY: resource busy or locked, open 'D:\\Highlights\\kvk\\conversations\\--coach--\\2026-09-28T21-12-54-084Z_2.jsonl'",
 );
 
 test("classifyCoachFailureCode maps local session-file lock to local_storage_busy", () => {
   assert.equal(classifyCoachFailureCode(EBUSY_TURN_ERROR), "local_storage_busy");
   assert.equal(classifyCoachFailureCode(new Error("resource busy or locked, open 'x'")), "local_storage_busy");
-  // cause.code 判据：文本不带 EBUSY 但 cause 指明时也要命中。
+  // cause.code criterion: must also match when the text has no EBUSY but the cause indicates it.
   const withCause = new Error("open failed") as Error & { cause?: unknown };
   withCause.cause = { code: "EBUSY" };
-  // classify 读 message 文本；cause-only 形态由 isStorageBusyFileError 负责
-  // （wrapper 层），分类层以文本为主——不命中是预期，锁住这个边界。
+  // classify reads the message text; the cause-only form is handled by isStorageBusyFileError
+  // (wrapper layer). The classification layer is text-first — a miss is expected; this locks that boundary.
   assert.equal(classifyCoachFailureCode(withCause), "turn_failed");
 });
 
@@ -38,21 +38,21 @@ test("isRetryableFailureCode: transient codes retryable, deterministic ones not"
 });
 
 test("classifyCoachFailureCode maps gateway provisioning_in_flight to trial_provisioning", () => {
-  // 野外报文形态：网关 error 体折进 provider message（含 type 字符串与中文文案）
-  assert.equal(classifyCoachFailureCode(new Error('403 {"error":{"message":"免费试用额度正在准备中，请稍候片刻","type":"provisioning_in_flight"}}')), "trial_provisioning");
+  // Field message form: the gateway error body folded into the provider message (with the type string and Chinese copy)
+  assert.equal(classifyCoachFailureCode(new Error('403 {"error":{"message":"Your free trial credits are being prepared. Please wait a moment.","type":"provisioning_in_flight"}}')), "trial_provisioning");
   assert.equal(isRetryableFailureCode("trial_provisioning"), true);
 });
-test("order guard: provisioning_in_flight 不被 quota/鉴权族吞掉", () => {
+test("order guard: provisioning_in_flight is not swallowed by the quota/auth family", () => {
   assert.equal(classifyCoachFailureCode(new Error("provisioning_in_flight 用户额度不足")), "trial_provisioning");
 });
 
 test("classifyCoachFailureCode maps session JSONL corruption to local_storage_corrupt", () => {
-  // 鲁棒性审计 P0-1：pi invalid_entry 原文（撕裂行自愈失败后的残余形态）。
+  // Robustness audit P0-1: raw pi invalid_entry text (residual form after torn-line self-healing fails).
   const torn = new Error(
     "Invalid JSONL session file C:\\d\\conversations\\--coach--\\a_2.jsonl: line 4 is not valid JSON",
   );
   assert.equal(classifyCoachFailureCode(torn), "local_storage_corrupt");
   assert.equal(isRetryableFailureCode("local_storage_corrupt"), true);
-  // 砖化红线：该分类绝不能落不可重试的 turn_failed。
+  // Bricking red line: this classification must never land on the non-retryable turn_failed.
   assert.notEqual(classifyCoachFailureCode(torn), "turn_failed");
 });

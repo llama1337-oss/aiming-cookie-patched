@@ -1,9 +1,9 @@
 /**
- * 基础设施域名（构建期内联，运行期只读）：真实值由仓库根 infra-urls.local.txt
- * （gitignore 的本地文件，KEY=VALUE 格式）经 next.config.ts 的 env 键在构建时
- * 写死进 NEXT_PUBLIC_*；公开源码构建没有该文件，回落 example.invalid 占位——
- * 会员外链打不开，其余功能不受影响。真实域名不入库
- * （见 docs/DEVELOPMENT.md「基础设施域名注入」）。
+ * Infrastructure domains (inlined at build time, read-only at runtime): real values come from infra-urls.local.txt
+ * at the repo root (a gitignored local file, KEY=VALUE format) and are baked into NEXT_PUBLIC_* at build time
+ * via the env key in next.config.ts; public source builds lack this file and fall back to the example.invalid placeholder —
+ * membership external links will not open, but other features are unaffected. Real domains are never committed
+ * (see “Infrastructure domain injection” in docs/DEVELOPMENT.md).
  */
 export const ACCOUNTS_BASE_URL = (
   process.env.NEXT_PUBLIC_ACCOUNTS_BASE_URL ?? "https://accounts.example.invalid"

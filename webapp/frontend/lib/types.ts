@@ -96,7 +96,7 @@ export interface CoachReport {
   notes: string[];
 }
 
-/** 时间轴上的一个事件 marker(peak/miss/kill/corrective)。 */
+/** An event marker on the timeline (peak/miss/kill/corrective). */
 export interface TimelineEvent {
   frame: number | null;
   time_s: number | null;
@@ -287,8 +287,8 @@ export interface AnalysisResultV2 {
 
 export type AnalysisResult = AnalysisResultV1 | AnalysisResultV2;
 export type InputMode = "input_native" | "multimodal" | "video_fallback";
-/** Run 可用档位：选择层含 telemetry_multimodal（执行层仍归一化成 multimodal）；
- * 历史分析结果里的 input_mode 只有 InputMode 三值。 */
+/** Available Run tiers: the selection layer includes telemetry_multimodal (the execution layer still normalizes it to multimodal);
+ * input_mode in historical analysis results only has the three InputMode values. */
 export type SupportedInputMode = InputMode | "telemetry_multimodal";
 
 export interface ErrorV1 {
@@ -491,7 +491,7 @@ export interface CurrentTrainingItemV1 {
   display_name: string | null;
   scenario_profile_ref: string | null;
   scenario_availability: "available" | "unavailable";
-  /** true/false = 本机 KovaaK 是否装有该场景；null = 未探测到安装，不判定。 */
+  /** true/false = whether the local KovaaK install has this scenario; null = no install detected, not determined. */
   local_match: boolean | null;
   status: "planned" | "active" | "completed" | "cancelled";
   practice_condition: string | null;
@@ -567,7 +567,7 @@ export interface KovaaKLocalDirectoriesV1 {
   stats: KovaaKLocalDirectoryStatusV1;
   performance: KovaaKLocalDirectoryStatusV1;
   activation: "not_requested" | "activated" | "runtime_unavailable" | "failed";
-  /** null/缺省表示无法判定（runtime 不可用或快照缺失）。 */
+  /** null/absent means undeterminable (runtime unavailable or snapshot missing). */
   watcher_status?: KovaaKWatcherStatusV1 | null;
 }
 
@@ -583,7 +583,7 @@ export interface ExternalTelemetryConfigV1 {
   source: "unset" | "confirmed" | "automatic";
   run_count: number;
   activation?: "not_requested" | "activated" | "runtime_unavailable" | "failed";
-  /** external watcher 健康投影；null/缺省表示 runtime 不可用。 */
+  /** External watcher health projection; null/absent means runtime unavailable. */
   watcher?: Record<string, unknown> | null;
 }
 
@@ -696,7 +696,7 @@ export interface CaptureRunAttachment {
   video_attached: boolean;
 }
 
-/** [ac P0-5 2026-10-11] 一次分析产物上限自动清理的留痕（diagnostics 快照）。 */
+/** [ac P0-5 2026-10-11] Record of one automatic cleanup of analysis artifacts over the cap (diagnostics snapshot). */
 export interface AnalysisCleanupRunV1 {
   schema_version: "analysis_cleanup_run.v1";
   finished_epoch_s: number;
@@ -709,7 +709,7 @@ export interface AnalysisCleanupRunV1 {
   error: string | null;
 }
 
-/** [ac P0-5 2026-10-11] 分析产物总量上限清理设置（默认开，10GB，可调可关）。 */
+/** [ac P0-5 2026-10-11] Settings for cleanup when total analysis artifacts exceed the cap (on by default, 10GB, adjustable and can be disabled). */
 export interface AnalysisCleanupSettingsV1 {
   schema_version: "analysis_cleanup_settings.v1";
   enabled: boolean;
@@ -717,16 +717,16 @@ export interface AnalysisCleanupSettingsV1 {
   last_run: AnalysisCleanupRunV1 | null;
 }
 
-/** 遥测整理（run cut）服务摘要（capture_status.v1 additive 字段）。 */
+/** Telemetry processing (run cut) service summary (additive field of capture_status.v1). */
 export interface TelemetryCaptureSummaryV1 {
   state: string | null;
-  /** 进行中的按局切窗数（真实计数，供「正在整理 N 局」文案）。 */
+  /** Number of per-run cut windows in progress (real count, for the “Processing N runs” copy). */
   run_cuts_in_flight: number | null;
-  /** 进程生命周期累计切窗数（累计值，界面不直接展示，避免误导）。 */
+  /** Cumulative cut windows over the process lifetime (cumulative value; not shown directly in the UI to avoid misleading). */
   run_cuts_total: number | null;
-  /** [rb P1-16] 生命周期累计自动拉起次数（additive，诊断向计数）。 */
+  /** [rb P1-16] Cumulative automatic restarts over the lifetime (additive, diagnostic count). */
   child_restarts_total?: number | null;
-  /** [rb P1-16] 拉起预算耗尽：死亡通道将缺席到下一会话，UI 必须标红。 */
+  /** [rb P1-16] Restart budget exhausted: the dead channel stays absent until the next session; the UI must flag it in red. */
   restart_exhausted?: boolean;
 }
 
@@ -744,7 +744,7 @@ export interface CaptureStatusV1 {
   pause_fail_closed: boolean;
   runs: CaptureRunAttachment[];
   error: PublicReadModelError | null;
-  /** 遥测整理服务摘要；缺省/null = 服务未初始化或读取失败。 */
+  /** Telemetry processing service summary; absent/null = service not initialized or read failed. */
   telemetry_capture?: TelemetryCaptureSummaryV1 | null;
 }
 
@@ -855,20 +855,20 @@ export interface KovaaKRunListItem {
   id: number;
   run_ref: string;
   source_key: string | null;
-  /** 对局时间（source_key 词干解析）；null 时回退 created_at（批次发现时间）。 */
+  /** Run time (parsed from the source_key stem); when null, falls back to created_at (batch discovery time). */
   training_at?: string | null;
   scenario: string | null;
-  /** 单局 Challenge 分数（KovaaK Stats summary 块 Score）；缺失/不可解析为 null，前端不渲染。 */
+  /** Per-run Challenge score (Score from the KovaaK Stats summary block); null if missing/unparseable, not rendered by the frontend. */
   score?: number | null;
   source_availability: Record<string, string>;
   trace_quality: TraceQuality;
   trace_state: string;
   /** Kept for diagnostics only; the UI intentionally does not render it. */
   trace_error: string | null;
-  /** Kept for diagnostics only; 最近采集事件把错误码翻译成人话。可选：旧缓存快照缺字段。 */
+  /** Kept for diagnostics only; translates error codes of the latest capture event into plain language. Optional: older cached snapshots lack the field. */
   video_error?: string | null;
   video_artifact_ref: string | null;
-  /** attached 产物的当前 size 与文件名（无路径；不可得为 null，不渲染）。 */
+  /** Current size and file name of the attached artifact (no path; null if unavailable, not rendered). */
   video_size_bytes?: number | null;
   video_name?: string | null;
   raw_size_bytes?: number | null;
@@ -924,7 +924,7 @@ export interface ProviderCatalogModel {
   provider_id?: string;
   base_url?: string;
   reasoning?: boolean;
-  /** 该模型真实支持的 UI 语义档（sidecar 投影，与运行时同源）；旧 sidecar 无此字段。 */
+  /** UI semantic tiers this model actually supports (sidecar projection, same source as the runtime); older sidecars lack this field. */
   reasoning_efforts?: ProviderReasoningEffort[];
   input?: string[];
   context_window?: number;
@@ -960,9 +960,9 @@ export type CustomProviderProtocol = "openai-completions" | "anthropic-messages"
 export type ProviderKind = "builtin" | CustomProviderKind;
 
 /**
- * Profile 级 reasoning effort 旋钮（与 sidecar contracts 的 CoachReasoningEffort
- * 五档一致；xhigh/max 是 Pi 内部档位，不对用户开放）。"off" = 显式关闭思考，
- * 未设置 = 维持运行时默认（推理模型回落高档），对下一段回复生效。
+ * Profile-level reasoning effort knob (matches the five tiers of CoachReasoningEffort in the sidecar
+ * contracts; xhigh/max are Pi-internal tiers not exposed to users). "off" = thinking explicitly disabled,
+ * unset = keep runtime default (reasoning models fall back to a high tier); takes effect on the next reply.
  */
 export type ProviderReasoningEffort = "minimal" | "low" | "medium" | "high" | "off";
 
@@ -997,7 +997,7 @@ export interface ProviderProfile {
   reasoning_effort?: ProviderReasoningEffort | null;
   context_window?: number | null;
   max_tokens?: number | null;
-  /** 模型发现存档（点点 0912 拍板）：仅自定义档；null=尚未发现过。 */
+  /** Model discovery archive (decided by Diandian 0912): custom tier only; null = never discovered. */
   discovered_models?: CustomProviderModel[] | null;
   is_default: boolean;
   configured: boolean;
@@ -1019,7 +1019,7 @@ export interface ProviderProfileStatus {
   message: string;
 }
 
-/** 官方中转档余额（new-api 计费端点折算值，sidecar 算好下发）。 */
+/** Official relay tier balance (converted from the new-api billing endpoint, computed and sent by the sidecar). */
 export interface OfficialRelayBalance {
   schema_version: "coach_provider_balance.v1";
   balance: number;
@@ -1028,8 +1028,8 @@ export interface OfficialRelayBalance {
 }
 
 /**
- * Aiming Cookie 会员状态（契约 §7.1-8 `/api/me`，字段冻结）。
- * 客户端唯一数据源：chip 单条百分比、用户中心两池全貌、④/⑨ 提示态都读它。
+ * Aiming Cookie membership status (contract §7.1-8 `/api/me`, fields frozen).
+ * Single client data source: chip single percentage, user center two-pool overview, and ④/⑨ hint states all read it.
  */
 export interface MemberMe {
   user: { id: string; email: string; name: string | null };
@@ -1037,7 +1037,7 @@ export interface MemberMe {
   plan: "standard" | "plus" | null;
   status: "active" | "canceled" | "expired" | "refunded" | "none";
   cancel_at_period_end: boolean;
-  /** Stripe 连续订阅=非空 sub id；按月一次性购买为 false。缺字段（老 Worker）按 true 兜底，见 lib/member isRecurring。 */
+  /** Stripe recurring subscription = non-empty sub id; monthly one-time purchase is false. Missing field (old Worker) falls back to true, see lib/member isRecurring. */
   recurring?: boolean;
   period_start: string | null;
   period_end: string | null;
@@ -1049,13 +1049,13 @@ export interface MemberMe {
   current_pool: "sub" | "boost" | null;
   boost_buyable: boolean;
   server_time: string;
-  /** 验证闸试用态（sidecar 宽松透传；缺席或 null = 无试用态，消费见 lib/trial）。 */
+  /** Verification gate trial state (loosely passed through by the sidecar; absent or null = no trial state, consumed in lib/trial). */
   trial?: {
     active: boolean;
     analyses_remaining: number;
     questions_remaining: number;
     verified_at: string | null;
-    /** 在途试用发货单（sidecar 宽松透传；缺省 = 未知，等待流不据此提前终止）。 */
+    /** In-flight trial delivery order (loosely passed through by the sidecar; absent = unknown, the waiting flow does not terminate early based on it). */
     provisioning?: boolean;
   } | null;
 }
@@ -1066,7 +1066,7 @@ export interface MemberPool {
   pct: number;
 }
 
-/** `/v1/provider-profiles/member/me`：会员状态 + 档案路由（未登录恒 200）。 */
+/** `/v1/provider-profiles/member/me`: membership status + profile routing (always 200 when not logged in). */
 export type MemberStatusResponse =
   | {
       ok: true;
@@ -1078,7 +1078,7 @@ export type MemberStatusResponse =
   | { ok: false; logged_in: false; code: "unauthorized"; message: string }
   | { ok: false; logged_in: true; code: "unavailable"; message: string };
 
-/** `/v1/provider-profiles/member/exchange`：deep-link 换票结果（失败不是错误）。 */
+/** `/v1/provider-profiles/member/exchange`: deep-link ticket exchange result (failure is not an error). */
 export type MemberExchangeResponse =
   | {
       ok: true;
@@ -1102,15 +1102,15 @@ export type MemberExchangeFailureCode =
   | "device_code_expired"
   | "network_error";
 
-/** `/v1/provider-profiles/member/login/start`：换票第一步。 */
+/** `/v1/provider-profiles/member/login/start`: first step of ticket exchange. */
 export type MemberLoginStartResponse =
   | { ok: true; device_code: string; login_url: string; expires_in: number }
   | { ok: false; message: string };
 
 /**
- * `/v1/provider-profiles/member/poll`：轮询兜底（1009 野外案，RFC 8628 形态）。
- * deep-link 被浏览器吞时等待页的自救通道——`pending`/`error` 继续轮询，
- * `done` 与 exchange 成功同形（附带连通测试），`stopped` 终态停止并给指引。
+ * `/v1/provider-profiles/member/poll`: polling fallback (1009 field case, RFC 8628 style).
+ * Self-recovery channel for the waiting page when the browser swallows the deep link — `pending`/`error` keep polling,
+ * `done` has the same shape as a successful exchange (with connectivity test), `stopped` is terminal: stop and give guidance.
  */
 export type MemberPollResponse =
   | { outcome: "pending" }
@@ -1146,9 +1146,9 @@ export interface CustomProviderModel {
   model_id: string;
   context_window: number | null;
   max_tokens: number | null;
-  /** 目录元数据投影（1003 修复）：力度菜单显隐依据；旧 sidecar 无此字段。 */
+  /** Catalog metadata projection (1003 fix): basis for showing/hiding the effort menu; older sidecars lack this field. */
   reasoning?: boolean;
-  /** 该模型真实支持的 UI 语义档；旧 sidecar 无此字段时菜单回落全五档。 */
+  /** UI semantic tiers this model actually supports; when older sidecars lack this field the menu falls back to all five tiers. */
   reasoning_efforts?: ProviderReasoningEffort[];
 }
 
@@ -1166,7 +1166,7 @@ export interface CustomProviderModelListRequest {
   api_key: string;
 }
 
-/** 已存档模型发现（Coach 模型菜单，点点 09-08 拍板）：key 不出 sidecar，后端用档内凭证。 */
+/** Archived model discovery (Coach model menu, decided by Diandian 09-08): key never leaves the sidecar; the backend uses the archived credentials. */
 export interface StoredCustomProviderModelListRequest {
   profile_id: number;
 }
@@ -1322,9 +1322,9 @@ export interface IncompleteCaptureRemovalV1 {
   impact: { code: "incomplete_recovery_only"; message: string };
 }
 
-/* ---- coach 页:chat / timeline ---- */
+/* ---- coach page: chat / timeline ---- */
 
-/** 一条 chat 消息(来自 GET /chat history 或 POST /chat reply)。 */
+/** A chat message (from GET /chat history or POST /chat reply). */
 export interface ChatMessage {
   role: "user" | "assistant";
   content: string;
@@ -1368,16 +1368,16 @@ export interface CoachThreadMessageOut {
   content: string;
   created_at: string;
   legacy_session_id: number | null;
-  /** 被用户停止的半截回复（stopReason=aborted 投影）：渲染「已停止」标记。 */
+  /** Partial reply stopped by the user (projection of stopReason=aborted): renders a “Stopped” marker. */
   stopped?: boolean;
-  /** 应用重启打断的回复标记，与 stopped=用户主动停止 区分。 */
+  /** Marker for a reply interrupted by an app restart, distinct from stopped = stopped by the user. */
   interrupted?: boolean;
   /** Legacy attach-era field; always absent in the file-based architecture. */
   context_refs?: CoachContextRefV1[];
   /** Legacy attach-era field; always absent in the file-based architecture. */
   cards?: CoachMessageCardV1[];
-  /** coach_presentation.v1 历史投影（ARCHITECTURE §5.3）：sidecar 从 JSONL
-      原文用同一分流器现算；缺省＝旧 sidecar，前端回退本地切分。 */
+  /** coach_presentation.v1 history projection (ARCHITECTURE §5.3): the sidecar computes it from the JSONL
+      source with the same splitter; absent = old sidecar, frontend falls back to local splitting. */
   presentation?: unknown;
 }
 
@@ -1410,10 +1410,10 @@ export interface CoachPrimaryAttachResponse {
 export type CoachSessionKind = "primary" | "conversation";
 export type CoachSessionStatus = "active" | "archived" | "deleted";
 
-/** 会话内分析挂载台账明细（挂载顺序 + 挂载时刻）。 */
+/** Details of the in-session analysis attachment ledger (attachment order + attachment time). */
 export interface CoachAnalysisMount {
   id: number;
-  /** 挂载时刻（ISO 8601，取挂载 run 的 started_at）；升级前旧会话为空串 = 挂载时间未知。 */
+  /** Attachment time (ISO 8601, taken from the attached run's started_at); empty string for old sessions before the upgrade = attachment time unknown. */
   attached_at: string;
 }
 
@@ -1429,13 +1429,13 @@ export interface CoachSessionOut {
   message_count: number;
   last_message_preview: string | null;
   analysis_session_ids: number[];
-  /** 深读跨分析合并进讨论的 session ids；CoachSessionDetail（lib/api.ts）继承本字段。 */
+  /** Session ids merged into the discussion by cross-analysis deep reading; CoachSessionDetail (lib/api.ts) inherits this field. */
   deep_read_analysis_session_ids?: number[];
-  /** 挂载顺序台账（按 attached_at 升序）：仅 GET /v1/sessions/:id detail 返回；
-   *  历史 @time 链接按「attached_at ≤ 消息时间的最近挂载」逐消息归属
-   *  （1002 串视频修复），列表等其他响应不带。 */
+  /** Attachment order ledger (ascending by attached_at): returned only by GET /v1/sessions/:id detail;
+   *  historical @time links are attributed per message to the “most recent attachment with attached_at ≤ message time”
+   *  (1002 cross-video fix); list and other responses omit it. */
   analysis_refs?: CoachAnalysisMount[];
-  /** 首轮已落盘但模型命名尚未生成（AppShell 据此安排一次延迟补刷）。 */
+  /** First turn has been persisted but the model-generated name is not ready yet (AppShell schedules one delayed refresh based on this). */
   title_pending?: boolean;
 }
 
@@ -1536,10 +1536,10 @@ export interface CoachAgentRunV1 {
   } | null;
   /** Analysis refs (`analysis:{id}`) the run engaged with via file reads. */
   analysis_refs: string[];
-  /** 深读命中的附加分析 refs（与另一 agent 约定的合同字段，消费逻辑另行落地）。 */
+  /** Additional analysis refs hit by deep read (contract field agreed with another agent; consumption logic lands separately). */
   deep_read_analysis_refs?: string[];
   events: CoachAgentRunEventV1[];
-  /** 仅 events_since 增量拉取时出现：服务端事件最大序号（游标推进依据）。 */
+  /** Present only on incremental events_since fetches: the server's max event sequence number (basis for advancing the cursor). */
   latest_sequence?: number;
   created_at: string;
   started_at: string | null;
@@ -1547,9 +1547,9 @@ export interface CoachAgentRunV1 {
 }
 
 /**
- * Composer 排队/转向的 sidecar 透传合同（零持久化）。steer 在运行中注入，
- * follow_up 排在停止边界之后，next_turn 排进下一轮开头（同 run 连续 turn）；
- * 无运行中会话时 sidecar 回 409 run_not_steerable / 404。队列 UI 编排由批 5 消费。
+ * Sidecar pass-through contract for Composer queue/steer (zero persistence). steer is injected while running,
+ * follow_up is queued after the stop boundary, next_turn is queued at the start of the next turn (consecutive turns in the same run);
+ * when no session is running, the sidecar returns 409 run_not_steerable / 404. Queue UI orchestration is consumed in batch 5.
  */
 export interface CoachAgentRunQueueV1 {
   schema_version: "coach_agent_run_steer.v1";

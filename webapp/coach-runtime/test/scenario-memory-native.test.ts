@@ -58,7 +58,7 @@ test("scenario_memory.set upserts by scenario_hash", () => {
   const file = readOverrides();
   assert.equal(Object.keys(file.overrides).length, 1);
   assert.equal(file.overrides[HASH].aim_family, "target_switching");
-  // 不带 note 的覆盖写入将 note 清空，不保留上一条。
+  // An overwrite without a note clears the note instead of keeping the previous one.
   assert.equal(file.overrides[HASH].note, null);
 });
 
@@ -87,16 +87,16 @@ test("scenario_memory.set rejects invalid hashes, families and notes", () => {
   assert.equal(badConfirmedBy.status, "failed");
   assert.equal(badConfirmedBy.warning_or_error?.code, "invalid_scenario_memory");
 
-  // 拒绝的写入不产生文件。
+  // A rejected write produces no file.
   assert.ok(!existsSync(join(dataRoot, "config", "scenario-overrides.json")));
 });
 
-// ── [2026-10-04] Coach 判断制：confirmed_by="coach" 与用户确认优先 ──────
+// ── [2026-10-04] Coach judgment: confirmed_by="coach" with user confirmation taking priority ──────
 
 test("scenario_memory.set records coach judgement and it never downgrades a user confirmation", () => {
   resetOverrides();
 
-  // 用户确认在前：Coach 判定不能覆盖（读侧层序 user > coach 在写入侧兑现）。
+  // User confirmation came first: a Coach judgment cannot override it (the read-side order user > coach is enforced on the write side).
   const user = setCommand({
     scenario_hash: HASH,
     aim_family: "static_clicking",
@@ -112,28 +112,28 @@ test("scenario_memory.set records coach judgement and it never downgrades a user
   assert.equal(downgrade.warning_or_error?.code, "invalid_scenario_memory");
   assert.equal(readOverrides().overrides[HASH].aim_family, "static_clicking");
 
-  // 新图：Coach 自身判定 confirmed_by=coach 落盘。
+  // New map: the Coach's own judgment is persisted with confirmed_by=coach.
   const coachHash = "fedcba9876543210".repeat(2);
   const coach = setCommand({
     scenario_hash: coachHash,
     aim_family: "continuous_tracking",
     confirmed_by: "coach",
-    note: "hold_frac 0.98 且官方杀率 1.41/s",
+    note: "hold_frac 0.98 and official kill rate 1.41/s",
   });
   assert.equal(coach.status, "succeeded");
   const afterCoach = readOverrides();
   assert.equal(afterCoach.overrides[coachHash].confirmed_by, "coach");
   assert.equal(afterCoach.overrides[coachHash].aim_family, "continuous_tracking");
 
-  // coach 记忆可被后续 coach 判定更新（同图改判）。
+  // Coach memory can be updated by a later Coach judgment (re-judging the same map).
   const revise = setCommand({
     scenario_hash: coachHash, aim_family: "target_switching", confirmed_by: "coach",
   });
   assert.equal(revise.status, "succeeded");
   assert.equal(readOverrides().overrides[coachHash].aim_family, "target_switching");
 
-  // 用户亲自确认可以覆盖 Coach 判定（并升级为 user 记忆）；升级后 Coach
-  // 判定同样不能覆盖用户确认。
+  // A user's own confirmation can override a Coach judgment (and upgrades it to user memory); after the upgrade, a Coach
+  // judgment likewise cannot override the user confirmation.
   const upgrade = setCommand({
     scenario_hash: coachHash,
     aim_family: "static_clicking",

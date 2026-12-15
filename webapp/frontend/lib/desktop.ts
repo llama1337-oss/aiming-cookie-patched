@@ -153,11 +153,11 @@ export async function exportDesktopCaptureDiagnostics(): Promise<string | null> 
   );
 }
 
-// 诊断包直传（ac-logs，logs.aimingcookie.com）。
-// token 只是防滥用的轻门禁，不是机密；上传失败由调用方降级到本地导出。
-// token 不入库：由 Next 构建期从 .env.production.local（gitignore）注入
-// NEXT_PUBLIC_DIAGNOSTICS_UPLOAD_TOKEN；未注入的构建跳过上传、走本地导出。
-// 该错误码区别于网络/服务失败：它说明当前构建缺配置，重试无用。
+// Direct diagnostics bundle upload (ac-logs, logs.aimingcookie.com).
+// The token is only a lightweight anti-abuse gate, not a secret; on upload failure the caller falls back to local export.
+// The token is not committed: Next injects it at build time from .env.production.local (gitignored)
+// NEXT_PUBLIC_DIAGNOSTICS_UPLOAD_TOKEN; builds without it skip upload and use local export.
+// This error code is distinct from network/service failures: it means the current build is missing config, so retrying is useless.
 export const DIAGNOSTICS_UPLOAD_NOT_CONFIGURED = "DIAGNOSTICS_UPLOAD_NOT_CONFIGURED";
 const DIAGNOSTICS_UPLOAD_URL = "https://logs.aimingcookie.com/upload";
 const DIAGNOSTICS_UPLOAD_TOKEN = process.env.NEXT_PUBLIC_DIAGNOSTICS_UPLOAD_TOKEN ?? "";

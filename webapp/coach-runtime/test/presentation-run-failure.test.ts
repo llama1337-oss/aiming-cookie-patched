@@ -26,14 +26,14 @@ saveProfile({
 });
 
 const REPLY = [
-  "先看这段分布：",
+  "First, look at this distribution:",
   "",
   "```openui-lang",
   "root = Card([m1])",
   "m1 = MetricIndicatorInline(\"23%\")",
   "```",
   "",
-  "下一步只练停半拍。",
+  "Next step: only practice pausing for half a beat.",
 ].join("\n");
 
 test("outer-catch failure projects the streaming snapshot with generation_status failed", async () => {
@@ -61,7 +61,7 @@ test("outer-catch failure projects the streaming snapshot with generation_status
     return streamAssistant([{ type: "text", text: REPLY }], "stop");
   };
 
-  const created = createAgentRun("presentation-failure-owner", "和之前几局对比一下。", { sessionId, streamFn });
+  const created = createAgentRun("presentation-failure-owner", "Compare this with the previous few runs.", { sessionId, streamFn });
   await waitForTask(created.run_ref);
 
   const failed = getAgentRun("presentation-failure-owner", created.run_ref);

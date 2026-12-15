@@ -2,15 +2,15 @@ import { expect, test, type Page, type Route } from "@playwright/test";
 
 import { apiScenario, installApiFixtures, installDesktopBridge } from "../fixtures/task7-fixtures";
 
-// 钉住 zh-CN，断言不随运行环境系统语言漂移（同 trial-verification.spec）。
+// Pin zh-CN so assertions don't drift with the host system language (same as trial-verification.spec).
 test.use({ locale: "zh-CN" });
 
-// Coach 队列跨会话隔离 + 停止状态 UI 的真实组件级行为回归
-//（.zcode/system-review-20261016/REPORT.md 第 2/4 条）。
-// 整条链路走真实 AppShell + CoachPanel + SessionRail：route 层模拟 agent-runs
-// 合同（创建/查询/stop、状态翻转、run_stop_requested 事件），SSE 流 abort 让
-// 前端走既有轮询兜底。全部隔离在本页 route 内：无真实 sidecar、无真实模型、
-// 无外呼。断言面向用户可见行为与实际发出的 API 报文，不做源码正则。
+// Real component-level regression for Coach queue cross-session isolation + stopping-state UI
+// (.zcode/system-review-20261016/REPORT.md items 2/4).
+// The whole chain uses the real AppShell + CoachPanel + SessionRail: the route layer mocks the agent-runs
+// contract (create/query/stop, status flips, run_stop_requested event); the SSE stream is aborted so the
+// frontend uses the existing polling fallback. Everything is isolated in this page's routes: no real sidecar, no real model,
+// no outbound calls. Assertions target user-visible behavior and actual API payloads, not source regexes.
 
 type FixtureEvent = {
   schema_version: "coach_agent_run_event.v1";
@@ -45,10 +45,10 @@ const NOW = "2026-10-17T10:00:00Z";
 const STOP_REQUESTED_CODE = "run_stop_requested";
 
 /**
- * 在 installApiFixtures 之上叠加 agent-runs 行为模拟（后注册者优先，未覆盖的
- * 请求 fallback 回既有 fixtures）。stop 按 2026-10-17 runtime 合同模拟：
- * 受理即追加 type=status/code=run_stop_requested 事件，status 保持
- * queued/running，真终态由测试显式翻转（或 stopTerminatesImmediately 立即收）。
+ * Layers agent-runs behavior mocks on top of installApiFixtures (later registrations win; uncovered
+ * requests fall back to existing fixtures). stop is mocked per the 2026-10-17 runtime contract:
+ * on acceptance it appends a type=status/code=run_stop_requested event, status stays
+ * queued/running, and the true terminal state is flipped explicitly by the test (or immediately via stopTerminatesImmediately).
  */
 async function installAgentRunFixture(
   page: Page,
@@ -66,10 +66,10 @@ async function installAgentRunFixture(
     return runs.get(decodeURIComponent(segments[2] ?? ""));
   };
 
-  // SSE 不模拟：abort 让前端走轮询兜底（1s 节奏），行为等价且确定性强。
+  // SSE is not mocked: abort makes the frontend use the polling fallback (1s cadence), equivalent behavior and highly deterministic.
   await page.route(/\/v1\/agent-runs\/[^/]+\/stream/, (route) => route.abort());
 
-  // POST /v1/agent-runs：创建 run，记录报文（content + session_id）。
+  // POST /v1/agent-runs: create a run, record the payload (content + session_id).
   await page.route(/\/v1\/agent-runs$/, async (route) => {
     const request = route.request();
     if (request.method() !== "POST") return route.fallback();
@@ -83,7 +83,7 @@ async function installAgentRunFixture(
       attempt: 1,
       status: "running",
       phase: "text_generation",
-      partial_text: "正在生成……",
+      partial_text: "Generating...",
       error: null,
       analysis_refs: [],
       events: [],
@@ -96,7 +96,7 @@ async function installAgentRunFixture(
     await fulfill(route, run);
   });
 
-  // POST /v1/agent-runs/:ref/stop：追加 stop 事件；status 按合同保持不变。
+  // POST /v1/agent-runs/:ref/stop: append a stop event; status stays unchanged per the contract.
   await page.route(/\/v1\/agent-runs\/[^/]+\/stop/, async (route) => {
     const run = runByRoute(route);
     if (!run) return fulfill(route, { detail: "Not found" }, 404);
@@ -123,8 +123,8 @@ async function installAgentRunFixture(
     await fulfill(route, run);
   });
 
-  // GET /v1/agent-runs/:ref：返回当前可变状态（轮询据此观察翻转）。
-  // 注册在最后＝最先命中；非本形状的请求 fallback 给上面的具体处理器。
+  // GET /v1/agent-runs/:ref: return the current mutable state (polling observes flips from this).
+  // Registered last = matched first; requests of other shapes fall back to the specific handlers above.
   await page.route(/\/v1\/agent-runs\/[^/]+/, async (route) => {
     const request = route.request();
     const segments = new URL(request.url()).pathname.split("/").filter(Boolean);
@@ -155,245 +155,245 @@ async function installAgentRunFixture(
 }
 
 async function sendComposerMessage(page: Page, text: string): Promise<void> {
-  const composer = page.getByRole("textbox", { name: "向 Coach 提问" });
+  const composer = page.getByRole("textbox", { name: "Ask Coach" });
   await composer.fill(text);
   await composer.press("Enter");
 }
 
-/** rail 会话项（排除同名「归档/删除」动作按钮的歧义）。 */
+/** Rail session item (avoids ambiguity with same-named “archive/delete” action buttons). */
 function railSession(page: Page, title: string) {
   return page.locator("button.task7-session-rail__session").filter({ hasText: title });
 }
 
-test.describe("Coach queue session isolation（REPORT #4）", () => {
-  test("A 排队的消息不被 B 消费，回 A 仍能找回并继续", async ({ page }) => {
-    // 注册顺序＝命中优先级（Playwright 后注册先命中）：fixtures 先铺底，
-    // agent-runs 模拟最后注册、优先命中，未覆盖请求 fallback 回铺底。
+test.describe("Coach queue session isolation (REPORT #4)", () => {
+  test("A's queued message is not consumed by B; back in A it can still be found and continued", async ({ page }) => {
+    // Registration order = match priority (Playwright: later registered matches first): fixtures lay the base first,
+    // the agent-runs mock is registered last and matches first; uncovered requests fall back to the base.
     await installDesktopBridge(page);
     await installApiFixtures(page, apiScenario());
     const agentRuns = await installAgentRunFixture(page, { stopTerminatesImmediately: true });
     await page.goto("/");
 
-    const composer = page.getByRole("textbox", { name: "向 Coach 提问" });
+    const composer = page.getByRole("textbox", { name: "Ask Coach" });
     await expect(composer).toBeVisible();
 
-    // ── A（primary，id 1）生成中排队第二条 ────────────────────────────────
-    await sendComposerMessage(page, "A 的第一条");
+    // ── A (primary, id 1) queues a second message while generating ────────────────────────────────
+    await sendComposerMessage(page, "A's first message");
     await expect.poll(() => agentRuns.posts.length, { timeout: 10_000 }).toBe(1);
-    expect(agentRuns.posts[0]).toMatchObject({ content: "A 的第一条", sessionId: 1 });
-    // A 的回合进入生成态：终止键出现。
-    await expect(page.getByRole("button", { name: "停止生成" })).toBeVisible();
+    expect(agentRuns.posts[0]).toMatchObject({ content: "A's first message", sessionId: 1 });
+    // A's turn enters the generating state: the stop button appears.
+    await expect(page.getByRole("button", { name: "Stop generating" })).toBeVisible();
 
-    await sendComposerMessage(page, "A 的第二条");
-    // 运行中发送＝进可见队列 chips，不发起第二次 POST。
-    await expect(page.getByLabel("待发送队列").locator(".task6-queue-chip")).toHaveCount(1);
-    await expect(page.getByLabel("待发送队列")).toContainText("A 的第二条");
+    await sendComposerMessage(page, "A's second message");
+    // Sending while running = goes into the visible queue chips, no second POST.
+    await expect(page.getByLabel("Queue waiting to send").locator(".task6-queue-chip")).toHaveCount(1);
+    await expect(page.getByLabel("Queue waiting to send")).toContainText("A's second message");
     await expect.poll(() => agentRuns.posts.length).toBe(1);
 
-    // ── 切到 B（id 2）──组件保持挂载（rail 客户端路由，非整页刷新）────────
-    await railSession(page, "1wall 6targets 复盘").click();
+    // ── Switch to B (id 2) ── component stays mounted (rail client-side routing, not a full page reload) ────────
+    await railSession(page, "1wall 6targets review").click();
     await expect(page).toHaveURL(/sessionId=2/);
-    await expect(railSession(page, "1wall 6targets 复盘")).toHaveAttribute("aria-current", "page");
+    await expect(railSession(page, "1wall 6targets review")).toHaveAttribute("aria-current", "page");
     await expect(composer).toBeVisible();
 
-    // ── B 发送并完成一个回合 ─────────────────────────────────────────────
-    await sendComposerMessage(page, "B 的第一条");
+    // ── B sends and completes a turn ─────────────────────────────────────────────
+    await sendComposerMessage(page, "B's first message");
     await expect.poll(() => agentRuns.posts.length).toBe(2);
-    expect(agentRuns.posts[1]).toMatchObject({ content: "B 的第一条", sessionId: 2 });
+    expect(agentRuns.posts[1]).toMatchObject({ content: "B's first message", sessionId: 2 });
     agentRuns.finishSucceeded("run:e2e2");
 
-    // 终态后轮询收敛；给自动放行足够窗口（轮询 1s + 放行链路）。
+    // Polling converges after the terminal state; give auto-release enough window (1s polling + release chain).
     await page.waitForTimeout(3_000);
 
-    // 核心缺陷断言：A 排队的内容绝不因 B 的回合成功而被发送进 B。
-    expect(agentRuns.postsWithContent("A 的第二条")).toEqual([]);
+    // Core defect assertion: A's queued content must never be sent into B because B's turn succeeded.
+    expect(agentRuns.postsWithContent("A's second message")).toEqual([]);
     expect(agentRuns.posts).toHaveLength(2);
 
-    // B 里也绝不显示 A 的排队消息（隔离的可见面）。
-    await expect(page.getByLabel("待发送队列")).toHaveCount(0);
+    // B must never show A's queued message either (visible side of isolation).
+    await expect(page.getByLabel("Queue waiting to send")).toHaveCount(0);
     await expect(page.locator(".task6-queue-chip")).toHaveCount(0);
 
-    // ── 回 A：排队消息仍在，可继续（立即发送进 A）────────────────────────
-    await railSession(page, "长期训练").click();
+    // ── Back to A: the queued message is still there and can continue (send now into A) ────────────────────────
+    await railSession(page, "Long-term training").click();
     await expect(page).toHaveURL(/sessionId=1/);
-    await expect(page.getByLabel("待发送队列").locator(".task6-queue-chip")).toHaveCount(1);
-    await expect(page.getByLabel("待发送队列")).toContainText("A 的第二条");
+    await expect(page.getByLabel("Queue waiting to send").locator(".task6-queue-chip")).toHaveCount(1);
+    await expect(page.getByLabel("Queue waiting to send")).toContainText("A's second message");
 
-    // 立即打断发送：A 的在途回合停止（立即终态）后，这条内容恰发一次、目标 A。
-    await page.getByRole("button", { name: "立即打断发送" }).click();
+    // Interrupt and send now: after A's in-flight turn stops (immediate terminal), this content is sent exactly once, targeting A.
+    await page.getByRole("button", { name: "Interrupt and send now" }).click();
     await expect
-      .poll(() => agentRuns.postsWithContent("A 的第二条"), { timeout: 10_000 })
+      .poll(() => agentRuns.postsWithContent("A's second message"), { timeout: 10_000 })
       .toHaveLength(1);
-    expect(agentRuns.postsWithContent("A 的第二条")[0]).toMatchObject({ sessionId: 1 });
-    await expect(page.getByLabel("待发送队列").locator(".task6-queue-chip")).toHaveCount(0);
+    expect(agentRuns.postsWithContent("A's second message")[0]).toMatchObject({ sessionId: 1 });
+    await expect(page.getByLabel("Queue waiting to send").locator(".task6-queue-chip")).toHaveCount(0);
   });
 
-  test("自动放行接位的新回合不被上一回合的 settle 掐掉", async ({ page }) => {
+  test("A new turn taking over via auto-release is not killed by the previous turn's settle", async ({ page }) => {
     await installDesktopBridge(page);
     await installApiFixtures(page, apiScenario());
     const agentRuns = await installAgentRunFixture(page);
-    // 消息拉取加 400ms 延迟：上一回合 settle 的 refresh await 窗口里，自动
-    // 放行的新回合已经接位——settle 不得把它清成孤儿（无 SSE 无停止键）。
-    // 真实请求路径是 /v1/sessions/N（fixtures 内部才归一化成 /api/coach/…）。
+    // Add a 400ms delay to message fetches: within the previous turn's settle refresh await window, the auto-
+    // released new turn has already taken over — settle must not orphan it (no SSE, no stop button).
+    // The real request path is /v1/sessions/N (only normalized to /api/coach/… inside fixtures).
     await page.route(/\/v1\/sessions\/\d+$/, async (route) => {
       await new Promise((resolve) => setTimeout(resolve, 400));
       return route.fallback();
     });
     await page.goto("/");
 
-    const composer = page.getByRole("textbox", { name: "向 Coach 提问" });
+    const composer = page.getByRole("textbox", { name: "Ask Coach" });
     await expect(composer).toBeVisible();
 
-    await sendComposerMessage(page, "第一问");
+    await sendComposerMessage(page, "First question");
     await expect.poll(() => agentRuns.posts.length).toBe(1);
-    await sendComposerMessage(page, "排队续问");
-    await expect(page.getByLabel("待发送队列").locator(".task6-queue-chip")).toHaveCount(1);
+    await sendComposerMessage(page, "Queued follow-up");
+    await expect(page.getByLabel("Queue waiting to send").locator(".task6-queue-chip")).toHaveCount(1);
 
-    // 上一回合成功 → 自动放行消费队首 → 新回合接位。
+    // Previous turn succeeds → auto-release consumes the queue head → new turn takes over.
     agentRuns.finishSucceeded("run:e2e1");
     await expect
-      .poll(() => agentRuns.postsWithContent("排队续问"), { timeout: 10_000 })
+      .poll(() => agentRuns.postsWithContent("Queued follow-up"), { timeout: 10_000 })
       .toHaveLength(1);
 
-    // settle 窗口（≥400ms 的 refresh 在途）过去后，新回合仍在位：终止键可见。
+    // After the settle window (≥400ms refresh in flight) passes, the new turn is still in place: stop button visible.
     await page.waitForTimeout(3_000);
-    await expect(page.getByRole("button", { name: "停止生成" })).toBeVisible();
-    await expect(page.getByLabel("待发送队列").locator(".task6-queue-chip")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Stop generating" })).toBeVisible();
+    await expect(page.getByLabel("Queue waiting to send").locator(".task6-queue-chip")).toHaveCount(0);
 
-    // 收尾：放行回合正常终结，不悬置。
+    // Wrap-up: the released turn ends normally and does not hang.
     agentRuns.finishSucceeded(agentRuns.lastRunRef());
-    await expect(page.getByRole("button", { name: "停止生成" })).toBeHidden({ timeout: 10_000 });
+    await expect(page.getByRole("button", { name: "Stop generating" })).toBeHidden({ timeout: 10_000 });
   });
 
-  test("A 的乐观气泡不跨会话拼进 B 的消息区", async ({ page }) => {
+  test("A's optimistic bubble is not spliced across sessions into B's message area", async ({ page }) => {
     await installDesktopBridge(page);
     await installApiFixtures(page, apiScenario());
     const agentRuns = await installAgentRunFixture(page);
     await page.goto("/");
 
-    const composer = page.getByRole("textbox", { name: "向 Coach 提问" });
+    const composer = page.getByRole("textbox", { name: "Ask Coach" });
     await expect(composer).toBeVisible();
 
-    // A 仍在生成时切到 B（fixture 对 B 返回空消息列表，POST 不持久化）：
-    // A 的乐观气泡只存在于内存。
-    await sendComposerMessage(page, "A 的第一条");
+    // Switch to B while A is still generating (fixture returns an empty message list for B; POST doesn't persist):
+    // A's optimistic bubble exists only in memory.
+    await sendComposerMessage(page, "A's first message");
     await expect.poll(() => agentRuns.posts.length).toBe(1);
-    await railSession(page, "1wall 6targets 复盘").click();
+    await railSession(page, "1wall 6targets review").click();
     await expect(page).toHaveURL(/sessionId=2/);
     await expect(composer).toBeVisible();
 
-    await sendComposerMessage(page, "B 的第一条");
+    await sendComposerMessage(page, "B's first message");
     await expect.poll(() => agentRuns.posts.length).toBe(2);
     agentRuns.finishSucceeded("run:e2e2");
 
-    // B 终态 settle + refresh 落定后：B 消息区只有 B 自己的气泡，A 的乐观
-    // 气泡绝不跨会话拼接（显示残留）。
+    // After B's terminal settle + refresh lands: B's message area has only B's own bubble; A's optimistic
+    // bubble must never be spliced across sessions (leftover display).
     await page.waitForTimeout(3_000);
-    await expect(page.getByText("B 的第一条")).toBeVisible();
-    await expect(page.getByText("A 的第一条")).toHaveCount(0);
+    await expect(page.getByText("B's first message")).toBeVisible();
+    await expect(page.getByText("A's first message")).toHaveCount(0);
   });
 
-  test("stop 回包在途时切会话：延迟回包不覆盖 B 的消息区", async ({ page }) => {
+  test("Switching sessions while the stop response is in flight: the delayed response does not overwrite B's message area", async ({ page }) => {
     await installDesktopBridge(page);
     await installApiFixtures(page, apiScenario());
     const agentRuns = await installAgentRunFixture(page, { stopTerminatesImmediately: true, stopDelayMs: 800 });
     await page.goto("/");
 
-    const composer = page.getByRole("textbox", { name: "向 Coach 提问" });
+    const composer = page.getByRole("textbox", { name: "Ask Coach" });
     await expect(composer).toBeVisible();
 
-    await sendComposerMessage(page, "A 的第一条");
+    await sendComposerMessage(page, "A's first message");
     await expect.poll(() => agentRuns.posts.length).toBe(1);
-    await expect(page.getByRole("button", { name: "停止生成" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Stop generating" })).toBeVisible();
 
-    // stop 回包在途（800ms）时切到 B 并完成一个回合。
-    await page.getByRole("button", { name: "停止生成" }).click();
-    await railSession(page, "1wall 6targets 复盘").click();
+    // While the stop response is in flight (800ms), switch to B and complete a turn.
+    await page.getByRole("button", { name: "Stop generating" }).click();
+    await railSession(page, "1wall 6targets review").click();
     await expect(page).toHaveURL(/sessionId=2/);
     await expect(composer).toBeVisible();
-    await sendComposerMessage(page, "B 的第一条");
+    await sendComposerMessage(page, "B's first message");
     await expect.poll(() => agentRuns.posts.length).toBe(2);
     agentRuns.finishSucceeded("run:e2e2");
 
-    // 覆盖 stop 回包落地 + B 终态 settle + 全部刷新窗口：B 消息区仍是 B 的
-    // 内容，A 会话的存量消息不得被旧闭包的 setRun/refresh 写进当前视图。
-    // 断言圈定对话面板：rail 的会话预览（fixture 摘要＝同一句）不算串写。
+    // Cover stop response landing + B terminal settle + all refresh windows: B's message area still shows B's
+    // content; session A's existing messages must not be written into the current view by stale-closure setRun/refresh.
+    // Assertion scoped to the conversation panel: the rail's session preview (fixture summary = same sentence) does not count as cross-writing.
     const conversation = page.locator(".task6-coach-panel");
     await page.waitForTimeout(4_000);
-    await expect(conversation.getByText("B 的第一条")).toBeVisible();
-    await expect(conversation.getByText("先稳定接近目标时的减速节奏，再复测同一场景。")).toHaveCount(0);
+    await expect(conversation.getByText("B's first message")).toBeVisible();
+    await expect(conversation.getByText("First stabilize the decel rhythm when approaching the target, then retest the same scenario.")).toHaveCount(0);
   });
 });
 
-test.describe("Coach stopping state（REPORT #2 前端面）", () => {
-  test("停止受理到真终态之间：显示正在停止、不放行发送、立即钮不受理新意图", async ({ page }) => {
-    // 按 runtime 新合同：stop 只挂事件不落地，status 保持 running 直到真终态。
-    // 同上：fixtures 铺底在前，agent-runs 模拟最后注册、优先命中。
+test.describe("Coach stopping state (REPORT #2 frontend surface)", () => {
+  test("Between stop accepted and true terminal state: shows Stopping, blocks sending, Now button rejects new intents", async ({ page }) => {
+    // Per the new runtime contract: stop only attaches an event without finalizing; status stays running until the true terminal state.
+    // Same as above: fixtures are laid down first; the agent-runs mock is registered last and matches first.
     await installDesktopBridge(page);
     await installApiFixtures(page, apiScenario());
     const agentRuns = await installAgentRunFixture(page, { stopTerminatesImmediately: false });
     await page.goto("/");
 
-    const composer = page.getByRole("textbox", { name: "向 Coach 提问" });
+    const composer = page.getByRole("textbox", { name: "Ask Coach" });
     await expect(composer).toBeVisible();
 
-    await sendComposerMessage(page, "停止测试第一条");
+    await sendComposerMessage(page, "Stop test first message");
     await expect.poll(() => agentRuns.posts.length).toBe(1);
-    await expect(page.getByRole("button", { name: "停止生成" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Stop generating" })).toBeVisible();
 
-    // 排队一条消息（停止后验证「立即」不受理）。
-    await sendComposerMessage(page, "排队中的消息");
-    await expect(page.getByLabel("待发送队列").locator(".task6-queue-chip")).toHaveCount(1);
+    // Queue one message (after stopping, verify “Now” is not accepted).
+    await sendComposerMessage(page, "Queued message");
+    await expect(page.getByLabel("Queue waiting to send").locator(".task6-queue-chip")).toHaveCount(1);
     await expect.poll(() => agentRuns.posts.length).toBe(1);
 
-    // 点击停止（composer 为空时终止键在位）：服务端受理（挂 run_stop_requested
-    // 事件）但任务仍在生成。
-    await page.getByRole("button", { name: "停止生成" }).click();
+    // Click stop (the stop button is shown when the composer is empty): the server accepts it (attaches run_stop_requested
+    // event) but the task is still generating.
+    await page.getByRole("button", { name: "Stop generating" }).click();
     await expect
       .poll(() => agentRuns.runs.get("run:e2e1")?.events.some((event) => event.code === STOP_REQUESTED_CODE) ?? false)
       .toBe(true);
 
-    // 1) 停止窗口内「立即」不受理新意图：按钮禁用，不重复出站、不改待发
-    //    登记、chip 保留（可取消/回填）。
-    const sendNow = page.getByRole("button", { name: "立即打断发送" });
+    // 1) Within the stop window, “Now” rejects new intents: button disabled, no duplicate outbound, no change to pending
+    //    registration, chip kept (can cancel/backfill).
+    const sendNow = page.getByRole("button", { name: "Interrupt and send now" });
     await expect(sendNow).toBeDisabled();
 
-    // 2) 停止窗口内草稿不被发送也不被转队：无新 POST、无新 chip、草稿保留。
-    await composer.fill("停止期间的草稿");
+    // 2) Within the stop window, the draft is neither sent nor queued: no new POST, no new chip, draft kept.
+    await composer.fill("Draft during stopping");
     await composer.press("Enter");
     await page.waitForTimeout(1_500);
     expect(agentRuns.posts).toHaveLength(1);
-    await expect(page.getByLabel("待发送队列").locator(".task6-queue-chip")).toHaveCount(1);
-    await expect(composer).toHaveValue("停止期间的草稿");
+    await expect(page.getByLabel("Queue waiting to send").locator(".task6-queue-chip")).toHaveCount(1);
+    await expect(composer).toHaveValue("Draft during stopping");
 
-    // 3) 用户可见的停止中表述：停止键让位为「正在停止」且不可再点。
-    const stopping = page.getByRole("button", { name: "正在停止" });
+    // 3) User-visible stopping wording: the stop button gives way to “Stopping” and can no longer be clicked.
+    const stopping = page.getByRole("button", { name: "Stopping" });
     await expect(stopping).toBeVisible();
     await expect(stopping).toBeDisabled();
 
-    // 4) 真终态（stopped）后解锁：partial 保留；停止窗口内「立即」未被受理，
-    //    chip 保留，由用户手动「立即」恰发一次（本轮 UI 语义拍板）。
+    // 4) Unlocks after the true terminal state (stopped): partial kept; “Now” within the stop window was not accepted,
+    //    chip kept; the user manually clicks “Now” to send exactly once (UI semantics decided this round).
     agentRuns.settleStopped("run:e2e1");
     await expect(stopping).toBeHidden({ timeout: 10_000 });
-    await expect(page.getByText("正在生成……")).toBeVisible();
-    await expect(page.getByLabel("待发送队列").locator(".task6-queue-chip")).toHaveCount(1);
+    await expect(page.getByText("Generating...")).toBeVisible();
+    await expect(page.getByLabel("Queue waiting to send").locator(".task6-queue-chip")).toHaveCount(1);
     await page.waitForTimeout(1_500);
-    expect(agentRuns.postsWithContent("排队中的消息")).toEqual([]);
+    expect(agentRuns.postsWithContent("Queued message")).toEqual([]);
 
     await sendNow.click();
     await expect
-      .poll(() => agentRuns.postsWithContent("排队中的消息"), { timeout: 10_000 })
+      .poll(() => agentRuns.postsWithContent("Queued message"), { timeout: 10_000 })
       .toHaveLength(1);
-    expect(agentRuns.postsWithContent("排队中的消息")[0]).toMatchObject({ sessionId: 1 });
-    await expect(page.getByLabel("待发送队列").locator(".task6-queue-chip")).toHaveCount(0);
+    expect(agentRuns.postsWithContent("Queued message")[0]).toMatchObject({ sessionId: 1 });
+    await expect(page.getByLabel("Queue waiting to send").locator(".task6-queue-chip")).toHaveCount(0);
 
-    // 放行产生的新回合收尾，composer 回到空闲，草稿可正常发送。
+    // The new turn produced by the release finishes, the composer returns to idle, and the draft can be sent normally.
     agentRuns.finishSucceeded(agentRuns.lastRunRef());
     await page.waitForTimeout(2_500);
-    await composer.fill("停止期间的草稿");
+    await composer.fill("Draft during stopping");
     await composer.press("Enter");
     await expect
-      .poll(() => agentRuns.postsWithContent("停止期间的草稿"), { timeout: 10_000 })
+      .poll(() => agentRuns.postsWithContent("Draft during stopping"), { timeout: 10_000 })
       .toHaveLength(1);
   });
 });

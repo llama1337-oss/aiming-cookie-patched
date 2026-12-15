@@ -21,14 +21,14 @@ test("real Tauri WebView completes a Coach Provider run through the product UI",
   await page!.goto(`${appUrl}/`);
 
   await expect(page!.getByText("Aiming Coach", { exact: true })).toBeVisible();
-  const composer = page!.getByRole("textbox", { name: "向 Coach 提问" });
+  const composer = page!.getByRole("textbox", { name: "Ask Coach" });
   await expect(composer).toBeVisible();
   const assistantMessages = page!.locator('.task6-message[data-role="assistant"] p').filter({ hasText: /\S/ });
   const assistantCountBeforeSend = await assistantMessages.count();
 
   const prompt = "E2E smoke: reply with one short sentence saying Coach is connected.";
   await composer.fill(prompt);
-  await page!.getByRole("button", { name: "发送" }).click();
+  await page!.getByRole("button", { name: "Send" }).click();
 
   await expect(page!.locator('.task6-message[data-role="user"]', { hasText: prompt })).toBeVisible();
   await expect.poll(() => agentRunRequests.some(({ method, path }) => method === "POST" && path === "/v1/agent-runs"), {
@@ -39,6 +39,6 @@ test("real Tauri WebView completes a Coach Provider run through the product UI",
   }).toBe(true);
   await expect(assistantMessages).toHaveCount(assistantCountBeforeSend + 1, { timeout: 120_000 });
   await expect(assistantMessages.last()).toBeVisible();
-  await expect(page!.getByRole("button", { name: "发送" })).toBeVisible({ timeout: 120_000 });
+  await expect(page!.getByRole("button", { name: "Send" })).toBeVisible({ timeout: 120_000 });
   await expect(page!.locator(".task6-error-card")).toHaveCount(0);
 });

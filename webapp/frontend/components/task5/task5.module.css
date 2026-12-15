@@ -486,7 +486,7 @@
   align-items: start;
 }
 
-/* 各 family 专属列比（原稿 1280） */
+/* Per-family column ratios (original mockup at 1280) */
 .familyDataLayout[data-family="switching"] {
   grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
 }
@@ -696,7 +696,7 @@
   opacity: 0.4;
 }
 
-/* 误差半径分布（div 条形，填充非描边） */
+/* Error radius distribution (div bars, filled not stroked) */
 .errorSeries {
   display: flex;
   align-items: flex-end;
@@ -719,7 +719,7 @@
   color: var(--on-surface-variant);
 }
 
-/* 不可用指标折叠区 */
+/* Collapsible section for unavailable metrics */
 .unavailableMetrics {
   border: 1px solid var(--outline-variant);
   border-radius: var(--radius-md);
@@ -948,16 +948,16 @@
 .videoView {
   display: flex;
   flex-direction: column;
-  /* gap=0（0828）：操作条要贴合舞台下沿（border-top:0 + 仅下圆角的设计前提）；
-     时间轴区的呼吸由它自身的 margin-top 承担。 */
+  /* gap=0 (0828): the control bar must sit flush with the stage's bottom edge (design premise: border-top:0 + bottom-only rounded corners);
+     the timeline area's breathing room comes from its own margin-top. */
   max-width: 1120px;
   margin-inline: auto;
 }
 
 .playerStage {
   position: relative;
-  /* 只圆上角（0910 点点）：下沿与 playerBar 直边相接，接缝不得有圆角豁口；
-     下圆角由 playerBar 的 0 0 md md 承担。 */
+  /* Round only the top corners (0910 Diandian): the bottom edge meets playerBar's straight edge, so the seam must have no rounded notch;
+     bottom corners are handled by playerBar's 0 0 md md. */
   border-radius: var(--radius-md) var(--radius-md) 0 0;
   overflow: hidden;
   background: color-mix(in srgb, black 90%, var(--on-surface) 10%);
@@ -1015,7 +1015,7 @@
   color: var(--on-surface);
 }
 
-/* 变速非 1× 档位时点字提亮（当前档位已由按钮文字明示）。 */
+/* Brighten the dot when playback speed is not 1× (the current speed is already shown by the button text). */
 .playerBarBtn[data-active="true"] {
   color: var(--primary);
 }
@@ -1096,7 +1096,7 @@
   font-family: var(--font-mono);
   font-size: var(--text-micro);
   color: var(--on-surface-variant);
-  /* 默认面板宽度下 flex 挤压会把「00:11.0 / 01:00.0」折成两行，观感像坏了。 */
+  /* At the default panel width, flex shrinking would wrap “00:11.0 / 01:00.0” onto two lines, which looks broken. */
   white-space: nowrap;
   flex-shrink: 0;
 }
@@ -1115,7 +1115,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  /* 与操作条之间保留一档呼吸（原 videoView flex gap 承担）。 */
+  /* Keep one step of breathing room from the control bar (previously provided by the videoView flex gap). */
   margin-top: var(--space-3);
 }
 
@@ -1146,11 +1146,11 @@
   background: var(--on-surface-variant);
 }
 
-/* ── P2 循环色带（brief §二 P2＋D4）：契约栈序插在 progress 与 markers
-   之间——track → progress → band(此处) → markers → cursor(z6) → input(z7)。
-   带体＝--event-peak 透明版（color-mix 22%，不新增 token）；两端 2px 实线
-   把手常亮；中央时间码常显（0.1 秒精度由 JSX formatRelativeTime 提供）。
-   纯展示层禁指针；完全静态、无动画，reduced-motion 无需降级。 */
+/* ── P2 loop band (brief §2 P2 + D4): in the contract stacking order it sits between progress and markers
+   — track → progress → band (here) → markers → cursor(z6) → input(z7).
+   Band body = translucent --event-peak (color-mix 22%, no new token); 2px solid
+   handles at both ends always visible; center timecode always shown (0.1s precision from JSX formatRelativeTime).
+   Pure display layer, no pointer events; fully static, no animation, no reduced-motion fallback needed. */
 .timelineBandLayer {
   position: absolute;
   inset-inline: 10px;
@@ -1200,10 +1200,10 @@
   transform: translate(-50%, -50%);
 }
 
-/* ── P1 事件上轴（brief §二 P1）：标记视觉层 ──────────────────────────
-   契约栈序：track → progress → markers(此处，P2 band 将插在本行与 progress
-   行之间) → cursor(z6) → input(z7)。竖条容器对齐轨道 10px 内边距，
-   百分比按真实轨道宽计算；纯展示层不接管任何指针。 */
+/* ── P1 events on axis (brief §2 P1): marker visual layer ──────────────────────────
+   Contract stacking order: track → progress → markers (here; the P2 band will be inserted between this line and the progress
+   line) → cursor(z6) → input(z7). The bar container aligns with the track's 10px padding,
+   percentages are computed from the real track width; pure display layer that captures no pointer events. */
 .timelineMarkers {
   position: absolute;
   inset-inline: 10px;
@@ -1212,8 +1212,8 @@
   pointer-events: none;
 }
 
-/* 颜色＋形状双通道防色盲不可辨：kill=菱形头◆、peak=上三角头▲、
-   miss/death=下三角头∨；竖干均 2px 宽，语义色一律 --event-* token。 */
+/* Color + shape dual channel so it stays distinguishable for color-blind users: kill = diamond head ◆, peak = up-triangle head ▲,
+   miss/death = down-triangle head ∨; stems are all 2px wide, semantic colors always use --event-* tokens. */
 .timelineMarker {
   position: absolute;
   top: 0;
@@ -1258,8 +1258,8 @@
   clip-path: polygon(50% 0%, 100% 100%, 0% 100%);
 }
 
-/* 标记命中层：range input 盖满全轴是拖动主干道，下方元素无法命中，
-   故浮在其上（z8）放窄命中按钮承载 hover tooltip 与点击 seek。 */
+/* Marker hit layer: the range input covers the whole axis as the main drag surface, so elements beneath cannot be hit;
+   hence narrow hit buttons float above it (z8) to carry the hover tooltip and click-to-seek. */
 .timelineMarkerLayer {
   position: absolute;
   inset: 0;
@@ -1286,8 +1286,8 @@
   outline-offset: 2px;
 }
 
-/* hover/focus 提示 label tooltip：与 evidenceTooltip/profileTooltip 同一
-   显隐惯例（focus-within 常显 + 精确指针设备 hover 显示）。 */
+/* hover/focus label tooltip: same show/hide convention as evidenceTooltip/profileTooltip
+   (always shown on focus-within + shown on hover for fine pointer devices). */
 .markerTip {
   position: absolute;
   z-index: 10;
@@ -1333,8 +1333,8 @@
 
 .timelineCursor {
   position: absolute;
-  /* 高度收到与标记层同一族：轨道中线 y=24（track top22+高4），16px 高即
-     top:16px；旧 32px 长杆越出整行观感（0827 修）。 */
+  /* Height brought into line with the marker layer: track centerline y=24 (track top 22 + height 4), so 16px tall means
+     top:16px; the old 32px long bar overflowed the row visually (fixed 0827). */
   top: 16px;
   width: 1.5px;
   height: 16px;
@@ -1344,9 +1344,9 @@
   pointer-events: none;
 }
 
-/* 复盘升级 P0.3：@time 到达的一次性高亮脉冲（D7）。
-   阴影合同白名单：只消费完整阴影 token var(--ring)，keyframes 只动
-   opacity（有限两拍，非循环）；终态回到静息可读。 */
+/* Review upgrade P0.3: one-shot highlight pulse when an @time is reached (D7).
+   Shadow contract whitelist: only consumes the full shadow token var(--ring); keyframes only animate
+   opacity (two finite beats, non-looping); the end state returns to a readable resting state. */
 .timelineCursor[data-arrive="true"] {
   box-shadow: var(--ring);
   animation: timelineCursorArrive var(--duration-surface) var(--ease-out) 2;
@@ -1387,14 +1387,14 @@
   color: var(--on-surface-variant);
 }
 
-/* ── P2 时间段按钮排（brief §二 P2/D2）＋ D6 循环变速坞 ───────────────
-   视频播放区域底部既有留白处；横向放不下横向滚动，不做聚合归类。
-   激活按钮高亮＝自身即状态灯（底色混 --event-peak 与色带同源）。 */
+/* ── P2 time-segment button row (brief §2 P2/D2) + D6 loop speed dock ───────────────
+   Placed in the existing whitespace below the video playback area; if it does not fit horizontally it scrolls horizontally, no grouping.
+   Active button highlight = the button itself is the status light (background mixes --event-peak, same source as the band). */
 .signalSection {
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  /* 与上方时间轴拉开一档（0828 点点：贴在一起不美观） */
+  /* Add one step of spacing from the timeline above (0828 Diandian: looked bad stuck together) */
   margin-top: var(--space-3);
   min-width: 0;
 }
@@ -1441,8 +1441,8 @@
   font-family: var(--font-mono);
 }
 
-/* D6 循环变速坞：仅循环激活时随按钮排浮出；复用 playerBarBtn 的尺寸与
-   data-active 提亮惯例，这里只补停靠分隔。档位与全局变速同一状态源。 */
+/* D6 loop speed dock: appears with the button row only while a loop is active; reuses playerBarBtn sizing and
+   the data-active brightening convention, only adding the docking separator here. Speed steps share one state source with global speed. */
 .speedDock {
   display: flex;
   flex: none;
@@ -1470,7 +1470,7 @@
 
 
 
-/* ── Responsive: viewport chrome（标题区/页边距） ───────────── */
+/* ── Responsive: viewport chrome (title area / page margins) ───────────── */
 @media (max-width: 1159px) {
   .analysisHeader {
     padding: var(--space-3) var(--space-4) var(--space-3);
@@ -1502,8 +1502,8 @@
 
 }
 
-/* ── Container queries: 主工作区宽度（Coach 常驻会压缩工作区） ──
-   原稿：Coach 打开时 metric 换两行布局；960 视口单列堆叠。 */
+/* ── Container queries: main workspace width (a docked Coach compresses the workspace) ──
+   Original mockup: with Coach open, metrics switch to a two-row layout; at 960 viewport, single-column stack. */
 @container view (max-width: 980px) {
   .metricOverviewPanel .metricRow {
     grid-template-columns: 1fr auto;
@@ -1560,7 +1560,7 @@
     font-size: var(--text-micro);
   }
 
-  /* 窄窗口下切换链只保留耗时与效率两列关键值 */
+  /* In narrow windows the switch chain keeps only the two key columns: duration and efficiency */
   .switchRow > :nth-child(4),
   .switchRow > :nth-child(6) {
     display: none;
@@ -1609,13 +1609,13 @@
     transform: translate(-50%, 0);
   }
 
-  /* tooltip 只剩静态淡入：去位移（保留居中锚定），状态仍可辨识。 */
+  /* Tooltip keeps only a static fade-in: no translation (centered anchoring kept), state still identifiable. */
   .markerTip {
     transition: opacity var(--duration-reduced-motion) var(--ease-out);
     transform: translate(-50%, 0);
   }
 
-  /* 到达反馈降级为静态高亮一次：不闪动，ring 常亮到窗口结束。 */
+  /* Arrival feedback downgrades to a single static highlight: no flashing, ring stays lit until the window ends. */
   .timelineCursor[data-arrive="true"] {
     animation: none;
   }

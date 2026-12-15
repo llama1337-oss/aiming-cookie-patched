@@ -37,13 +37,13 @@ test.describe("Task 7 accessibility", () => {
     await expect(page.getByRole("navigation")).toHaveCount(1);
 
     await page.keyboard.press("Tab");
-    const skip = page.getByRole("link", { name: "跳到主要内容" });
+    const skip = page.getByRole("link", { name: "Skip to main content" });
     await expect(skip).toBeFocused();
     await expect(skip).toBeVisible();
     await page.keyboard.press("Enter");
     await expect(page.getByRole("main")).toBeFocused();
 
-    const historyButton = page.getByRole("button", { name: "训练历史" });
+    const historyButton = page.getByRole("button", { name: "Training history" });
     await historyButton.focus();
     const outline = await historyButton.evaluate((element) => {
       const style = getComputedStyle(element);
@@ -60,7 +60,7 @@ test.describe("Task 7 accessibility", () => {
       const checks = [
         { selector: ".ac-button:not([data-size='compact'])", minimum: 36 },
         { selector: ".ac-button[data-size='compact']", minimum: 32 },
-        // 横跨顶栏已全局拆除（0910 拍板）：三键常浮于全局浮层，仍守 36px 命中区。
+        // The full-width top bar was removed globally (decided 0910): the three buttons float in the global overlay and still keep a 36px hit area.
         { selector: ".task3-wincontrols-global button", minimum: 36 },
         { selector: ".ac-icon-button", minimum: 32 },
       ];
@@ -82,9 +82,9 @@ test.describe("Task 7 accessibility", () => {
     const composer = page.locator("#coach-draft");
     await composer.focus();
     await expect(composer).toBeFocused();
-    await composer.fill("帮我解释这次训练");
-    await expect(page.getByRole("button", { name: "发送" })).toBeEnabled();
-    const newConversation = page.getByRole("button", { name: "新建对话" });
+    await composer.fill("Explain this training run for me");
+    await expect(page.getByRole("button", { name: "Send" })).toBeEnabled();
+    const newConversation = page.getByRole("button", { name: "New chat" });
     await newConversation.focus();
     await expect(newConversation).toBeFocused();
   });
@@ -93,9 +93,9 @@ test.describe("Task 7 accessibility", () => {
     await page.setViewportSize({ width: 1180, height: 720 });
     await installApiFixtures(page);
     await page.goto("/history");
-    // 勾选分析记录后，「让 Coach 分析」按钮出现（分析与训练共用同一入口）。
-    await page.getByRole("checkbox", { name: /选择分析/ }).check();
-    await page.getByRole("button", { name: "让 Coach 分析" }).click();
+    // After checking an analysis record, the “Ask Coach to analyze” button appears (analysis and training share the same entry).
+    await page.getByRole("checkbox", { name: /Select analysis/ }).check();
+    await page.getByRole("button", { name: "Ask Coach to analyze" }).click();
     await expect(page).toHaveURL(/\/$/);
     await expect(page.locator("#coach-draft")).toBeVisible();
   });
@@ -113,8 +113,8 @@ test.describe("Task 7 accessibility", () => {
           property: getComputedStyle(element).transitionProperty,
         })),
     );
-    // reduced-motion 合同：时长收敛到 120ms 渐隐，属性限定在
-    // opacity/color 系（无位移/尺寸动画）。
+    // reduced-motion contract: duration converges to a 120ms fade, properties limited to
+    // the opacity/color family (no position/size animation).
     expect(transitions.every(({ duration }) => duration === "0s" || duration === "0.12s")).toBe(true);
     const safeProperties = ["opacity", "color", "background-color", "border-color"];
     expect(transitions.every(({ property }) =>
@@ -131,22 +131,22 @@ test.describe("Task 7 accessibility", () => {
     }));
     await page.goto("/onboarding");
 
-    const provider = page.getByRole("button", { name: "选择 Provider" });
+    const provider = page.getByRole("button", { name: "Choose a Provider" });
     await provider.focus();
     await page.keyboard.press("ArrowDown");
     await expect(provider).toHaveAttribute("aria-expanded", "true");
-    await expect(page.getByRole("listbox", { name: "Provider 选项" })).toBeVisible();
+    await expect(page.getByRole("listbox", { name: "Provider options" })).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(provider).toHaveAttribute("aria-expanded", "false");
 
     await provider.click();
-    await page.getByRole("listbox", { name: "Provider 选项" }).getByRole("option", { name: /自定义 Provider/ }).click();
+    await page.getByRole("listbox", { name: "Provider options" }).getByRole("option", { name: /Custom Provider/ }).click();
     await page.getByPlaceholder("https://provider.example/v1").fill("https://provider.example/v1");
     await page.locator('input[type="password"]').fill("custom-secret");
-    const model = page.getByRole("button", { name: "选择 Model" });
+    const model = page.getByRole("button", { name: "Choose a model" });
     await expect(model).toBeEnabled();
     await model.click();
-    await expect(page.getByRole("listbox", { name: "Model 选项" })).toBeVisible();
+    await expect(page.getByRole("listbox", { name: "Model options" })).toBeVisible();
     await expect(page.locator(".task3-onboarding-status")).toHaveAttribute("aria-live", "polite");
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
   });
@@ -158,8 +158,8 @@ test.describe("Task 7 accessibility", () => {
         keyWarnings.push(message.text());
       }
     });
-    // 讲解卡片与事件时间线已随 UX 收敛下线；视频入口现在走消息里的
-    // @时间点链接（或「本次讨论」条的项目名按钮）。
+    // Explanation cards and the event timeline were retired in the UX consolidation; video entry now goes through
+    // @timestamp links in messages (or the item-name button in the “This discussion” bar).
     await installApiFixtures(page, apiScenario({
       analysis: seekableAnalysis(),
       coachPrimary: {
@@ -167,7 +167,7 @@ test.describe("Task 7 accessibility", () => {
         messages: [{
           id: 1,
           role: "assistant",
-          content: "结合时间线和视频看这次 @12.5s 附近的减速。",
+          content: "Use the timeline and video to look at the slowdown around @12.5s this run.",
           created_at: "2026-08-10T00:00:00Z",
           legacy_session_id: null,
           context_refs: [],
@@ -177,9 +177,9 @@ test.describe("Task 7 accessibility", () => {
     }));
     await page.goto("/");
     await page.getByRole("button", { name: "@12.5s" }).click();
-    await expect(page.getByRole("region", { name: "视频证据播放器" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Video evidence player" })).toBeVisible();
     await expect(page.getByRole("button", { name: "▶" })).toBeVisible();
-    const timeline = page.getByRole("slider", { name: "分析时间轴" });
+    const timeline = page.getByRole("slider", { name: "Analysis timeline" });
     await timeline.focus();
     await expect(timeline).toBeFocused();
     await timeline.press("Home");
@@ -193,7 +193,7 @@ test("Settings keeps an explicit keyboard-operable exit at the supported width",
     await page.setViewportSize({ width: 1180, height: 720 });
     await installApiFixtures(page);
     await page.goto("/settings");
-    const exit = page.getByRole("button", { name: "退出设置" });
+    const exit = page.getByRole("button", { name: "Exit settings" });
     await exit.focus();
     await expect(exit).toBeFocused();
     await exit.click();
@@ -201,8 +201,8 @@ test("Settings keeps an explicit keyboard-operable exit at the supported width",
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
   });
 
-  // 全量 Tab 走查：每个键盘可达的交互元素都必须有可见的 focus 指示
-  //（outline 或 box-shadow ring），不接受“能聚焦但看不出来”。
+  // Full Tab walkthrough: every keyboard-reachable interactive element must have a visible focus indicator
+  // (outline or box-shadow ring); “focusable but invisible” is not accepted.
   for (const route of ["/", "/settings", "/history"] as const) {
     test(`keyboard tab traversal keeps focus visible on ${route}`, async ({ page }) => {
       await page.setViewportSize({ width: 1180, height: 720 });
@@ -215,7 +215,7 @@ test("Settings keeps an explicit keyboard-operable exit at the supported width",
           const active = document.activeElement;
           if (!active || !(active instanceof HTMLElement) || active === document.body) return null;
           const style = getComputedStyle(active);
-          // focus 指示可以画在元素自身，也可以画在 :focus-within 的外层容器上。
+          // The focus indicator may be drawn on the element itself or on an outer :focus-within container.
           let hasOutline = style.outlineStyle !== "none" && Number.parseFloat(style.outlineWidth) >= 1;
           let hasRing = style.boxShadow !== "none";
           let node: HTMLElement | null = active;

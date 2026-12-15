@@ -50,7 +50,7 @@ function textOf(presentation: CoachPresentation): string {
     .join("");
 }
 
-// DSL 专用记号：任何时刻都不允许出现在 text 段（开围栏未判定时不得泄 DSL）。
+// DSL-only tokens: must never appear in a text segment at any time (no DSL leakage while an opening fence is still undecided).
 const DSL_ONLY_TOKENS = [
   "root =",
   "Card(",
@@ -104,13 +104,13 @@ test("openui DSL is never format-cleaned; text segments still are", () => {
   );
   assert.ok(openui && openui.kind === "openui");
   assert.ok(openui.source.includes("<script>alert(1)</script>"));
-  assert.ok(openui.source.includes("`反引号`"));
-  assert.ok(openui.source.includes("## 标题形文本"));
+  assert.ok(openui.source.includes("`backticks`"));
+  assert.ok(openui.source.includes("## heading-like text"));
   assert.ok(openui.source.includes("5<6"));
 
-  // 同样字符在 text 段照旧剥 HTML / 标题记号 / 行内反引号。
-  const textPresentation = splitPresentation("<b>粗</b>\n\n## 标题\n\n`code`", "completed");
-  assert.equal(textOf(textPresentation), "粗\n\n标题\n\ncode");
+  // The same characters in a text segment still get HTML / heading markers / inline backticks stripped.
+  const textPresentation = splitPresentation("<b>Bold</b>\n\n## Title\n\n`code`", "completed");
+  assert.equal(textOf(textPresentation), "Bold\n\nTitle\n\ncode");
 });
 
 test("lookalike and ordinary fences never become openui segments", () => {
@@ -119,40 +119,40 @@ test("lookalike and ordinary fences never become openui segments", () => {
   assert.ok(presentation.segments.every((segment) => segment.kind === "text"));
   assert.deepEqual(comparable(presentation), lookalike.expected_segments);
 
-  // openui-lang 出现在普通围栏内部时是代码内容，不是 UI 区段。
-  const nested = "前\n```python\n```openui-lang\nroot = Card([])\n```\n后";
+  // openui-lang inside a regular fence is code content, not a UI segment.
+  const nested = "Before\n```python\n```openui-lang\nroot = Card([])\n```\nAfter";
   const nestedPresentation = splitPresentation(nested, "completed");
   assert.ok(nestedPresentation.segments.every((segment) => segment.kind === "text"));
-  assert.equal(textOf(nestedPresentation), "前\n后");
+  assert.equal(textOf(nestedPresentation), "Before\nAfter");
 });
 
 test("case sensitivity and exact back boundary: only 'openui-lang' opens a UI segment", () => {
   const bodies = ["```openui-langx\nroot = Card([])\n```", "```OpenUI-Lang\nroot = Card([])\n```", "```openui-Lang\nroot = Card([])\n```"];
   for (const body of bodies) {
-    const presentation = splitPresentation(`前\n\n${body}\n\n后`, "completed");
+    const presentation = splitPresentation(`Before\n\n${body}\n\nAfter`, "completed");
     assert.ok(presentation.segments.every((segment) => segment.kind === "text"), body);
   }
-  // 行尾空白不算标识的一部分：`openui-lang ` 仍是 UI 区段。
-  const trailingSpace = splitPresentation("前\n\n```openui-lang \nroot = Card([])\n```\n\n后", "completed");
+  // Trailing whitespace is not part of the identifier: `openui-lang ` is still a UI segment.
+  const trailingSpace = splitPresentation("Before\n\n```openui-lang \nroot = Card([])\n```\n\nAfter", "completed");
   assert.deepEqual(trailingSpace.segments.map((segment) => segment.kind), ["text", "openui", "text"]);
 });
 
 test("unclosed openui fence with a trailing newline drops the structural newline", () => {
-  const presentation = splitPresentation("看：\n\n```openui-lang\nroot = Card([])\n", "streaming");
+  const presentation = splitPresentation("Look:\n\n```openui-lang\nroot = Card([])\n", "streaming");
   assert.deepEqual(comparable(presentation), [
-    { kind: "text", text: "看：\n\n" },
+    { kind: "text", text: "Look:\n\n" },
     { kind: "openui", source: "root = Card([])" },
   ]);
 });
 
 test("an incomplete fence marker is held back instead of leaking into text", () => {
   for (const partial of ["`", "``", "```", "```openui", "```openui-la", "```openui-lang"]) {
-    const presentation = splitPresentation(`前文\n\n${partial}`, "streaming");
-    assert.deepEqual(comparable(presentation), [{ kind: "text", text: "前文\n\n" }], partial);
+    const presentation = splitPresentation(`Preceding text\n\n${partial}`, "streaming");
+    assert.deepEqual(comparable(presentation), [{ kind: "text", text: "Preceding text\n\n" }], partial);
   }
-  // 已确定不是 openui 的前缀照常作为正文出现（随后被归一化连未闭合围栏剥除）。
-  const notOpenui = splitPresentation("前文\n\n```openui-langs", "streaming");
-  assert.deepEqual(comparable(notOpenui), [{ kind: "text", text: "前文" }]);
+  // A prefix already known not to be openui appears as body text as usual (then normalization strips it along with the unclosed fence).
+  const notOpenui = splitPresentation("Preceding text\n\n```openui-langs", "streaming");
+  assert.deepEqual(comparable(notOpenui), [{ kind: "text", text: "Preceding text" }]);
 });
 
 test("character split-point traversal: incremental chunks converge to full-input projection", () => {
@@ -162,7 +162,7 @@ test("character split-point traversal: incremental chunks converge to full-input
       const splitter = new PresentationSplitter();
       splitter.push(fixture.input.slice(0, split));
       const prefixSnapshot = splitter.snapshot(fixture.generation_status);
-      // 关键防泄漏断言：任一前缀快照的 text 段都不得含 DSL。
+      // Key anti-leak assertion: no text segment of any prefix snapshot may contain DSL.
       assertNoDslLeak(prefixSnapshot, `${fixture.name} @${split}`);
       splitter.push(fixture.input.slice(split));
       const finalSnapshot = splitter.snapshot(fixture.generation_status);
@@ -189,19 +189,19 @@ test("character-by-character streaming delivers the same final projection and ne
 
 test("secret redaction applies to text and openui segments without formatting the DSL", () => {
   const secret = "sk-presentation-secret";
-  const input = `提到 ${secret} 就结束\n\n\`\`\`openui-lang\nroot = Card([note])\nnote = TextContent(\"token=${secret}；## 保持原样\")\n\`\`\``;
+  const input = `Mention ${secret} and stop\n\n\`\`\`openui-lang\nroot = Card([note])\nnote = TextContent(\"token=${secret}; ## Keep as is\")\n\`\`\``;
   const presentation = splitPresentation(input, "completed", { secrets: [secret] });
   assert.ok(!JSON.stringify(presentation).includes(secret), "secret must not survive redaction");
   const openui = presentation.segments.find((segment) => segment.kind === "openui");
   assert.ok(openui && openui.kind === "openui");
   assert.ok(openui.source.includes("[REDACTED]"));
-  assert.ok(openui.source.includes("## 保持原样"));
+  assert.ok(openui.source.includes("## Keep as is"));
   assert.equal(openui.source.startsWith("root = Card([note])"), true);
 });
 
 test("oversized openui segment degrades to text with cause=budget_exceeded", () => {
   const huge = "root = Card([chart])\n" + `value = [${"1,".repeat(40_000)}1]`;
-  const input = `看图：\n\n\`\`\`openui-lang\n${huge}\n\`\`\`\n\n完。`;
+  const input = `See the chart:\n\n\`\`\`openui-lang\n${huge}\n\`\`\`\n\nDone.`;
   const presentation = splitPresentation(input, "completed");
   assert.equal(presentation.cause, "budget_exceeded");
   assert.deepEqual(presentation.segments.map((segment) => segment.kind), ["text", "text", "text"]);
@@ -213,19 +213,19 @@ test("oversized openui segment degrades to text with cause=budget_exceeded", () 
 
 test("a second openui fence degrades to text with cause=budget_exceeded", () => {
   const input = [
-    "前",
+    "Before",
     "",
     "```openui-lang",
     "root = Card([a])",
     "```",
     "",
-    "中",
+    "Middle",
     "",
     "```openui-lang",
     "root = Card([b])",
     "```",
     "",
-    "后",
+    "After",
   ].join("\n");
   const presentation = splitPresentation(input, "completed");
   assert.equal(presentation.cause, "budget_exceeded");
@@ -237,7 +237,7 @@ test("a second openui fence degrades to text with cause=budget_exceeded", () => 
 });
 
 test("completed/streaming states carry no failure cause; stopped/interrupted do", () => {
-  const input = "看：\n\n```openui-lang\nroot = Card([])";
+  const input = "Look:\n\n```openui-lang\nroot = Card([])";
   assert.equal(splitPresentation(input, "completed").cause, undefined);
   assert.equal(splitPresentation(input, "streaming").cause, undefined);
   assert.equal(splitPresentation(input, "failed").cause, undefined);

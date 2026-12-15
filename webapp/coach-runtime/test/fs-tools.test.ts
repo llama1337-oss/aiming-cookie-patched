@@ -20,12 +20,12 @@ test("read truncates oversized files with pi's paging hint instead of flooding t
 
   const result = await read.execute("big", { path: "analyses/9/events.json" });
   const text = result.content[0]?.text ?? "";
-  // pi 原版在 content 里直接给出截断状态与续读指令（LLM 可见）。
+  // Upstream pi puts the truncation state and continue-reading instructions directly in content (visible to the LLM).
   assert.match(text, /\[Showing lines 1-\d+ of 3000\. Use offset=\d+ to continue\.\]/, "truncation notice present");
   assert.match(text, /offset/, "paging hint present");
   assert.ok(text.length < 120_000, `truncated read should stay bounded, got ${text.length}`);
 
-  // 分页续读：offset/limit 精确取片。
+  // Paged continued reading: offset/limit slice precisely.
   const page = await read.execute("page", { path: "analyses/9/events.json", offset: 2501, limit: 2 });
   const pageText = page.content[0]?.text ?? "";
   assert.match(pageText, /line 2500: data/);
@@ -33,14 +33,14 @@ test("read truncates oversized files with pi's paging hint instead of flooding t
   assert.ok(!pageText.includes("line 2502"), "limit honored");
   assert.match(pageText, /more lines in file\. Use offset/, "remaining-lines notice present");
 
-  // 小文件原样通过。
+  // Small files pass through unchanged.
   await writeFileAsync(join(dataRoot, "analyses", "9", "overview.json"), '{"ok":true}', "utf8");
   const small = await read.execute("small", { path: "analyses/9/overview.json" });
   assert.equal(small.content[0]?.text, '{"ok":true}');
 });
 
 test("analysis reads stay silent without a notification scope", async () => {
-  // notifyAnalysisRead 走 AsyncLocalStorage 作用域，无监听时应静默不抛。
+  // notifyAnalysisRead uses an AsyncLocalStorage scope; with no listener it should stay silent and not throw.
   const read = await createReadTool(dataRoot);
   const { writeFile: writeFileAsync, mkdir } = await import("node:fs/promises");
   await mkdir(join(dataRoot, "analyses", "8"), { recursive: true });

@@ -40,7 +40,7 @@ function packConfig(active: string): Record<string, unknown> {
       {
         pack_id: active,
         pack_version: "1.0.0",
-        display_name: "示例知识包",
+        display_name: "Example knowledge pack",
         author: "Example community",
         installed_at: "2026-09-20T00:00:00Z",
         has_mapping: false,
@@ -200,7 +200,7 @@ test("POST /v1/turn sends a partial NDJSON frame before the final frame when exp
     turnRunner: async (_request, options) => {
       await options?.onPartial?.({
         revision: 1,
-        text: "先显示这段。",
+        text: "Show this part first.",
         thinking_text: null,
         elapsed_ms: 18,
         provider_rounds: 1,
@@ -221,7 +221,7 @@ test("POST /v1/turn sends a partial NDJSON frame before the final frame when exp
         schema_version: "coach_runtime_turn.v1",
         run_id: "agent_run:stream-test",
         ok: true,
-        reply: "先显示这段。最后完成。",
+        reply: "Show this part first. Finish at the end.",
         partial_reply: null,
         error: null,
         notes: [],
@@ -269,7 +269,7 @@ test("POST /v1/turn sends a partial NDJSON frame before the final frame when exp
 
     const partial = await first;
     assert.equal(partial.type, "partial");
-    assert.equal(partial.text, "先显示这段。");
+    assert.equal(partial.text, "Show this part first.");
     assert.equal(frames.length, 1);
     releaseFinal();
     await completed;
@@ -287,7 +287,7 @@ test("POST /v1/turn without NDJSON acceptance keeps the JSON response contract",
     schema_version: "coach_runtime_turn.v1" as const,
     run_id: "agent_run:json-test",
     ok: true,
-    reply: "完整 JSON 回复。",
+    reply: "Full JSON reply.",
     partial_reply: null,
     error: null,
     notes: [],
@@ -321,7 +321,7 @@ test("POST /v1/turn reports provider profile errors as a client error", async ()
     error: {
       category: "provider_profile",
       code: "unknown_model",
-      message: "Provider 配置不可用，请在设置中检查后重试。",
+      message: "Provider configuration is unavailable. Please check it in Settings and try again.",
       retryable: false,
     },
     notes: [],
@@ -345,14 +345,14 @@ test("POST /v1/turn fail-closes an invalid partial after a valid NDJSON frame", 
     turnRunner: async (_request, options) => {
       await options?.onPartial?.({
         revision: 1,
-        text: "有效片段。",
+        text: "Valid segment.",
         thinking_text: null,
         elapsed_ms: 10,
         provider_rounds: 1,
       });
       await options?.onPartial?.({
         revision: 3,
-        text: "乱序片段。",
+        text: "Out-of-order segment.",
         thinking_text: null,
         elapsed_ms: 11,
         provider_rounds: 1,
@@ -560,7 +560,7 @@ test("v0 Python provider catalog and connection-test aliases remain compatible",
       }),
     );
     assert.equal(failed.statusCode, 200);
-    // 夹具端点返回 401：按新分类（401/403 → needs_reauth）不再显示"连接失败"。
+    // Fixture endpoint returns 401: under the new classification (401/403 -> needs_reauth), "connection failed" is no longer shown.
     assert.equal((failed.json as { status: string }).status, "needs_reauth");
     assert.ok(!JSON.stringify(failed.json).includes(failureSecret));
     assert.ok(!JSON.stringify(failed.json).includes("api_key"));
@@ -779,7 +779,7 @@ test("startSidecarServer materializes the active pack registry with its display 
       readFileSync(join(dataRoot, "knowledge", "index.json"), "utf-8"),
     ) as { registry_version: string; pack_display_name?: string };
     assert.equal(index.registry_version, "com.example.good@1.0.0");
-    assert.equal(index.pack_display_name, "示例知识包");
+    assert.equal(index.pack_display_name, "Example knowledge pack");
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }

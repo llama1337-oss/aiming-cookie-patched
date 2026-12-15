@@ -1,31 +1,31 @@
 /**
- * 会员心跳推余量（usage-reporter）：sidecar 把 accounts 自己的快照真值回推，
- * 维持 usage_snapshots.updated_at 新鲜（退款闸 usage_stale 依赖，refund.ts 5 分钟窗）。
+ * Membership heartbeat remaining-quota push (usage-reporter): the sidecar echoes back accounts' own snapshot truth value,
+ * keeping usage_snapshots.updated_at fresh (the refund gate usage_stale depends on it; refund.ts 5-minute window).
  *
- * 历史（2026-09-27 拍板）：/api/me 的余量改由客户端直推，poller（/internal/usage）
- * 保留为退款对账兜底。推送时机两个：a) Coach turn 成功结束后（有真实消耗），
- * b) 60s 定时循环（与前端 /api/me 轮询同节奏）。
+ * History (decided 2026-09-27): the remaining quota for /api/me is now pushed directly by the client; the poller (/internal/usage)
+ * is kept as the refund reconciliation fallback. Two push triggers: a) after a Coach turn finishes successfully (real consumption),
+ * b) a 60s timer loop (same cadence as the frontend /api/me polling).
  *
- * 2026-10-04 修正（R3）：原实现调中转站 `GET /v1/dashboard/billing/subscription`
- * 自算 remaining——该端点对 unlimited 令牌恒返 hard_limit_usd=1e8，且语义本是
- * "总额=remain+used" 而非剩余，推上去的 5e13 被 clamp+MIN 吞掉，直推实际只刷
- * 时间戳。现改为**真值回声**：GET /api/me 取服务端展示的 pools.sub.remaining
- * （ECS pusher 写入 usage_snapshots 的权威值；快照缺失时是服务端自己的满额
- * fallback），原样 POST 回 /api/me/usage-report。客户端不再自造任何数值；
- * MIN/clamp 兜底下回声对数据是无操作，净效果=心跳。
+ * 2026-10-04 fix (R3): the original implementation called the relay's `GET /v1/dashboard/billing/subscription`
+ * to compute remaining itself. That endpoint always returns hard_limit_usd=1e8 for unlimited tokens, and its semantics are
+ * "total=remain+used" rather than remaining; the pushed 5e13 was swallowed by clamp+MIN, so the direct push only refreshed
+ * the timestamp. Now it is a **truth echo**: GET /api/me fetches pools.sub.remaining as shown by the server
+ * (the authoritative value the ECS pusher writes to usage_snapshots; when the snapshot is missing it is the server's own full-quota
+ * fallback), and POSTs it back unchanged to /api/me/usage-report. The client no longer fabricates any value;
+ * under the MIN/clamp fallback the echo is a no-op on data; net effect = heartbeat.
  *
- * - 推送目标：`POST /api/me/usage-report`（jwt 鉴权，INTERFACE.md §7.1-17）。
- *   grant 不由客户端决定：服务端以 quota_grants 为权威并把超发余量夹回。
- * - best-effort：任何失败静默（只落一行脱敏日志，不打 JWT），绝不影响
- *   对话路径；30s 最小间隔 + in-flight 去重，turn 结束与定时循环重叠时只推一次。
- * - 仅会员档启用：无 relay JWT（BYOK/未登录/fixture 走查态）直接跳过，零网络。
+ * - Push target: `POST /api/me/usage-report` (JWT auth, INTERFACE.md §7.1-17).
+ *   grant is not decided by the client: the server treats quota_grants as authoritative and clamps over-issued remaining back.
+ * - best-effort: any failure is silent (only one redacted log line, never the JWT), never affecting
+ *   the chat path; 30s minimum interval + in-flight dedup, so overlapping turn-end and timer loop push only once.
+ * - Membership tier only: with no relay JWT (BYOK/not logged in/fixture walkthrough) skip directly, zero network.
  */
 
 import { ACCOUNTS_BASE_URL, memberFixtureActive, storedMemberJwt } from "./member-auth.ts";
 
-/** 两次推送链的最小间隔：低于 60s 循环节奏，turn 结束与循环重叠时只推一次。 */
+/** Minimum interval between two push chains: below the 60s loop cadence, so overlapping turn-end and loop push only once. */
 export const MIN_PUSH_INTERVAL_MS = 30_000;
-/** 定时循环节奏（与前端 member-state 的 /api/me 轮询一致）。 */
+/** Timer loop cadence (matches the /api/me polling in frontend member-state). */
 export const USAGE_REPORT_INTERVAL_MS = 60_000;
 const HTTP_TIMEOUT_MS = 10_000;
 
@@ -38,9 +38,9 @@ export type UsagePushResult =
     };
 
 /**
- * 解析 GET /api/me 响应 → sub 池余量回声值。缺 sub 池（试用/无快照无发放）或
- * 值不是非负有限数返回 null，由调用方静默放弃本轮。客户端不改写数值：推的
- * 就是服务端展示的真值（或其满额 fallback），余量口径始终以服务端夹取为准。
+ * Parse the GET /api/me response -> sub pool remaining echo value. Missing sub pool (trial/no snapshot, no grant) or
+ * a value that is not a non-negative finite number returns null, and the caller silently skips this round. The client never rewrites values: what is pushed
+ * is the truth value shown by the server (or its full-quota fallback); the remaining-quota convention is always defined by server-side clamping.
  */
 export function parseMeSubRemaining(body: unknown): number | null {
   if (typeof body !== "object" || body === null) return null;
@@ -53,13 +53,13 @@ export function parseMeSubRemaining(body: unknown): number | null {
   return remaining;
 }
 
-/** 节流判定：距上次调度不足 minIntervalMs 时跳过（首次恒放行）。 */
+/** Throttle check: skip if less than minIntervalMs since the last dispatch (the first call always passes). */
 export function throttled(lastPushAt: number, now: number, minIntervalMs: number): boolean {
   return lastPushAt > 0 && now - lastPushAt < minIntervalMs;
 }
 
 function log(message: string): void {
-  // 单行、脱敏：只有数量与 HTTP 状态，绝不打 JWT / sk-。
+  // Single line, redacted: only counts and HTTP status, never the JWT / sk-.
   console.log(`[usage-report] ${message}`);
 }
 
@@ -86,8 +86,8 @@ let lastDispatchAt = 0;
 let inFlight: Promise<UsagePushResult> | null = null;
 
 /**
- * 推送一次（查中转站余量 → 推 accounts）。同链路并发调用合并为一次；
- * 距上次调度不足 30s 直接跳过。失败一律返回结构化结果，绝不抛出。
+ * Push once (query relay remaining -> push to accounts). Concurrent calls on the same chain are merged into one;
+ * skipped if less than 30s since the last dispatch. Failures always return a structured result, never throw.
  */
 export function pushMemberUsageOnce(): Promise<UsagePushResult> {
   if (inFlight) return inFlight;
@@ -132,12 +132,12 @@ async function dispatch(): Promise<UsagePushResult> {
   }
 }
 
-/** turn 结束钩子（sidecar-server 在成功 turn 后调用）：fire-and-forget，绝不阻塞回复。 */
+/** Turn-end hook (called by sidecar-server after a successful turn): fire-and-forget, never blocks the reply. */
 export function notifyTurnConsumed(): void {
   void pushMemberUsageOnce().catch(() => {});
 }
 
-/** 60s 定时循环；返回 stop 函数（server close 时清理，测试/关停用）。 */
+/** 60s timer loop; returns a stop function (cleaned up on server close, used for tests/shutdown). */
 export function startUsageReportLoop(intervalMs: number = USAGE_REPORT_INTERVAL_MS): () => void {
   const timer = setInterval(() => {
     void pushMemberUsageOnce().catch(() => {});
@@ -146,7 +146,7 @@ export function startUsageReportLoop(intervalMs: number = USAGE_REPORT_INTERVAL_
   return () => clearInterval(timer);
 }
 
-/** 测试用：清空模块级节流与 in-flight 状态。 */
+/** For tests: clear module-level throttle and in-flight state. */
 export function resetUsageReporterForTest(): void {
   lastDispatchAt = 0;
   inFlight = null;

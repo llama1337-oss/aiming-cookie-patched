@@ -13,12 +13,12 @@ test("canonical Analysis issue drives knowledge lookup via the materialized inde
       input_mode: "input_native",
     },
     diagnosis: {
-      profile: { archetype_id: "rough_braker", label: "制动波动", confidence: 1 },
+      profile: { archetype_id: "rough_braker", label: "Braking variance", confidence: 1 },
       issues: [{
         signal: "sparc low",
         severity: "info",
         priority: 1,
-        priority_reason: "[experimental] 观察项排序第 1",
+        priority_reason: "[experimental] Observation ranked #1",
         claim_level: "experimental",
         metric_refs: ["sparc"],
         limitations: ["threshold_requires_product_calibration"],

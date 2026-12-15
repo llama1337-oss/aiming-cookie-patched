@@ -44,7 +44,7 @@ test("selection toolbar appears with one Quote action and every close path is wi
 
 test("clicking Quote consumes the mouseup snapshot, rejects oversize, and refocuses the textarea", async () => {
   const panel = await source("components/task6/CoachPanel.tsx");
-  const action = chunkBetween(panel, "const addQuoteFromSelection", "/** 删除单条引用块");
+  const action = chunkBetween(panel, "const addQuoteFromSelection", "/** Delete a single quote block");
   assert.match(action, /snapshotQuote\(selectionBar\.text\)/);
   assert.match(action, /QUOTE_MAX_CHARS/);
   assert.match(action, /setQuotes\(\(current\) => \[\.\.\.current, \{ id: quoteSeqRef\.current, text: snapshot\.text \}\]\)/);
@@ -68,7 +68,7 @@ test("outbound composition funnels enqueue and submit through one gate", async (
   assert.match(sendTextBody, /setMentionRefs\(\[\]\)/);
 });
 
-test("quote-only sends are blocked with a visible hint at both gates (拍板①)", async () => {
+test("quote-only sends are blocked with a visible hint at both gates (decision ①)", async () => {
   const panel = await source("components/task6/CoachPanel.tsx");
   const gate = chunkBetween(panel, "const composeOutgoing", "const submitComposer");
   assert.match(gate, /notify\(t\("coach\.send\.quoteOnly"\)\)/);

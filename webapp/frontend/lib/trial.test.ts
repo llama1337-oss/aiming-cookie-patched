@@ -43,7 +43,7 @@ function brokenStorage(): Storage {
 const TRIAL = { active: true, analyses_remaining: 1, questions_remaining: 2, verified: false };
 const ME = { user: { id: "u", email: "u@g", name: null }, trial: TRIAL };
 
-test("试用态宽松解析：/me 的 trial 字段形状完整才进入试用模式", () => {
+test("Lenient trial-state parsing: only enter trial mode when the /me trial field has a complete shape", () => {
   const trial = parseTrialState(ME);
   assert.ok(trial);
   assert.equal(trial.active, true);
@@ -52,33 +52,33 @@ test("试用态宽松解析：/me 的 trial 字段形状完整才进入试用模
   assert.equal(trial.verified, false);
 });
 
-test("试用态宽松解析（fail-open）：字段缺失/形状不对一律视为无试用态", () => {
-  // 跨端契约：/me 形状变化不得崩客户端，缺 trial = 无试用态，走现有路径。
+test("Lenient trial-state parsing (fail-open): missing fields or wrong shape are always treated as no trial state", () => {
+  // Cross-end contract: /me shape changes must not crash the client; missing trial = no trial state, take the existing path.
   assert.equal(parseTrialState(null), null);
   assert.equal(parseTrialState(undefined), null);
   assert.equal(parseTrialState("nope"), null);
-  assert.equal(parseTrialState({ user: {} }), null); // 无 trial 字段
-  assert.equal(parseTrialState({ trial: "yes" }), null); // 非对象
-  assert.equal(parseTrialState({ trial: {} }), null); // active 缺失
+  assert.equal(parseTrialState({ user: {} }), null); // No trial field
+  assert.equal(parseTrialState({ trial: "yes" }), null); // Not an object
+  assert.equal(parseTrialState({ trial: {} }), null); // active missing
   assert.equal(parseTrialState({ trial: { active: false, analyses_remaining: 1, questions_remaining: 2 } }), null);
-  assert.equal(parseTrialState({ trial: { active: true, questions_remaining: 2 } }), null); // 缺 analyses_remaining
-  assert.equal(parseTrialState({ trial: { active: true, analyses_remaining: "1", questions_remaining: 2 } }), null); // 非数字
-  assert.equal(parseTrialState({ trial: { active: true, analyses_remaining: -1, questions_remaining: 2 } }), null); // 负数
-  assert.equal(parseTrialState({ trial: { active: true, analyses_remaining: 1.5, questions_remaining: 2 } })?.analysesRemaining, 1, "小数宽松收敛为整数");
+  assert.equal(parseTrialState({ trial: { active: true, questions_remaining: 2 } }), null); // Missing analyses_remaining
+  assert.equal(parseTrialState({ trial: { active: true, analyses_remaining: "1", questions_remaining: 2 } }), null); // Not a number
+  assert.equal(parseTrialState({ trial: { active: true, analyses_remaining: -1, questions_remaining: 2 } }), null); // Negative number
+  assert.equal(parseTrialState({ trial: { active: true, analyses_remaining: 1.5, questions_remaining: 2 } })?.analysesRemaining, 1, "Decimals are leniently coerced to integers");
 });
 
-test("试用态宽松解析：verified 缺失按「分析余量扣完」推导，显式布尔优先", () => {
+test("Lenient trial-state parsing: missing verified is derived from “analysis quota used up”; explicit boolean takes precedence", () => {
   assert.equal(parseTrialState({ trial: { active: true, analyses_remaining: 0, questions_remaining: 2 } })?.verified, true);
   assert.equal(parseTrialState({ trial: { active: true, analyses_remaining: 1, questions_remaining: 2 } })?.verified, false);
   assert.equal(parseTrialState({ trial: { ...TRIAL, verified: true } })?.verified, true);
 });
 
-test("上报闸：仅登录试用态且对应 remaining>0 时放行", () => {
+test("Report gate: only passes when logged in, in trial state, and the corresponding remaining>0", () => {
   const trial = parseTrialState(ME);
   assert.ok(trial);
   assert.equal(shouldReportTrialEvent("analysis_done", trial), true);
   assert.equal(shouldReportTrialEvent("question_answered", trial), true);
-  assert.equal(shouldReportTrialEvent("analysis_done", null), false, "无试用态不过闸");
+  assert.equal(shouldReportTrialEvent("analysis_done", null), false, "No trial state does not pass the gate");
   assert.equal(shouldReportTrialEvent("analysis_done", { active: true, analysesRemaining: 0, questionsRemaining: 2, verified: true }), false);
   assert.equal(shouldReportTrialEvent("question_answered", { active: true, analysesRemaining: 1, questionsRemaining: 0, verified: false }), false);
   assert.equal(trialRemainingFor("analysis_done", trial), 1);
@@ -86,17 +86,17 @@ test("上报闸：仅登录试用态且对应 remaining>0 时放行", () => {
   assert.equal(trialRemainingFor("analysis_done", null), 0);
 });
 
-test("上报计划：闸关/已上报/可发 三态分明（并发双触发靠已报标记去重）", () => {
+test("Report plan: gate closed / already reported / sendable are three distinct states (concurrent double triggers deduped via reported marker)", () => {
   const trial = parseTrialState(ME);
   assert.ok(trial);
   assert.equal(planTrialEvent("analysis_done", "analysis:42", trial, new Set()), "send");
   assert.equal(planTrialEvent("analysis_done", "analysis:42", trial, new Set(["analysis:42"])), "duplicate");
   assert.equal(planTrialEvent("analysis_done", "analysis:42", null, new Set()), "gate");
-  assert.equal(planTrialEvent("analysis_done", "analysis:42", undefined, new Set()), "gate", "/me 未取到时闸视为关闭");
-  assert.equal(planTrialEvent("question_answered", "coach-run:1", { active: true, analysesRemaining: 0, questionsRemaining: 0, verified: true }, new Set()), "gate", "两项耗尽后不再上报");
+  assert.equal(planTrialEvent("analysis_done", "analysis:42", undefined, new Set()), "gate", "Gate treated as closed when /me has not been fetched");
+  assert.equal(planTrialEvent("question_answered", "coach-run:1", { active: true, analysesRemaining: 0, questionsRemaining: 0, verified: true }, new Set()), "gate", "No more reports once both are exhausted");
 });
 
-test("本地去重与补报队列：读写回路、坏数据按空集/空队列", () => {
+test("Local dedup and retry queue: read/write round trip; bad data treated as empty set/empty queue", () => {
   const store = fakeStorage();
   assert.deepEqual([...readReportedTrialKeys(store)], []);
   markTrialReported(store, "analysis:42");
@@ -107,7 +107,7 @@ test("本地去重与补报队列：读写回路、坏数据按空集/空队列"
   enqueuePendingTrialEvent(store, event);
   enqueuePendingTrialEvent(store, { type: "question_answered", key: "coach-run:1" });
   enqueuePendingTrialEvent(store, { type: "analysis_done", key: "analysis:42" }, );
-  assert.deepEqual(readPendingTrialEvents(store), [event, { type: "question_answered", key: "coach-run:1" }], "同键重复入队会被吞");
+  assert.deepEqual(readPendingTrialEvents(store), [event, { type: "question_answered", key: "coach-run:1" }], "Duplicate enqueue with the same key is swallowed");
   removePendingTrialEvent(store, event);
   assert.deepEqual(readPendingTrialEvents(store), [{ type: "question_answered", key: "coach-run:1" }]);
 

@@ -3,9 +3,9 @@ import { invoke } from "@tauri-apps/api/core";
 import { desktopErrorMessage, isDesktopRuntime } from "./desktop";
 
 /**
- * 前端错误环形日志：打包版 WebView 的 console 不可见也不持久，
- * 这里留一份内存环（dev 浏览器也能查），桌面运行时再 fire-and-forget
- * 落盘到 {DATA_ROOT}/logs/frontend.log，供诊断包读取。
+ * Frontend error ring log: in the packaged WebView, console output is neither visible nor persistent,
+ * so we keep an in-memory ring here (also inspectable in the dev browser); in the desktop runtime we also fire-and-forget
+ * write to {DATA_ROOT}/logs/frontend.log for the diagnostics bundle to read.
  */
 export interface FrontendLogEntry {
   ts: number;
@@ -23,7 +23,7 @@ function truncateMessage(message: string): string {
   return message.length > MAX_MESSAGE_CHARS ? message.slice(0, MAX_MESSAGE_CHARS) : message;
 }
 
-/** 落盘行格式：`{epoch_ms} [{source}] {message}`，换行/制表替换成空格，一行一条。 */
+/** On-disk line format: `{epoch_ms} [{source}] {message}`, newlines/tabs replaced with spaces, one entry per line. */
 function formatLine(entry: FrontendLogEntry): string {
   return `${entry.ts} [${entry.source}] ${entry.message.replace(/[\r\n\t]/g, " ")}`;
 }
@@ -33,7 +33,7 @@ function describeError(reason: unknown): string {
   return typeof reason === "string" ? reason : String(reason);
 }
 
-/** 记录一条前端错误：入内存环；桌面运行时异步落盘，失败静默不拖垮业务。 */
+/** Record a frontend error: push into the in-memory ring; in the desktop runtime persist asynchronously, failing silently so business logic is never dragged down. */
 export function logFrontendError(source: string, message: string): void {
   const entry: FrontendLogEntry = {
     ts: Date.now(),
@@ -44,22 +44,22 @@ export function logFrontendError(source: string, message: string): void {
   if (entries.length > MAX_ENTRIES) entries.splice(0, entries.length - MAX_ENTRIES);
   if (!isDesktopRuntime()) return;
   void invoke("desktop_append_frontend_log", { entry: formatLine(entry) }).catch((error) => {
-    // Rust 只回稳定错误码（frontend_log.*），经 desktopErrorMessage 译成当前语言。
-    console.error("[frontend-log] 前端错误落盘失败", desktopErrorMessage(error));
+    // Rust only returns stable error codes (frontend_log.*), translated to the current language via desktopErrorMessage.
+    console.error("[frontend-log] Failed to persist frontend error", desktopErrorMessage(error));
   });
 }
 
-/** 内存环快照（写入顺序），供页面内调试与测试读取。 */
+/** Snapshot of the in-memory ring (in write order), for in-page debugging and tests. */
 export function readFrontendLog(): readonly FrontendLogEntry[] {
   return entries.slice();
 }
 
-/** 清空内存环（测试隔离用）。 */
+/** Clear the in-memory ring (for test isolation). */
 export function resetFrontendLog(): void {
   entries.length = 0;
 }
 
-// 全局兜底：模块加载时挂一次；HMR 下重复加载用 window 标记位防重。
+// Global fallback: attach once at module load; under HMR, a window flag guards against duplicate attachment.
 function installGlobalHandlers(): void {
   if (typeof window === "undefined") return;
   const marked = window as unknown as Record<string, unknown>;

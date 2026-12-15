@@ -42,10 +42,10 @@ test("loadArtifact caches by stat: same object identity until the file changes (
   const first = loadArtifact("analysis:77", "owner");
   const second = loadArtifact("analysis:77", "owner");
   assert.ok(first && second);
-  // 引用相等 = 缓存命中（同回合成串命令零重复读+解析）。
+  // Reference equality = cache hit (chained commands in the same turn do zero repeated reads + parses).
   assert.equal(first.artifact, second.artifact);
 
-  // 文件重写 → 强制 mtime 前移（防同毫秒 stat 粒度假命中）→ 重新解析。
+  // File rewritten → force mtime forward (prevents false hits from same-millisecond stat granularity) → re-parse.
   writeArtifact(0.9);
   const future = Date.now() / 1000 + 5;
   utimesSync(ARTIFACT_PATH, future, future);

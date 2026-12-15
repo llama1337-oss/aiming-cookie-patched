@@ -139,11 +139,11 @@ export function activeScenarioProfileRefs(
 }
 
 /**
- * [2026-10-05] 处方场景 ref 的"活跃性"校验只跟随最新打包版本：历史版本是
- * 冻结的当年数据（其场景指向在发布时有效），场景 registry 的后续演进（如
- * WHJ 退役）不得让 v3-v13 历史注册表无法加载。非官方版本（知识包等自定义
- * registry_version）保持原行为：照常校验，导入侧另有官方 ref 收窄。
- * Parity: Python `knowledge_registry._activeness_refs_for`。
+ * [2026-10-05] The "activeness" check for prescription scenario refs only follows the latest bundled version: historical versions are
+ * frozen data from their time (their scenario refs were valid at release), and later evolution of the scenario registry (e.g.
+ * WHJ retirement) must not make the v3-v13 historical registries fail to load. Unofficial versions (custom registry_version
+ * from knowledge packs, etc.) keep the original behavior: validated as usual, with official-ref narrowing on the import side.
+ * Parity: Python `knowledge_registry._activeness_refs_for`.
  */
 function activenessScenarioRefsFor(registryVersion: string): Set<string> | null {
   const official = registryFiles();
@@ -171,10 +171,10 @@ const FAMILIES_V2 = new Set([
   "static_clicking", "dynamic_clicking", "predictable_tracking",
   "reactive_tracking", "control_tracking", "target_switching", "movement_aiming",
 ]);
-// v15 图语义子轴（reading_scope，可选）：family_scope 之外的第二个作用域维度。
-// 语义=白名单限定：缺席=不限图语义；在场=条目只适用于所列读图（速度吞吐读图
-// 下停稳类条目不出场）。词汇与 scenario_reading_descriptor.training.semantics
-// 对齐（static_clicking 精化为 speed_throughput / precision_terminal 两值）。
+// v15 reading-semantics sub-axis (reading_scope, optional): a second scope dimension beyond family_scope.
+// Semantics = allowlist restriction: absent = no reading restriction; present = entry applies only to the listed readings (under speed-throughput reading
+// settle-type entries do not appear). Vocabulary matches scenario_reading_descriptor.training.semantics
+// (static_clicking refined into two values: speed_throughput / precision_terminal).
 const READING_SCOPES = new Set([
   "speed_throughput", "precision_terminal", "dynamic_clicking", "continuous_tracking",
 ]);
@@ -235,7 +235,7 @@ export type KnowledgeEntryV2 = {
   signals: string[];
   metric_refs: string[];
   family_scope: string[];
-  /** v15 图语义子轴：缺席=不限读图；在场=条目只适用于所列读图（白名单）。 */
+  /** v15 reading-semantics sub-axis: absent = no reading restriction; present = entry applies only to the listed readings (allowlist). */
   reading_scope?: string[];
   observation_refs: string[];
   quality_prerequisites: string[];
@@ -657,9 +657,9 @@ function validateEntryV3(
     || Object.keys(raw).some((field) => !baseFields.has(field) && !optionalFields.has(field) && field !== "reading_scope")) {
     throw new KnowledgeRegistryError(`entry[${index}] fields are invalid`);
   }
-  // reading_scope（v15 可选子轴）在 v2 字段集之外：先校验再摘出，交给 v2
-  // 校验后原样挂回，保持历史 v2 注册表的冻结校验不受影响。Parity: Python
-  // `_normalize_entry_v3` 的 reading_scope 处理。
+  // reading_scope (v15 optional sub-axis) is outside the v2 field set: validate it first, then strip it, hand off to v2
+  // validation, then reattach it unchanged, so frozen validation of historical v2 registries is unaffected. Parity: Python
+  // `_normalize_entry_v3` reading_scope handling.
   const readingScope = "reading_scope" in raw
     ? stringList(raw.reading_scope, "reading_scope", false)
     : undefined;

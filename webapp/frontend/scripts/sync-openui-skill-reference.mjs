@@ -1,14 +1,14 @@
 #!/usr/bin/env node
 /**
- * 从受限 OpenUI library 生成 data-visuals skill 的组件参考块。
+ * Generates the component reference block of the data-visuals skill from the restricted OpenUI library.
  *
- * 用法（在 webapp/frontend 下）：
+ * Usage (from webapp/frontend):
  *   node --import ../../third_party/pi/node_modules/tsx/dist/loader.mjs scripts/sync-openui-skill-reference.mjs
  *   node --import ../../third_party/pi/node_modules/tsx/dist/loader.mjs scripts/sync-openui-skill-reference.mjs --check
  *
- * 生成块写回 webapp/coach-runtime/prompts/skills/data-visuals/SKILL.md：
- * 组件签名直接来自 library.tsx 的 `coachOpenUILibrary.toSpec()`，与运行时
- * Renderer 同源；--check 只校验入库文件是否漂移（退出码 1）。
+ * The generated block is written back to webapp/coach-runtime/prompts/skills/data-visuals/SKILL.md:
+ * component signatures come directly from `coachOpenUILibrary.toSpec()` in library.tsx, sharing the same source as the runtime
+ * Renderer; --check only verifies whether the committed file has drifted (exit code 1).
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -38,12 +38,12 @@ const next = replaceOpenUISkillReference(current, generated);
 if (process.argv.includes("--check")) {
   if (current !== next) {
     console.error(
-      "[sync-openui-skill] data-visuals/SKILL.md 的组件参考与受限 library 不一致；请重新运行生成脚本。",
+      "[sync-openui-skill] The component reference in data-visuals/SKILL.md does not match the restricted library; please rerun the generator script.",
     );
     process.exit(1);
   }
-  console.log("[sync-openui-skill] 组件参考已与受限 library 同步。");
+  console.log("[sync-openui-skill] Component reference is in sync with the restricted library.");
 } else {
   writeFileSync(skillPath, next, "utf8");
-  console.log(`[sync-openui-skill] 已写入 ${skillPath}`);
+  console.log(`[sync-openui-skill] Wrote ${skillPath}`);
 }

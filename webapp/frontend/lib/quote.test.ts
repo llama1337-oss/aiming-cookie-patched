@@ -15,123 +15,123 @@ import {
   type SelectionProbeElement,
 } from "./quote";
 
-// 划选引用（quote-reply）纯逻辑行为锁定。
-// 规格出处：docs/quote-feature-research.md §2.1/§2.2/§3.4/§5.1。
+// Locks down the pure-logic behavior of select-to-quote (quote-reply).
+// Spec source: docs/quote-feature-research.md §2.1/§2.2/§3.4/§5.1.
 
 function fakeArticle(attrs: Record<string, string>): SelectionProbeElement {
   return { getAttribute: (name: string) => attrs[name] ?? null };
 }
 
-// ── 快照（snapshotQuote）────────────────────────────────────────────────
+// ── Snapshot (snapshotQuote) ────────────────────────────────────────────────
 
 test("stripQuoteMarkers removes leading blockquote markers and folds CRLF", () => {
   assert.equal(stripQuoteMarkers("> a\r\nb\r\n> c"), "a\nb\nc");
   assert.equal(stripQuoteMarkers(">nested"), "nested");
-  // 单独的 ">" 行是空引文行，剥成空串
+  // A lone ">" line is an empty quote line; strip it to an empty string
   assert.equal(stripQuoteMarkers("x\n>\ny"), "x\n\ny");
 });
 
 test("snapshotQuote trims, rejects empty, and caps at the per-quote limit", () => {
-  assert.deepEqual(snapshotQuote("  引文  "), { ok: true, text: "引文" });
-  // 每行只剥一层结构记号："> > x" 保留内层为引文内容
-  const nested = snapshotQuote("> > 竖线嵌套");
-  assert.ok(nested.ok && nested.text === "> 竖线嵌套");
+  assert.deepEqual(snapshotQuote("  quote text  "), { ok: true, text: "quote text" });
+  // Strip only one layer of structural marker per line: "> > x" keeps the inner layer as quote content
+  const nested = snapshotQuote("> > nested bar");
+  assert.ok(nested.ok && nested.text === "> nested bar");
   assert.equal(snapshotQuote("   \n\t ").ok, false);
-  const tooLong = "长".repeat(QUOTE_MAX_CHARS + 1);
+  const tooLong = "L".repeat(QUOTE_MAX_CHARS + 1);
   const verdict = snapshotQuote(tooLong);
   assert.equal(verdict.ok, false);
   assert.ok(!verdict.ok && verdict.reason === "too_long");
-  // 恰好在上限内的可通过
-  assert.equal(snapshotQuote("字".repeat(QUOTE_MAX_CHARS)).ok, true);
+  // Exactly at the limit passes
+  assert.equal(snapshotQuote("x".repeat(QUOTE_MAX_CHARS)).ok, true);
 });
 
 test("snapshotQuote normalizes line-leading markers before storage", () => {
-  const snap = snapshotQuote("第一行\n> 第二行带结构记号");
+  const snap = snapshotQuote("First line\n> second line with structural marker");
   assert.ok(snap.ok);
-  assert.ok(snap.ok && snap.text === "第一行\n第二行带结构记号");
+  assert.ok(snap.ok && snap.text === "First line\nsecond line with structural marker");
 });
 
-// ── 拼装（composeQuotedContent）与解析（parseQuotedContent）round-trip ──
+// ── Compose (composeQuotedContent) and parse (parseQuotedContent) round-trip ──
 
-const q1: CoachQuote = { id: 1, text: "第一段引文第一行\n第二行…" };
-const q2: CoachQuote = { id: 2, text: "另一段引文" };
+const q1: CoachQuote = { id: 1, text: "First quote, first line\nsecond line..." };
+const q2: CoachQuote = { id: 2, text: "Another quote" };
 
 test("composed content matches the research §3.4 shape exactly", () => {
-  const composed = composeQuotedContent({ quotes: [q1, q2], text: "帮我解释这句话为什么对。" });
+  const composed = composeQuotedContent({ quotes: [q1, q2], text: "Help me explain why this sentence is right." });
   assert.ok(composed !== null);
   const header = quoteHeader();
   assert.equal(
     composed,
     [
       header,
-      "> 第一段引文第一行",
-      "> 第二行…",
+      "> First quote, first line",
+      "> second line...",
       "",
       header,
-      "> 另一段引文",
+      "> Another quote",
       "",
-      "帮我解释这句话为什么对。",
+      "Help me explain why this sentence is right.",
     ].join("\n"),
   );
 });
 
-test("quote-only composition is forbidden and empty input yields null (拍板①)", () => {
+test("quote-only composition is forbidden and empty input yields null (decision 1)", () => {
   assert.equal(composeQuotedContent({ quotes: [q1], text: "   \n" }), null);
   assert.equal(composeQuotedContent({ quotes: [], text: "" }), null);
-  // 无引用时原样透出正文
-  assert.equal(composeQuotedContent({ quotes: [], text: " 只问一句 " }), "只问一句");
-  // quote 对象缺文本的不参与拼装
-  assert.equal(composeQuotedContent({ quotes: [{ id: 9, text: "" }], text: "正文" }), "正文");
+  // With no quotes, the body passes through as-is
+  assert.equal(composeQuotedContent({ quotes: [], text: " Just one question " }), "Just one question");
+  // Quote objects missing text are excluded from composition
+  assert.equal(composeQuotedContent({ quotes: [{ id: 9, text: "" }], text: "Body" }), "Body");
 });
 
 test("parse walks consecutive header chains at index 0 only", () => {
-  const parsed = parseQuotedContent(composeQuotedContent({ quotes: [q1, q2], text: "两个问题：其一？" })!);
-  assert.deepEqual(parsed.quotes, ["第一段引文第一行\n第二行…", "另一段引文"]);
-  assert.equal(parsed.text, "两个问题：其一？");
+  const parsed = parseQuotedContent(composeQuotedContent({ quotes: [q1, q2], text: "Two questions: first?" })!);
+  assert.deepEqual(parsed.quotes, ["First quote, first line\nsecond line...", "Another quote"]);
+  assert.equal(parsed.text, "Two questions: first?");
 });
 
 test("parse falls back to verbatim passthrough for legacy or edited content", () => {
-  assert.deepEqual(parseQuotedContent("普通历史消息"), { quotes: [], text: "普通历史消息" });
-  // 正文里的 header 不是开头链的一部分，保持原样
-  const midHeader = `开场白\n${quoteHeader()}\n> 被混进正文的假引用`;
+  assert.deepEqual(parseQuotedContent("Plain history message"), { quotes: [], text: "Plain history message" });
+  // A header inside the body is not part of the leading chain; keep it as-is
+  const midHeader = `Opening line\n${quoteHeader()}\n> Fake quote mixed into the body`;
   assert.deepEqual(parseQuotedContent(midHeader), { quotes: [], text: midHeader });
-  // 头后没有 blockquote 行＝不是我们的产出形状，整体保守回退
-  const orphan = `${quoteHeader()}\n随便什么`;
+  // No blockquote line after the header = not our output shape; conservatively fall back as a whole
+  const orphan = `${quoteHeader()}\nanything at all`;
   assert.deepEqual(parseQuotedContent(orphan), { quotes: [], text: orphan });
 });
 
 test("parse survives defensive normalization of line-leading markers in source quotes", () => {
-  const snap = snapshotQuote("回答要点\n> 原本带嵌套记号\n>**加粗开头也剥**");
+  const snap = snapshotQuote("Key points\n> originally had nested marker\n>**bold start also stripped**");
   assert.ok(snap.ok);
-  const composed = composeQuotedContent({ quotes: [{ id: 1, text: snap.text }], text: "复述一下" });
+  const composed = composeQuotedContent({ quotes: [{ id: 1, text: snap.text }], text: "Restate it" });
   const parsed = parseQuotedContent(composed!);
-  assert.deepEqual(parsed.quotes, ["回答要点\n原本带嵌套记号\n**加粗开头也剥**"]);
-  assert.equal(parsed.text, "复述一下");
+  assert.deepEqual(parsed.quotes, ["Key points\noriginally had nested marker\n**bold start also stripped**"]);
+  assert.equal(parsed.text, "Restate it");
 });
 
 test("multi-paragraph quotes keep their internal blank lines through round-trip", () => {
-  const composed = composeQuotedContent({ quotes: [{ id: 1, text: "上段\n\n下段" }], text: "问" });
+  const composed = composeQuotedContent({ quotes: [{ id: 1, text: "Upper paragraph\n\nlower paragraph" }], text: "Q" });
   const parsed = parseQuotedContent(composed!);
-  assert.deepEqual(parsed.quotes, ["上段\n\n下段"]);
-  assert.equal(parsed.text, "问");
+  assert.deepEqual(parsed.quotes, ["Upper paragraph\n\nlower paragraph"]);
+  assert.equal(parsed.text, "Q");
 });
 
-// ── 长度预算 ────────────────────────────────────────────────────────────
+// ── Length budget ────────────────────────────────────────────────────────────
 
 test("send budget accepts at-limit content and rejects beyond it", () => {
-  assert.equal(isWithinSendBudget("字".repeat(SEND_BUDGET_CHARS)), true);
-  assert.equal(isWithinSendBudget("字".repeat(SEND_BUDGET_CHARS + 1)), false);
+  assert.equal(isWithinSendBudget("x".repeat(SEND_BUDGET_CHARS)), true);
+  assert.equal(isWithinSendBudget("x".repeat(SEND_BUDGET_CHARS + 1)), false);
 });
 
 test("budget guard uses the composed string including serialized quotes", () => {
-  // 正文自身贴着预算，但拼装串加上引文段开销后越线
-  const bigBody = "正".repeat(SEND_BUDGET_CHARS - 12);
+  // Body alone sits right at the budget, but the composed string crosses it after adding quote-section overhead
+  const bigBody = "b".repeat(SEND_BUDGET_CHARS - 12);
   const composed = composeQuotedContent({ quotes: [q2], text: bigBody })!;
   assert.ok(composed.length > SEND_BUDGET_CHARS);
   assert.equal(isWithinSendBudget(composed), false);
 });
 
-// ── 划选判定（evaluateAssistantSelection）──────────────────────────────
+// ── Selection evaluation (evaluateAssistantSelection) ──────────────────────────────
 
 const doneArticle = fakeArticle({ "data-role": "assistant" });
 const streamingArticle = fakeArticle({ "data-role": "assistant", "data-streaming": "true" });
@@ -139,13 +139,13 @@ const streamingArticle = fakeArticle({ "data-role": "assistant", "data-streaming
 test("a completed assistant article with an uncollapsed non-empty selection qualifies", () => {
   const target = evaluateAssistantSelection({
     collapsed: false,
-    selectedText: " Coach 的结论 ",
+    selectedText: " Coach conclusion ",
     anchorArticle: doneArticle,
     focusArticle: doneArticle,
   });
   assert.ok(target);
   assert.ok(target!.article === doneArticle);
-  assert.equal(target!.text, "Coach 的结论");
+  assert.equal(target!.text, "Coach conclusion");
 });
 
 test("collapsed ranges, whitespace-only text, and cross-article selections never qualify", () => {
@@ -159,7 +159,7 @@ test("collapsed ranges, whitespace-only text, and cross-article selections never
   assert.equal(
     evaluateAssistantSelection({
       collapsed: false,
-      selectedText: "跨消息",
+      selectedText: "across messages",
       anchorArticle: doneArticle,
       focusArticle: another,
     }),
@@ -172,14 +172,14 @@ test("selections anchored in user messages are rejected by role and missing cont
   assert.equal(
     evaluateAssistantSelection({
       collapsed: false,
-      selectedText: "用户气泡",
+      selectedText: "user bubble",
       anchorArticle: userBubble,
       focusArticle: userBubble,
     }),
     null,
   );
   assert.equal(
-    evaluateAssistantSelection({ collapsed: false, selectedText: "面板空白处", anchorArticle: null, focusArticle: null }),
+    evaluateAssistantSelection({ collapsed: false, selectedText: "empty panel area", anchorArticle: null, focusArticle: null }),
     null,
   );
 });
@@ -188,7 +188,7 @@ test("streaming assistant messages are excluded from quoting", () => {
   assert.equal(
     evaluateAssistantSelection({
       collapsed: false,
-      selectedText: "正在生成的文字",
+      selectedText: "text being generated",
       anchorArticle: streamingArticle,
       focusArticle: streamingArticle,
     }),

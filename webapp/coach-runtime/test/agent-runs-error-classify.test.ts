@@ -21,13 +21,13 @@ saveProfile({
   credential: { type: "api_key", key: "error-classify-run-key" },
 });
 
-// 错误文案分层合同（点点 2026-10-06 拍板矩阵）：provider 原始错误文本经
-// turn.ts classifyCoachFailureCode 提取稳定 code，run.error 带码透传前端
-// （api.error.* 字典），不再把网络/额度/鉴权全部折叠成 turn_failed。
+// Layered error-copy contract (decision matrix approved by Diandian 2026-10-06): raw provider error text goes through
+// turn.ts classifyCoachFailureCode to extract a stable code; run.error passes the code through to the frontend
+// (api.error.* dictionary), instead of folding network/quota/auth errors all into turn_failed.
 
 async function runToFailure(ownerId: string, sessionId: number, streamFn: StreamFn) {
   await ensureSession(sessionId);
-  const created = createAgentRun(ownerId, "触发失败的一问", { sessionId, streamFn });
+  const created = createAgentRun(ownerId, "A question that triggers failure", { sessionId, streamFn });
   await waitForTask(created.run_ref);
   const failed = getAgentRun(ownerId, created.run_ref);
   assert.ok(failed, "run record should exist");

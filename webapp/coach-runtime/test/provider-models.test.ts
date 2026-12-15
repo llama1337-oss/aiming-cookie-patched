@@ -20,8 +20,8 @@ import {
 import { loadPiAi, loadPiProvidersAll } from "../src/pi-source.ts";
 import { SnapshotCredentialStore } from "../src/provider-auth.ts";
 
-// 仓库/源码不含真实中转站地址（构建期注入，见 provider-models.ts）；
-// 测试用占位地址验证注入链路，须在模块函数被调用前设好环境变量。
+// The repo/source does not contain the real relay address (injected at build time, see provider-models.ts);
+// tests use a placeholder address to verify the injection path; env vars must be set before module functions are called.
 const RELAY_BASE_URL = "http://127.0.0.1:3000/v1";
 process.env.AC_RELAY_BASE_URL = RELAY_BASE_URL;
 
@@ -38,7 +38,7 @@ test("catalog exposes the complete pinned Pi builtin provider/model catalog with
   const expected = all.builtinModels();
   const catalog = await listBuiltinProviderCatalog();
 
-  // Pi 内建目录完整透出（无产品过滤），注入的 aiming-cookie-relay 是唯一追加项。
+  // Pi built-in catalog is passed through in full (no product filtering); the injected aiming-cookie-relay is the only addition.
   assert.deepEqual(
     catalog.providers
       .map((provider) => provider.provider_id)
@@ -60,19 +60,19 @@ test("catalog exposes the complete pinned Pi builtin provider/model catalog with
 });
 
 test("aiming-cookie-relay injects as the recommended member tier with one locked model", async () => {
-  // WP-C（2026-09-19 契约冻结）：这条档从内测中转升级为账号订阅档——
-  // 显示名挂「（推荐）」，模型锁 deepseek-v4.1-flash（1.4.19 起，sub/boost 两令牌同款）。
+  // WP-C (2026-09-19 contract frozen): this tier was upgraded from the internal-beta relay to the account subscription tier —
+  // display name gets “(recommended)”, model locked to deepseek-v4.1-flash (since 1.4.19, same for both sub/boost tokens).
   const catalog = await listBuiltinProviderCatalog();
   const relay = catalog.providers.find((provider) => provider.provider_id === "aiming-cookie-relay");
   assert.ok(relay, "relay provider present in catalog");
-  assert.equal(relay.provider_name, "Aiming Cookie（推荐）");
+  assert.equal(relay.provider_name, "Aiming Cookie (recommended)");
   assert.equal(relay.base_url, RELAY_BASE_URL);
   assert.ok(relay.auth_modes.includes("api_key"), "stored JWT credential is an api_key credential");
 
   assert.deepEqual(relay.models.map((model) => model.model_id), ["deepseek-v4.1-flash"]);
 
-  // 方言继承：flash 与 Pi 内建 deepseek 的同名模型共享能力（contextWindow/reasoning），
-  // 缺失即 thinkingFormat 方言没带上（"说出声"复发根因）。
+  // Dialect inheritance: flash shares capabilities (contextWindow/reasoning) with Pi's built-in deepseek model of the same name;
+  // if missing, the thinkingFormat dialect was not carried over (root cause of the "thinking out loud" recurrence).
   const all = (await loadPiProvidersAll()) as {
     builtinModels: () => {
       getModel(provider: string, modelId: string): { contextWindow?: number; reasoning?: boolean } | undefined;
@@ -204,7 +204,7 @@ test("custom profiles without discovered limits resolve with the Pi default capa
     model_id: "manual-model-id",
   });
 
-  // 与 vendored Pi coding-agent 对自定义 provider 的默认能力对保持一致。
+  // Keep consistent with the vendored Pi coding-agent's default capability pair for custom providers.
   assert.equal(resolved.model.contextWindow, 128000);
   assert.equal(resolved.model.maxTokens, 16384);
 });
@@ -287,7 +287,7 @@ test("catalog projects dynamic Pi auth modes and labels without credential data"
   assert.equal(anthropic?.api_key_auth?.name, "Anthropic API key");
   assert.equal(anthropic?.oauth_auth?.name, "Anthropic (Claude Pro/Max)");
   assert.deepEqual(vertex?.auth_modes, ["api_key", "ambient"]);
-  // 0.83.0 起 Vertex 的 api_key 通道升级为可交互登录。
+  // Since 0.83.0, Vertex's api_key channel is upgraded to interactive login.
   assert.equal(vertex?.api_key_auth?.interactive, true);
   assert.ok(!JSON.stringify(catalog).includes(SECRET));
 });
@@ -301,8 +301,8 @@ test("generic type-tagged OAuth credential is injected into pinned Pi Models aut
       type: "oauth",
       access: SECRET,
       refresh: "refresh-secret",
-      // 0.83.0 起 Pi 在解析期会主动刷新剩余有效期 <5 分钟的 OAuth token；
-      // 夹具放远期有效期，避免测试触发真实刷新网络请求。
+      // Since 0.83.0, Pi proactively refreshes OAuth tokens with <5 minutes remaining validity at resolve time;
+      // the fixture uses a far-future expiry to avoid tests triggering real refresh network requests.
       expires: Date.now() + 30 * 60_000,
       accountId: "extra-field",
     },
@@ -464,7 +464,7 @@ test("explicit provider connection test aborts at the 30-second ceiling (using a
 
   assert.equal(status.status, "connection_failed");
   assert.equal(receivedSignal?.aborted, true);
-  // 超时语义不丢：固定超时文案必须保留（不被吞成通用失败文案）。
+  // Timeout semantics preserved: the fixed timeout message must be kept (not swallowed into the generic failure message).
   assert.equal(status.error?.message, "Provider connection test timed out");
   assert.ok(Date.now() - started < 500);
   assert.ok(!JSON.stringify(status).includes(SECRET));
@@ -521,9 +521,9 @@ test("expired OAuth profile status reports readiness state without refreshing or
 });
 
 test("custom profile capabilities resolve from the pi catalog by model_id, defaulting to reasoning", async () => {
-  // 目录命中：deepseek-v4-flash 在 vendored 目录里标 reasoning:true，并整体
-  // 继承方言与回传合同（thinkingFormat:"deepseek" + reasoning_content 回传）
-  // ——缺失正是"思考说出声"复发的根因（审计#24）。
+  // Catalog hit: deepseek-v4-flash is marked reasoning:true in the vendored catalog, and fully
+  // inherits the dialect and echo-back contract (thinkingFormat:"deepseek" + reasoning_content echo-back)
+  // — missing this is exactly the root cause of the "thinking out loud" recurrence (audit #24).
   const catalogHit = await resolveProviderModel({
     kind: "custom_openai_compatible",
     provider_id: "reasoning-catalog-provider",
@@ -541,7 +541,7 @@ test("custom profile capabilities resolve from the pi catalog by model_id, defau
     true,
   );
 
-  // 目录未收录：按"会思考"兜底（默认开，参数报错的降级重试留待真实案例）。
+  // Not in catalog: fallback to "thinks" (on by default; downgrade-retry on parameter errors deferred until real cases).
   const unknown = await resolveProviderModel({
     kind: "custom_openai_compatible",
     provider_id: "unknown-custom-provider",
@@ -552,7 +552,7 @@ test("custom profile capabilities resolve from the pi catalog by model_id, defau
   });
   assert.equal(unknown.model.reasoning, true);
 
-  // 目录命中但标注不会思考的模型维持 false（如 gpt-4o-mini 系）。
+  // Models in the catalog marked as non-thinking stay false (e.g. the gpt-4o-mini family).
   const catalogPlain = await resolveProviderModel({
     kind: "custom_openai_compatible",
     provider_id: "plain-catalog-provider",
@@ -565,9 +565,9 @@ test("custom profile capabilities resolve from the pi catalog by model_id, defau
 });
 
 test("catalog-miss custom models default to compat.supportsDeveloperRole:false (no role:developer to strict gateways)", async () => {
-  // 粉丝案例（0924 核实）：目录外模型（deepseek-flash）此前 reasoning:true 且不带
-  // compat → vendored pi 对非 OpenRouter 端点兜底 supportsDeveloperRole:true →
-  // 推理模型发 role:"developer" → DeepSeek 等严格网关 422 unknown variant 'developer'。
+  // Fan case (verified 0924): an off-catalog model (deepseek-flash) previously had reasoning:true without
+  // compat → vendored pi falls back to supportsDeveloperRole:true for non-OpenRouter endpoints →
+  // reasoning model sends role:"developer" → strict gateways like DeepSeek return 422 unknown variant 'developer'.
   const unknown = await resolveProviderModel({
     kind: "custom_openai_compatible",
     provider_id: "unknown-custom-provider",
@@ -580,8 +580,8 @@ test("catalog-miss custom models default to compat.supportsDeveloperRole:false (
   const compat = (unknown.model as { compat?: Record<string, unknown> }).compat;
   assert.equal(compat?.supportsDeveloperRole, false);
 
-  // 目录命中仍整体继承目录 compat（deepseek-v4-flash 目录自带
-  // supportsDeveloperRole:false 与 thinkingFormat），不被兜底覆盖或收窄。
+  // Catalog hits still fully inherit catalog compat (deepseek-v4-flash catalog ships with
+  // supportsDeveloperRole:false and thinkingFormat), not overridden or narrowed by the fallback.
   const catalogHit = await resolveProviderModel({
     kind: "custom_openai_compatible",
     provider_id: "reasoning-catalog-provider",
@@ -663,9 +663,9 @@ for (const [httpStatus, expectedStatus] of [
 
     assert.equal(status.ok, false);
     assert.equal(status.status, expectedStatus);
-    // code 语义保持现状：状态分类只改 status 与 message。
+    // code semantics unchanged: status classification only changes status and message.
     assert.equal(status.error?.code, "connection_failed");
-    // 底层错误文本带出（经脱敏：key 换 [REDACTED]，非密文本保留）。
+    // Underlying error text is surfaced (redacted: key replaced with [REDACTED], non-secret text kept).
     assert.ok(status.error?.message.includes(httpStatus));
     assert.ok(status.error?.message.includes("Authentication Fails"));
     assert.ok(!JSON.stringify(status).includes(SECRET));
@@ -760,8 +760,8 @@ test("model-less probe maps HTTP 401/403 to needs_reauth and 404 to model_unavai
   }
 });
 
-// 1003 修复：发现端点的 reasoning 元数据投影——前端力度菜单显隐依赖它，
-// 与 resolveCustomProfile 的运行时目录查询同源（命中继承、未命中默认 true）。
+// 1003 fix: reasoning metadata projection for the discovery endpoint — frontend effort menu visibility depends on it,
+// same source as resolveCustomProfile's runtime catalog lookup (hit inherits, miss defaults to true).
 test("projectCustomModelReasoning inherits catalog reasoning and defaults unknown ids to reasoning", async () => {
   const all = (await loadPiProvidersAll()) as {
     builtinModels: () => { getModels(): Array<{ id: string; reasoning?: boolean }> };
@@ -779,10 +779,10 @@ test("projectCustomModelReasoning inherits catalog reasoning and defaults unknow
 
   if (reasoningHit) assert.equal(models.find((m) => m.model_id === reasoningHit.id)?.reasoning, true);
   if (plainHit) assert.equal(models.find((m) => m.model_id === plainHit.id)?.reasoning, false);
-  // 目录未收录默认"会思考"，与 resolveCustomProfile 的运行时兜底一字不差。
+  // Not in catalog defaults to "thinks", identical to resolveCustomProfile's runtime fallback.
   assert.equal(models.find((m) => m.model_id === unknownId)?.reasoning, true);
-  // 档位表：命中→pi 真支持档 ∩ UI 白名单（可为空——kimi-k3 类只留 max 的
-  // 模型，UI 只出「默认」不谎称可关）；未命中→全五档（clamp 运行时兜底）。
+  // Level table: hit → pi's truly supported levels ∩ UI allowlist (may be empty — for kimi-k3-like models that only keep max,
+  // the UI shows only “Default” and does not falsely claim it can be turned off); miss → all five levels (clamp as runtime fallback).
   const whitelist = ["minimal", "low", "medium", "high", "off"];
   const hitEfforts = reasoningHit ? models.find((m) => m.model_id === reasoningHit.id)?.reasoning_efforts : undefined;
   if (hitEfforts) {
@@ -791,9 +791,9 @@ test("projectCustomModelReasoning inherits catalog reasoning and defaults unknow
   assert.deepEqual(models.find((m) => m.model_id === unknownId)?.reasoning_efforts, whitelist);
 });
 
-// UI 档位表的同源锁：supportedUiEffortLevels 语义复制 pi
-// getSupportedThinkingLevels（同步函数不能走异步 loadPiAi），这里逐模型对账
-// vendored pi 真函数——pi 侧实现一变，本测试即挂，杜绝勾选档≠运行档。
+// Same-source lock for the UI level table: supportedUiEffortLevels semantically copies pi's
+// getSupportedThinkingLevels (sync function cannot use async loadPiAi); here we reconcile per model against
+// the real vendored pi function — if pi's implementation changes, this test fails, preventing checked level ≠ runtime level.
 test("catalog reasoning_efforts stay in lockstep with pi getSupportedThinkingLevels", async () => {
   const ai = (await loadPiAi()) as {
     getSupportedThinkingLevels: (model: unknown) => string[];
@@ -802,22 +802,22 @@ test("catalog reasoning_efforts stay in lockstep with pi getSupportedThinkingLev
   const all = (await loadPiProvidersAll()) as {
     builtinModels: (options?: { credentials?: unknown }) => { getModels(): Array<{ id: string; provider: string }> };
   };
-  // 对照表必须与目录同参构建（带 credentials）：OAuth 类 provider 两种调用的
-  // 模型 variant 不同，裸调用会产生假分歧（kimi-k3 实测）。
+  // The reference table must be built with the same params as the catalog (with credentials): for OAuth providers the two calls'
+  // model variants differ, and a bare call produces false divergence (observed with kimi-k3).
   const credentials = new SnapshotCredentialStore("__catalog__");
   const raw = all.builtinModels({ credentials }).getModels();
   const whitelist = ["minimal", "low", "medium", "high", "off"];
   let checked = 0;
   for (const provider of catalog.providers) {
     for (const model of provider.models) {
-      // 同名模型挂多 provider 下 variant 各异（如 gpt-5.1 的 openai/azure 条目
-      // thinkingLevelMap 不同），必须 provider+id 双字段匹配。
+      // The same model name under multiple providers has different variants (e.g. gpt-5.1's openai/azure entries
+      // have different thinkingLevelMap), so must match on both provider+id.
       const hit = raw.find((candidate) => candidate.id === model.model_id && candidate.provider === provider.provider_id);
       if (!hit) continue;
       checked += 1;
       const expected = new Set(ai.getSupportedThinkingLevels(hit));
       const efforts = model.reasoning_efforts;
-      // 可为空：五档全 null 只留 max（白名单外）的模型，UI 只出「默认」。
+      // May be empty: for models with all five levels null and only max (outside allowlist), the UI shows only “Default”.
       assert.ok(Array.isArray(efforts), `${model.model_id}: efforts missing`);
       for (const level of efforts) {
         assert.ok(expected.has(level), `${model.model_id}: UI exposes ${level} but pi does not support it`);

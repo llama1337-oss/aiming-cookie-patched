@@ -5,9 +5,9 @@ import { test } from "node:test";
 
 import { DICTIONARIES, type Locale } from "../lib/i18n/core";
 
-// 调用记录（用户中心新卡 + sidecar 新端点）的源码断言，与
-// tests/coach-send-poll-resilience.test.ts 同款风格：锁接线与顺序，
-// 行为断言在 lib/member-usage.test.ts 与 coach-runtime 侧。
+// Source assertions for usage records (new user-center card + new sidecar endpoint), in the same style as
+// tests/coach-send-poll-resilience.test.ts: lock wiring and ordering;
+// behavior assertions live in lib/member-usage.test.ts and on the coach-runtime side.
 const root = path.resolve(import.meta.dirname, "..");
 
 async function source(relativePath: string): Promise<string> {
@@ -31,15 +31,15 @@ test("api client exposes getCoachUsageRecords hitting /v1/usage/records", async 
   const api = await source("lib/api.ts");
   assert.match(api, /export async function getCoachUsageRecords\(/);
   assert.match(api, /`\/v1\/usage\/records\$\{query \? `\?\$\{query\}` : ""\}`/);
-  // limit 走 query 参数（服务端 clamp [1,200]）。
+  // limit goes via a query param (server clamps to [1,200]).
   assert.match(api, /params\.set\("limit"/);
-  // 非 ok 抛 apiError（与其它 sidecar 端点同一错误口径）。
+  // Non-ok throws apiError (same error convention as other sidecar endpoints).
   const fnChunk = api.slice(
     api.indexOf("export async function getCoachUsageRecords("),
     api.indexOf("export async function getCoachSession("),
   );
   assert.match(fnChunk, /if \(!res\.ok\) throw await apiError\(res\);/);
-  // 契约类型是文件内局部类型（未进后端 OpenAPI 前的先例口径）。
+  // Contract types are file-local (precedent convention before entering the backend OpenAPI).
   assert.match(api, /export interface CoachUsageRecordsResponse/);
   assert.match(api, /export interface CoachUsageRecord /);
 });
@@ -50,8 +50,8 @@ test("MemberCenter renders the usage card between the booster card and the accou
   const accountAt = center.indexOf('className="task3-member-account-card"');
   assert.ok(boosterAt !== -1, "booster card must exist");
   assert.ok(accountAt !== -1, "account card must exist");
-  // 两处渲染：未订阅分支（未订阅卡之后）与会员分支（加油包卡之后、账户卡之前）——
-  // 0928 真机实测点点当前账号即未订阅态，只放会员分支会整卡不可见。
+  // Rendered in two places: the unsubscribed branch (after the unsubscribed card) and the member branch (after the top-up pack card, before the account card) —
+  // 0928 real-device test: the current account is in the unsubscribed state, so rendering only in the member branch would hide the whole card.
   const occurrences = center.split("<MemberUsageCard />").length - 1;
   assert.equal(occurrences, 2, "usage card must render in both logged-in branches");
   const unsubscribedAt = center.indexOf("MEMBER_COPY.notSubscribedCenterBody");
@@ -59,7 +59,7 @@ test("MemberCenter renders the usage card between the booster card and the accou
   const memberBranchAt = center.indexOf(") : me ? (");
   const secondUsageAt = center.indexOf("<MemberUsageCard />", memberBranchAt);
   assert.ok(unsubscribedAt !== -1 && firstUsageAt > unsubscribedAt, "unsubscribed branch must render the usage card after the upsell card");
-  // 线框顺序（会员分支）：加油包卡 → 调用记录卡 → 账户卡。
+  // Wireframe order (member branch): top-up pack card → usage records card → account card.
   assert.ok(secondUsageAt !== -1, "member branch must render the usage card");
   assert.ok(boosterAt < secondUsageAt, "member branch: usage card must come after the booster card");
   assert.ok(secondUsageAt < accountAt, "member branch: usage card must come before the account card");
@@ -69,14 +69,14 @@ test("usage card fetches on mount with an AbortController and fails soft", async
   const center = await source("components/task3/MemberCenter.tsx");
   assert.match(center, /getCoachUsageRecords\(\{ limit: 50, signal: controller\.signal \}\)/);
   assert.match(center, /return \(\) => controller\.abort\(\);/);
-  // 取数失败整卡不渲染（浏览器 mock 环境没有 sidecar，不显示报错）。
+  // If fetching fails the whole card is not rendered (browser mock env has no sidecar; no error shown).
   assert.match(center, /if \(!data\) return null;/);
-  // 默认前 5 条 + 「查看更多」展开。
+  // Show first 5 entries by default + “Show more” to expand.
   assert.match(center, /const USAGE_VISIBLE_ROWS = 5;/);
   assert.match(center, /data\.records\.slice\(0, USAGE_VISIBLE_ROWS\)/);
   assert.match(center, /member\.center\.usage\.more/);
   assert.match(center, /member\.center\.usage\.less/);
-  // 空态文案（records 为空仍渲染卡片）。
+  // Empty-state copy (card still renders when records is empty).
   assert.match(center, /member\.center\.usage\.empty/);
 });
 
@@ -85,12 +85,12 @@ test("usage card styles live in task3.css and use CSS variables only (no hard-co
   assert.match(css, /\.task3-member-usage-card \{/);
   assert.match(css, /\.task3-member-usage-chip \{/);
   assert.match(css, /\.task3-member-usage-row \{/);
-  // 该区块不得写死色值（暗浅两色主题只靠变量）。
+  // This block must not hard-code color values (dark/light themes rely only on variables).
   const blockStart = css.indexOf(".task3-member-usage-card {");
   const block = css.slice(blockStart, css.length);
-  assert.doesNotMatch(block, /#[0-9a-fA-F]{3,6}\b/, "调用记录样式区块不得写死 hex 色值");
-  assert.doesNotMatch(block, /rgb\(|hsl\(/, "调用记录样式区块不得写死 rgb/hsl 色值");
-  // 时间列固定宽 + tabular-nums（线框：各行数字对齐）。
+  assert.doesNotMatch(block, /#[0-9a-fA-F]{3,6}\b/, "Usage records style block must not hard-code hex colors");
+  assert.doesNotMatch(block, /rgb\(|hsl\(/, "Usage records style block must not hard-code rgb/hsl colors");
+  // Time column has fixed width + tabular-nums (wireframe: numbers align across rows).
   assert.match(block, /\.task3-member-usage-time \{[\s\S]*?font-variant-numeric: tabular-nums;/);
 });
 
@@ -99,7 +99,7 @@ test("usage keys exist in both dictionaries (zh-CN source and en-US)", () => {
     for (const key of USAGE_KEYS) {
       assert.ok(
         Object.prototype.hasOwnProperty.call(DICTIONARIES[locale], key),
-        `${locale} 缺少 ${key}`,
+        `${locale} is missing ${key}`,
       );
     }
   }
@@ -111,12 +111,12 @@ test("usage keys interpolate their placeholders in both locales", async () => {
     assert.doesNotMatch(
       translate(locale, "member.center.usage.monthCount", { count: 12, month: 9 }),
       /\{(?:count|month)\}/,
-      `${locale} monthCount 未替换占位符`,
+      `${locale} monthCount has unreplaced placeholders`,
     );
     assert.doesNotMatch(
       translate(locale, "member.center.usage.rowTokens", { input: "1,683", output: 2, cache: "8,192" }),
       /\{(?:input|output|cache)\}/,
-      `${locale} rowTokens 未替换占位符`,
+      `${locale} rowTokens has unreplaced placeholders`,
     );
   }
 });

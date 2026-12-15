@@ -44,7 +44,7 @@ test("P2 row renders at the video bottom from mapped buttons only and hides whil
   assert.match(video, /aria-pressed=\{active\}/);
   const css = await source("components/task5/task5.module.css");
   assert.match(css, /\.signalRow\s*\{[^}]*overflow-x:\s*auto;/s);
-  assert.doesNotMatch(video, /aggregate|分组|归类按/);
+  assert.doesNotMatch(video, /aggregate|Grouped|Categorize by/);
 });
 
 test("P2 loop state machine: press loops from start, re-press exits, drag and pause bail out", async () => {
@@ -78,7 +78,7 @@ test("P2 loop visuals: band sits between progress and markers with handles, alwa
 
   const css = await source("components/task5/task5.module.css");
   const bandStart = css.indexOf(".timelineBandLayer");
-  const bandEnd = css.indexOf("/* ── P1 事件上轴");
+  const bandEnd = css.indexOf("/* ── P1 events on axis");
   const band = css.slice(bandStart, bandEnd);
   assert.match(band, /\.timelineBand\s*\{[^}]*background:\s*color-mix\(in srgb, var\(--event-peak\) 22%, transparent\);/s);
   assert.match(band, /\.timelineBandLayer\s*\{[^}]*pointer-events:\s*none;/s);

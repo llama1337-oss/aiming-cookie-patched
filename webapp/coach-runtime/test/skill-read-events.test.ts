@@ -45,7 +45,7 @@ function streamFnWithToolCalls(rounds: Array<Array<Record<string, unknown>>>): S
     if (roundIndex < rounds.length) {
       return streamAssistant(rounds[roundIndex], "toolUse");
     }
-    return streamAssistant([{ type: "text", text: "讲完了。" }], "stop");
+    return streamAssistant([{ type: "text", text: "Done." }], "stop");
   };
 }
 
@@ -59,7 +59,7 @@ test("reading a SKILL.md emits exactly one deduped skill tool event per run", as
   writeFileSync(join(analysisDir, "overview.json"), "{}", "utf8");
 
   const response = await runCoachTurn(
-    turnRequest("skill-read-turn-1", "coach-thread:301", "带我系统训练一下"),
+    turnRequest("skill-read-turn-1", "coach-thread:301", "Walk me through a systematic training plan"),
     {
       streamFn: streamFnWithToolCalls([
         [
@@ -67,7 +67,7 @@ test("reading a SKILL.md emits exactly one deduped skill tool event per run", as
           { type: "toolCall", id: "read-ov", name: "read", arguments: { path: "analyses/3/overview.json" } },
         ],
         [
-          // Second read of the same skill（正斜杠写法，验证分隔符兼容）不再重复计事件。
+          // Second read of the same skill (forward-slash form, verifies separator compatibility) no longer counts a duplicate event.
           { type: "toolCall", id: "read-skill-2", name: "read", arguments: { path: join(skillDir, "SKILL.md").split("\\").join("/") } },
         ],
       ]),

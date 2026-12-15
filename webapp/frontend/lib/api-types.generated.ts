@@ -82,10 +82,10 @@ export interface paths {
         };
         /**
          * Get Coach Intro Context
-         * @description 开场分析用的本地数据摘要：尽力而为，绝不因缺数据报错。
+         * @description Local data summary for the Intro Session: best effort, never errors on missing data.
          *
-         *     只读现有 store 的公开投影（kovaak_run_store.summaries）；任何读取/字段
-         *     异常都退化为缺省值，不做重计算、不引入新依赖。
+         *     Reads only the public projection of the existing store (kovaak_run_store.summaries); any read/field
+         *     error degrades to defaults, with no recomputation and no new dependencies.
          */
         get: operations["get_coach_intro_context_api_coach_intro_context_get"];
         put?: never;
@@ -356,9 +356,9 @@ export interface paths {
         post?: never;
         /**
          * Delete Kovaak Run By Id
-         * @description 删除整个 run（级联语义，[ac P0-5 2026-10-11] 点点拍板）：done/failed 的
-         *     关联分析记录+工作区+孤立工作区级联删除，证据文件走证据墓碑，source_key
-         *     写抑制清单防止随源 CSV 重新导入。仍有进行中分析的 run 拒绝（等完成或失败）。
+         * @description Delete an entire run (cascade semantics, [ac P0-5 2026-10-11] decided by Diandian): for done/failed,
+         *     associated analysis records + workspaces + orphaned workspaces are cascade-deleted, evidence files go through evidence tombstones, and source_key
+         *     is written to a suppression list to prevent re-import from the source CSV. Runs with in-progress analysis are rejected (wait for done or failed).
          */
         delete: operations["delete_kovaak_run_by_id_api_kovaak_runs__run_id__delete"];
         options?: never;
@@ -412,10 +412,10 @@ export interface paths {
         };
         /**
          * Get Kovaak Run Scenario Evidence
-         * @description [2026-10-04] Coach 判断制第一段：分类证据包（只读，不入队不开跑）。
+         * @description [2026-10-04] Coach judgment system, stage one: classification evidence pack (read-only, not queued or run).
          *
-         *     返回场景名字线索、冻结旁车遥测操作特征、Stats/Raw 挑战形状粗分类与
-         *     字段图例（自描述数据）。run 不存在 404；源文件不可用 409。
+         *     Returns scenario name cues, frozen sidecar telemetry operation features, coarse Stats/Raw challenge shape classification, and
+         *     field legend (self-describing data). Missing run -> 404; source file unavailable -> 409.
          */
         get: operations["get_kovaak_run_scenario_evidence_api_kovaak_runs__run_id__scenario_evidence_get"];
         put?: never;
@@ -519,7 +519,7 @@ export interface paths {
         };
         /**
          * List Sessions
-         * @description 当前用户的分析列表(新→旧)。不返回完整 result。
+         * @description Current user's analysis list (newest first). Does not return the full result.
          */
         get: operations["list_sessions_api_sessions_get"];
         put?: never;
@@ -539,7 +539,7 @@ export interface paths {
         };
         /**
          * Get Session
-         * @description 查询分析状态/结果(queued / running / done / failed)。
+         * @description Query analysis status/result (queued / running / done / failed).
          */
         get: operations["get_session_api_sessions__session_id__get"];
         put?: never;
@@ -625,7 +625,7 @@ export interface paths {
         put?: never;
         /**
          * Retry Session
-         * @description 将 failed session 通过共享产品命令处理器重新入队。
+         * @description Re-queue a failed session through the shared product command handler.
          */
         post: operations["retry_session_api_sessions__session_id__retry_post"];
         delete?: never;
@@ -643,9 +643,9 @@ export interface paths {
         };
         /**
          * Get Session Timeline
-         * @description 返回视频时间轴事件 markers。
+         * @description Returns video timeline event markers.
          *
-         *     数据源: analysis_result_to_coach_report 后的 timeline + diagnosis.meta。
+         *     Data source: timeline + diagnosis.meta after analysis_result_to_coach_report.
          */
         get: operations["get_session_timeline_api_sessions__session_id__timeline_get"];
         put?: never;
@@ -665,10 +665,10 @@ export interface paths {
         };
         /**
          * Get Session Video
-         * @description 流式返回 session 关联的视频文件(给 coach 页 <video src>)。
+         * @description Streams the video file associated with the session (for the coach page <video src>).
          *
-         *     路径从 sessions.video_path 取。worker 分析完后**不再删视频**(见
-         *     worker.process_one 注释),所以 coach 页能播。文件不存在 → 404。
+         *     Path is taken from sessions.video_path. The worker **no longer deletes the video** after analysis (see
+         *     the worker.process_one comment), so the coach page can play it. File missing -> 404.
          */
         get: operations["get_session_video_api_sessions__session_id__video_get"];
         put?: never;
@@ -705,15 +705,15 @@ export interface paths {
         };
         /**
          * Get Analysis Cleanup Settings
-         * @description [ac P0-5 2026-10-11] 分析产物总量上限清理：设置 + 最近一次留痕。
+         * @description [ac P0-5 2026-10-11] Total-size cap cleanup for analysis artifacts: settings + most recent audit trail.
          *
-         *     明示留痕合同：自动清理不静默——设置里可见可关，last_run 快照回答「上次
-         *     自动删了哪些、释放多少」。
+         *     Explicit audit-trail contract: auto cleanup is never silent; it is visible and can be disabled in settings, and the last_run snapshot answers “what was
+         *     auto-deleted last time and how much was freed”.
          */
         get: operations["get_analysis_cleanup_settings_api_storage_analysis_cleanup_get"];
         /**
          * Save Analysis Cleanup Settings
-         * @description 保存清理设置并立即对账一次（调低上限即刻生效，不等下次启动/完成）。
+         * @description Save cleanup settings and reconcile immediately (lowering the cap takes effect at once, without waiting for next startup/completion).
          */
         put: operations["save_analysis_cleanup_settings_api_storage_analysis_cleanup_put"];
         post?: never;
@@ -768,8 +768,8 @@ export interface paths {
         put?: never;
         /**
          * Reveal Storage Item
-         * @description 「打开文件位置」：输入条目 id/kind，后端解析本地路径并调起
-         *     explorer /select。文件路径绝不下发前端（path-free 合同）。
+         * @description “Open file location”: takes an entry id/kind; the backend resolves the local path and launches
+         *     explorer /select. File paths are never sent to the frontend (path-free contract).
          */
         post: operations["reveal_storage_item_api_storage_reveal_post"];
         delete?: never;
@@ -821,12 +821,12 @@ export interface paths {
         };
         /**
          * Get User Profile
-         * @description Intro Session 用户档案；无文件时返回全空默认值，不 404。
+         * @description Intro Session user profile; returns all-empty defaults when no file exists, never 404.
          */
         get: operations["get_user_profile_api_user_profile_get"];
         /**
          * Update User Profile
-         * @description partial 更新白名单字段，校验后原子写，返回完整档案。
+         * @description Partial update of whitelisted fields; validates, writes atomically, and returns the full profile.
          */
         put: operations["update_user_profile_api_user_profile_put"];
         post?: never;
@@ -876,11 +876,11 @@ export interface components {
     schemas: {
         /**
          * AnalysisCleanupSettingsResponse
-         * @description 分析产物总量上限清理设置 + 最近一次自动清理留痕（GET/PUT 响应）。
+         * @description Total-size cap cleanup settings for analysis artifacts + most recent auto-cleanup audit trail (GET/PUT response).
          *
-         *     last_run 为 analysis_cleanup_run.v1 快照（removed 明细含 session_id/orphan/
-         *     bytes）；null = 从未触发。current_bytes 不在本响应（前端与 /api/storage 同
-         *     页读取 analysis_artifacts_bytes，不做重复全量扫描）。
+         *     last_run is an analysis_cleanup_run.v1 snapshot (removed details include session_id/orphan/
+         *     bytes); null = never triggered. current_bytes is not in this response (the frontend reads analysis_artifacts_bytes from /api/storage on the same
+         *     page, avoiding a duplicate full scan).
          */
         AnalysisCleanupSettingsResponse: {
             /** Enabled */
@@ -899,7 +899,7 @@ export interface components {
         };
         /**
          * AnalysisCleanupSettingsUpdate
-         * @description [ac P0-5 2026-10-11] 分析产物总量上限清理设置（PUT 请求体）。
+         * @description [ac P0-5 2026-10-11] Total-size cap cleanup settings for analysis artifacts (PUT request body).
          */
         AnalysisCleanupSettingsUpdate: {
             /** Enabled */
@@ -2211,7 +2211,7 @@ export interface components {
         };
         /**
          * StorageRevealRequest
-         * @description 打开文件位置请求：前端只发条目 id/kind，绝不携带或回显本地路径。
+         * @description Open-file-location request: the frontend sends only the entry id/kind and never carries or echoes a local path.
          */
         StorageRevealRequest: {
             /** Item Ref */

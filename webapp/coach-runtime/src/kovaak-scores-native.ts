@@ -38,8 +38,8 @@ export type NativeScoreResult = {
 
 const _dirname = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(_dirname, "..", "..", "..");
-// 打包后 import.meta 落在 bun 虚拟文件系统里，resource root 必须走环境变量
-// （与 knowledge-registry.ts 同一惯例；lib.rs spawn 时注入）。
+// After bundling, import.meta lives in the bun virtual filesystem, so the resource root must come from an environment variable
+// (same convention as knowledge-registry.ts; injected by lib.rs at spawn).
 const RESOURCE_ROOT = process.env.AIMING_COOKIE_RESOURCE_ROOT?.trim();
 const CATALOG_PATH = RESOURCE_ROOT
   ? resolve(RESOURCE_ROOT, "knowledge", "benchmarks", "viscose-s2.v1.json")
@@ -249,7 +249,7 @@ function buildScoreSummary(
         score: scenario.score,
         item_rank: scenario.scenario_rank,
         item_rank_name: catalog.rank_names[scenario.scenario_rank],
-        // 升到各档（rank 1..9）所需的分数线，与 score 同一显示口径。
+        // Score thresholds required to reach each tier (rank 1..9), using the same display convention as score.
         rank_maxes: scenario.rank_maxes,
         completed: scenario.score > 0,
       });

@@ -65,7 +65,7 @@
   border-color: var(--error);
 }
 
-/* Steam ID 输入与「读取成绩」同一行（线框形态）：输入弹性占满，按钮行尾。 */
+/* Steam ID input on the same row as “Load scores” (outline style): input flexes to fill, button at row end. */
 .kovaak-connect-row {
   display: flex;
   align-items: center;
@@ -81,7 +81,7 @@
   flex: none;
 }
 
-/* 目录卡：提示小字与「保存并启用」同行（按钮行尾，不独占整行）。 */
+/* Directory card: hint text on the same row as “Save and enable” (button at row end, not on its own row). */
 .kovaak-directories-footer {
   display: flex;
   align-items: center;
@@ -321,8 +321,8 @@
   gap: var(--space-3);
 }
 
-/* 0912 点点拍板：settings 的卡片壳由外层 Panel 承载，
-   kovaak-module 不再画第二层卡（S2 训练成绩卡套卡问题）。 */
+/* 0912 decision by Diandian: the settings card shell is provided by the outer Panel;
+   kovaak-module no longer draws a second card layer (S2 training score card-in-card issue). */
 .kovaak-panel[data-context="settings"] .kovaak-module {
   border: 0;
   background: transparent;
@@ -496,8 +496,8 @@
   flex: none;
 }
 
-/* 设置页「左标签右值」一行式目录条目（布局由 task6-form-row 提供）：
-   只读状态是纯文本行，不再用输入框/徽标壳。 */
+/* Settings page “label left, value right” single-row directory entry (layout from task6-form-row):
+   read-only state is a plain text row, no longer wrapped in an input/badge shell. */
 .kovaak-directory-entry .kovaak-directory-entry-info {
   display: flex;
   flex: 1;
@@ -517,8 +517,8 @@
   flex: none;
 }
 
-/* Responsive — panel-width driven: 窄面板（960 窗口的设置页 / onboarding）堆叠为单列，
-   行内保持 名称/分数/档位 三段，Coach 行操作收为整行次级按钮 */
+/* Responsive — panel-width driven: narrow panels (settings page / onboarding at 960 window) stack into one column,
+   rows keep the three parts name/score/tier, Coach row actions collapse into a full-width secondary button */
 
 @container kovaak (max-width: 800px) {
   .kovaak-scores-layout {

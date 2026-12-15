@@ -46,8 +46,8 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     applyThemeToDocument(resolveTheme(stored, systemTheme));
     const onChange = (event: MediaQueryListEvent) => {
       const nextSystemTheme: ThemeMode = event.matches ? "dark" : "light";
-      // WebView2 在窗口/视图操作期间会重评估媒体查询并发出值未变的假 change
-      // 事件：值没变就不重写令牌，防发送交接期整窗闪暗（0911 审计 §12.3）。
+      // WebView2 re-evaluates media queries during window/view operations and fires spurious change
+      // events with unchanged values: skip rewriting tokens when the value is unchanged, to prevent the whole window flashing dark during send handoff (0911 audit §12.3).
       if (nextSystemTheme === systemThemeRef.current) return;
       systemThemeRef.current = nextSystemTheme;
       if (preferenceRef.current === "system") {

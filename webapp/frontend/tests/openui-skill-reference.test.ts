@@ -25,48 +25,48 @@ async function readSkill(): Promise<string> {
 function generatedBlock(skill: string): string {
   const start = skill.indexOf(OPENUI_SKILL_REFERENCE_BEGIN);
   const end = skill.indexOf(OPENUI_SKILL_REFERENCE_END);
-  assert.ok(start >= 0, "data-visuals/SKILL.md 缺少生成块开始标记");
-  assert.ok(end > start, "data-visuals/SKILL.md 缺少生成块结束标记");
+  assert.ok(start >= 0, "data-visuals/SKILL.md is missing the generated-block start marker");
+  assert.ok(end > start, "data-visuals/SKILL.md is missing the generated-block end marker");
   return skill.slice(start, end + OPENUI_SKILL_REFERENCE_END.length);
 }
 
-test("data-visuals SKILL.md 的组件参考块与受限 library 生成结果逐字一致", async () => {
+test("data-visuals SKILL.md component reference block matches the restricted library generated output verbatim", async () => {
   const skill = await readSkill();
   assert.equal(generatedBlock(skill), renderOpenUISkillReference(coachOpenUILibrary));
 });
 
-test("参考块覆盖白名单全部组件，签名直接来自 library schema", async () => {
+test("reference block covers every allowlisted component, with signatures taken directly from the library schema", async () => {
   const skill = await readSkill();
   const block = generatedBlock(skill);
   const spec = coachOpenUILibrary.toSpec();
 
   for (const banned of OPENUI_BLOCKLIST) {
-    assert.equal(spec.components[banned], undefined, `禁入组件 ${banned} 不得出现在 schema`);
-    assert.ok(!block.includes(banned), `禁入组件 ${banned} 不得出现在 SKILL.md 指南`);
+    assert.equal(spec.components[banned], undefined, `Banned component ${banned} must not appear in the schema`);
+    assert.ok(!block.includes(banned), `Banned component ${banned} must not appear in the SKILL.md guide`);
   }
   for (const [name, component] of Object.entries(spec.components)) {
     const signature = restrictOpenUIPromptSignature(component.signature);
     assert.ok(
       block.includes(`\`${signature}\``),
-      `${name} 的生成签名没有出现在 SKILL.md：${signature}`,
+      `Generated signature for ${name} does not appear in SKILL.md: ${signature}`,
     );
   }
 });
 
-test("模型指南不包含未开放的通用动作或工具", async () => {
+test("model guide contains no unexposed generic actions or tools", async () => {
   const skill = await readSkill();
   for (const token of OPENUI_UNSUPPORTED_PROMPT_TOKENS) {
     assert.ok(
       !skill.includes(token),
-      `data-visuals/SKILL.md 不应出现未开放的动作/工具标记：${token}`,
+      `data-visuals/SKILL.md should not contain unexposed action/tool markers: ${token}`,
     );
   }
 });
 
-test("参考块示例是带 root 的完整程序，并按运行时 schema 解析通过", async () => {
+test("reference block example is a complete program with root and parses against the runtime schema", async () => {
   const skill = await readSkill();
   const match = generatedBlock(skill).match(/```openui-lang\n([\s\S]*?)\n```/);
-  assert.ok(match, "参考块必须包含一个 openui-lang 示例");
+  assert.ok(match, "Reference block must contain an openui-lang example");
   const source = match[1]!;
   assert.equal(source.split("\n")[0], `root = ${coachOpenUILibrary.root}([card, actions])`);
 
@@ -74,6 +74,6 @@ test("参考块示例是带 root 的完整程序，并按运行时 schema 解析
     coachOpenUILibrary.toJSONSchema(),
     coachOpenUILibrary.root,
   ).set(source, true);
-  assert.ok(parsed?.root, "示例必须解析出 root");
-  assert.deepEqual(parsed?.meta.errors ?? [], [], "示例不应产生解析错误");
+  assert.ok(parsed?.root, "Example must parse to a root");
+  assert.deepEqual(parsed?.meta.errors ?? [], [], "Example should produce no parse errors");
 });

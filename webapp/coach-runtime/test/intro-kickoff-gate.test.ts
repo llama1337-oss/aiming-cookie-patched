@@ -1,9 +1,9 @@
 /**
- * 开场分析 Provider 可用性闸门 + 自愈（PRD §6.1.1）。
+ * Intro Session provider availability gate + self-healing (PRD §6.1.1).
  *
- * 单测聚焦 sidecar 行为：当前档凭据此刻解析不出来时不创建 kickoff run
- * （run_ref=null、provider_ready=false），只在会话真正有可见消息后才不再补发。
- * 单独一个 DATA_ROOT：flag 是「一生一次」，必须从未置位状态起步。
+ * Unit tests focus on sidecar behavior: when the current profile's credentials cannot be resolved right now, no kickoff run is created
+ * (run_ref=null, provider_ready=false); re-dispatch stops only once the session actually has a visible message.
+ * Uses a dedicated DATA_ROOT: the flag is “once per lifetime”, so it must start from the unset state.
  */
 
 import assert from "node:assert/strict";
@@ -76,7 +76,7 @@ function withServer(run: (server: http.Server) => Promise<void>): Promise<void> 
 
 test("provider unavailable: session is created but no kickoff run, provider_ready=false", async () => {
   await withServer(async (server) => {
-    // 全新的 DATA_ROOT：当前档缺失，也无凭据可解析。
+    // Fresh DATA_ROOT: no current profile, and no credentials to resolve.
     const before = await request(server, "GET", "/coach/intro-session");
     assert.deepEqual(before.json, { created: false, session_id: null, has_messages: false });
 
@@ -90,7 +90,7 @@ test("provider unavailable: session is created but no kickoff run, provider_read
     };
     assert.equal(body.created, true);
     assert.ok(Number.isInteger(body.session_id) && body.session_id > 0);
-    // 凭据不可用：绝不发 kickoff（否则只会挂起 provider_waiting 后随重启丢失）。
+    // Credentials unavailable: never send kickoff (otherwise it would just hang in provider_waiting and be lost on restart).
     assert.equal(body.provider_ready, false);
     assert.equal(body.run_ref, null);
 
@@ -104,7 +104,7 @@ test("provider unavailable: session is created but no kickoff run, provider_read
 });
 
 test("provider becomes ready: a later POST self-heals and creates the kickoff run", async () => {
-  // 用户后来在设置里配好了 Provider（带 key 的内置档，凭据解析离线可判）。
+  // The user later configured a provider in settings (built-in profile with a key; credential resolution can be decided offline).
   saveProfile({
     kind: "builtin",
     provider_id: "opencode-go",
@@ -121,12 +121,12 @@ test("provider becomes ready: a later POST self-heals and creates the kickoff ru
       run_ref: string | null;
       provider_ready: boolean;
     };
-    // flag 早已置位（会话已存在），这里只补发 kickoff，不重复报名。
+    // The flag was already set (session exists), so only re-dispatch kickoff here; do not re-enroll.
     assert.equal(body.created, false);
     assert.equal(body.provider_ready, true);
     assert.ok(typeof body.run_ref === "string" && body.run_ref.startsWith("agent_run:"));
 
-    // 清掉后台 kickoff，避免它继续打网络并影响下一条断言。
+    // Clear the background kickoff so it stops hitting the network and does not affect the next assertion.
     await request(server, "POST", `/v1/agent-runs/${encodeURIComponent(body.run_ref!)}/stop`);
   });
 });
@@ -136,7 +136,7 @@ test("session already has messages: kickoff is not resent, has_messages=true", a
   const session = await ensureSession(ensured.session_id);
   await session.appendMessage({
     role: "assistant",
-    content: [{ type: "text", text: "开场分析已开讲" }],
+    content: [{ type: "text", text: "Intro Session has started" }],
     timestamp: Date.now(),
   });
 

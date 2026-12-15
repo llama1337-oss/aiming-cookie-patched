@@ -65,7 +65,7 @@ test("materialized directory mirrors the non-prescription registry entries", () 
   }
 
   // v2 index: scope fields are visible at the index layer (Tile Frenzy audit
-  // 施工单 #2 — scope used to be invisible until the full entry was read).
+  // Work order #2 — scope used to be invisible until the full entry was read).
   // The precision-settle cue carries the precision-only reading sub-axis; the
   // metronome entry carries speed_throughput priority; untagged entries omit
   // reading_scope entirely (absent = unrestricted, never an empty list).
@@ -92,9 +92,9 @@ test("materialized directory mirrors the non-prescription registry entries", () 
 });
 
 test("a v1-shaped prescription entry is skipped with a warning, not a crash", () => {
-  // prescription.* 一律走 v2 构建器直接取 definition.text；若未来前缀下出现
-  // 旧 v1 形状（无 definition/scope）条目，启动物化会 TypeError，被 sidecar
-  // 启动的 try/catch 吞掉 → 知识目录停在旧版本。守卫必须跳过并留可见告警。
+  // prescription.* always goes through the v2 builder and reads definition.text directly; if old v1-shaped
+  // entries (no definition/scope) ever appear under this prefix, startup materialization throws TypeError, which the sidecar
+  // startup try/catch swallows → the knowledge dir stays on the old version. The guard must skip them and leave a visible warning.
   const base = {
     entry_version: 1,
     status: "active" as const,
@@ -111,7 +111,7 @@ test("a v1-shaped prescription entry is skipped with a warning, not a crash", ()
         ...base,
         entry_id: "prescription.p999",
         category: "practice_structure",
-        text: "v1 形状，没有 definition/scope",
+        text: "v1 shape, no definition/scope",
         sources: [],
         max_claim_level: "community_consensus",
         limitations: [],
@@ -125,8 +125,8 @@ test("a v1-shaped prescription entry is skipped with a warning, not a crash", ()
         family_scope: [],
         observation_refs: [],
         quality_prerequisites: [],
-        definition: { section_ref: "s1", claim_level: "experimental", source_refs: [], text: "做法" },
-        scope: { section_ref: "s2", claim_level: "experimental", source_refs: [], text: "场景可用性：本机可开" },
+        definition: { section_ref: "s1", claim_level: "experimental", source_refs: [], text: "Practice" },
+        scope: { section_ref: "s2", claim_level: "experimental", source_refs: [], text: "Scenario availability: Available locally" },
         expected_direction: { section_ref: "s3", claim_level: "experimental", source_refs: [], text: "" },
         mechanisms: [],
         alternative_explanations: [],
@@ -310,20 +310,20 @@ function packRegistryFixture(registryVersion: string): KnowledgeRegistry {
 
 test("pack materialization stamps pack_display_name on both indexes", () => {
   const packRegistry = packRegistryFixture("com.example.good@1.0.0");
-  materializeKnowledgeDir(undefined, { registry: packRegistry, packDisplayName: "示例知识包" });
+  materializeKnowledgeDir(undefined, { registry: packRegistry, packDisplayName: "Example knowledge pack" });
 
   const index = JSON.parse(readFileSync(join(knowledgeDir, "index.json"), "utf-8")) as {
     registry_version: string; pack_display_name?: string; entries: unknown[];
   };
   assert.equal(index.registry_version, "com.example.good@1.0.0");
-  assert.equal(index.pack_display_name, "示例知识包");
+  assert.equal(index.pack_display_name, "Example knowledge pack");
   assert.equal(index.entries.length, 1);
 
   const prescriptions = JSON.parse(readFileSync(join(knowledgeDir, "prescriptions.json"), "utf-8")) as {
     registry_version: string; pack_display_name?: string; entries: unknown[];
   };
   assert.equal(prescriptions.registry_version, "com.example.good@1.0.0");
-  assert.equal(prescriptions.pack_display_name, "示例知识包");
+  assert.equal(prescriptions.pack_display_name, "Example knowledge pack");
   assert.equal(prescriptions.entries.length, 0);
 });
 
@@ -338,8 +338,8 @@ test("official materialization omits pack_display_name entirely", () => {
 
 test("a pack display-name change rebuilds even when the registry is unchanged", () => {
   const packRegistry = packRegistryFixture("com.example.good@1.0.0");
-  materializeKnowledgeDir(undefined, { registry: packRegistry, packDisplayName: "示例知识包" });
-  materializeKnowledgeDir(undefined, { registry: packRegistry, packDisplayName: "改名后的知识包" });
+  materializeKnowledgeDir(undefined, { registry: packRegistry, packDisplayName: "Example knowledge pack" });
+  materializeKnowledgeDir(undefined, { registry: packRegistry, packDisplayName: "Renamed knowledge pack" });
   const index = JSON.parse(readFileSync(join(knowledgeDir, "index.json"), "utf-8")) as { pack_display_name?: string };
-  assert.equal(index.pack_display_name, "改名后的知识包");
+  assert.equal(index.pack_display_name, "Renamed knowledge pack");
 });

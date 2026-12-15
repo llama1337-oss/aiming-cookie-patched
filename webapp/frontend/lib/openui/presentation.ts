@@ -1,13 +1,13 @@
 /**
- * coach_presentation.v1 前端消费层（ARCHITECTURE §5.3）。
+ * coach_presentation.v1 frontend consumption layer (ARCHITECTURE §5.3).
  *
- * 展示边界由 sidecar 投影（C 块）提供；本模块只做三件事：
- * 1. 对兼容期的原始回复文本执行与冻结合同同语义的 openui 围栏切分；
- * 2. 校验区段预算/library 身份并派生前端局部渲染状态（rendering|ready|degraded|failed）；
- * 3. 把 @ToAssistant 手势构造成 coach_ui_action.v1（动作权限见合同）。
+ * Presentation boundaries are supplied by the sidecar projection (block C); this module does only three things:
+ * 1. For raw reply text during the compatibility period, perform openui fence splitting with the same semantics as the frozen contract;
+ * 2. Validate segment budget/library identity and derive frontend-local render state (rendering|ready|degraded|failed);
+ * 3. Build @ToAssistant gestures into coach_ui_action.v1 (action permissions per the contract).
  *
- * 切分语法必须与 `webapp/coach-runtime/test/fixtures/presentation/split-fixtures.json`
- * 逐字一致（该 fixtures 同时约束 sidecar 与前端兼容层）。
+ * The splitting grammar must match `webapp/coach-runtime/test/fixtures/presentation/split-fixtures.json`
+ * exactly (these fixtures constrain both the sidecar and the frontend compatibility layer).
  */
 
 export const COACH_PRESENTATION_SCHEMA = "coach_presentation.v1" as const;
@@ -17,9 +17,9 @@ export const MAX_OPENUI_SEGMENTS = 1;
 export const MAX_OPENUI_CHARTS = 2;
 
 /**
- * 组件库身份（单一来源：提示词生成与运行时 Renderer 共用）。
- * 数值与 sidecar `src/presentation/types.ts` 冻结值一致；
- * 一致性由测试跨文件断言，改值必须双侧同步。
+ * Component library identity (single source: shared by prompt generation and the runtime Renderer).
+ * Values match the frozen values in sidecar `src/presentation/types.ts`;
+ * consistency is asserted across files by tests; any change must be synced on both sides.
  */
 export const COACH_OPENUI_LIBRARY_ID = "coach-openui";
 export const COACH_OPENUI_LIBRARY_VERSION = "1.1.0";
@@ -31,7 +31,7 @@ export type CoachGenerationStatus =
   | "interrupted"
   | "failed";
 
-/** §5.3 冻结的 cause 枚举（前端渲染侧同样只使用这些值）。 */
+/** Frozen cause enum from §5.3 (the frontend render side uses only these values too). */
 export type CoachPresentationCause =
   | "parse_error"
   | "unknown_component"
@@ -63,7 +63,7 @@ export type CoachPresentation = {
   schema_version: typeof COACH_PRESENTATION_SCHEMA;
   message_id: string | number | null;
   run_id: string | null;
-  /** 单调递增；旧 revision 不得覆盖新状态。 */
+  /** Monotonically increasing; an old revision must not overwrite newer state. */
   revision: number;
   generation_status: CoachGenerationStatus;
   cause?: CoachPresentationCause;
@@ -133,14 +133,14 @@ function closingFence(line: string): Fence | null {
   return { char: match[1]![0] as "`" | "~", count: match[1]!.length };
 }
 
-/** 只有反引号围栏 + info 精确为 openui-lang 才是 UI 区段（大小写敏感）。 */
+/** Only a backtick fence whose info is exactly openui-lang is a UI segment (case-sensitive). */
 function isOpenUIOpener(fence: Fence, info: string): boolean {
   return fence.char === "`" && info.replace(/[ \t]+$/, "") === OPENUI_FENCE_LANG;
 }
 
 /**
- * 流式中途可能长成 openui 开围栏的半截行（如 "```openui-la"）：
- * 暂扣不展示，防止 fence 记号或半截 DSL 泄进 text。
+ * Mid-stream, a partial line may grow into an openui opening fence (e.g. "```openui-la"):
+ * hold it back from display so fence markers or half-written DSL do not leak into text.
  */
 function isPotentialOpenUIOpener(line: string): boolean {
   const match = /^ {0,3}(`+)(.*)$/.exec(line);
@@ -153,15 +153,15 @@ function isPotentialOpenUIOpener(line: string): boolean {
 }
 
 /**
- * 兼容期文本切分：与冻结 fixtures 同语义。
- * - openui 围栏：开围栏行连同换行整体消费；DSL 原文透传；
- *   闭合围栏行尾换行属于后续 text（fixtures 冻结语义）。
- * - 普通围栏（python/无标识/相似语言标识）：连围栏带内容删除；
- *   删除时吞掉围栏块前的一个空行（fixtures 冻结的段落收敛语义），
- *   闭合行尾不额外产生空行。
- * - 未闭合 openui 围栏：已收 DSL 作为进行中的 openui 段返回。
- * - 未闭合普通围栏：吞掉其后残余（与既有 normalizeUserFacingText 一致）。
- * - CRLF：识别与内容都按 CRLF 工作。
+ * Compatibility-period text splitting: same semantics as the frozen fixtures.
+ * - openui fence: the opening fence line is consumed together with its newline; DSL source passes through;
+ *   the trailing newline of the closing fence line belongs to the following text (frozen fixture semantics).
+ * - Plain fence (python/no tag/similar language tag): removed along with its content;
+ *   removal swallows one blank line before the fence block (frozen paragraph-collapsing semantics),
+ *   and the closing line produces no extra blank line.
+ * - Unclosed openui fence: DSL received so far is returned as an in-progress openui segment.
+ * - Unclosed plain fence: swallow the remainder after it (consistent with existing normalizeUserFacingText).
+ * - CRLF: both detection and content work with CRLF.
  */
 export function splitOpenUISegments(input: string): SegmentDraft[] {
   if (!input) return [];
@@ -190,11 +190,11 @@ export function splitOpenUISegments(input: string): SegmentDraft[] {
       source += line.content + line.eol;
     }
     flushText();
-    // 闭合围栏前的换行是结构分隔符，不属于 DSL。
+    // The newline before the closing fence is a structural separator, not part of the DSL.
     if (closed) source = source.replace(/\r\n$/, "").replace(/\n$/, "").replace(/\r$/, "");
     if (source) drafts.push({ kind: "openui", source });
     if (!closed) return lines.length;
-    // 闭合 fence 行的换行属于后续 text。
+    // The newline of the closing fence line belongs to the following text.
     text += lines[index]!.eol;
     return index + 1;
   };
@@ -211,8 +211,8 @@ export function splitOpenUISegments(input: string): SegmentDraft[] {
       }
     }
     if (!closed) return lines.length;
-    // 闭合行尾换行与紧随其后的空行都不再进入 text（fixtures 冻结的块间
-    // 收敛语义：普通围栏删除后只保留围栏前的空行）。
+    // Neither the closing line's trailing newline nor the blank line right after it enters text (frozen inter-block
+    // collapsing semantics: after removing a plain fence, only the blank line before the fence is kept).
     let next = index + 1;
     if (next < lines.length && lines[next]!.content === "") next += 1;
     return next;
@@ -230,7 +230,7 @@ export function splitOpenUISegments(input: string): SegmentDraft[] {
       index = consumeOrdinaryFence(index);
       continue;
     }
-    // 最后一行尚无完整换行且可能长成 openui 开围栏：暂扣，不下发半截 fence。
+    // Last line has no complete newline yet and may grow into an openui opening fence: hold it, do not emit a partial fence.
     const pendingLine =
       index === lines.length - 1 && (line.eol === "" || line.eol === "\r");
     if (pendingLine && isPotentialOpenUIOpener(line.content)) {
@@ -245,8 +245,8 @@ export function splitOpenUISegments(input: string): SegmentDraft[] {
 }
 
 /**
- * 兼容期投影：把完整/流式原文转成 coach_presentation.v1。
- * sidecar 投影就绪后由调用方直接传 presentation，本函数只作回退。
+ * Compatibility-period projection: convert complete/streaming raw text into coach_presentation.v1.
+ * Once the sidecar projection is ready, callers pass presentation directly; this function is only a fallback.
  */
 export function presentationFromText(
   rawText: string,
@@ -288,9 +288,9 @@ export function presentationFromText(
 }
 
 /**
- * 运行时校验 sidecar 下发的投影（SSE/轮询/完成响应都可能来自旧版本 sidecar）。
- * 形状不符时返回 null，由调用方回退到兼容期文本切分；绝不把半截对象塞给
- * Renderer。
+ * Runtime validation of the projection sent by the sidecar (SSE/polling/completion responses may come from an older sidecar).
+ * Returns null when the shape does not match, so the caller falls back to compatibility-period text splitting; never hand a partial object to
+ * the Renderer.
  */
 export function asCoachPresentation(value: unknown): CoachPresentation | null {
   if (!value || typeof value !== "object") return null;
@@ -329,19 +329,19 @@ export function asCoachPresentation(value: unknown): CoachPresentation | null {
 }
 
 /**
- * 兼容期防御：sidecar 在预算超限时会把 openui 区段降级成 text 保留原文
- * （带 cause=budget_exceeded）。展示层绝不能把这种 text 当普通正文渲染成
- * 裸 DSL；命中 DSL 形状时改呈现 cause 文案。
+ * Compatibility-period defense: when the budget is exceeded, the sidecar downgrades the openui segment to text that keeps the source
+ * (with cause=budget_exceeded). The presentation layer must never render such text as normal body text, i.e.
+ * raw DSL; when it matches a DSL shape, show the cause copy instead.
  */
 /**
- * 兼容期防御：budget 降级 text 里若长得像 DSL（「名字 = 组件调用」的语句
- * 形状，组件名不再枚举——黑名单制后全量组件都合法），改呈现 cause 文案。
+ * Compatibility-period defense: if budget-downgraded text looks like DSL (statement shape “name = component call”;
+ * component names are no longer enumerated, since with the blocklist approach all components are valid), show the cause copy instead.
  */
 export function looksLikeOpenUIDSL(text: string): boolean {
   return /^\s*(?:[A-Za-z_$][\w$]*\s*=\s*)?[A-Za-z_$][\w$]*\s*\(/m.test(text);
 }
 
-/** 历史消息的生成状态：interrupted 优先于 stopped，否则视为已完成。 */
+/** Generation status of historical messages: interrupted takes precedence over stopped; otherwise treated as completed. */
 export function generationStatusFromMessage(message: {
   interrupted?: boolean;
   stopped?: boolean;
@@ -351,7 +351,7 @@ export function generationStatusFromMessage(message: {
   return "completed";
 }
 
-/** sidecar run 状态 → 展示生成状态（streaming 只到 queued/running）。 */
+/** sidecar run status → presentation generation status (streaming only for queued/running). */
 export function generationStatusFromRunStatus(
   status: "queued" | "running" | "succeeded" | "failed" | "stopped",
 ): CoachGenerationStatus {
@@ -368,7 +368,7 @@ export function generationStatusFromRunStatus(
   }
 }
 
-/** 旧 revision 不覆盖新状态（同一 message_id 内比较）。 */
+/** An old revision does not overwrite newer state (compared within the same message_id). */
 export function isStalePresentation(
   previous: CoachPresentation | null | undefined,
   next: CoachPresentation,
@@ -400,15 +400,15 @@ function utf8ByteLength(text: string): number {
   return new TextEncoder().encode(text).length;
 }
 
-/** 区段内图表调用数（任意 *Chart 组件：Bar/Line/Pie/Scatter/Area/Radar…）；用于合同「≤2 张图」的前端兜底。 */
+/** Number of chart calls in a segment (any *Chart component: Bar/Line/Pie/Scatter/Area/Radar...); used as the frontend fallback for the contract's “≤2 charts” rule. */
 export function countOpenUICharts(source: string): number {
   const matches = source.match(/\b[A-Za-z]\w*Chart\s*\(/g);
   return matches ? matches.length : 0;
 }
 
 /**
- * 单区段预算：≤64 KiB 且图表 ≤2 张。跨区段「单回复 1 个 openui 区段」
- * 由 sidecar 投影负责；前端对收到的每个区段做最后一道校验。
+ * Per-segment budget: ≤64 KiB and ≤2 charts. The cross-segment rule “1 openui segment per reply”
+ * is enforced by the sidecar projection; the frontend performs a final check on each segment received.
  */
 export function openUISegmentBudgetIssue(source: string): "budget_exceeded" | null {
   if (utf8ByteLength(source) > MAX_OPENUI_SEGMENT_BYTES) return "budget_exceeded";
@@ -442,9 +442,9 @@ function isParseCode(code: string | undefined): boolean {
 }
 
 /**
- * 前端局部渲染状态机。生成状态与渲染状态严格分开：
- * sidecar 生成失败/中断由 generation_status 表达，客户端解析/渲染失败
- * 另行标 cause，绝不冒充 sidecar 生成失败。
+ * Frontend-local render state machine. Generation state and render state are kept strictly separate:
+ * sidecar generation failure/interruption is expressed by generation_status; client parse/render failures
+ * are marked with a separate cause and never masquerade as sidecar generation failures.
  */
 export function deriveOpenUIRenderState(input: {
   generationStatus: CoachGenerationStatus;
@@ -455,7 +455,7 @@ export function deriveOpenUIRenderState(input: {
   rootPresent: boolean;
   parseErrors?: OpenUIErrorLike[];
   renderErrors?: OpenUIErrorLike[];
-  /** DSL 中出现 Query/Mutation（第一刀不注册、不接 toolProvider）。 */
+  /** Query/Mutation appears in the DSL (first cut: not registered, not wired to toolProvider). */
   hasForbiddenCalls?: boolean;
 }): DerivedOpenUIRenderState {
   if (
@@ -467,13 +467,13 @@ export function deriveOpenUIRenderState(input: {
   const budget = openUISegmentBudgetIssue(input.source);
   if (budget) return { state: "failed", cause: budget };
 
-  // Query/Mutation 是解析器内建调用，即使不在 library 里也能被接受；
-  // 第一刀明确不注册、不接 toolProvider，出现即拒收（不静默执行）。
+  // Query/Mutation are parser built-in calls and are accepted even when not in the library;
+  // the first cut explicitly does not register them or wire toolProvider; reject on sight (no silent execution).
   if (input.hasForbiddenCalls) {
     return { state: "failed", cause: "parse_error" };
   }
 
-  // 首次解析回调尚未到达：保持 rendering，避免完成态首帧误报「图表无法显示」。
+  // First parse callback has not arrived yet: stay in rendering to avoid a false “chart cannot be displayed” on the first completed frame.
   if (!input.hasParsed) return { state: "rendering" };
 
   if (input.generationStatus === "streaming") {
@@ -498,7 +498,7 @@ export function deriveOpenUIRenderState(input: {
     return { state: input.rootPresent ? "degraded" : "failed" };
   }
 
-  // completed 终态校验：渲染器内部会吞错，不能只依赖 React boundary。
+  // Terminal-state check on completed: the renderer swallows errors internally, so we cannot rely only on the React boundary.
   if (!input.rootPresent) {
     return {
       state: "failed",
@@ -511,7 +511,7 @@ export function deriveOpenUIRenderState(input: {
   return { state: "ready" };
 }
 
-/** 只有生成完成且渲染 ready 才允许 @ToAssistant 手势。 */
+/** @ToAssistant gestures are allowed only when generation is completed and rendering is ready. */
 export function canUseOpenUIActions(
   generationStatus: CoachGenerationStatus,
   renderState: OpenUIRenderState,
@@ -534,7 +534,7 @@ function newInteractionId(): string {
   return `openui-action-${Date.now().toString(36)}-${interactionCounter.toString(36)}`;
 }
 
-/** 构造合同 §5.3 的动作来源标记；调用方只允许 kind=to_assistant。 */
+/** Build the action source marker from contract §5.3; callers may only use kind=to_assistant. */
 export function createCoachUiAction(args: {
   messageId: string | number | null;
   segmentId: string;
@@ -551,8 +551,8 @@ export function createCoachUiAction(args: {
 }
 
 /**
- * Renderer.onAction 的唯一落点：只接受 continue_conversation（@ToAssistant），
- * 其它动作（@OpenUrl/自定义动作）即使被注入也一律拒绝。
+ * The sole landing point for Renderer.onAction: only continue_conversation (@ToAssistant) is accepted;
+ * all other actions (@OpenUrl/custom actions) are rejected even if injected.
  */
 export function toAssistantMessageFromEvent(event: {
   type?: string;

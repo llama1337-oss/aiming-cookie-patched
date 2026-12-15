@@ -1,4 +1,4 @@
-/* Coach 讲解富展示区段（coach_presentation.v1）在消息气泡内的排版与失败呈现。 */
+/* Layout and failure rendering of the Coach rich presentation section (coach_presentation.v1) inside message bubbles. */
 
 .coach-presentation {
   display: flex;
@@ -14,7 +14,7 @@
   padding: var(--space-1) 0;
 }
 
-/* OpenUI 卡片/图表在窄侧栏内不产生横向溢出。 */
+/* OpenUI cards/charts must not overflow horizontally inside the narrow sidebar. */
 .coach-openui-root .openui-card,
 .coach-openui-root .openui-chart-container {
   max-width: 100%;
@@ -32,7 +32,7 @@
   line-height: 1.5;
 }
 
-/* 流式中途生成状态：不遮挡已有内容，仅给一个轻量的可达性提示。 */
+/* Mid-stream generating state: does not cover existing content, only gives a lightweight accessibility hint. */
 .coach-openui-root[data-openui-state="rendering"] {
   opacity: 0.92;
 }

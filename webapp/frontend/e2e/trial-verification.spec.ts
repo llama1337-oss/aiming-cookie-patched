@@ -7,40 +7,40 @@ import {
   memberTrialMe,
 } from "../fixtures/task7-fixtures";
 
-// AC 客户端试用态（验证闸）：免费「一局分析 + 两问」先证明 AC 能用，再放行订阅。
-// 全程浏览器 fixture（mock /me 带试用态 + trial-events 记账），不依赖真实会员服务。
-test.describe("AC 试用态（验证闸）", () => {
-  // Playwright 上下文默认 en-US（无存储偏好时应用按系统语言预选），这里显式
-  // 钉住 zh-CN，断言不随运行环境系统语言漂移。
+// AC client trial state (verification gate): a free "one analysis + two questions" first proves AC works, then subscription is unlocked.
+// Fully browser fixture (mock /me with trial state + trial-events bookkeeping); no dependency on the real membership service.
+test.describe("AC trial state (verification gate)", () => {
+  // Playwright context defaults to en-US (with no stored preference the app preselects by system language); here we explicitly
+  // pin zh-CN so assertions do not drift with the runtime system language.
   test.use({ locale: "zh-CN" });
-  test("剩余次数可见 → analysis_done 上报并置已验证 → 两问烧完呈现付费墙两出口", async ({ page }) => {
+  test("Remaining count visible → analysis_done reported and marked verified → two questions used up shows paywall with two exits", async ({ page }) => {
     const scenario = apiScenario({
-      // 试用用户没有任何 Provider 档（BYOK 未配置），付费墙才能呈现。
+      // The trial user has no Provider profile (BYOK not configured), so the paywall can appear.
       profiles: { profiles: [] },
       providerStatus: { ...READY_PROVIDER_STATUS, profile_id: null, configured: false, status: "unconfigured" },
       memberMe: memberTrialMe(1, 2),
     });
     await installApiFixtures(page, scenario);
 
-    // 1. 用户中心显示试用卡：口径为「试用额度已到账/试用进行中」，不再展示剩余次数。
+    // 1. User center shows the trial card: convention is "trial quota arrived / trial in progress"; remaining count no longer shown.
     await page.goto("/account");
-    await expect(page.getByText("免费试用", { exact: true })).toBeVisible();
-    await expect(page.getByText("免费试用进行中——先完成一局分析，确认一切运作正常")).toBeVisible();
-    await expect(page.getByText("已收到第一份分析 ✓")).toHaveCount(0);
+    await expect(page.getByText("Free trial", { exact: true })).toBeVisible();
+    await expect(page.getByText("Free trial in progress — finish one analysis to make sure everything works")).toBeVisible();
+    await expect(page.getByText("First analysis received ✓")).toHaveCount(0);
 
-    // 2. 模拟分析终态 done：AppShell 监听既有分析完成事件上报 analysis_done
-    //    （fixture 镜像服务端扣减 analyses_remaining→0、置 verified），上报成功
-    //    会广播会员态刷新，用户中心的「已收到第一份分析 ✓」随即出现。
+    // 2. Simulate analysis terminal state done: AppShell listens to the existing analysis-complete event and reports analysis_done
+    //    (fixture mirrors the server decrementing analyses_remaining→0 and setting verified); a successful report
+    //    broadcasts a membership state refresh, and the user center's "First analysis received ✓" then appears.
     await page.evaluate(() => {
       window.dispatchEvent(new CustomEvent("aiming-cookie:analysis-auto-teach", {
         detail: { analysis_ref: "analysis:42" },
       }));
     });
     await expect.poll(() => scenario.trialEvents.map((event) => event.type)).toContain("analysis_done");
-    await expect(page.getByText("已收到第一份分析 ✓")).toBeVisible();
+    await expect(page.getByText("First analysis received ✓")).toBeVisible();
 
-    // 3. 模拟两轮教练回复成功落地（CoachPanel run succeeded 时派发的内部事件，
-    //    run_ref 作去重键）——两问烧完。
+    // 3. Simulate two Coach replies landing successfully (internal event dispatched when CoachPanel run succeeded,
+    //    run_ref as dedup key) — both questions used up.
     await page.evaluate(() => {
       window.dispatchEvent(new CustomEvent("aiming-cookie:trial-question-answered", {
         detail: { run_ref: "coach-run:1" },
@@ -54,15 +54,15 @@ test.describe("AC 试用态（验证闸）", () => {
     });
     await expect.poll(() => scenario.trialEvents.length).toBe(3);
 
-    // 4. 两项余量皆 0 且无订阅、没配 BYOK：Coach 输入区呈现付费墙，正向收尾，
-    //    两出口按钮=订阅（外链）/ BYOK（Button href → 链接角色，进设置）。
+    // 4. Both allowances at 0, no subscription, no BYOK: Coach input area shows the paywall, positive close,
+    //    two exit buttons = subscribe (external link) / BYOK (Button href → link role, goes to settings).
     await page.goto("/");
-    await expect(page.getByText("试用完成——AC 已在你的电脑上正常运行")).toBeVisible();
-    await expect(page.getByRole("button", { name: "订阅 AC 会员" })).toBeVisible();
-    await expect(page.getByRole("link", { name: "使用自己的 API Key（BYOK）" })).toBeVisible();
+    await expect(page.getByText("Trial complete — AC runs on your computer")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Subscribe to AC membership" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Use your own API key (BYOK)" })).toBeVisible();
   });
 
-  test("重复完成事件只上报一次（本地去重），服务端幂等由 accounts 兜底", async ({ page }) => {
+  test("Duplicate completion events are reported only once (local dedup); server idempotency is the fallback in accounts", async ({ page }) => {
     const scenario = apiScenario({
       profiles: { profiles: [] },
       providerStatus: { ...READY_PROVIDER_STATUS, profile_id: null, configured: false, status: "unconfigured" },
@@ -70,7 +70,7 @@ test.describe("AC 试用态（验证闸）", () => {
     });
     await installApiFixtures(page, scenario);
     await page.goto("/");
-    await expect(page.getByText("试用完成——AC 已在你的电脑上正常运行")).toHaveCount(0);
+    await expect(page.getByText("Trial complete — AC runs on your computer")).toHaveCount(0);
     await page.evaluate(() => {
       for (let i = 0; i < 3; i += 1) {
         window.dispatchEvent(new CustomEvent("aiming-cookie:analysis-auto-teach", {
@@ -82,11 +82,11 @@ test.describe("AC 试用态（验证闸）", () => {
     await expect.poll(() => scenario.memberMe && extractTrial(scenario.memberMe).analyses_remaining).toBe(0);
   });
 
-  // 登录完成即告知（点点 0926 实测：不知道免费额度是什么、为什么有）：/me 首次
-  // 带回满额试用态时右下 Toast 说清「一局 + 两问」的验证闸语义；localStorage
-  // 去重键保证只弹一次，重载不再打扰。先等试用卡出现（证明 /me 已解析）再断言，
-  // 避免把「还没加载完」误判成「没弹」。
-  test("满额试用首次加载弹欢迎提示，重载不再弹（localStorage 去重）", async ({ page }) => {
+  // Notify right after login (Diandian 0926 field test: did not know what the free quota was or why it existed): when /me first
+  // returns a full trial state, a bottom-right Toast explains the "one run + two questions" verification gate; a localStorage
+  // dedup key ensures it shows only once and reloads do not bother again. Wait for the trial card first (proves /me parsed) before asserting,
+  // to avoid mistaking "not loaded yet" for "not shown".
+  test("Full trial shows welcome toast on first load, not again after reload (localStorage dedup)", async ({ page }) => {
     const scenario = apiScenario({
       runs: [],
       tasks: [],
@@ -99,20 +99,20 @@ test.describe("AC 试用态（验证闸）", () => {
     await installApiFixtures(page, scenario);
 
     await page.goto("/account");
-    await expect(page.getByText("免费试用", { exact: true })).toBeVisible();
-    await expect(page.getByText("新用户试用额度已到账")).toBeVisible();
+    await expect(page.getByText("Free trial", { exact: true })).toBeVisible();
+    await expect(page.getByText("Your new-user trial quota has arrived")).toBeVisible();
 
     await page.reload();
-    await expect(page.getByText("免费试用", { exact: true })).toBeVisible();
-    await expect(page.getByText("新用户试用额度已到账")).toHaveCount(0);
+    await expect(page.getByText("Free trial", { exact: true })).toBeVisible();
+    await expect(page.getByText("Your new-user trial quota has arrived")).toHaveCount(0);
   });
 
-  // 登录成功且未订阅（点点 0926 验收：登录完不知道去哪看额度）：device exchange
-  // 成功事件驱动 AppShell 直达 /settings?provider=official#llm-provider，官方档
-  // 详情的试用块自然呈现（剩余次数+说明+去跑一局）。浏览器形态不走真实
-  // deep-link（isDesktopRuntime=false），按本文件既有 CustomEvent 模式模拟
-  // lib/member-deeplink 在 exchange 成功时派发的内部事件。
-  test("登录成功且未订阅：直达设置页官方档详情并显示试用块", async ({ page }) => {
+  // Login succeeded and not subscribed (Diandian 0926 acceptance: after login, did not know where to see quota): device exchange
+  // success event drives AppShell straight to /settings?provider=official#llm-provider, and the official profile
+  // details naturally show the trial block (remaining count + explanation + go run one). Browser mode does not use real
+  // deep-link (isDesktopRuntime=false); following this file's existing CustomEvent pattern, we simulate
+  // the internal event lib/member-deeplink dispatches on exchange success.
+  test("Login succeeded and not subscribed: go straight to the official profile details in settings and show the trial block", async ({ page }) => {
     const scenario = apiScenario({
       runs: [],
       tasks: [],
@@ -124,22 +124,22 @@ test.describe("AC 试用态（验证闸）", () => {
     });
     await installApiFixtures(page, scenario);
 
-    // 等应用水合完成（侧栏「新建对话」可见）再派发，避免事件落在监听挂载前。
+    // Wait for app hydration (sidebar "New chat" visible) before dispatching, so the event does not land before listeners mount.
     await page.goto("/");
-    await expect(page.getByRole("button", { name: "新建对话" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "New chat" })).toBeVisible();
     await page.evaluate(() => {
       window.dispatchEvent(new CustomEvent("aiming-cookie:member-exchanged", {
         detail: { member: false },
       }));
     });
     await expect(page).toHaveURL(/\/settings\?provider=official#llm-provider$/);
-    await expect(page.getByText("免费试用", { exact: true })).toBeVisible();
-    await expect(page.getByText("免费试用进行中——先完成一局分析，确认一切运作正常")).toBeVisible();
-    await expect(page.getByText("去训练历史跑一局分析")).toBeVisible();
+    await expect(page.getByText("Free trial", { exact: true })).toBeVisible();
+    await expect(page.getByText("Free trial in progress — finish one analysis to make sure everything works")).toBeVisible();
+    await expect(page.getByText("Go to Training history and run one analysis")).toBeVisible();
 
-    // 已订阅登录不抢导航：保持现有落点（仍在 Coach 首页）。
+    // Subscribed login does not hijack navigation: keep the current landing spot (still on Coach home).
     await page.goto("/");
-    await expect(page.getByRole("button", { name: "新建对话" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "New chat" })).toBeVisible();
     await page.evaluate(() => {
       window.dispatchEvent(new CustomEvent("aiming-cookie:member-exchanged", {
         detail: { member: true },
@@ -149,12 +149,12 @@ test.describe("AC 试用态（验证闸）", () => {
     await expect(page).toHaveURL(/\/$/);
   });
 
-  // 0926 串测实锤的回归锁：会员登录自动创建的官方 relay 托管档不算 BYOK——
-  // 只有 relay 档时付费墙必须照常出现（否则纯新用户试用烧完看不到任何出口）。
-  // 场景用空 runs/sessions：fixture 默认带待分析记录会触发启动路由跳 History
-  // （那里不挂 CoachPanel），把断言变成路由竞态；真实用户的付费墙出现在任何
-  // 挂 CoachPanel 的路由上，这里钉在 Coach 首页验。
-  test("仅存官方 relay 托管档时付费墙照常呈现（relay 档不豁免）", async ({ page }) => {
+  // Regression lock confirmed in 0926 integration testing: the official relay managed profile auto-created on member login does not count as BYOK —
+  // with only the relay profile, the paywall must still appear (otherwise brand-new users see no exit after the trial is used up).
+  // Scenario uses empty runs/sessions: the fixture's default pending-analysis records would trigger the startup route jump to History
+  // (which does not mount CoachPanel), turning the assertion into a routing race; real users see the paywall on any
+  // route that mounts CoachPanel; here we pin it to Coach home.
+  test("Paywall still shows when only the official relay managed profile exists (relay profile not exempt)", async ({ page }) => {
     const scenario = apiScenario({
       runs: [],
       tasks: [],
@@ -180,12 +180,12 @@ test.describe("AC 试用态（验证闸）", () => {
     });
     await installApiFixtures(page, scenario);
     await page.goto("/");
-    await expect(page.getByText("试用完成——AC 已在你的电脑上正常运行")).toBeVisible();
-    await expect(page.getByRole("button", { name: "订阅 AC 会员" })).toBeVisible();
+    await expect(page.getByText("Trial complete — AC runs on your computer")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Subscribe to AC membership" })).toBeVisible();
   });
 
-  // 反向：用户真配过自己的档（provider_id 非 relay），即使试用烧完也不出付费墙。
-  test("已配自己的 Provider（BYOK）时试用烧完不出付费墙", async ({ page }) => {
+  // Inverse: when the user actually configured their own profile (provider_id not relay), no paywall even after the trial is used up.
+  test("No paywall after trial is used up when own Provider (BYOK) is configured", async ({ page }) => {
     const scenario = apiScenario({
       runs: [],
       tasks: [],
@@ -194,7 +194,7 @@ test.describe("AC 试用态（验证闸）", () => {
       profiles: {
         profiles: [{
           id: 1,
-          name: "我的中转",
+          name: "My relay",
           provider_id: "custom",
           kind: "custom_openai_compatible",
           base_url: "https://api.example.com",
@@ -211,7 +211,7 @@ test.describe("AC 试用态（验证闸）", () => {
     });
     await installApiFixtures(page, scenario);
     await page.goto("/");
-    await expect(page.getByText("试用完成——AC 已在你的电脑上正常运行")).toHaveCount(0);
+    await expect(page.getByText("Trial complete — AC runs on your computer")).toHaveCount(0);
   });
 });
 

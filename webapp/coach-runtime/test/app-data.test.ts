@@ -4,15 +4,15 @@ import test from "node:test";
 
 import { getDataRoot, resolveDataRoot } from "../src/app-data.ts";
 
-// 生效数据根的唯一权威是 Rust 壳（storage-location 指针可能把根挪到自定义盘），
-// 壳解析完再以 DATA_ROOT 注入三进程；sidecar 侧只负责「有就用、没有才回落开发
-// 目录」，且回落必须只发生在真没注入的时候——把空串当注入会让 sidecar 写进进程
-// cwd（打包版即安装目录），污染用户机器。
+// The single source of truth for the effective data root is the Rust shell (the storage-location pointer may move the root to a custom drive);
+// after the shell resolves it, it injects DATA_ROOT into all three processes; the sidecar only does “use it if present, fall back to the dev
+// directory only if absent”, and the fallback must happen only when truly not injected — treating an empty string as injected makes the sidecar write into the process
+// cwd (the install directory in packaged builds), polluting the user machine.
 
 test("injected DATA_ROOT is the effective root, resolved as-is", () => {
   assert.equal(resolveDataRoot("D:\\ACData", "C:\\repo"), resolve("D:\\ACData"));
   assert.equal(resolveDataRoot("/mnt/data/aiming", "/repo"), resolve("/mnt/data/aiming"));
-  // 前后空白是 shell/环境变量搬运噪音，不构成另一个路径。
+  // Leading/trailing whitespace is shell/env-var transport noise and does not constitute a different path.
   assert.equal(resolveDataRoot("  D:\\ACData  ", "C:\\repo"), resolve("D:\\ACData"));
 });
 

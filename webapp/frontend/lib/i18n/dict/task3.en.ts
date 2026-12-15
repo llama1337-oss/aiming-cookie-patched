@@ -1,7 +1,7 @@
-// 批 2（task3 + kovaak）en 分片：与 dict/task3.zh.ts 键集保持一致，聚合处
-// en-US.ts 的 satisfies 强制校验。翻译口径见 .zcode/i18n-conventions.md。
+// Batch 2 (task3 + kovaak) en shard: keep the key set in sync with dict/task3.zh.ts; at the aggregation point,
+// en-US.ts enforces this via satisfies. See .zcode/i18n-conventions.md for translation conventions.
 export const task3En = {
-  // components/task3/AppShell.tsx —— 壳层 toast / 顶栏 / 状态点 / 无障碍
+  // components/task3/AppShell.tsx — shell toast / top bar / status dot / accessibility
   "appshell.skipLink": "Skip to main content",
   "appshell.toast.archiveFailed": "Couldn't archive the session. Please try again.",
   "appshell.toast.reloadFailed": "The change went through, but the session list couldn't be refreshed.",
@@ -14,7 +14,7 @@ export const task3En = {
   "appshell.topbar.newSession": "New chat",
   "appshell.splitHandle.ariaLabel": "Resize the conversation panel",
 
-  // components/task3/OnboardingFlow.tsx —— 连接模型服务向导（步骤 1/2 + 会员流）
+  // components/task3/OnboardingFlow.tsx — connect model service wizard (steps 1/2 + membership flow)
   "onboarding.title": "Connect a model service",
   "onboarding.progress.ariaLabel": "Step {step} of 2",
   "onboarding.provider.select": "Choose a Provider",
@@ -78,8 +78,8 @@ export const task3En = {
   "onboarding.member.trialCta": "Try it free first (run one analysis to get verified, then subscribe)",
   "onboarding.member.trialHint": "New accounts include a free trial quota — try it before subscribing",
 
-  // components/task3/MemberCenter.tsx / MemberChrome.tsx —— 用户中心（②c）补充文案
-  // （MEMBER_COPY 门面引用的 member.* 键在 shared 冻结区，本块只放组件侧新增）
+  // components/task3/MemberCenter.tsx / MemberChrome.tsx — user center (②c) supplementary copy
+  // (member.* keys referenced by the MEMBER_COPY facade live in the shared frozen zone; this block only holds component-side additions)
   "member.center.backToChat": "Back to chat",
   "member.center.logoutFailed": "Sign-out didn't complete. Please try again later.",
   "member.center.boosterBuyAction": "Buy a booster",
@@ -102,14 +102,14 @@ export const task3En = {
   "member.center.usage.untitled": "New chat",
   "member.center.usage.rowTokens": "in {input} · out {output} · cache {cache}",
 
-  // components/task3/Task3Shared.tsx —— 证据 chip / 模式徽标（与 history.status.*、
-  // analysis.input.* 同码同值条目共用键，此处只放无既有键的两值 + 兜底）
+  // components/task3/Task3Shared.tsx — evidence chip / mode badge (entries with the same code and value as history.status.*,
+  // analysis.input.* share keys; only the two values without existing keys + fallback go here)
   "analysis.evidence.partial": "Partially available",
   "analysis.evidence.aligned": "Aligned",
   "analysis.mode.unknown": "Unknown mode",
   "analysis.badge.preview": "Preview / experimental",
 
-  // components/task3/TauriWindowControls.tsx / ErrorBoundary.tsx —— 窗口三键与错误边界
+  // components/task3/TauriWindowControls.tsx / ErrorBoundary.tsx — window three buttons and error boundary
   "common.window.controlsAria": "Window controls",
   "common.window.minimize": "Minimize",
   "common.window.toggleMaximize": "Maximize or restore",
@@ -118,7 +118,7 @@ export const task3En = {
   "common.errorBoundary.body": "This part of the interface crashed; retrying restores it. If it keeps happening, restart the app.",
   "common.errorBoundary.retry": "Retry",
 
-  // components/kovaak/KovaaKConnectionPanel.tsx —— KovaaKs 在线成绩连接
+  // components/kovaak/KovaaKConnectionPanel.tsx — KovaaKs online score connection
   "kovaak.connection.observedNone": "No successful reads yet",
   "kovaak.connection.observedFallback": "Scores available",
   "kovaak.connection.readFailed": "KovaaK connection status can't be read right now. Please try again later.",
@@ -155,7 +155,7 @@ export const task3En = {
   "kovaak.connection.stopUsingTitle": "Stop using the KovaaK scores source",
   "kovaak.connection.stopUsingBody": "The saved connection and the scores read so far will be removed; local analysis and history are unaffected. You can reconnect later.",
 
-  // components/kovaak/KovaaKDirectoriesPanel.tsx —— 本地目录（反馈语气已结构化，见组件）
+  // components/kovaak/KovaaKDirectoriesPanel.tsx — local directories (feedback tone is structured, see component)
   "kovaak.directories.statsLabel": "Stats folder",
   "kovaak.directories.statsPickerTitle": "Choose the KovaaK Stats folder",
   "kovaak.directories.statsDesc": "Contains training statistics files exported by KovaaK.",
@@ -187,7 +187,7 @@ export const task3En = {
   "kovaak.directories.saveAndEnable": "Save and enable",
   "kovaak.onboarding.continue": "Continue",
 
-  // components/kovaak/ExternalTelemetryPanel.tsx —— 外部遥测导入设置
+  // components/kovaak/ExternalTelemetryPanel.tsx — external telemetry import settings
   "kovaak.telemetry.readFailed": "External telemetry status can't be read right now. Please try again later.",
   "kovaak.telemetry.pathRequired": "Enter the full local path of the external telemetry cleaned directory.",
   "kovaak.telemetry.savedWatcherFailed": "Path saved, but the watcher couldn't start. Reopen the app and check.",
@@ -211,7 +211,7 @@ export const task3En = {
   "kovaak.telemetry.recentOnly": "Showing the latest 10 of {count} total.",
   "kovaak.telemetry.proposalNote": "Automatic scenario labels are proposals only (uncertain ones show \"?\") and are never written into confirmed scenario memory. See docs/EXTERNAL_TELEMETRY_IMPORT.md.",
 
-  // components/task3/ReleaseNoticeCard.tsx —— 更新公告右下通知卡（0924 线框 v2）
+  // components/task3/ReleaseNoticeCard.tsx — release notice card at bottom right (0924 wireframe v2)
   "release.notice.ariaLabel": "What's new",
   "release.notice.kicker": "Updated to {version}",
   "release.notice.title": "What's new",
@@ -221,7 +221,7 @@ export const task3En = {
   "release.notice.dismiss": "Got it",
   "release.notice.fullLog": "View full changelog",
 
-  // AC 客户端试用态（验证闸）：免费「一局分析 + 两问」先确认能用再放行订阅。
+  // AC client trial state (verification gate): free “one run analysis + two questions” to confirm it works before allowing subscription.
   // Used by components/task3/AppShell.tsx (post-login welcome toast),
   // components/task3/MemberCenter.tsx (user center trial card) and
   // components/task6/CoachPanel.tsx (paywall after the free fuel is spent).

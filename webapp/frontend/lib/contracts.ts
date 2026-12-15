@@ -45,8 +45,8 @@ export function getAnalysisViewState(input: {
   return "unavailable";
 }
 
-// i18n 批 1：下列映射表的表键是后端码/后端原句（不动），表值改为字典键，
-// 查找函数在调用时经 t() 解析——zh-CN 字典值是现行文案的逐字搬运。
+// i18n batch 1: the keys of the mapping tables below are backend codes/backend source sentences (unchanged); the values are now dictionary keys,
+// resolved via t() by the lookup functions at call time — zh-CN dictionary values are verbatim copies of the current copy.
 
 const FAMILY_LABEL_KEYS: Record<string, MessageKey> = {
   static_clicking: "analysis.family.staticClicking",
@@ -89,7 +89,7 @@ const DIAGNOSIS_PRESENTATION_KEYS: Record<string, MessageKey> = {
   "练完整的加速→减速，减速果断一次到位": "analysis.diagnosis.decelFullPractice",
   "acc 90%+，逼你把单次 flick 加减速打完整": "analysis.diagnosis.flickComplete",
   "减速段反复修正": "analysis.diagnosis.decelRepeatedFix",
-  // B3 en 对照（现行产出的 root-cause/处方 reason；kovaak_tracker/coach/labels 同值）。
+  // B3 en counterparts (current root-cause/prescription reasons; same values as kovaak_tracker/coach/labels).
   "Repeated corrections in the deceleration phase": "analysis.diagnosis.decelRepeatedFix",
   "Landing precision with fewer second corrections": "analysis.diagnosis.precisionLanding",
   "输入数据能观察到反向修正偏多，但不能单独证明制动方向不稳的身体原因": "analysis.diagnosis.reverseManyEvidenceOnly",
@@ -191,21 +191,21 @@ function hasChineseDisplayText(value: string): boolean {
 }
 
 /**
- * 后端原句 → 展示文案：命中映射表走字典；后端已是中文原样透出；否则回落
- * fallback——通常是字典键，也可以是调用方已翻译好的展示串（查表未命中时
- * translate 原样返回，见 i18n/core.ts 的缺 key 语义）。
+ * Backend sentence → display copy: mapping-table hits go through the dictionary; backend Chinese passes through as-is; otherwise fall back to
+ * fallback — usually a dictionary key, or a display string already translated by the caller (on a lookup miss
+ * translate returns it as-is; see missing-key semantics in i18n/core.ts).
  */
 function presentDisplayText(value: string, fallback: MessageKey | string): string {
   const key = SWITCHING_PRESENTATION_KEYS[value] ?? DIAGNOSIS_PRESENTATION_KEYS[value];
   if (key !== undefined) return t(key);
-  // B3：zh 数据（存量/中文语料）原样透出；en locale 下后端已是英文目录文案，
-  // 同样原样透出。zh UI 读到未入表的英文串仍走 fallback（现行行为不变）。
+  // B3: zh data (legacy/Chinese corpus) passes through as-is; under en locale the backend already returns English catalog copy,
+  // which also passes through as-is. A zh UI reading an unmapped English string still uses fallback (current behavior unchanged).
   if (hasChineseDisplayText(value) || getLocale() === "en-US") return value;
   return t(fallback as MessageKey);
 }
 
-// B3：后端 en 目录的 priority_reason 样板串（kovaak_tracker/coach/labels/en.py
-// 同值维护）；zh 串/正则兜住存量中文结果。
+// B3: boilerplate priority_reason strings from the backend en catalog (kept in sync with kovaak_tracker/coach/labels/en.py);
+// zh strings/regexes provide a fallback for legacy Chinese results.
 const PRIORITY_REASON_BOILERPLATE = new Set([
   "本次优先观察项",
   "本次优先处理项",
@@ -368,8 +368,8 @@ function presentMetric(key: string, value: AnalysisMetricV2 | number): AnalysisM
 }
 
 function containsTargetRelativeClaim(value: string): boolean {
-  // B3：en 目录文案按英文关键词命中（overshoot/undershoot/landing…）；
-  // zh 分支兜住存量中文结果（labels/en.py 的 ROOT_CAUSES 措辞对齐）。
+  // B3: en catalog copy matched by English keywords (overshoot/undershoot/landing...);
+  // zh branch provides a fallback for legacy Chinese results (wording aligned with ROOT_CAUSES in labels/en.py).
   return /接近落点|过冲|欠冲|是否到位|没有到位|冲过目标|没到目标|对准目标|overshoot|undershoot|landing|arrive on target|reach the target/.test(value);
 }
 
@@ -520,8 +520,8 @@ export function presentAnalysisWorkspace(session: SessionStatus): AnalysisWorksp
     }];
   });
   const replay = session.history?.visual_replay;
-  // 回放能力由后端按其持有的 MP4 判定，不再按分析档位推导：input_native
-  // 同样可能有可回放的 MP4（档位收敛后它接手"有视频但无遥测"的局）。
+  // Replay capability is decided by the backend based on the MP4 it holds, no longer derived from analysis tier: input_native
+  // may also have a replayable MP4 (after tier consolidation it takes over runs with "video but no telemetry").
   const videoKind = replay?.kind === "seekable_mp4"
     ? "seekable"
     : replay?.kind === "native_only"
@@ -576,8 +576,8 @@ export function presentAnalysisWorkspace(session: SessionStatus): AnalysisWorksp
       : t("analysis.headline.none"),
     profile: profileLabel ? {
       label: profileLabel,
-      // B3：优先稳定 archetype_id（新结果两种语言都带）；zh label 等值兜住
-      // 存量中文结果（contracts.ts:547 的历史耦合）。
+      // B3: prefer the stable archetype_id (new results carry it in both languages); the zh label equality is a fallback for
+      // legacy Chinese results (historical coupling at contracts.ts:547).
       ...(safeString(profileRaw.archetype_id) === "two_stage"
         || profileLabel === "两段式型" ? {
         description: t("analysis.profile.twoStageDescription"),
@@ -653,8 +653,8 @@ export function presentRecordLabel(input: {
   scenario: unknown;
   trainingAt?: unknown;
   analysisCompletedAt?: unknown;
-  /** History 行标题瘦身后只要场景名：时间由副行承载，标题不再裸露 ISO
-      时间戳。默认 false 保持旧行为（Coach 话术、任务卡等调用方不受影响）。 */
+  /** After slimming, History row titles only need the scenario name: time is carried by the subline, so the title no longer exposes a raw ISO
+      timestamp. Default false keeps the old behavior (Coach prompts, task cards and other callers are unaffected). */
   titleOnly?: boolean;
 }): string {
   const scenario = safePresentationScenario(input.scenario) ?? t("analysis.scenario.unnamed");
@@ -719,7 +719,7 @@ export function buildRunAnalysisRequest(input: {
   };
 }
 
-/** 历史时间展示：今天/昨天/M月d日 + HH:mm。 */
+/** History time display: today/yesterday/month-day + HH:mm. */
 export function formatHistoryDate(iso: string | null | undefined): string {
   if (!iso) return t("history.time.unknown");
   const date = new Date(iso);
@@ -728,7 +728,7 @@ export function formatHistoryDate(iso: string | null | undefined): string {
   const isSameDay = (a: Date, b: Date) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
   const yesterday = new Date(now);
   yesterday.setDate(yesterday.getDate() - 1);
-  // 时间格式跟随当前 locale（zh-CN 14:30 风格，en-US 走本地惯例）。
+  // Time format follows the current locale (zh-CN 14:30 style, en-US uses local conventions).
   const timeLocale = getLocale() === "en-US" ? "en-US" : "zh-CN";
   const time = date.toLocaleTimeString(timeLocale, { hour: "2-digit", minute: "2-digit" });
   if (isSameDay(date, now)) return t("history.time.today", { time });
@@ -738,9 +738,9 @@ export function formatHistoryDate(iso: string | null | undefined): string {
   return t("history.time.monthDay", { month, day, time });
 }
 
-/** Coach 分析话术里单条场景名的长度上限；超长截断，run_ref 始终完整保留。 */
+/** Max length of a single scenario name in Coach analysis prompts; truncated if longer, run_ref is always kept intact. */
 const COACH_DRAFT_SCENARIO_MAX = 24;
-/** CoachPanel pending intent 消费的 draft 上限（见 CoachPanel pendingIntentDraft）。 */
+/** Draft limit for CoachPanel pending intent consumption (see CoachPanel pendingIntentDraft). */
 const COACH_DRAFT_MAX_LENGTH = 240;
 
 export interface CoachAnalysisDraftRun {
@@ -749,14 +749,14 @@ export interface CoachAnalysisDraftRun {
   created_at: string | null;
 }
 
-/** sessionStorage key：跨页面把「让 Coach 分析」话术交给 Coach 输入框（CoachPanel 消费）。 */
+/** sessionStorage key: passes the “Ask Coach to analyze” prompt across pages to the Coach input box (consumed by CoachPanel). */
 export const COACH_PENDING_INTENT_KEY = "aiming-cookie.ui.coach-pending-intent";
 
 /**
- * 生成「让 Coach 分析」按钮填充进 Coach 输入框的话术。勾选 run 让 Coach 触发
- * 分析（run_ref 定位），勾选已完成分析让 Coach 直接读结果讨论（analysis ref
- * 定位）。场景名超长截断；整体超出 intent 上限时退化为「时间（ref）」形式
- * （UI 上限 5 条时退化形式不会超限）。
+ * Builds the prompt that the “Ask Coach to analyze” button fills into the Coach input box. Selected runs make Coach trigger
+ * analysis (located by run_ref); selected completed analyses make Coach read the results directly to discuss (located by analysis ref).
+ * Long scenario names are truncated; if the whole exceeds the intent limit it degrades to the “time (ref)” form
+ * (with the UI limit of 5 items the degraded form never exceeds the limit).
  */
 export function buildCoachAnalysisDraft(input: {
   runs: ReadonlyArray<CoachAnalysisDraftRun>;
@@ -803,37 +803,37 @@ export function buildCoachAnalysisDraft(input: {
 }
 
 /**
- * 分析完成自动开讲：Analysis 首次观察到 done 时，AppShell 用这句话为该分析
- * 创建 Coach run（analysis ref 定位，Coach 工具自行读取分析结果）。内容与
- * 「让 Coach 分析」话术同构，不承载分析结论本身。
+ * Auto-start discussion on analysis completion: when Analysis first observes done, AppShell uses this sentence to create
+ * a Coach run for that analysis (located by analysis ref; Coach tools read the analysis result themselves). The content mirrors
+ * the “Ask Coach to analyze” prompt and does not carry the analysis conclusions themselves.
  */
 export function buildAnalysisAutoTeachContent(analysisRef: string): string {
   return t("coach.draft.autoTeach", { ref: analysisRef });
 }
 
 /**
- * localStorage 标记：每个 Analysis 只自动开讲一次（AppShell 消费；防刷新/重进
- * 重复触发）。这不是后端幂等事实源，仅是前端去重标记。
+ * localStorage marker: each Analysis auto-starts discussion only once (consumed by AppShell; prevents repeat triggers on refresh/re-entry).
+ * This is not a backend idempotency source of truth, only a frontend dedup marker.
  */
 export const ANALYSIS_AUTO_TEACH_KEY = "aiming-cookie.analysis-auto-teach";
-/** AnalysisWorkspace 在活体观察到 done 转换时派发的事件名。 */
+/** Event name dispatched by AnalysisWorkspace when it observes a live transition to done. */
 export const ANALYSIS_AUTO_TEACH_EVENT = "aiming-cookie:analysis-auto-teach";
-/** Coach 会话变更事件：CoachPanel 派发，AppShell 监听后刷新会话列表。 */
+/** Coach session change event: dispatched by CoachPanel; AppShell listens and refreshes the session list. */
 export const COACH_SESSION_UPDATED_EVENT = "aiming-cookie:coach-session-updated";
 /**
- * 试用闸「回复落地」事件（AC 验证闸）：教练回复成功落地（run succeeded 收敛）
- * 时 CoachPanel 派发，AppShell 监听后上报 question_answered（过闸/去重/补报
- * 见 lib/trial；流中断与失败回合不派发）。detail 携带 `{ run_ref }` 作去重键。
+ * Trial gate “reply landed” event (AC verification gate): dispatched by CoachPanel when a Coach reply
+ * lands successfully (run succeeded converges); AppShell listens and reports question_answered (gating/dedup/backfill
+ * see lib/trial; not dispatched for interrupted streams or failed turns). detail carries `{ run_ref }` as the dedup key.
  */
 export const TRIAL_QUESTION_ANSWERED_EVENT = "aiming-cookie:trial-question-answered";
 /**
- * 会员登录换票成功事件（device exchange）：lib/member-deeplink 在 exchange
- * 成功时派发，AppShell 监听后把未订阅用户直达设置页官方档详情（验证闸试用块
- * 的收口页）；已订阅（detail.member === true）不导航，保持现有落点。
+ * Membership login token-exchange success event (device exchange): dispatched by lib/member-deeplink when exchange
+ * succeeds; AppShell listens and sends unsubscribed users straight to the official plan details in settings (the landing page
+ * for the verification-gate trial block); subscribed users (detail.member === true) are not navigated and stay where they are.
  */
 export const MEMBER_EXCHANGED_EVENT = "aiming-cookie:member-exchanged";
 
-/** 读取已自动开讲的 analysis ref 集合（损坏数据按空集处理）。 */
+/** Read the set of analysis refs already auto-started (corrupt data is treated as an empty set). */
 export function readAutoTaughtAnalyses(storage: Storage | null | undefined): Set<string> {
   if (!storage) return new Set();
   try {
@@ -844,7 +844,7 @@ export function readAutoTaughtAnalyses(storage: Storage | null | undefined): Set
   }
 }
 
-/** 把 analysis ref 讇为已自动开讲；写失败静默（去重尽力而为）。 */
+/** Mark an analysis ref as auto-started; write failures are silent (dedup is best-effort). */
 export function markAnalysisAutoTaught(storage: Storage | null | undefined, analysisRef: string): void {
   if (!storage) return;
   const done = readAutoTaughtAnalyses(storage);
@@ -852,14 +852,14 @@ export function markAnalysisAutoTaught(storage: Storage | null | undefined, anal
   try {
     storage.setItem(ANALYSIS_AUTO_TEACH_KEY, JSON.stringify([...done]));
   } catch {
-    // 本地去重标记写失败不影响开讲本身。
+    // A failed local dedup-marker write does not affect starting the session itself.
   }
 }
 
-/** localStorage 键：应用重启后自动打开上次最后在看的 Coach 会话。 */
+/** localStorage key: after app restart, automatically reopen the Coach session last viewed. */
 export const LAST_COACH_SESSION_KEY = "aiming-cookie.last-coach-session";
 
-/** 读取上次最后在看的会话 id；损坏/非法数据或存储不可用返回 null。 */
+/** Read the last viewed session id; returns null for corrupt/invalid data or unavailable storage. */
 export function readLastCoachSessionId(storage: Storage | null | undefined): number | null {
   if (!storage) return null;
   try {
@@ -867,31 +867,31 @@ export function readLastCoachSessionId(storage: Storage | null | undefined): num
     const id = raw ? Number(raw) : NaN;
     return Number.isInteger(id) && id > 0 ? id : null;
   } catch {
-    // 存储被禁用（隐私模式等）时静默放弃恢复，与 write 的防御对称。
+    // When storage is disabled (private mode, etc.), silently skip restoring, symmetric with write's defensiveness.
     return null;
   }
 }
 
-/** 记录当前正在看的会话 id；写失败静默（尽力而为）。 */
+/** Record the session id currently being viewed; write failures are silent (best-effort). */
 export function writeLastCoachSessionId(storage: Storage | null | undefined, sessionId: number): void {
   if (!storage) return;
   try {
     storage.setItem(LAST_COACH_SESSION_KEY, String(sessionId));
   } catch {
-    // 本地偏好写失败不影响当前会话。
+    // A failed local preference write does not affect the current session.
   }
 }
 
 /**
- * 分析类步骤的预估耗时：本机历史已完成分析的实际执行时长中位数
- * （finished_at - started_at；旧会话无 started_at 时退回 created_at），
- * 向上取整到 5 秒档，无样本或全是排队失真样本时返回 null（不编造数字）。
+ * Estimated duration for analysis steps: median actual execution time of analyses completed on this machine
+ * (finished_at - started_at; older sessions without started_at fall back to created_at),
+ * rounded up to 5-second steps; returns null when there are no samples or all are queue-distorted (no made-up numbers).
  *
- * 点点 09-08 拍板修正：分析耗时随 analysis_type 差一个量级（点击类 ~12s、
- * 跟枪类 ~49s、甩枪类 ~133s），全局中位数对长尾类型严重失真——
- * 传入 currentAnalysisType 时优先取同类型样本的中位数（≥3 条才分桶，
- * 不足回退全局）。样本另有 14 天新鲜度门槛：管线切换/长期不用后，
- * 旧样本不再支撑预估，宁可显示空也不显示误导数字。
+ * Diandian 09-08 decision fix: analysis duration differs by an order of magnitude by analysis_type (click ~12s,
+ * tracking ~49s, flick ~133s), so a global median is badly distorted for long-tail types —
+ * when currentAnalysisType is passed, prefer the median of same-type samples (bucket only with ≥3 samples,
+ * otherwise fall back to global). Samples also have a 14-day freshness threshold: after pipeline changes/long inactivity,
+ * old samples no longer back the estimate; better to show nothing than a misleading number.
  */
 const ANALYSIS_ETA_MAX_AGE_MS = 14 * 24 * 60 * 60 * 1000;
 const ANALYSIS_ETA_TYPE_BUCKET_MIN = 3;
@@ -911,8 +911,8 @@ export function computeAnalysisEtaSeconds(
     const finishedMs = Date.parse(item.finished_at);
     if (!Number.isFinite(finishedMs) || finishedMs < minFinishedMs) continue;
     const seconds = (finishedMs - Date.parse(startAt)) / 1000;
-    // 排队时间失真样本（无 started_at 的旧会话跨重启排队）与异常值过滤：
-    // 真实分析时长远小于 1 小时。
+    // Filter queue-distorted samples (old sessions without started_at queued across restarts) and outliers:
+    // Real analysis duration is far under 1 hour.
     if (Number.isFinite(seconds) && seconds > 0 && seconds <= 3600) {
       durations.push({ seconds, type: item.analysis_type ?? null });
     }
@@ -925,7 +925,7 @@ export function computeAnalysisEtaSeconds(
     return sorted.length % 2 ? sorted[mid]! : (sorted[mid - 1]! + sorted[mid]!) / 2;
   };
 
-  // 同类型样本足够时按类型分桶（甩枪局不该用点击局的中位数预估）。
+  // Bucket by type when there are enough same-type samples (flick runs should not use the click-run median).
   const currentType = opts.currentAnalysisType ?? null;
   if (currentType) {
     const sameType = durations.filter((entry) => entry.type === currentType);
@@ -1003,7 +1003,7 @@ export function getTrendPresentation(trend: HistoryTrend): TrendPresentation {
   const delta = typeof trend.delta === "number"
     ? `${trend.delta >= 0 ? "+" : ""}${trend.delta}${unit}`
     : null;
-  // 摘要由三段可整句翻译的片段拼接（当前/· 基线/· 差异），缺段不出现。
+  // The summary joins three individually translatable fragments (current / · baseline / · difference); missing fragments are omitted.
   const summary = t("history.trend.current", { value: current })
     + (baseline ? t("history.trend.baseline", { value: baseline }) : "")
     + (delta ? t("history.trend.delta", { value: delta }) : "");

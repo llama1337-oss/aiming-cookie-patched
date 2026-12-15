@@ -1,26 +1,26 @@
 "use client";
 
 /**
- * deep-link 监听（契约 §3.3-8/9）：**不只在 Onboarding 阶段监听**——已进主界面
- * 同样要处理 scene=subscribe/booster（刷新 /api/me）与 scene=login（exchange 后刷新）。
+ * Deep-link listener (contract §3.3-8/9): **not only during Onboarding**: once in the main UI
+ * we must still handle scene=subscribe/booster (refresh /api/me) and scene=login (refresh after exchange).
  *
- * 单实例去重（§3.3-5）分两层：
- * 1. 本 hook 对同一条 URL 字符串只在**处理落定后**记入会话内 seen 集合（浏览器
- *    重试 / 插件重复广播）；
- * 2. sidecar 的 member-auth 记录已消费 ticket 并按 dc 绑定校验（§3.3-4），
- *    重复 exchange 会被结构化拒绝，不重复打服务端。
+ * Single-instance dedup (§3.3-5) has two layers:
+ * 1. This hook records a URL string in the session's seen set only **after handling settles**
+ *    (browser retries / plugin duplicate broadcasts);
+ * 2. The sidecar's member-auth records consumed tickets and validates the dc binding (§3.3-4),
+ *    so a repeated exchange is structurally rejected without hitting the server again.
  *
- * 失败处置（RC1 修复后的语义）：拒绝与降级依旧不弹错误（§3.3-7），但**一次性
- * ticket 不再因瞬态失败而无声丢失**——sidecar 未就绪/网络瞬断时 exchange 抛
- * `DesktopRuntimeUnavailableError`（或返回 network_error），此时 ticket 尚未被
- * 消费，原始 URL 暂存进 localStorage 由监听器定时重试，成功或终态拒绝即清；
- * 终态拒绝（dc 不匹配/已消费/过期类）仍降级为「刷新会员状态」。
+ * Failure handling (semantics after the RC1 fix): rejections and degradations still show no error (§3.3-7), but **one-time
+ * tickets are no longer silently lost on transient failures**: when the sidecar is not ready or the network blips, exchange throws
+ * `DesktopRuntimeUnavailableError` (or returns network_error); the ticket has not been
+ * consumed yet, so the raw URL is stashed in localStorage and retried periodically by the listener, cleared on success or terminal rejection;
+ * terminal rejections (dc mismatch / already consumed / expired) still degrade to “refresh membership status”.
  *
- * 轮询兜底（1018 野外案全局化）：deep-link 事件在 OS→webview 的最后一跳可能
- * 整段丢失（2026-10-18 报障 31f899ed：Rust 侧收到 8/8、前端处理 0/8，服务端
- * 19 次认领无一被消费）。sidecar 磁盘态里的 pending dc 让轮询成为所有登录
- * 入口（设置页 / 主界面 / 冷启动）的公共收尾通道——事件被吞时最多晚一个
- * 轮询周期完成登录，不再只属于 onboarding 等待页。
+ * Polling fallback (1018 field case, made global): deep-link events can be lost entirely on the last OS→webview hop
+ * (2026-10-18 report 31f899ed: Rust side received 8/8, frontend handled 0/8, and none of the server's
+ * 19 claims was consumed). The pending dc in the sidecar's disk state makes polling the shared completion channel
+ * for every login entry point (settings page / main UI / cold start): when the event is swallowed, login completes at most one
+ * polling interval late, and this no longer belongs only to the onboarding waiting page.
  */
 
 import { useEffect, useRef } from "react";
@@ -38,41 +38,41 @@ export type MemberDeepLinkOutcome =
   | { kind: "ignored"; reason: string };
 
 export interface MemberDeepLinkHandlers {
-  /** exchange 成功（或降级刷新）后调用：调用方重拉 /api/me 并刷新 UI。 */
+  /** Called after a successful exchange (or degraded refresh): the caller refetches /api/me and refreshes the UI. */
   onRefreshed: (outcome: MemberDeepLinkOutcome) => void;
-  /** 换票成功但连通测试没过 → ①b 态3（仅 Onboarding 关心）。 */
+  /** Ticket exchange succeeded but the connection test failed → ①b state 3 (Onboarding only). */
   onConnectionFailed?: (message: string) => void;
 }
 
-// ── 一次性 ticket 的暂存重试（RC1 修复）────────────────────────────────────
-// 此前的实现把 URL 先记进 seen 再处理，sidecar 未就绪时换票失败被静默吞掉，
-// 一次性 ticket 从此再也无法消费（付费用户注册后卡在未登录）。现在：只有处理
-// 落定（成功 / 终态拒绝）才标记 seen；瞬态失败把原始 URL 暂存进 localStorage，
-// 由监听器按固定间隔重试。暂存带 10 分钟过期——ticket 本身也会过期，过期后
-// 的重试没有意义。
+// ── Stash-and-retry for one-time tickets (RC1 fix) ────────────────────────────────────
+// The previous implementation added the URL to seen before handling; when the sidecar was not ready the exchange failure was silently swallowed,
+// and the one-time ticket could never be consumed again (paid users stuck logged out after sign-up). Now: only when handling
+// settles (success / terminal rejection) is it marked seen; transient failures stash the raw URL in localStorage,
+// and the listener retries at a fixed interval. The stash expires after 10 minutes, since the ticket itself expires too;
+// retrying after that is pointless.
 
 const PENDING_STORAGE_KEY = "aiming-cookie.member.deeplink.pending";
 const PENDING_TTL_MS = 10 * 60_000;
-/** 暂存重试节奏：挂载后首查 3s，此后每 5s。失败路径是本地快速拒绝，开销可忽略。 */
+/** Stash retry cadence: first check 3s after mount, then every 5s. The failure path is a fast local rejection, so the cost is negligible. */
 export const PENDING_FIRST_RETRY_DELAY_MS = 3_000;
 export const PENDING_RETRY_INTERVAL_MS = 5_000;
-/** 覆盖 device_code 前的暂存票消费重试上限（OnboardingFlow 使用），防死循环。 */
+/** Retry cap for consuming the stashed ticket before overwriting device_code (used by OnboardingFlow), to prevent infinite loops. */
 export const PENDING_MAX_ATTEMPTS = 3;
 /**
- * 全局登录轮询节奏（1018 野外案）：无登录流时 sidecar 对 no_pending 本地短路
- * 不出网；有 pending dc 时与 onboarding 等待页的 3s 轮询同节奏。
+ * Global login polling cadence (1018 field case): with no login flow the sidecar short-circuits no_pending locally
+ * without going online; with a pending dc it matches the onboarding waiting page's 3s polling.
  */
 export const MEMBER_LOGIN_POLL_INTERVAL_MS = 3_000;
 
 export interface PendingDeepLinkEntry {
   url: string;
-  /** 首次暂存时间（TTL 基准；同一 URL 续暂存不刷新）。 */
+  /** Time of first stash (TTL baseline; re-stashing the same URL does not refresh it). */
   stagedAt: number;
-  /** 瞬态失败累计次数（供覆盖前的消费尝试设上限）。 */
+  /** Cumulative transient failure count (caps consumption attempts before overwrite). */
   attempts: number;
 }
 
-/** sidecar 的结构化拒绝码里，重试不会再有不同结果的终态。 */
+/** Terminal codes among the sidecar's structured rejection codes, where retrying cannot yield a different result. */
 export function isTerminalExchangeCode(code: string): boolean {
   return (
     code === "no_ticket"
@@ -87,10 +87,10 @@ export function isTerminalExchangeCode(code: string): boolean {
 }
 
 /**
- * 单次处理结果的处置：成功与终态拒绝都已落定（清暂存 + 标记 seen）；只有瞬态
- * 失败保留 URL 稍后重试。network_error 两种形态都安全：sidecar 连不上账号服务
- * 时 ticket 未被消费，重试有效；账号服务 5xx 时 ticket 已被记为已消费，重试会
- * 得到 already_consumed 终态、随即落定。
+ * Disposition of a single handling result: success and terminal rejection are both settled (clear stash + mark seen); only transient
+ * failures keep the URL for a later retry. Both forms of network_error are safe: when the sidecar cannot reach the account service
+ * the ticket is not consumed, so retrying works; when the account service returns 5xx the ticket is already recorded as consumed, so the retry
+ * gets the already_consumed terminal state and settles immediately.
  */
 export function pendingDispositionFor(outcome: MemberDeepLinkOutcome): "settled" | "retry" {
   if (outcome.kind !== "ignored") return "settled";
@@ -99,7 +99,7 @@ export function pendingDispositionFor(outcome: MemberDeepLinkOutcome): "settled"
     : "settled";
 }
 
-/** 静默丢弃路径的统一可观测痕迹：console 即时可见 + 前端环形日志（打包版落盘）。 */
+/** Unified observable trace for silent-drop paths: immediately visible in console + frontend ring log (persisted to disk in packaged builds). */
 export function noteMemberDeepLinkEvent(message: string): void {
   console.warn(`[member-deeplink] ${message}`);
   logFrontendError("member-deeplink", message);
@@ -114,7 +114,7 @@ function pendingStorage(): Storage | null {
   }
 }
 
-/** 读取未消费的暂存 deep-link；过期/损坏即清除并返回 null。 */
+/** Read the unconsumed stashed deep-link; clear it and return null if expired/corrupt. */
 export function peekPendingDeepLink(): PendingDeepLinkEntry | null {
   const storage = pendingStorage();
   if (!storage) return null;
@@ -148,7 +148,7 @@ export function peekPendingDeepLink(): PendingDeepLinkEntry | null {
   return entry;
 }
 
-/** 清除暂存；传 url 时只清除同一 URL 的暂存（避免误清新进来的其他票）。 */
+/** Clear the stash; when url is given, only clear a stash for that same URL (avoid clearing a different, newly arrived ticket). */
 export function clearPendingDeepLink(url?: string): void {
   const storage = pendingStorage();
   if (!storage) return;
@@ -156,7 +156,7 @@ export function clearPendingDeepLink(url?: string): void {
     try {
       storage.removeItem(PENDING_STORAGE_KEY);
     } catch {
-      /* 存储不可用：无需清理 */
+      /* Storage unavailable: nothing to clear */
     }
     return;
   }
@@ -165,12 +165,12 @@ export function clearPendingDeepLink(url?: string): void {
     try {
       storage.removeItem(PENDING_STORAGE_KEY);
     } catch {
-      /* 存储不可用：无需清理 */
+      /* Storage unavailable: nothing to clear */
     }
   }
 }
 
-/** 暂存一条未成功消费的 deep-link；同一 URL 续暂存只累计次数、不刷新 TTL 基准。 */
+/** Stash a deep-link that was not consumed successfully; re-stashing the same URL only increments the count and does not refresh the TTL baseline. */
 export function stagePendingDeepLink(url: string): void {
   const storage = pendingStorage();
   if (!storage) return;
@@ -181,19 +181,19 @@ export function stagePendingDeepLink(url: string): void {
   try {
     storage.setItem(PENDING_STORAGE_KEY, JSON.stringify(entry));
   } catch {
-    /* 存储不可用：退回「等浏览器重试 / single-instance 重播」的旧行为 */
+    /* Storage unavailable: fall back to the old behavior of “wait for browser retry / single-instance replay” */
   }
 }
 
 /**
- * 处理一条已解析的 deep-link。对调用方暴露的就是这个函数，便于单测与手动触发
- * （「点此重新打开」不重走本函数，只重开浏览器页面）。
+ * Handle a parsed deep-link. This is the function exposed to callers, for unit tests and manual triggering
+ * (“click here to reopen” does not go through this function; it only reopens the browser page).
  */
 export async function handleMemberDeepLink(
   link: MemberDeepLink,
   handlers: MemberDeepLinkHandlers,
 ): Promise<MemberDeepLinkOutcome> {
-  // §3.2 触发 2：无 ticket（支付成功回跳的兜底形态）或不可 exchange → 只刷新。
+  // §3.2 trigger 2: no ticket (fallback form of the payment-success redirect) or not exchangeable → refresh only.
   if (link.scene === "open" || !canExchange(link)) {
     await fetchMemberStatus().catch(() => null);
     const outcome: MemberDeepLinkOutcome = { kind: "refreshed" };
@@ -203,8 +203,8 @@ export async function handleMemberDeepLink(
   try {
     const result = await exchangeMemberTicket({ ticket: link.ticket, dc: link.dc });
     if (!result.ok) {
-      // 校验未过一律降级为刷新，不报错（§3.3-3/4/5/7）；但必须留观测痕迹，
-      // 不再无声吞（RC1 修复要求）。
+      // Any failed validation degrades to a refresh without an error (§3.3-3/4/5/7); but it must leave an observable trace,
+      // no more silent swallowing (RC1 fix requirement).
       noteMemberDeepLinkEvent(`exchange rejected: ${result.code}; downgrade to refresh`);
       await fetchMemberStatus().catch(() => null);
       const outcome: MemberDeepLinkOutcome = { kind: "ignored", reason: result.code };
@@ -212,10 +212,10 @@ export async function handleMemberDeepLink(
       return outcome;
     }
     if (result.connection_ok === false && handlers.onConnectionFailed) {
-      handlers.onConnectionFailed(result.connection_message ?? "连接测试未通过。");
+      handlers.onConnectionFailed(result.connection_message ?? "Connection test failed.");
     }
-    // 登录成功广播（窗口事件，同 lib/contracts 其它内部事件模式）：AppShell
-    // 据此把未订阅用户直达设置页官方档详情。无 window 的测试环境静默跳过。
+    // Login success broadcast (window event, same pattern as other internal events in lib/contracts): AppShell
+    // uses it to send unsubscribed users straight to the official tier details in settings. Silently skipped in test environments without window.
     if (typeof window !== "undefined") {
       window.dispatchEvent(new CustomEvent(MEMBER_EXCHANGED_EVENT, { detail: { member: result.member } }));
     }
@@ -227,7 +227,7 @@ export async function handleMemberDeepLink(
     handlers.onRefreshed(outcome);
     return outcome;
   } catch (error) {
-    // 桌面运行时/sidecar 暂不可达：ticket 未被消费，留给调用方暂存重试。
+    // Desktop runtime/sidecar temporarily unreachable: ticket not consumed, left for the caller to stash and retry.
     noteMemberDeepLinkEvent(
       `exchange deferred (runtime unavailable): ${error instanceof Error ? error.message : String(error)}`,
     );
@@ -238,9 +238,9 @@ export async function handleMemberDeepLink(
 }
 
 /**
- * 到达痕迹的脱敏摘要：只记条数与 scene/ticket/dc **是否存在**（与壳层 Rust 侧
- * log_deep_link_receipt 同口径），原始 URL 与票据值一律不进日志。1018 报障里
- * 正是这层痕迹缺失，导致「事件到没到 JS」只能靠三方排除法反推。
+ * Redacted summary of the arrival trace: only records the count and whether scene/ticket/dc **are present** (same convention as the shell's Rust-side
+ * log_deep_link_receipt); raw URLs and ticket values never go into logs. In the 1018 report
+ * it was exactly this missing trace that meant “did the event reach JS” could only be inferred by three-way elimination.
  */
 export function describeMemberDeepLinkUrls(urls: string[] | null, source: string): string {
   const list = urls ?? [];
@@ -254,10 +254,10 @@ export function describeMemberDeepLinkUrls(urls: string[] | null, source: string
 }
 
 /**
- * 轮询结果的统一收口（1018 野外案）：`done` 与 deep-link exchange 成功同一
- * 语义（广播 + 刷新 + 清暂存），并留一条观测痕迹——这行日志直接度量「事件
- * 被吞、轮询救回」的野外发生率；`stopped/no_pending` 是无登录流时的常态
- * 返回，不记（按轮询节奏会刷屏），其余终态留痕一次。
+ * Unified handling of polling results (1018 field case): `done` has the same semantics as a successful deep-link exchange
+ * (broadcast + refresh + clear stash) and leaves an observable trace; this log line directly measures the field rate of “event
+ * swallowed, rescued by polling”; `stopped/no_pending` is the normal return when there is no login flow
+ * and is not logged (it would flood at polling cadence); other terminal states are logged once.
  */
 export function settleMemberPollResult(
   result: MemberPollResponse,
@@ -273,13 +273,13 @@ export function settleMemberPollResult(
   noteMemberDeepLinkEvent(
     `login completed via poll fallback (member=${result.member ? "yes" : "no"}, connection=${result.connection_ok === false ? "failed" : "ok"})`,
   );
-  // 换票已由 sidecar 落库（JWT 入仓、pending 清空）：暂存 deep-link 的重试没有意义了。
+  // The ticket exchange was already persisted by the sidecar (JWT stored, pending cleared): retrying the stashed deep-link is pointless now.
   clearPendingDeepLink();
   if (result.connection_ok === false && handlers.onConnectionFailed) {
-    handlers.onConnectionFailed(result.connection_message ?? "连接测试未通过。");
+    handlers.onConnectionFailed(result.connection_message ?? "Connection test failed.");
   }
-  // 登录成功广播：与 handleMemberDeepLink 同一事件，AppShell 的「未订阅直达
-  // 设置页官方档」收口对两条通道一视同仁。无 window 的测试环境静默跳过。
+  // Login success broadcast: same event as handleMemberDeepLink, so AppShell's “unsubscribed users go straight to
+  // the official tier in settings” handling treats both channels the same. Silently skipped in test environments without window.
   if (typeof window !== "undefined") {
     window.dispatchEvent(new CustomEvent(MEMBER_EXCHANGED_EVENT, { detail: { member: result.member } }));
   }
@@ -291,17 +291,17 @@ export function settleMemberPollResult(
 }
 
 /**
- * 桌面端挂载即监听：冷启动 URL（插件 get_current）+ 运行中事件（single-instance
- * 转发的 argv 广播）。浏览器预览形态不装监听。
+ * Desktop listens on mount: cold-start URL (plugin get_current) + runtime events (argv broadcasts forwarded by
+ * single-instance). No listener is installed in browser preview mode.
  */
 export function useMemberDeepLinks(handlers: MemberDeepLinkHandlers, enabled = true): void {
-  // 同一条 URL 只处理一次（处理落定后才标记）：single-instance 与插件可能对
-  // 同一 URL 各广播一次；瞬态失败不标记，靠暂存重试与重播再次触发处理。
+  // Each URL is handled only once (marked only after handling settles): single-instance and the plugin may each
+  // broadcast the same URL once; transient failures are not marked, and stash retries and replays trigger handling again.
   const seenRef = useRef(new Set<string>());
   const handlersRef = useRef(handlers);
   handlersRef.current = handlers;
-  // 轮询 in-flight 门：慢网络下 sidecar 的账号请求可达 20s 超时，防止固定
-  // 间隔把请求堆叠（OnboardingFlow 等待页同款防护）。
+  // Polling in-flight gate: on slow networks the sidecar account request can take up to the 20s timeout; prevents fixed
+  // intervals from stacking requests (same guard as the OnboardingFlow waiting page).
   const pollInflightRef = useRef(false);
 
   useEffect(() => {
@@ -312,19 +312,19 @@ export function useMemberDeepLinks(handlers: MemberDeepLinkHandlers, enabled = t
     const process = async (urls: string[] | null): Promise<void> => {
       const fresh = (urls ?? []).filter((url) => !seenRef.current.has(url));
       if (!fresh.length) return;
-      // 其余 scheme/host/解析失败一律静默忽略（§3.3-1）：不是一次性凭证，
-      // 直接标记跳过。
+      // Any other scheme/host/parse failure is silently ignored (§3.3-1): not a one-time credential,
+      // so mark it skipped directly.
       const sourceUrl = fresh.find((url) => parseMemberDeepLink(url) !== null);
       if (!sourceUrl) {
         for (const url of fresh) seenRef.current.add(url);
         return;
       }
       const link = parseMemberDeepLink(sourceUrl);
-      if (!link) return; // 不可达：sourceUrl 已确保可解析
+      if (!link) return; // Unreachable: sourceUrl is already guaranteed to parse
       const outcome = await handleMemberDeepLink(link, handlersRef.current);
       if (pendingDispositionFor(outcome) === "retry") {
-        // RC1：ticket 未被消费，暂存等 sidecar 就绪后重试；不标记 seen，
-        // 浏览器重试 / single-instance 重播同样会再触发一次处理。
+        // RC1: ticket not consumed; stash it and retry once the sidecar is ready. Do not mark seen,
+        // so a browser retry / single-instance replay will also trigger handling again.
         stagePendingDeepLink(sourceUrl);
         return;
       }
@@ -332,8 +332,8 @@ export function useMemberDeepLinks(handlers: MemberDeepLinkHandlers, enabled = t
       clearPendingDeepLink(sourceUrl);
     };
 
-    // 暂存重试（RC1）：sidecar 未就绪的首次失败靠这里兜住。轮询是对「就绪
-    // 信号」的最稳替代（与捕获恢复的退避重试同思路），失败只是一次本地快速拒绝。
+    // Stashed retry (RC1): first failures while the sidecar is not ready are caught here. Polling is the most robust substitute for a “ready
+    // signal” (same idea as the backoff retry in capture recovery); a failure is just one fast local rejection.
     const retryPending = () => {
       if (disposed) return;
       const entry = peekPendingDeepLink();
@@ -348,7 +348,7 @@ export function useMemberDeepLinks(handlers: MemberDeepLinkHandlers, enabled = t
         const { getCurrent, onOpenUrl } = await import("@tauri-apps/plugin-deep-link");
         if (disposed) return;
         unlisten = await onOpenUrl((urls) => {
-          // 到达必留痕（1018 报障的可观测缺口）：事件到没到 JS，下次报障直接可判。
+          // Always leave a trace on arrival (observability gap from the 1018 report): next report can tell directly whether the event reached JS.
           noteMemberDeepLinkEvent(describeMemberDeepLinkUrls(urls, "event"));
           void process(urls);
         });
@@ -357,14 +357,14 @@ export function useMemberDeepLinks(handlers: MemberDeepLinkHandlers, enabled = t
           unlisten = null;
           return;
         }
-        // 冷启动由协议唤起：argv 里的 URL 在插件 setup 时已读入 current。
+        // Cold start launched via protocol: the URL in argv was already read into current during plugin setup.
         const current = await getCurrent();
         if (current && current.length) {
           noteMemberDeepLinkEvent(describeMemberDeepLinkUrls(current, "cold-start"));
         }
         if (!disposed) await process(current);
       } catch {
-        // 插件不可用（浏览器预览 / 未注册）时静默：deep-link 本就是可失败路径。
+        // Silent when the plugin is unavailable (browser preview / not registered): deep-link is inherently a fallible path.
       }
     })();
 
@@ -376,10 +376,10 @@ export function useMemberDeepLinks(handlers: MemberDeepLinkHandlers, enabled = t
     };
   }, [enabled]);
 
-  // 全局轮询兜底（1018 野外案）：pending dc 持久化在 sidecar 磁盘态，deep-link
-  // 事件链路被吞时由这里收尾——覆盖设置页发起的登录（此前只有 onboarding
-  // 等待页有轮询）与重启后残留的 pending dc。常驻开销是每周期一次本地
-  // sidecar 调用（无登录流时 no_pending 本地短路，不出网）。
+  // Global polling fallback (1018 field case): pending dc is persisted in sidecar disk state; when the deep-link
+  // event chain is swallowed, this finishes the job — covering logins started from the settings page (previously only the onboarding
+  // waiting page polled) and pending dc left over after restart. Steady-state cost is one local
+  // sidecar call per cycle (with no login flow, no_pending short-circuits locally, no network).
   useEffect(() => {
     if (!enabled || !isDesktopRuntime()) return undefined;
     let disposed = false;
@@ -389,7 +389,7 @@ export function useMemberDeepLinks(handlers: MemberDeepLinkHandlers, enabled = t
       try {
         settleMemberPollResult(await pollMemberLogin(), handlersRef.current);
       } catch {
-        // sidecar 未就绪等瞬态失败：保持轮询，下一轮再问。
+        // Transient failures such as sidecar not ready: keep polling and ask again next round.
       } finally {
         pollInflightRef.current = false;
       }

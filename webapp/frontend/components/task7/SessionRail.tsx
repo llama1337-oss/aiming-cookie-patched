@@ -45,44 +45,44 @@ export interface SessionRailProps {
   providerStatus?: "ready" | "waiting" | "unavailable" | "loading";
   historyCount?: number | null;
   className?: string;
-  /** 左下角账号卡（②/②b）：会员/BYOK 两态由调用方压好，本组件只渲染。 */
+  /** Bottom-left account card (②/②b): the member/BYOK states are pre-computed by the caller; this component only renders. */
   account?: SessionRailAccount | null;
   onAccountClick?: () => void;
   accountSelected?: boolean;
 }
 
 /**
- * 左下角账号卡的两态（线框 ②b：两态而已——会员 / BYOK；没有本地引擎）。
- * 上行＝身份（邮箱 / 登录入口），下行＝引擎行；BYOK 不显示模型名。
+ * The two states of the bottom-left account card (wireframe ②b: just two states — member / BYOK; no local engine).
+ * Top line = identity (email / sign-in entry), bottom line = engine line; BYOK does not show the model name.
  */
 export interface SessionRailAccount {
-  /** "member" | "byok"；null 表示未登录且未配置（④b 右态）。 */
+  /** "member" | "byok"; null means signed out and not configured (④b right state). */
   kind: "member" | "byok" | "none";
   email: string | null;
-  /** 会员当前池单条百分比；非会员为 null。 */
+  /** Member's single-entry percentage of the current pool; null for non-members. */
   pct: number | null;
-  /** 引擎行文案（BYOK 显示所选 Provider 名 + 状态）。 */
+  /** Engine line copy (BYOK shows the selected provider name + status). */
   engine: string | null;
-  /** 状态行文案（会员的「Standard · 余量 62%」等）。 */
+  /** Status line copy (e.g. the member's “Standard · 62% remaining”). */
   status: string | null;
-  /** 非续费态（订阅已到期等）时提示色。 */
+  /** Warning color for non-renewing states (subscription expired, etc.). */
   tone: "default" | "warn" | "error";
-  /** 需要显示「重新订阅 ›」入口时给的值。 */
+  /** Value supplied when the “Resubscribe ›” entry should be shown. */
   relink: boolean;
 }
 
 /**
- * 「新对话」哨兵标题（i18n 批 1 解耦）：AppShell 造草稿会话与本组件识别
- * 草稿态共用这一个常量做跨层匹配——它是稳定标识符，不是展示文案（展示
- * 文案批 5 接字典时不得把本常量的值跟着翻译，否则跨层匹配即断）。
+ * “New chat” sentinel title (decoupled in i18n batch 1): AppShell creating draft sessions and this component
+ * detecting the draft state share this one constant for cross-layer matching — it is a stable identifier, not display
+ * copy (when batch 5 wires up the dictionary, this constant's value must NOT be translated, or cross-layer matching breaks).
  */
-export const NEW_SESSION_TITLE = "新对话";
+export const NEW_SESSION_TITLE = "New chat";
 
 function sessionTitle(session: SessionRailSession): string {
   const title = session.title?.trim();
   if (title && title !== NEW_SESSION_TITLE) return title;
   const preview = session.lastMessagePreview?.trim() || session.last_message_preview?.trim();
-  if (title === NEW_SESSION_TITLE && !preview) return NEW_SESSION_TITLE; // 草稿态：还没有消息，保持"新对话"
+  if (title === NEW_SESSION_TITLE && !preview) return NEW_SESSION_TITLE; // Draft state: no messages yet, keep "New chat"
   return session.label?.trim() || session.name?.trim() || session.summary?.trim()
     || preview || t("coach.rail.untitledSession");
 }
@@ -97,13 +97,13 @@ function sessionTimestamp(session: SessionRailSession): number {
   return new Date(value).getTime() || 0;
 }
 
-// 无时间戳的会话（如草稿）视为最新，排在所在分组首位，而不是沉底到"更早"。
+// Sessions without a timestamp (e.g. drafts) count as newest and go first in their group, instead of sinking to "Earlier".
 function sessionOrderStamp(session: SessionRailSession): number {
   return sessionTimestamp(session) || Number.MAX_SAFE_INTEGER;
 }
 
-// i18n 批 5：时间桶标签是字典键（MessageKey），渲染时经 t() 解析（§2c——不在模块
-// 加载期固化 t() 结果，保证切语言即时生效）。
+// i18n batch 5: time-bucket labels are dictionary keys (MessageKey), resolved via t() at render time (§2c — t() results are not
+// frozen at module load, so switching language takes effect immediately).
 const SESSION_GROUP_DEFS = [
   { key: "today", labelKey: "coach.rail.group.today" },
   { key: "yesterday", labelKey: "coach.rail.group.yesterday" },
@@ -111,13 +111,13 @@ const SESSION_GROUP_DEFS = [
   { key: "older", labelKey: "coach.rail.group.older" },
 ] as const;
 
-// 组内默认只渲染前 N 条（0827 拍板）：超出的部分收进组尾「显示全部」开关，
-// 点开全量后再点一次回到预览条数。
+// By default only the first N entries per group are rendered (decided 0827): the rest go behind a “Show all” toggle at the group's end;
+// clicking again after expanding returns to the preview count.
 const SESSION_GROUP_PREVIEW_COUNT = 5;
 
 type SessionGroupKey = (typeof SESSION_GROUP_DEFS)[number]["key"];
 
-// 按本地自然日边界分桶；缺时间戳归入"今天"。用日历日而非固定 86400 秒，避免夏令时偏移。
+// Bucket by local calendar-day boundaries; missing timestamps go to "Today". Use calendar days, not fixed 86400 s, to avoid DST drift.
 function localDayStart(offsetDays: number): number {
   const now = new Date();
   return new Date(now.getFullYear(), now.getMonth(), now.getDate() - offsetDays).getTime();
@@ -157,11 +157,11 @@ export function SessionRail({
   const [query, setQuery] = useState("");
   const t = useT();
   const [pendingDeleteId, setPendingDeleteId] = useState<SessionRailId | null>(null);
-  // 每组一个独立开关，用一个 record 统一管理：缺省（false）＝只显示前
-  // SESSION_GROUP_PREVIEW_COUNT 条；纯 UI 状态，不参与数据获取。
+  // One independent toggle per group, managed in a single record: default (false) = show only the first
+  // SESSION_GROUP_PREVIEW_COUNT entries; pure UI state, not involved in data fetching.
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({});
-  // 列表两端渐隐（0910 拍板对齐参考图）：仅在对应一端还有未滚动到的内容时
-  // 才淡出，滚到边即恢复实色——静态遮罩会一直削首尾条目，故滚动感知。
+  // Fade at both ends of the list (decided 0910 to match the reference image): fade only when that end still has unscrolled content,
+  // and restore solid color at the edge — a static mask would always clip the first/last entries, hence scroll-aware.
   const [edgeFade, setEdgeFade] = useState({ top: false, bottom: false });
   const searchRef = useRef<HTMLInputElement>(null);
   const railRef = useRef<HTMLElement>(null);
@@ -190,14 +190,14 @@ export function SessionRail({
       .sort((a, b) => sessionOrderStamp(b) - sessionOrderStamp(a));
   }, [query, sessions]);
 
-  // 内容（会话集/搜索过滤/组展开）或窗口尺寸变化后重算渐隐端。
+  // Recompute faded ends after content (session set / search filter / group expansion) or window size changes.
   useEffect(() => {
     syncEdgeFade();
     window.addEventListener("resize", syncEdgeFade);
     return () => window.removeEventListener("resize", syncEdgeFade);
   }, [visible, expandedGroups, syncEdgeFade]);
 
-  // 时间分组（今天/昨天/近 7 天/更早），只保留非空组；组内沿用 visible 的倒序。
+  // Time groups (Today/Yesterday/Last 7 days/Earlier), keeping only non-empty groups; within a group keep visible's descending order.
   const groups = useMemo(() => {
     const dayBounds: readonly [number, number, number] = [localDayStart(0), localDayStart(1), localDayStart(7)];
     const bucketed = new Map<SessionGroupKey, SessionRailSession[]>(SESSION_GROUP_DEFS.map(({ key }) => [key, []]));
@@ -218,8 +218,8 @@ export function SessionRail({
   const railClassName = ["task7-session-rail", className].filter(Boolean).join(" ");
   return (
     <aside aria-label={t("coach.rail.regionLabel")} className={railClassName} ref={railRef}>
-      {/* v6（0910 拍板）：横跨顶栏拆除后 logo 归左栏；与下方一体、无分界线。
-          品牌行兼作窗口拖拽区（左键空白处），补上被拆掉的顶栏拖拽。 */}
+      {/* v6 (decided 0910): after removing the full-width top bar, the logo moves to the left rail; one piece with what is below, no divider.
+          The brand row doubles as the window drag region (left-click on empty space), replacing the removed top bar's drag. */}
       <div className="task7-session-rail__brand" onMouseDown={startWindowDraggingOnBackground}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img className="task7-session-rail__brand-mark" src="/logo-mark.png" alt="" />
@@ -227,8 +227,8 @@ export function SessionRail({
       </div>
       <div className="task7-session-rail__header">
         <div className="task7-session-rail__header-actions">
-          {/* primary 视觉走共享 Button 原语（digests §9：不再手抄 primary 填充与 hover 公式），
-              本类只保留 rail 内的布局伸缩。 */}
+          {/* Primary visuals use the shared Button primitive (digests §9: no more hand-copied primary fill and hover formulas);
+              this class only keeps the in-rail layout flex. */}
           <Button className="task7-session-rail__new" onClick={onNewSession} variant="primary">
             <IconPlus />
             <span>{t("coach.rail.newSessionButton")}</span>
@@ -252,8 +252,8 @@ export function SessionRail({
         ref={listRef}
       >
     {groups.length ? groups.map((group) => {
-      // 默认只渲染前 5 条，超出走组尾「显示全部」开关（0827 拍板）；
-      // 数量角标始终展示该组总数，不受预览截断影响。
+      // By default only the first 5 entries render; the rest go behind the “Show all” toggle at the group's end (decided 0827);
+      // the count badge always shows the group's total, unaffected by preview truncation.
       const expanded = expandedGroups[group.key] ?? false;
       const shownItems = expanded ? group.items : group.items.slice(0, SESSION_GROUP_PREVIEW_COUNT);
       return (
@@ -265,8 +265,8 @@ export function SessionRail({
         <div className="task7-session-rail__group-items">
     {shownItems.map((session) => {
       const title = sessionTitle(session);
-      // 哨兵「新对话」是标识符不是文案：展示名（标题 span 与条目操作 aria）走
-      // 字典展示键；逻辑比较（summary !== title 等）继续用原始哨兵值。
+      // The “New chat” sentinel is an identifier, not copy: display names (title span and entry action aria) use the
+      // dictionary display key; logic comparisons (summary !== title, etc.) still use the raw sentinel value.
       const displayTitle = title === NEW_SESSION_TITLE ? t("coach.rail.newSessionDisplay") : title;
       const date = sessionDate(session);
       const summaryLine = session.summary && session.summary !== title
@@ -323,9 +323,9 @@ export function SessionRail({
         <button aria-label={t("coach.rail.history")} className="task7-session-rail__footer-row" onClick={onHistory} type="button"><span className="task7-session-rail__footer-label"><IconHistory /><span>{t("coach.rail.history")}</span></span>{historyCount === null ? null : <span className="task7-session-rail__footer-count">{historyCount}</span>}</button>
         <button aria-label={t("coach.rail.settings")} className="task7-session-rail__footer-row" onClick={onSettings} type="button"><span className="task7-session-rail__footer-label"><IconSettings /><span>{t("coach.rail.settings")}</span></span></button>
       </footer>
-      {/* 账号卡（②/②b）：侧栏最末元素、在「训练历史 / 系统设置」之下。
-          站长 0919 修订：与页脚两行同一视觉语言（无边框、无填充、同字号、
-          次级文字色），不抢注意力；选中态只用极轻中性底色，不加橙。 */}
+      {/* Account card (②/②b): last element of the sidebar, below “Training history / System settings”.
+          Owner revision 0919: same visual language as the two footer rows (no border, no fill, same font size,
+          secondary text color), not attention-grabbing; selected state uses only a very light neutral background, no orange. */}
       {account || onAccountClick ? (
         <button
           aria-current={accountSelected ? "true" : undefined}

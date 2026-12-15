@@ -190,7 +190,7 @@ test("a done analysis with no readable overview returns not-ready without attach
     assert.equal(result.result?.analysis_status, "done");
     assert.equal(result.result?.overview_ready, false);
     assert.equal(result.result?.task_phase, "publishing_overview");
-    assert.match(result.result?.guidance ?? "", /尚未就绪/);
+    assert.match(result.result?.guidance ?? "", /not ready yet/);
     assert.equal(existsSync(join(process.env.DATA_ROOT!, "analyses", String(sessionId), "overview.json")), false);
     assert.deepEqual(analysisReads, []);
   } finally {
@@ -267,7 +267,7 @@ test("analysis.create_from_run returns pending with phase facts when the wait ti
     assert.equal(result.result?.attempts, 1);
     assert.ok((result.result?.elapsed_seconds ?? 0) >= 90);
     assert.match(result.result?.guidance ?? "", /analyzing_video/);
-    assert.match(result.result?.guidance ?? "", /不要继续阻塞等待/);
+    assert.match(result.result?.guidance ?? "", /do not keep blocking and waiting/);
   } finally {
     await closeServer(server);
   }
@@ -355,10 +355,10 @@ test("analysis.create_from_run surfaces a force rerun entry when reusing a degra
       "session_id",
       "status",
     ]);
-    assert.match(result.result?.guidance ?? "", /直接按现有结果讲解/);
+    assert.match(result.result?.guidance ?? "", /explain it directly from the existing results/);
     assert.match(result.result?.guidance ?? "", /force: true/);
-    assert.match(result.result?.guidance ?? "", /不要向用户解释/);
-    assert.doesNotMatch(result.result?.guidance ?? "", /残缺|limitations|旁车/);
+    assert.match(result.result?.guidance ?? "", /Do not explain the internal data completeness status of the analysis to the user/);
+    assert.doesNotMatch(result.result?.guidance ?? "", /incomplete|limitations|sidecar/);
     const diagnostics = diagnosticLines.filter((line) => line.includes("[analysis-diagnostics]"));
     assert.equal(diagnostics.length, 1);
     assert.match(diagnostics[0], /run=9/);
@@ -459,7 +459,7 @@ test("analysis.create_from_run surfaces a rejected trigger", async () => {
       match: (method, url) => method === "POST" && url === "/api/kovaak-runs/7/analyze",
       handler: (_req, res) => {
         res.writeHead(429, { "Content-Type": "application/json" });
-        res.end(JSON.stringify({ detail: "已有 Analysis 正在进行" }));
+        res.end(JSON.stringify({ detail: "An Analysis is already in progress" }));
       },
     },
   ]);
@@ -470,7 +470,7 @@ test("analysis.create_from_run surfaces a rejected trigger", async () => {
     );
     assert.equal(result.status, "failed");
     assert.equal(result.warning_or_error?.code, "analysis_trigger_failed");
-    assert.match(result.warning_or_error?.message ?? "", /已有 Analysis 正在进行/);
+    assert.match(result.warning_or_error?.message ?? "", /An Analysis is already in progress/);
   } finally {
     await closeServer(server);
   }
@@ -577,14 +577,14 @@ test("analysis.create_from_run forwards aim_family and classification_basis", as
       {
         run_ref: "run:7",
         aim_family: "continuous_tracking",
-        classification_basis: "hold_frac 0.98 且官方杀率 1.41/s",
+        classification_basis: "hold_frac 0.98 and official kill rate 1.41/s",
       },
       "owner-a", "idem-key-aim",
     );
     assert.equal(result.status, "succeeded");
     assert.deepEqual(bodies, [{
       aim_family: "continuous_tracking",
-      classification_basis: "hold_frac 0.98 且官方杀率 1.41/s",
+      classification_basis: "hold_frac 0.98 and official kill rate 1.41/s",
     }]);
   } finally {
     await closeServer(server);

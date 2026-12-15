@@ -367,12 +367,12 @@ test("Coach session adapters forward the selected session identity", async () =>
   }) as typeof fetch;
 
   await getCoachSession(17);
-  await createCoachAgentRun("先看稳定性", { sessionId: 17 });
+  await createCoachAgentRun("Check stability first", { sessionId: 17 });
 
   assert.equal(requests[0]?.input, "/api/coach/sessions/17");
   assert.deepEqual(JSON.parse(String(requests[1]?.init?.body)), {
     schema_version: "coach_agent_run_request.v1",
-    content: "先看稳定性",
+    content: "Check stability first",
     session_id: 17,
   });
 });
@@ -391,7 +391,7 @@ test("Coach action adapter preserves numeric history identity and its user messa
     message_id: 42,
     segment_id: "seg:1",
     kind: "to_assistant" as const,
-    message: "继续看这组",
+    message: "Keep looking at this set",
   };
   await createCoachAgentRun(action.message, { sessionId: 17, uiAction: action });
   assert.deepEqual(requestBody, {
@@ -415,18 +415,18 @@ test("Composer steer adapters forward queue requests to the sidecar queue verbs"
     }), { status: 200 });
   }) as typeof fetch;
 
-  const steered = await steerCoachAgentRun("agent_run:r1", "转向：重点讲准度", { drainMode: "all" });
-  const followUp = await followUpCoachAgentRun("agent_run:r1", "追问：下一段练什么");
+  const steered = await steerCoachAgentRun("agent_run:r1", "Steer: focus on accuracy", { drainMode: "all" });
+  const followUp = await followUpCoachAgentRun("agent_run:r1", "Follow-up: what to practice next");
 
   assert.equal(requests[0]?.input, "/api/coach/agent-runs/agent_run%3Ar1/steer");
   assert.equal(requests[0]?.init?.method, "POST");
   assert.deepEqual(JSON.parse(String(requests[0]?.init?.body)), {
     drain_mode: "all",
-    text: "转向：重点讲准度",
+    text: "Steer: focus on accuracy",
   });
   assert.equal(requests[1]?.input, "/api/coach/agent-runs/agent_run%3Ar1/follow-up");
   assert.deepEqual(JSON.parse(String(requests[1]?.init?.body)), {
-    text: "追问：下一段练什么",
+    text: "Follow-up: what to practice next",
   });
   assert.deepEqual(steered, {
     schema_version: "coach_agent_run_steer.v1",
@@ -498,7 +498,7 @@ test("coded API errors localize through the dictionary with args interpolation",
   globalThis.fetch = (async () => new Response(JSON.stringify({
     detail: {
       code: "upload.video.path_ext_unsupported",
-      message: "视频 扩展名不支持（仅 .mp4）",
+      message: "Video extension not supported (.mp4 only)",
       args: { allowed: ".mp4" },
     },
   }), { status: 400, headers: { "Content-Type": "application/json" } })) as typeof fetch;
@@ -517,7 +517,7 @@ test("coded API errors localize to zh by default and fall back to the message fo
   Reflect.set(globalThis, "isTauri", false);
   Reflect.set(globalThis, "window", {});
   let body: Record<string, unknown> = {
-    detail: { code: "session.not_found", message: "session 不存在" },
+    detail: { code: "session.not_found", message: "Session not found" },
   };
   globalThis.fetch = (async () => new Response(JSON.stringify(body), {
     status: 404,
@@ -526,13 +526,13 @@ test("coded API errors localize to zh by default and fall back to the message fo
 
   await assert.rejects(
     () => getSession(999),
-    (error: unknown) => error instanceof Error && error.message === "session 不存在",
+    (error: unknown) => error instanceof Error && error.message === "Session not found",
   );
 
-  body = { detail: { code: "totally_unknown_code", message: "后端原文兜底" } };
+  body = { detail: { code: "totally_unknown_code", message: "Raw backend fallback message" } };
   await assert.rejects(
     () => getSession(999),
-    (error: unknown) => error instanceof Error && error.message === "后端原文兜底",
+    (error: unknown) => error instanceof Error && error.message === "Raw backend fallback message",
   );
 });
 
@@ -877,7 +877,7 @@ test("KovaaK connection adapters preserve the API error projection without echoi
   Reflect.set(globalThis, "isTauri", false);
   Reflect.set(globalThis, "window", {});
   globalThis.fetch = (async () => new Response(JSON.stringify({
-    detail: "没有识别到有效的 Steam 个人资料链接",
+    detail: "No valid Steam profile link was recognized",
   }), {
     status: 422,
     headers: { "Content-Type": "application/json" },
@@ -890,7 +890,7 @@ test("KovaaK connection adapters preserve the API error projection without echoi
     }),
     (error: unknown) => error instanceof Error
       && error.name === "ApiError_422"
-      && error.message === "没有识别到有效的 Steam 个人资料链接"
+      && error.message === "No valid Steam profile link was recognized"
       && !error.message.includes("not-a-profile"),
   );
 });
@@ -927,7 +927,7 @@ test("KovaaK scenario launch forwards the local scenario name", async () => {
           status: "scenario_dispatched",
           scenario_name: "1wall 6targets small",
           display_name: "1wall 6targets small",
-          message: "已请求打开 KovaaK，请确认目标场景已加载",
+          message: "KovaaK launch requested. Make sure the target scenario has loaded",
         };
       },
     },
@@ -1104,11 +1104,11 @@ test("switchProviderModel rewrites to the coach fallback path in browser session
 test("switchProviderModel surfaces the sidecar rejection detail", async () => {
   Reflect.set(globalThis, "isTauri", false);
   Reflect.set(globalThis, "window", {});
-  globalThis.fetch = (async () => new Response(JSON.stringify({ detail: "所选模型不可用，请选择当前 Provider 目录中的模型" }), { status: 400 })) as typeof fetch;
+  globalThis.fetch = (async () => new Response(JSON.stringify({ detail: "The selected model is unavailable. Choose a model from the current Provider catalog" }), { status: 400 })) as typeof fetch;
 
   await assert.rejects(
     switchProviderModel("not-a-real-model"),
-    /所选模型不可用/,
+    /The selected model is unavailable/,
   );
 });
 
@@ -1126,8 +1126,8 @@ test("knowledge pack helpers follow the desktop-token list contract", async () =
       active: "com.community.aim-precision",
       packs: [{
         pack_id: "com.community.aim-precision",
-        display_name: "Aiming 社区精进包",
-        author: "Cookie 社区 · Kirk",
+        display_name: "Aiming Community Mastery Pack",
+        author: "Cookie Community · Kirk",
         pack_version: "1.4.2",
         homepage: null,
         installed_at: "2026-09-18T12:00:00Z",
@@ -1168,7 +1168,7 @@ test("knowledge pack import posts the picker path and surfaces structured reject
       if (body.source_path.includes("broken-kb")) {
         return new Response(JSON.stringify({
           error_code: "knowledge_pack_rejected",
-          details: ["registry.json: signal \"recoil control\" 不在官方词汇表内"],
+          details: ["registry.json: signal \"recoil control\" is not in the official vocabulary"],
         }), { status: 422, headers: { "Content-Type": "application/json" } });
       }
     }
@@ -1190,7 +1190,7 @@ test("knowledge pack import posts the picker path and surfaces structured reject
     (error: unknown) => error instanceof KnowledgePackImportError
       && error.errorCode === "knowledge_pack_rejected"
       && error.details.length === 1
-      && error.details[0] === "registry.json: signal \"recoil control\" 不在官方词汇表内",
+      && error.details[0] === "registry.json: signal \"recoil control\" is not in the official vocabulary",
   );
 });
 
@@ -1199,7 +1199,7 @@ test("presentErrorV1Message maps error.v1 codes to dictionary copy with message 
   setLocale("en-US");
   try {
     assert.equal(
-      presentErrorV1Message({ code: "source_unavailable", message: "分析输入源已不可用或已变更，请重新提交分析。" }),
+      presentErrorV1Message({ code: "source_unavailable", message: "The analysis input source is no longer available or has changed. Please submit the analysis again." }),
       translate("en-US", "api.error.sourceUnavailable"),
     );
     assert.equal(

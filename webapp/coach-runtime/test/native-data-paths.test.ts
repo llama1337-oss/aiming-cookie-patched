@@ -3,12 +3,12 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 
-// 打包环境分歧铁律 #1（2026-09-13 实战，见 docs/DEVELOPMENT.md 打包三条铁律）：
-// sidecar 编译成单 exe 后，import.meta 相对路径落在 bun 虚拟文件系统里，
-// native 命令读磁盘数据文件（knowledge/、artifacts/）必须经
-// AIMING_COOKIE_RESOURCE_ROOT 解析，仓库相对路径只作开发兜底。
-// 此钉桩保证今后任何按 REPO_ROOT 惯例读仓库数据的文件都同时接上 env 正门，
-// 否则打包版读不到数据、工具静默 unavailable（Node 单测测不出，只有真机炸）。
+// Packaging-environment divergence iron rule #1 (learned in practice 2026-09-13; see the three packaging iron rules in docs/DEVELOPMENT.md):
+// once the sidecar is compiled into a single exe, import.meta-relative paths land inside bun's virtual file system,
+// so native commands that read on-disk data files (knowledge/, artifacts/) must resolve them via
+// AIMING_COOKIE_RESOURCE_ROOT; repo-relative paths are only a development fallback.
+// This pin guarantees that any future file reading repo data by the REPO_ROOT convention is also wired to the env front door,
+// otherwise the packaged build cannot read the data and tools go silently unavailable (Node unit tests can't catch it; it only blows up on real machines).
 test("native data file reads declare the packaged resource-root path", () => {
   const srcDir = join(import.meta.dirname, "..", "src");
   const offenders = readdirSync(srcDir)

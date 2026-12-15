@@ -14,18 +14,18 @@ test.after(() => {
   rmSync(dataRoot, { recursive: true, force: true });
 });
 
-// 注入 pi 的 fs 上被包重试的方法合同：写侧两条 + 读侧两条（读侧=验收走查
-// 抓到的第二暴露面：锁窗口内 open session/list 读 header 同样炸轮）。
+// Contract for the methods on pi's injected fs that get wrapped with retry: two on the write side + two on the read side (read side = the second exposure surface caught
+// during acceptance walkthrough: reading the header in open session/list within the lock window blows up the turn the same way).
 test("BUSY_RETRY_FS_METHODS covers read and write surfaces", () => {
   assert.deepEqual([...BUSY_RETRY_FS_METHODS].sort(), ["appendFile", "readTextFile", "readTextLines", "writeFile"]);
 });
 
-// 用例共享同一 DATA_ROOT：每个用例前清掉 coach-error.log，防前序 recovered 行污染断言。
+// Test cases share the same DATA_ROOT: clear coach-error.log before each case so earlier recovered lines do not pollute assertions.
 test.beforeEach(() => {
   rmSync(join(dataRoot, "coach-error.log"), { force: true });
 });
 
-const busyError = () => ({ ok: false as const, error: { message: "EBUSY: resource busy or locked, open 'D:\\集锦\\kvk\\session.jsonl'" } });
+const busyError = () => ({ ok: false as const, error: { message: "EBUSY: resource busy or locked, open 'D:\\Highlights\\kvk\\session.jsonl'" } });
 const okResult = () => ({ ok: true as const, value: undefined });
 
 function coachErrorLog(): string {

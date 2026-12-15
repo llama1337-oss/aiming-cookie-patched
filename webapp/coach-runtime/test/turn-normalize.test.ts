@@ -3,24 +3,24 @@ import { test } from "node:test";
 
 import { normalizeUserFacingText } from "../src/turn.ts";
 
-// frontend-parity 批 7（受控富渲染，digests §10）：
-// 归一化从「删字符」改「白名单透传」。透传 list/table/bold/@time；
-// 继续剥 H1–H6、代码块 fence、引用块、Mermaid、图片、一切 HTML。
-// JSONL 存模型原始输出，本函数只作用于展示链路，历史消息零迁移。
+// frontend-parity batch 7 (controlled rich rendering, digests §10):
+// Normalization switched from "delete characters" to "whitelist passthrough". Passes through list/table/bold/@time;
+// still strips H1–H6, code fences, blockquotes, Mermaid, images, and all HTML.
+// JSONL stores raw model output; this function only applies to the display path, zero migration for history messages.
 
 test("ordered list markers pass through intact", () => {
-  const input = "训练计划：\n1. 热身 5 分钟\n2) 主任务 Aim Trainer\n3、拉伸放松";
+  const input = "Training plan:\n1. Warm up 5 minutes\n2) Main task Aim Trainer\n3, Stretch and relax";
   assert.equal(normalizeUserFacingText(input), input);
 });
 
 test("unordered list markers pass through intact", () => {
-  const input = "要点：\n- 命中率优先\n* 连击稳定性\n+ 尾段不抢节奏";
+  const input = "Key points:\n- Accuracy first\n* Streak stability\n+ Don't rush the tail end";
   assert.equal(normalizeUserFacingText(input), input);
 });
 
 test("GFM tables pass through cell-for-cell", () => {
   const input = [
-    "| 场景 | 命中率 | 平均 TTK |",
+    "| Scenario | Accuracy | Avg TTK |",
     "| --- | ---: | :--- |",
     "| Aim Trainer | 41.2% | 1.8s |",
     "| Gridshot | 87.0% | 0.9s |",
@@ -29,50 +29,50 @@ test("GFM tables pass through cell-for-cell", () => {
 });
 
 test("inline bold and @time markers pass through", () => {
-  assert.equal(normalizeUserFacingText("**第 6 杀**是转折点，回看 @41.2s"), "**第 6 杀**是转折点，回看 @41.2s");
+  assert.equal(normalizeUserFacingText("**Kill 6** is the turning point, review @41.2s"), "**Kill 6** is the turning point, review @41.2s");
 });
 
 test("heading markers are stripped but heading text survives as plain paragraph", () => {
-  assert.equal(normalizeUserFacingText("## 本周重点\n\n内容"), "本周重点\n\n内容");
-  // GFM 语义：# 后无空格不是标题，原样透传
-  assert.equal(normalizeUserFacingText("##标题"), "##标题");
+  assert.equal(normalizeUserFacingText("## This week's focus\n\nContent"), "This week's focus\n\nContent");
+  // GFM semantics: # without a following space is not a heading; passed through as-is
+  assert.equal(normalizeUserFacingText("##Title"), "##Title");
 });
 
 test("fenced code blocks are removed with their content, closed or not", () => {
-  assert.equal(normalizeUserFacingText("前文\n```python\nprint('x')\n```\n后文"), "前文\n后文");
-  // 未闭合 fence（流式中途）：已知围栏之后的残余一并吞掉，终稿闭合后收敛
-  assert.equal(normalizeUserFacingText("前文\n```\n半截"), "前文");
-  // mermaid 属 fence 家族
-  assert.equal(normalizeUserFacingText("看图\n```mermaid\ngraph TD; A-->B;\n```"), "看图");
+  assert.equal(normalizeUserFacingText("Before\n```python\nprint('x')\n```\nAfter"), "Before\nAfter");
+  // Unclosed fence (mid-stream): residue after the known fence is swallowed too; converges once the final text closes it
+  assert.equal(normalizeUserFacingText("Before\n```\nHalf"), "Before");
+  // mermaid belongs to the fence family
+  assert.equal(normalizeUserFacingText("See chart\n```mermaid\ngraph TD; A-->B;\n```"), "See chart");
 });
 
 test("blockquote markers are stripped, quoted text survives", () => {
-  assert.equal(normalizeUserFacingText("> 引用一句话"), "引用一句话");
+  assert.equal(normalizeUserFacingText("> A quoted sentence"), "A quoted sentence");
 });
 
 test("image syntax disappears entirely", () => {
-  assert.equal(normalizeUserFacingText("成果 ![截图](https://evil.example/x.png)如上"), "成果 如上");
+  assert.equal(normalizeUserFacingText("Result ![screenshot](https://evil.example/x.png)above"), "Result above");
 });
 
 test("all HTML is stripped, including event-handler vectors and script blocks", () => {
-  // 行内标签剥除，文本保留
-  assert.equal(normalizeUserFacingText("<b>加粗</b> 文本"), "加粗 文本");
+  // Inline tags stripped, text kept
+  assert.equal(normalizeUserFacingText("<b>Bold</b> text"), "Bold text");
   assert.equal(normalizeUserFacingText('<img src=x onerror="alert(1)">'), "");
-  // script/style/iframe 连标签带内容整体剥除
-  assert.equal(normalizeUserFacingText("<script>alert(document.cookie)</script>正文"), "正文");
-  assert.equal(normalizeUserFacingText("<style>*{}</style>正文"), "正文");
-  assert.equal(normalizeUserFacingText('<iframe src="https://evil.example"></iframe>正文'), "正文");
-  // 注释与未闭合标签同样不留痕迹；普通比较符不受影响
-  assert.equal(normalizeUserFacingText("<!-- 注释 -->正文 <a href='x'"), "正文");
-  assert.equal(normalizeUserFacingText("当 5<6 时结束"), "当 5<6 时结束");
+  // script/style/iframe stripped entirely, tags and content
+  assert.equal(normalizeUserFacingText("<script>alert(document.cookie)</script>Body"), "Body");
+  assert.equal(normalizeUserFacingText("<style>*{}</style>Body"), "Body");
+  assert.equal(normalizeUserFacingText('<iframe src="https://evil.example"></iframe>Body'), "Body");
+  // Comments and unclosed tags likewise leave no trace; ordinary comparison operators are unaffected
+  assert.equal(normalizeUserFacingText("<!-- comment -->Body <a href='x'"), "Body");
+  assert.equal(normalizeUserFacingText("End when 5<6"), "End when 5<6");
 });
 
 test("inline code backticks unwrap while keeping content (not in whitelist)", () => {
-  assert.equal(normalizeUserFacingText("按下 `Shift` 键"), "按下 Shift 键");
+  assert.equal(normalizeUserFacingText("Press the `Shift` key"), "Press the Shift key");
 });
 
 test("normalization is idempotent for the whitelisted shapes", () => {
-  const input = "| a | b |\n| - | - |\n1. **要点** @12.3s";
+  const input = "| a | b |\n| - | - |\n1. **Key point** @12.3s";
   const once = normalizeUserFacingText(input);
   assert.equal(once, input);
   assert.equal(normalizeUserFacingText(once), once);

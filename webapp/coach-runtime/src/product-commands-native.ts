@@ -74,8 +74,8 @@ const calibrationGet: CommandHandler = (_params, _ownerId) => {
       result: {
         schema_version: "calibration_profile.v1",
         configured: false,
-        // scope 标注：这是跨场景的设备级基准，不是任何具体场景的局内
-        // 灵敏度；各场景局内值看 run.list / run.get 的 stats_calibration。
+        // Scope note: this is a cross-scenario, device-level baseline, not the in-run
+        // sensitivity of any specific scenario; for per-scenario in-run values see stats_calibration in run.list / run.get.
         scope: "device_global",
         values: { cm_per_360: null, fov: null },
         dpi: null,
@@ -186,10 +186,10 @@ const analysisGet: CommandHandler = (params, _ownerId) => {
   const analysisId = parseAnalysisRef(params.analysis_ref);
   const overview = readJsonFile(join(getAnalysesDir(), String(analysisId), "overview.json"));
   if (!overview) {
-    return { status: "failed", warning_or_error: { code: "not_found", message: "Analysis 不存在" } };
+    return { status: "failed", warning_or_error: { code: "not_found", message: "Analysis not found" } };
   }
-  // 历史对比读取不算讨论主题：只有用户显式引用、本讨论创建的分析或
-  // evidence 视频打开会挂进「本次讨论」，compare/get 的参照对象不上榜。
+  // Reading historical comparisons does not count as a discussion topic: only explicit user references, analyses created in this discussion, or
+  // opened evidence videos are attached to “this discussion”; compare/get reference targets are not listed.
   return {
     status: "succeeded",
     result_ref: `analysis:${analysisId}`,
@@ -296,8 +296,8 @@ const SCENARIO_RESOLUTION_FIELDS = new Set([
   "allowed_metric_families", "claim_ceiling", "family_analyzer_dispatch",
   "limitations",
 ]);
-// [2026-10-04] Coach 判断制：classification_basis 是可选新字段。旧快照没有
-// 它——V1 集合仍被接受（读兼容），新分析携带 V2 形状。
+// [2026-10-04] Coach judgment model: classification_basis is an optional new field. Old snapshots lack
+// it — the V1 set is still accepted (read compatibility); new analyses carry the V2 shape.
 const SCENARIO_RESOLUTION_FIELDS_V1 = new Set([
   ...[...SCENARIO_RESOLUTION_FIELDS].filter((field) => field !== "classification_basis"),
 ]);
@@ -737,10 +737,10 @@ const analysisCompare: CommandHandler = (params, _ownerId) => {
   const baselineResult = readAnalysisResult(baselineId);
 
   if (!currentResult || !baselineResult) {
-    return { status: "failed", warning_or_error: { code: "not_found", message: "Analysis 不存在" } };
+    return { status: "failed", warning_or_error: { code: "not_found", message: "Analysis not found" } };
   }
   if (!currentResult.schema_version || !baselineResult.schema_version) {
-    return { status: "failed", warning_or_error: { code: "analysis_result_missing", message: "Analysis 结果不可用" } };
+    return { status: "failed", warning_or_error: { code: "analysis_result_missing", message: "Analysis result unavailable" } };
   }
 
   const comparison = compareAnalysisResults(currentResult, baselineResult, metricKey);
@@ -784,9 +784,9 @@ const runList: CommandHandler = (_params, _ownerId) => {
       scenario: meta.scenario ?? null,
       trace_state: meta.trace_state ?? "none",
       finalization_state: meta.finalization_state ?? "pending",
-      // 场景归属标注：stats_calibration 里的灵敏度/校准值属于这一局的
-      // 这个场景（scenario + run_ref），只可用于该场景的建议，不能搬到
-      // 别的场景当推荐值。
+      // Scenario ownership note: the sensitivity/calibration values in stats_calibration belong to this run's
+      // scenario (scenario + run_ref) and may only be used for advice about that scenario; they must not be carried over
+      // to other scenarios as recommended values.
       stats_calibration: {
         ...(meta.stats_calibration ?? {
           FOV: null, DPI: null, sensitivity: null, cm_per_360: null,
@@ -817,7 +817,7 @@ const runGet: CommandHandler = (params, _ownerId) => {
       scenario: meta.scenario ?? null,
       trace_state: meta.trace_state ?? "none",
       finalization_state: meta.finalization_state ?? "pending",
-      // 场景归属标注：同 run.list——这组值属于该局该场景。
+      // Scenario ownership note: same as run.list — these values belong to this run and this scenario.
       stats_calibration: {
         ...(meta.stats_calibration ?? {
           FOV: null, DPI: null, sensitivity: null, cm_per_360: null,

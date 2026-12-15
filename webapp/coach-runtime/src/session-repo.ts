@@ -679,7 +679,7 @@ export function deriveConversationTitle(messages: SessionMessage[], meta: Conver
   if (meta.title_source && meta.title?.trim()) return meta.title.trim();
   const firstUser = messages.find((message) => message.role === "user");
   if (firstUser && firstUser.content.trim()) return firstUser.content.trim().slice(0, 120);
-  return meta.title ?? "新对话";
+  return meta.title ?? "New chat";
 }
 
 
@@ -728,7 +728,7 @@ export function readConversationMeta(threadId: number): ConversationMeta {
   }
   return {
     id: threadId,
-    title: "新对话",
+    title: "New chat",
     title_source: null,
     status: "active",
     created_at: new Date().toISOString(),

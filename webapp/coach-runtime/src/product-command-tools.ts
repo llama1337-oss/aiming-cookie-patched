@@ -332,17 +332,17 @@ type NativeCommandResult = {
   warning_or_error?: { code: string; message: string };
 };
 
-// 子命令各有条数限（LIST_MAX=200 等）但没有字节总限。上限按设计内满配
-// 查询校准：signal_window 4通道×600点序列化实测 ≈85KB，events.list 200 条
-// ≈32KB，都必须完整通过；96K 只拦真正的失控返回（未封顶前 read 整读
-// evidence.json 可达数百 KB）。结果持久化进 session 后在窗口内每回合重发，
-// 实测把请求顶到十几万 token（2026-09-06 中转站内测事故根因之一）。
+// Each subcommand has a row limit (LIST_MAX=200 etc.) but no total byte limit. The cap is calibrated to the fully loaded design case:
+// query calibration: signal_window with 4 channels x 600 points serializes to ≈85KB measured, events.list with 200 rows
+// ≈32KB; both must pass intact. 96K only blocks truly runaway returns (before capping, a full read of
+// evidence.json could reach several hundred KB). Once persisted into the session, results are resent every turn within the window,
+// which in practice pushed requests to over a hundred thousand tokens (one root cause of the 2026-09-06 relay-station beta incident).
 const COMMAND_RESULT_MAX_CHARS = 96_000;
 
 function capResultText(text: string): string {
   if (text.length <= COMMAND_RESULT_MAX_CHARS) return text;
   return `${text.slice(0, COMMAND_RESULT_MAX_CHARS)
-  }\n…[结果超限已截断：原文 ${text.length} 字符。请用更窄的参数（减少条数/字段/时间窗）重新查询]`;
+  }\n...[Result exceeded limit and was truncated: original was ${text.length} characters. Re-query with narrower parameters (fewer rows/fields/shorter time window)]`;
 }
 
 export { capResultText };
@@ -411,7 +411,7 @@ export function createProductCommandTool(
   return {
     name: "run_product_command",
     label: "Run product command",
-    description: "查询分析数据、导航或准备训练动作。Evidence：调用 analysis.evidence.list（仅传 analysis_ref），返回各 segment_ref 及 available_channels。事件：调用 analysis.events.list（传 analysis_ref 与 scope），表结果含 table_ref 与 field_catalog。查 KovaaK 成绩：kovaak_scores.lookup 的 profile_ref 传用户提供的 17 位 Steam ID 或 steamcommunity.com 主页链接；查某场景在全体玩家中的排名/百分位：kovaak_leaderboard.lookup 传 leaderboard_id 或 scenario_name 二选一，再可选传 profile_ref（同上格式）定位该玩家的官方名次，或传 score 用给定分数定位，都不传则只返回榜首分、榜内中位分和总人数。参数形态要点：analysis.events.* 表命令的 table_ref 形如 analysis:<id>:table:<event_kind>（用 events.list 返回的原值），predicates 是 [{field, operator, value}] 数组，operator 取 eq/lt/lte/gt/gte/between/available/unavailable，filter 至少一个谓词；eloshapes.query 只接受 weight_max、size_category、shape、front_flare、side_curvature、hump_placement、hand_compatibility、brand_search、model_search、limit；purchase_links.lookup 只接受 items（1-6 个 {brand, model, variant?} 或 {q}），返回淘宝/拼多多带佣金购买短链，未命中时对应平台为 null；scenario.list 无参数，返回本机 KovaaK 已安装场景名清单（看用户本机已装哪些）；scenario.search 传 query（场景名关键词）和可选 limit（默认10、上限20），模糊搜索官方场景库（17.5 万场景），返回场景名、leaderboard_id、playcount 等元数据（本机没装的场景用它查）——推荐时两者配合：优先推荐 scenario.list 里本机已装的，本机没有的用 scenario.search 找官方场景并标注「需先在 KovaaKs 里订阅/下载」；scenario.open 只接受 scenario_name（本机已装场景名），发 UI 事件让前端打开 KovaaK——**打开前必须先征得用户同意，绝不能自动开**；training_plan.generate_draft 必须传 plan_payload 对象；intro_context.get / user_profile.get 无参数，user_profile.update 只接受 games、experience、self_assessment、goal、steam_profile_url 的白名单字段。未知参数会被拒绝并列出允许的字段。不要猜测 ref，只用已返回的 ref。不得提交路径、credential 或任意 payload。",
+    description: "Query analysis data, navigate, or prepare training actions. Evidence: call analysis.evidence.list (pass only analysis_ref); it returns each segment_ref and its available_channels. Events: call analysis.events.list (pass analysis_ref and scope); table results include table_ref and field_catalog. KovaaK scores: for kovaak_scores.lookup, pass as profile_ref the user-provided 17-digit Steam ID or steamcommunity.com profile link. Rank/percentile of a scenario among all players: for kovaak_leaderboard.lookup pass either leaderboard_id or scenario_name (one of the two), then optionally pass profile_ref (same format as above) to locate that player's official rank, or pass score to locate a given score; if neither is passed, only the top score, the leaderboard median score and the total player count are returned. Parameter shape essentials: the table_ref of analysis.events.* table commands looks like analysis:<id>:table:<event_kind> (use the raw value returned by events.list); predicates is an array of [{field, operator, value}], operator is one of eq/lt/lte/gt/gte/between/available/unavailable, and filter needs at least one predicate; eloshapes.query only accepts weight_max, size_category, shape, front_flare, side_curvature, hump_placement, hand_compatibility, brand_search, model_search, limit; purchase_links.lookup only accepts items (1-6 of {brand, model, variant?} or {q}) and returns Taobao/Pinduoduo affiliate short purchase links, with the platform set to null when there is no match; scenario.list takes no parameters and returns the list of KovaaK scenario names installed on this machine (to see what the user has installed locally); scenario.search takes query (scenario name keywords) and optional limit (default 10, max 20), fuzzy-searches the official scenario library (175K scenarios), and returns metadata such as scenario name, leaderboard_id and playcount (use it for scenarios not installed locally) — combine the two when recommending: prefer scenarios installed locally from scenario.list, and for ones not installed use scenario.search to find official scenarios and mark them “subscribe/download in KovaaKs first”; scenario.open only accepts scenario_name (a locally installed scenario name) and sends a UI event so the frontend opens KovaaK — **you must get the user's consent before opening; never open it automatically**; training_plan.generate_draft must be passed a plan_payload object; intro_context.get / user_profile.get take no parameters, and user_profile.update only accepts the whitelisted fields games, experience, self_assessment, goal, steam_profile_url. Unknown parameters are rejected with a list of allowed fields. Do not guess refs; only use refs that have been returned. Never submit paths, credentials or arbitrary payloads.",
     parameters: Type.Object({
       command_name: commandSchema,
       parameters: Type.Object({}, { additionalProperties: true }),
@@ -486,8 +486,8 @@ export function createProductCommandTool(
         return writeResultToToolResult(params.command_name, nativeResult);
       }
 
-      // [2026-10-04] Coach 判断制第一段：分类证据包只读命令（HTTP GET 到
-      // Python 后端，不入队不开跑）。无副作用，不需要 idempotency key。
+      // [2026-10-04] Coach judgment system, part one: read-only commands for categorized evidence packs (HTTP GET to the
+      // Python backend, not queued and not run). No side effects, no idempotency key needed.
       if (isNativeScenarioEvidenceCommand(params.command_name)) {
         const nativeResult = await executeNativeScenarioEvidence(
           params.command_name, params.parameters, ownerId, signal,
@@ -535,7 +535,7 @@ export function createProductCommandTool(
       }
 
       // Native purchase links: async HTTP call to the affiliate-links worker,
-      // skip the HTTP bridge. 未配置/失败返回 unavailable，由 skill 降级链兜底。
+      // skip the HTTP bridge. Returns unavailable when not configured or on failure; the skill degradation chain provides the fallback.
       if (isNativeAffiliateCommand(params.command_name)) {
         const nativeResult = await executeNativeAffiliate(params.command_name, params.parameters);
         return nativeToToolResult(params.command_name, nativeResult);

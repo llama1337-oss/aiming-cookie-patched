@@ -70,7 +70,7 @@ export type ProviderProfileView = {
   reasoning_effort: CoachReasoningEffort | null;
   context_window: number | null;
   max_tokens: number | null;
-  /** 模型发现存档（点点 0912 拍板）：仅自定义档，null=尚未发现过。 */
+  /** Model discovery cache (decided by Diandian 0912): custom profiles only; null = never discovered. */
   discovered_models: CustomProviderModel[] | null;
   is_default: boolean;
   configured: boolean;
@@ -107,7 +107,7 @@ function readJsonBody(req: http.IncomingMessage): Promise<unknown> {
 function writeJson(res: http.ServerResponse, statusCode: number, body: unknown): void {
   const payload = JSON.stringify(body);
   res.writeHead(statusCode, {
-    // ACAO 由 sidecar-server 入口按 Origin 白名单统一 setHeader，这里不回 *。
+    // ACAO is set uniformly by the sidecar-server entry via the Origin allowlist; do not return * here.
     "Access-Control-Allow-Headers": "content-type,x-user-id",
     "Access-Control-Allow-Methods": "GET,POST,PATCH,DELETE,OPTIONS",
     "Content-Type": "application/json; charset=utf-8",
@@ -136,11 +136,11 @@ function configuredFromStatus(status: ProviderProfileStatusResponse): boolean {
 }
 
 /**
- * 内置档模型名必须 ∈ 当前目录（C2 越狱口封堵，2026-10-01）：/model 切换路由
- * 一直经 resolveProviderModel 校验，但 create/PUT 整档写入此前不校验——官方
- * 档可以被写成清单外的任意模型名，落库即 unknown_model 死路。自定义档 BYOK
- * 自由填名是设计内能力，不校验。只查目录命中，不触碰凭据（免 key 干跑）。
- * 返回 null=通过；否则为可直接下发的 400 detail。
+ * Built-in profile model names must be in the current catalog (C2 jailbreak hole closed, 2026-10-01): /model switch route
+ * has always validated via resolveProviderModel, but create/PUT full-profile writes did not — an official
+ * profile could be written with any off-list model name, and once persisted it was a dead end with unknown_model. Custom profiles with BYOK
+ * free-form names are a designed capability and are not validated. Only checks catalog hits, never touches credentials (key-free dry run).
+ * Returns null = pass; otherwise a 400 detail ready to send.
  */
 async function builtinModelWhitelistViolation(
   profile: CoachRuntimeProviderProfile,
@@ -154,20 +154,20 @@ async function builtinModelWhitelistViolation(
       error instanceof ProviderProfileError
       && (error.code === "unknown_model" || error.code === "unknown_provider")
     ) {
-      return "所选模型不可用，请选择当前 Provider 目录中的模型";
+      return "The selected model is unavailable. Choose a model from the current Provider catalog";
     }
     throw error;
   }
 }
 
 function statusMessage(status: ProviderProfileStatusResponse): string {
-  if (status.status === "ready") return "Provider 连接成功";
-  if (status.status === "auth_expired") return "Provider OAuth credential 已过期";
-  if (status.status === "needs_reauth") return "Provider credential 需要重新认证";
-  if (status.status === "model_unavailable") return "当前 Provider model 不可用，请重新选择";
+  if (status.status === "ready") return "Provider connected successfully";
+  if (status.status === "auth_expired") return "Provider OAuth credential has expired";
+  if (status.status === "needs_reauth") return "Provider credential needs re-authentication";
+  if (status.status === "model_unavailable") return "The current Provider model is unavailable. Please choose another";
   if (status.error?.message) return status.error.message;
-  if (status.status === "connection_failed") return "Provider 连接测试失败，请检查设置后重试";
-  return "Coach Provider 尚未就绪";
+  if (status.status === "connection_failed") return "Provider connection test failed. Check your settings and try again";
+  return "Coach Provider is not ready yet";
 }
 
 function projectStatus(
@@ -189,7 +189,7 @@ function customFields(profile: CoachRuntimeProviderProfile): {
   provider_name: string;
 } {
   if (profile.kind === "builtin") {
-    // 显示名：用户命名优先，旧档案（无 name）回落 provider_id。
+    // Display name: user-given name first; legacy profiles (no name) fall back to provider_id.
     return { base_url: null, context_window: null, max_tokens: null, provider_name: profile.name ?? profile.provider_id };
   }
   return {
@@ -217,7 +217,7 @@ async function projectProfile(
     reasoning_effort: entry.reasoning_effort ?? null,
     context_window: fields.context_window,
     max_tokens: fields.max_tokens,
-    // 模型发现存档（点点 0912 拍板）：settings 详情页免点「获取模型」直接显示。
+    // Model discovery cache (decided by Diandian 0912): settings detail page shows it directly without clicking “Fetch models”.
     discovered_models: (entry.kind === "custom_openai_compatible" || entry.kind === "custom_anthropic_compatible")
       ? entry.discovered_models ?? null
       : null,
@@ -268,13 +268,13 @@ function coachProfileFromCreate(raw: unknown): CoachRuntimeProviderProfile {
   if (raw.kind === "builtin") {
     return parseProviderProfile({
       kind: "builtin",
-      // 内置档同样落用户显示名（点点 0911 拍板 #10）：缺省/空白按未命名，
-      // 投影回落 provider_id；非字符串交给 parseProviderProfile 统一 400。
+      // Built-in profiles also persist the user display name (decided by Diandian 0911 #10): missing/blank counts as unnamed,
+      // projection falls back to provider_id; non-strings are left to parseProviderProfile for a uniform 400.
       ...(typeof raw.name === "string" && raw.name.trim() ? { name: raw.name.trim() } : {}),
       provider_id: typeof raw.provider_id === "string" ? raw.provider_id : "",
       model_id: typeof raw.model_id === "string" ? raw.model_id : "",
-      // reasoning_effort 缺省/null 都按未设置处理；非法值交给
-      // parseProviderProfile 的枚举校验统一 400。
+      // reasoning_effort missing/null is treated as unset; invalid values are left to
+      // parseProviderProfile enum validation for a uniform 400.
       ...(raw.reasoning_effort === undefined || raw.reasoning_effort === null
         ? {}
         : { reasoning_effort: raw.reasoning_effort }),
@@ -286,7 +286,7 @@ function coachProfileFromCreate(raw: unknown): CoachRuntimeProviderProfile {
       kind: raw.kind,
       // The HTTP create contract uses `name` (frontend ProviderProfileCreate);
       // the runtime profile shape uses `provider_name`.
-      provider_name: typeof raw.name === "string" && raw.name.trim() ? raw.name.trim() : "自定义 Provider",
+      provider_name: typeof raw.name === "string" && raw.name.trim() ? raw.name.trim() : "Custom Provider",
       provider_id: typeof raw.provider_id === "string" && raw.provider_id.trim() ? raw.provider_id.trim() : undefined,
       base_url: typeof raw.base_url === "string" ? raw.base_url : "",
       model_id: typeof raw.model_id === "string" ? raw.model_id : "",
@@ -295,8 +295,8 @@ function coachProfileFromCreate(raw: unknown): CoachRuntimeProviderProfile {
         : { reasoning_effort: raw.reasoning_effort }),
       context_window: typeof raw.context_window === "number" ? raw.context_window : undefined,
       max_tokens: typeof raw.max_tokens === "number" ? raw.max_tokens : undefined,
-      // 模型发现存档（点点 0912 拍板）：请求体带了才覆盖，否则由调用方与
-      // 已存档合并（防止改名/换 URL 的整档更新把存档列表静默抹掉）。
+      // Model discovery cache (decided by Diandian 0912): overwrite only if present in the request body; otherwise the caller
+      // merges with the stored cache (prevents full-profile updates like rename/URL change from silently wiping the cached list).
       ...(Array.isArray(raw.discovered_models)
         ? {
             discovered_models: (raw.discovered_models as unknown[]).filter(isRecord).map((item) => ({
@@ -433,11 +433,11 @@ export async function handleProviderProfileRequest(
     return true;
   }
 
-  // ── Aiming Cookie 会员档（WP-C，契约 §2/§3/§7.1-8）─────────────────────────
-  // 换票三步与会员状态全在 sidecar 内完成：JWT 只进 provider 档凭据仓，
-  // 前端拿到的是结构化状态，永远不接触 JWT 明文（② chip / ②c 用户中心数据源）。
+  // ── Aiming Cookie membership profile (WP-C, contract §2/§3/§7.1-8) ─────────────────────────
+  // The three-step ticket exchange and membership state live entirely in the sidecar: the JWT only goes into the provider profile credential store,
+  // the frontend gets structured state and never touches the plaintext JWT (② chip / ②c user center data source).
 
-  /** 起 device_code：返回 login_url 供 Tauri 用系统浏览器打开。 */
+  /** Start device_code: returns login_url for Tauri to open in the system browser. */
   if (req.method === "POST" && pathname === "/v1/provider-profiles/member/login/start") {
     try {
       const result = await startMemberLogin();
@@ -448,7 +448,7 @@ export async function handleProviderProfileRequest(
     return true;
   }
 
-  /** deep-link 到达：ticket + dc 换 JWT + 连通测试。所有拒绝都是 200 + 结构化 code。 */
+  /** Deep link arrives: exchange ticket + dc for JWT + connectivity test. All rejections are 200 + structured code. */
   if (req.method === "POST" && pathname === "/v1/provider-profiles/member/exchange") {
     try {
       const body = await readJsonBody(req);
@@ -457,12 +457,12 @@ export async function handleProviderProfileRequest(
         dc: isRecord(body) && typeof body.dc === "string" ? body.dc : null,
       });
       if (!exchange.ok) {
-        // failed 分支不是错误：caller 据此降级为「无 ticket」路径（§3.2 触发 2）。
+        // The failed branch is not an error: the caller downgrades to the “no ticket” path (§3.2 trigger 2).
         writeJson(res, 200, { ok: false, code: exchange.code, message: exchange.message });
         return true;
       }
-      // exchange 成功时 JWT 已由 member-auth 写进 relay 档凭据（§3.2 触发 1 第 7 步），
-      // 这里紧接着跑连通测试，把「登录 + 订阅 + 连通」三件事一次性告知 wizard。
+      // On exchange success the JWT has already been written to the relay profile credentials by member-auth (§3.2 trigger 1 step 7),
+      // so run the connectivity test right after, reporting “login + subscription + connectivity” to the wizard in one go.
       const connection = await testMemberConnection();
       writeJson(res, 200, {
         ok: true,
@@ -479,8 +479,8 @@ export async function handleProviderProfileRequest(
     return true;
   }
 
-  /** 轮询兜底（1009 野外案）：deep-link 被浏览器吞时，等待页定期询问 dc 是否已认领。
-   *  done 与 exchange 成功同形（附带连通测试），pending/stopped/error 均为 200 + outcome。 */
+  /** Polling fallback (1009 field case): when the browser swallows the deep link, the waiting page periodically asks whether dc has been claimed.
+   *  done has the same shape as exchange success (with connectivity test); pending/stopped/error are all 200 + outcome. */
   if (req.method === "POST" && pathname === "/v1/provider-profiles/member/poll") {
     try {
       const result = await pollMemberTicket();
@@ -504,7 +504,7 @@ export async function handleProviderProfileRequest(
     return true;
   }
 
-  /** 会员状态（②/②c/④/⑨ 唯一数据源）；未登录 → 200 + logged_in:false。 */
+  /** Membership status (sole data source for ②/②c/④/⑨); not logged in → 200 + logged_in:false. */
   if (req.method === "GET" && pathname === "/v1/provider-profiles/member/me") {
     try {
       const result = await fetchMemberMe();
@@ -530,7 +530,7 @@ export async function handleProviderProfileRequest(
     return true;
   }
 
-  /** 连通测试 / ①b 态2 直连快路径：拿已存 JWT 打网关。 */
+  /** Connectivity test / ①b state 2 direct fast path: hit the gateway with the stored JWT. */
   if (req.method === "POST" && pathname === "/v1/provider-profiles/member/test") {
     try {
       const result = await testMemberConnection();
@@ -541,13 +541,13 @@ export async function handleProviderProfileRequest(
     return true;
   }
 
-  /** 验证闸计数上报（契约 §7.1-15 的 sidecar 代理）：body {type} → accounts /api/trial-events。 */
+  /** Verification gate count reporting (sidecar proxy for contract §7.1-15): body {type} → accounts /api/trial-events. */
   if (req.method === "POST" && pathname === "/v1/provider-profiles/member/trial-events") {
     try {
       const body = await readJsonBody(req);
       const type = isRecord(body) ? body.type : null;
       if (type !== "analysis_done" && type !== "question_answered") {
-        writeJson(res, 200, { ok: false, code: "bad_request", message: "事件类型无效。" });
+        writeJson(res, 200, { ok: false, code: "bad_request", message: "Invalid event type." });
         return true;
       }
       const result = await reportTrialEvent(type);
@@ -562,7 +562,7 @@ export async function handleProviderProfileRequest(
     return true;
   }
 
-  /** 退出登录（④b）：只清会员凭据；有 BYOK 则自动切过去，否则 Coach 置灰。 */
+  /** Log out (④b): clears only membership credentials; switches to BYOK if present, otherwise Coach is grayed out. */
   if (req.method === "POST" && pathname === "/v1/provider-profiles/member/logout") {
     try {
       const result = logoutMember();
@@ -576,8 +576,8 @@ export async function handleProviderProfileRequest(
   if (req.method === "POST" && pathname === "/v1/provider-profiles/custom/models") {
     try {
       const body = await readJsonBody(req);
-      // 已存档模式（点点 09-08 拍板：Coach 模型菜单对 custom 档同样可用）：
-      // key 不出 sidecar，用档内已存凭证就地发现；协议按档 kind 推断。
+      // Stored-profile mode (decided by Diandian 09-08: the Coach model menu works for custom profiles too):
+      // the key never leaves the sidecar; discover in place using the profile's stored credentials; protocol inferred from profile kind.
       if (isRecord(body) && body.protocol === undefined && body.base_url === undefined) {
         const profileIdRaw = body.profile_id;
         if (typeof profileIdRaw !== "number" || !Number.isSafeInteger(profileIdRaw) || profileIdRaw <= 0) {
@@ -587,27 +587,27 @@ export async function handleProviderProfileRequest(
         const store = loadProviderStore();
         const entry = findStoredProfile(store, profileIdRaw);
         if (!entry) {
-          writeJson(res, 404, { detail: "Provider profile 不存在" });
+          writeJson(res, 404, { detail: "Provider profile does not exist" });
           return true;
         }
         if (entry.kind !== "custom_openai_compatible" && entry.kind !== "custom_anthropic_compatible") {
-          writeJson(res, 400, { detail: "只有自定义 Provider 支持模型发现" });
+          writeJson(res, 400, { detail: "Only custom Providers support model discovery" });
           return true;
         }
         const apiKey = entry.credential?.type === "api_key" && typeof entry.credential.key === "string"
           ? entry.credential.key
           : null;
         if (!apiKey) {
-          writeJson(res, 400, { detail: "这个 Provider 还没有保存 API Key" });
+          writeJson(res, 400, { detail: "This Provider has no saved API Key yet" });
           return true;
         }
         const protocol = entry.kind === "custom_anthropic_compatible" ? "anthropic-messages" : "openai-completions";
-        // reasoning 元数据投影（1003 修复）：力度菜单显隐依赖它，与运行时同源。
+        // Reasoning metadata projection (1003 fix): effort menu visibility depends on it, same source as runtime.
         const models = await projectCustomModelReasoning(
           await fetchCustomProviderModels(protocol, entry.base_url, apiKey),
         );
-        // 点点 0912 拍板：发现结果存档一份，详情页免点「获取模型」直接显示；
-        // 之后的「获取模型」只是更新这份存档。
+        // Decided by Diandian 0912: cache a copy of discovery results so the detail page shows them without clicking “Fetch models”;
+        // Later "Fetch models" actions only update this saved list.
         entry.discovered_models = models;
         saveProviderStore(store);
         writeJson(res, 200, { models });
@@ -625,19 +625,19 @@ export async function handleProviderProfileRequest(
       );
       writeJson(res, 200, { models });
     } catch (error) {
-      writeJson(res, 502, { detail: "无法读取这个 Provider 的模型列表" });
+      writeJson(res, 502, { detail: "Could not read the model list for this provider" });
     }
     return true;
   }
 
-  // Raycast 式先验后存：对「尚未持久化的完整候选 profile」执行与
-  // /{id}/test 相同的连通性/凭据校验。只读干跑——任何分支都不触碰
-  // provider store；响应复用既有 status 投影（profile_id 恒为 null）。
+  // Raycast-style verify-then-save: for a "complete candidate profile not yet persisted", run the same
+  // connectivity/credential checks as /{id}/test. Read-only dry run — no branch touches the
+  // provider store; the response reuses the existing status projection (profile_id is always null).
   if (req.method === "POST" && pathname === "/v1/provider-profiles/test") {
     try {
       const body = await readJsonBody(req);
-      // 免模型连通探测（点点 0911 两步式向导）：候选档尚未选定 model 时，
-      // 只验证 Provider 存在性、凭据与端点连通；选定模型后仍走完整干跑。
+      // Model-free connectivity probe (Diandian 0911 two-step wizard): when the candidate profile has no model selected yet,
+      // only verify provider existence, credentials and endpoint reachability; once a model is selected, run the full dry run.
       if (isRecord(body) && !(typeof body.model_id === "string" && body.model_id.trim())) {
         writeJson(res, 200, projectStatus(await probeProviderConnection(body), null));
         return true;
@@ -684,7 +684,7 @@ export async function handleProviderProfileRequest(
       const store = loadProviderStore();
       const existing = requestedId !== null ? findStoredProfile(store, requestedId) : undefined;
       if (existing) {
-        // 整档 upsert 未携带模型存档时沿用已存列表（与 PUT 保留法一致）。
+        // When a full-profile upsert carries no saved model list, keep the stored list (same retention rule as PUT).
         const mergedProfile: CoachRuntimeProviderProfile
           = !Array.isArray((profile as { discovered_models?: unknown }).discovered_models)
             && (existing.kind === "custom_openai_compatible" || existing.kind === "custom_anthropic_compatible")
@@ -718,9 +718,9 @@ export async function handleProviderProfileRequest(
         writeJson(res, 400, { detail: "model switch body must include schema_version and a non-empty model_id" });
         return true;
       }
-      // reasoning_effort 是档级旋钮：缺省=沿用已存值（切模型不动力度），
-      // null=清除回「未设置」，其余必须落在五档枚举内。与 model_id 同门控、
-      // 同落盘，对下一段回复生效。
+      // reasoning_effort is a profile-level knob: omitted = keep the stored value (switching models keeps the effort),
+      // null = reset to "unset", anything else must be one of the five enum levels. Same gating as model_id,
+      // persisted together, takes effect on the next reply.
       const effortRaw = body.reasoning_effort;
       if (effortRaw !== undefined && effortRaw !== null
         && effortRaw !== "minimal" && effortRaw !== "low"
@@ -745,7 +745,7 @@ export async function handleProviderProfileRequest(
         ? findStoredProfile(store, requestedProfileId)
         : activeStoredProfile(store);
       if (!entry) {
-        writeJson(res, 404, { detail: "Provider profile 不存在" });
+        writeJson(res, 404, { detail: "Provider profile does not exist" });
         return true;
       }
       // Switch within the current Provider: provider_id and credential are
@@ -763,10 +763,10 @@ export async function handleProviderProfileRequest(
         await resolveProviderModel(updated);
       } catch (error) {
         if (error instanceof ProviderProfileError) {
-          // 只有「模型/Provider 不在目录」才提示换模型；profile 状态或
-          // 凭证问题直接透传底层原因，避免误导用户逐个换模型。
+          // Only suggest switching models when the model/provider is not in the catalog; profile state or
+          // credential problems pass the underlying reason through, so users are not misled into trying models one by one.
           if (error.code === "unknown_model" || error.code === "unknown_provider") {
-            writeJson(res, 400, { detail: "所选模型不可用，请选择当前 Provider 目录中的模型" });
+            writeJson(res, 400, { detail: "The selected model is unavailable. Choose a model from the current Provider catalog" });
           } else {
             writeJson(res, 400, { detail: error.message });
           }
@@ -791,7 +791,7 @@ export async function handleProviderProfileRequest(
       const store = loadProviderStore();
       const entry = routeStoredProfile(store, route.id);
       if (!entry) {
-        writeJson(res, 404, { detail: "Provider profile 不存在" });
+        writeJson(res, 404, { detail: "Provider profile does not exist" });
         return true;
       }
       writeJson(res, 200, await projectProfile(entry, isActiveProfile(store, entry)));
@@ -807,27 +807,27 @@ export async function handleProviderProfileRequest(
       const store = loadProviderStore();
       const entry = routeStoredProfile(store, route.id);
       if (!entry) {
-        writeJson(res, 404, { detail: "Provider profile 不存在" });
+        writeJson(res, 404, { detail: "Provider profile does not exist" });
         return true;
       }
-      // PUT 是整档更新，但请求体未携带新凭证（无 api_key 字段或空白）时必须
-      // 保留原 stored credential：OnboardingFlow 重跑连接步骤会预填现有档、
-      // 不重发 key，盲目整档替换会把已存 key 静默抹掉（2026-08 内测实测）。
-      // 显式换 key 走带 api_key 的请求体；清除凭证走 DELETE auth/credential。
-      // OAuth credential 没有可回填的 key，直接按对象挂回。
+      // PUT is a full-profile update, but when the body carries no new credential (no api_key field or blank) we must
+      // keep the original stored credential: OnboardingFlow re-running the connect step prefills the existing profile
+      // without resending the key, and a blind full replace would silently wipe the saved key (seen in 2026-08 internal testing).
+      // Explicit key changes send a body with api_key; clearing credentials goes through DELETE auth/credential.
+      // OAuth credentials have no key to backfill, so reattach the object directly.
       const suppliesApiKey = isRecord(body)
         && typeof body.api_key === "string"
         && body.api_key.trim().length > 0;
-      // PUT 是整档更新：请求体未携带名称时保留已存内置显示名，避免改名
-      // 链路之外的整档更新把用户命名静默抹回 provider_id（与凭据保留同法）。
+      // PUT is a full-profile update: when the body carries no name, keep the stored built-in display name, so that
+      // full updates outside the rename flow do not silently reset the user's name to provider_id (same rule as credential retention).
       const suppliesName = isRecord(body)
         && typeof body.name === "string"
         && body.name.trim().length > 0;
       const requestBody: unknown = !suppliesName && entry.kind === "builtin" && entry.name
         ? { ...(isRecord(body) ? body : {}), name: entry.name }
         : body;
-      // discovered_models 同credential 保留法（点点 0912 拍板）：整档更新未携带
-      // 模型存档时沿用已存列表，改名/换 URL 不把模型列表静默抹掉。
+      // discovered_models follows the credential retention rule (Diandian 0912 decision): when a full update carries no
+      // saved model list, keep the stored list, so renaming/changing the URL does not silently wipe the model list.
       const suppliesDiscoveredModels = isRecord(body) && Array.isArray(body.discovered_models);
       const requestBodyWithModels: unknown = !suppliesDiscoveredModels
         && (entry.kind === "custom_openai_compatible" || entry.kind === "custom_anthropic_compatible")
@@ -885,7 +885,7 @@ export async function handleProviderProfileRequest(
       const store = loadProviderStore();
       const entry = routeStoredProfile(store, route.id);
       if (!entry) {
-        writeJson(res, 404, { detail: "Provider profile 不存在" });
+        writeJson(res, 404, { detail: "Provider profile does not exist" });
         return true;
       }
       setActiveProfileId(store, entry.id);
@@ -902,7 +902,7 @@ export async function handleProviderProfileRequest(
       const store = loadProviderStore();
       const entry = routeStoredProfile(store, route.id);
       if (!entry) {
-        writeJson(res, 404, { detail: "Provider profile 不存在" });
+        writeJson(res, 404, { detail: "Provider profile does not exist" });
         return true;
       }
       const result = await testProviderConnection(entry);
@@ -918,7 +918,7 @@ export async function handleProviderProfileRequest(
       const store = loadProviderStore();
       const entry = routeStoredProfile(store, route.id);
       if (!entry) {
-        writeJson(res, 404, { detail: "Provider profile 不存在" });
+        writeJson(res, 404, { detail: "Provider profile does not exist" });
         return true;
       }
       const body = await readJsonBody(req);
@@ -932,21 +932,21 @@ export async function handleProviderProfileRequest(
     return true;
   }
 
-  // 眼睛按钮的「显示 Key」（点点 0912 拍板）：测试阶段 key 对用户可见，
-  // GET 返回存档明文；仅限本地 sidecar，走与删除同一套档案鉴权路径。
+  // "Show key" for the eye button (Diandian 0912 decision): during testing the key is visible to the user,
+  // GET returns the stored plaintext; local sidecar only, using the same profile auth path as delete.
   if (route.action === "credential" && req.method === "GET") {
     try {
       const store = loadProviderStore();
       const entry = routeStoredProfile(store, route.id);
       if (!entry) {
-        writeJson(res, 404, { detail: "Provider profile 不存在" });
+        writeJson(res, 404, { detail: "Provider profile does not exist" });
         return true;
       }
       const apiKey = entry.credential?.type === "api_key" && typeof entry.credential.key === "string"
         ? entry.credential.key
         : null;
       if (!apiKey) {
-        writeJson(res, 404, { detail: "这个 Provider 还没有保存 API Key" });
+        writeJson(res, 404, { detail: "This Provider has no saved API Key yet" });
         return true;
       }
       writeJson(res, 200, { schema_version: "coach_provider_credential.v1", api_key: apiKey });
@@ -961,7 +961,7 @@ export async function handleProviderProfileRequest(
       const store = loadProviderStore();
       const entry = routeStoredProfile(store, route.id);
       if (!entry) {
-        writeJson(res, 404, { detail: "Provider profile 不存在" });
+        writeJson(res, 404, { detail: "Provider profile does not exist" });
         return true;
       }
       const updated = replaceStoredProfile(store, entry.id, profileWithoutCredential(entry));
@@ -978,7 +978,7 @@ export async function handleProviderProfileRequest(
       const store = loadProviderStore();
       const entry = routeStoredProfile(store, route.id);
       if (!entry) {
-        writeJson(res, 404, { detail: "Provider profile 不存在" });
+        writeJson(res, 404, { detail: "Provider profile does not exist" });
         return true;
       }
       const body = await readJsonBody(req);
@@ -1004,7 +1004,7 @@ export async function handleProviderProfileRequest(
       const store = loadProviderStore();
       const entry = routeStoredProfile(store, route.id);
       if (!entry) {
-        writeJson(res, 404, { detail: "Provider profile 不存在" });
+        writeJson(res, 404, { detail: "Provider profile does not exist" });
         return true;
       }
       const body = await readJsonBody(req);

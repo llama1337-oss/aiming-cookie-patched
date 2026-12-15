@@ -41,11 +41,11 @@ test("session routes keep their HTTP shapes over the Pi session store", async ()
   const server = createSidecarServer();
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", () => resolve()));
   try {
-    const created = await request(server, "POST", "/v1/sessions", JSON.stringify({ title: "测试会话" }));
+    const created = await request(server, "POST", "/v1/sessions", JSON.stringify({ title: "Test session" }));
     assert.equal(created.statusCode, 201);
     const session = created.json as { id: number; title: string; status: string; message_count: number; last_message_preview: string | null };
     assert.equal(session.status, "active");
-    assert.equal(session.title, "测试会话");
+    assert.equal(session.title, "Test session");
     assert.equal(session.message_count, 0);
 
     const listed = await request(server, "GET", "/v1/sessions");

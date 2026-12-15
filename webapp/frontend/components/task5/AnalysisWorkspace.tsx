@@ -27,7 +27,7 @@ const ANALYSIS_TABS_ID = "analysis-view-tabs";
 const ANALYSIS_PANEL_ID = "analysis-view-panel";
 let cachedDoneSession: SessionStatus | null = null;
 
-// i18n 批 3：映射值是字典键（MessageKey），调用时经 t() 解析（§2c）。
+// i18n batch 3: mapped values are dictionary keys (MessageKey), resolved via t() at call time (§2c).
 const FAMILY_STATUS_KEYS = {
   supported: "analysis.familyStatus.supported",
   descriptive: "analysis.familyStatus.descriptive",
@@ -178,9 +178,9 @@ export function AnalysisWorkspace() {
     return () => window.clearInterval(timer);
   }, [load, loadWarning, session?.status]);
 
-  // 分析完成自动开讲：只在「本页活体观察到」同一 Analysis 的非终态 → done
-  // 转换时派发一次事件（AppShell 在 Provider 可用时创建 Coach run）。直接打开
-  // 已完成的分析不触发，避免翻旧记录时重复开讲。
+  // Auto-start coaching when analysis completes: only when this page observes live the same Analysis going from non-terminal → done
+  // fire the event once on that transition (AppShell creates the Coach run when a Provider is available). Directly opening
+  // an already-completed analysis does not trigger it, avoiding repeated coaching when browsing old records.
   const prevStatusRef = useRef<{ id: number | null; status: string | null }>({ id: null, status: null });
   useEffect(() => {
     const status = session?.status ?? null;
@@ -333,7 +333,7 @@ export function AnalysisWorkspace() {
   }));
   const evidenceChips = evidenceItems.map((item) => (
     <span className={styles.evidenceChip} data-state={item.state} key={item.source}>
-      <i>{item.state === "ok" ? "✓" : item.state === "part" ? "～" : "×"}</i>
+      <i>{item.state === "ok" ? "✓" : item.state === "part" ? "~" : "×"}</i>
       {item.label}
     </span>
   ));

@@ -364,7 +364,7 @@ export const task6En = {
   "settings.storage.location.failureSourceMissing": "the source data folder is missing, the external drive may be disconnected",
   "settings.storage.location.failureTarget": "the target location is not writable",
   "settings.storage.location.failureUnknown": "unknown cause, see the run logs",
-  "settings.storage.location.errorNotAbsolute": "Pick a full absolute path (for example D:\\ACData).",
+  "settings.storage.location.errorNotAbsolute": "Pick a full absolute path (for example C:\\Users\\you\\AppData\\Local\\ACData).",
   "settings.storage.location.errorNotDirectory": "That location is a file — pick a folder.",
   "settings.storage.location.errorCreateFailed": "Could not create that folder: the drive may not exist, or permission is missing.",
   "settings.storage.location.errorNotWritable": "That location is not writable — pick another folder.",
@@ -375,6 +375,7 @@ export const task6En = {
   "settings.storage.location.errorInsufficientSpace": "Not enough free space at the target: {required} required, {available} available. Free up space or pick another drive.",
   "settings.storage.location.errorInsufficientSpaceUnknown": "Not enough free space at the target. Free up space or pick another drive.",
   "settings.storage.location.errorUnknown": "The storage location was not set. Please try again.",
+  "settings.storage.location.errorOutsideAppData": "For security, data can only be moved between folders inside your Windows user AppData (%LOCALAPPDATA% or %APPDATA%). Pick a folder there.",
 
   "settings.provider.stateUnconfigured": "Not configured",
   "settings.provider.stateAuthExpired": "Credentials expired",
@@ -606,7 +607,7 @@ export const task6En = {
   "settings.language.title": "Language",
   "settings.language.desc": "Pick the interface language; the change applies immediately.",
   "settings.language.choiceAria": "Interface language",
-  "settings.language.zh": "简体中文",
+  "settings.language.zh": "Simplified Chinese",
   "settings.language.en": "English",
 
   "desktop.diag.pathNotAbsolute": "The diagnostics bundle save path must be absolute",

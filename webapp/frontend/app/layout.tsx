@@ -13,8 +13,8 @@ import { Suspense, type ReactNode } from "react";
 
 import { AppShell } from "@/components/task3/AppShell";
 import { RuntimeGate } from "@/components/task3/RuntimeGate";
-// layout 是 Server Component：meta description 只用纯翻译函数，直接引 core——
-// 经 "@/lib/i18n" barrel 会连带把含 hooks 的 react.ts 拉进 server 编译图（build 红）。
+// layout is a Server Component: meta description only uses the pure translation function, importing core directly —
+// going through the "@/lib/i18n" barrel would drag react.ts (which has hooks) into the server compile graph (build fails).
 import { t } from "@/lib/i18n/core";
 import { ThemeProvider, ThemeScript } from "@/ui/theme";
 

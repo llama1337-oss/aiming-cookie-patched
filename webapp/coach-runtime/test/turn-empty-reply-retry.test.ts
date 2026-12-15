@@ -1,11 +1,11 @@
-// B1 空回复受控重试（2026-10-01 12 机诊断定罪）：模型偶发正常结束但零正文，
-// turn 层同 harness 受控重试恰好一次（nudge 提示词，照抄 next_turn 排水模式）。
-// 锁定四件事：
-// 1. 空回复 → 重试一次 → 成功，且 provider 恰好被调两次；
-// 2. 重试仍空 → 走既有失败路径，userFacing 是中文分层文案（不再漏英文裸串）；
-// 3. nudge 不落会话历史（重试请求在内存里携带，会话里不留假用户消息）；
-// 4. 重试请求的 LLM 消息列表不携带空 assistant 条目（pi 转换层对无正文且无
-//    tool_calls 的 assistant 条目整条跳过，空回复也不落会话——二次 422 无从发生）。
+// B1 controlled retry on empty reply (2026-10-01, root cause confirmed via 12-machine diagnosis): the model occasionally ends normally but with zero body text,
+// so the turn layer retries exactly once within the same harness (nudge prompt, copying the next_turn drain pattern).
+// Locks down four things:
+// 1. Empty reply → retry once → success, and the provider is called exactly twice;
+// 2. Retry still empty → existing failure path, userFacing is the layered localized copy (no more leaking raw English strings);
+// 3. The nudge is not persisted to session history (the retry request carries it in memory; no fake user message stays in the session);
+// 4. The retry request's LLM message list carries no empty assistant entry (the pi conversion layer skips any assistant entry with no body and no
+//    tool_calls entirely, and empty replies are not persisted to the session either — so a second 422 cannot happen).
 import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -30,9 +30,9 @@ saveProfile({
   credential: { type: "api_key", key: "empty-reply-test-key" },
 });
 
-const NUDGE_MARKER = "上一条回复内容为空";
+const NUDGE_MARKER = "Your previous reply was empty";
 
-/** text 块拼接（与 turn.ts extractAssistantText 同判据的测试简化版）。 */
+/** Concatenate text blocks (simplified test version using the same criterion as turn.ts extractAssistantText). */
 function assistantText(message: unknown): string {
   const record = message as { role?: unknown; content?: unknown };
   if (!record || record.role !== "assistant" || !Array.isArray(record.content)) return "";
@@ -45,7 +45,7 @@ function assistantText(message: unknown): string {
     .trim();
 }
 
-/** LLM 消息列表里是否存在「无正文且无 tool_calls」的空 assistant 条目。 */
+/** Whether the LLM message list contains an empty assistant entry with “no body and no tool_calls”. */
 function hasEmptyAssistantEntry(messages: unknown[]): boolean {
   return messages.some((message) => {
     const record = message as { role?: unknown; content?: unknown };
@@ -58,7 +58,7 @@ function hasEmptyAssistantEntry(messages: unknown[]): boolean {
   });
 }
 
-/** stopReason=error 且带 errorMessage 的空回复流（网关错误体透传形态）。 */
+/** Empty-reply stream with stopReason=error and an errorMessage (gateway error body passthrough form). */
 async function errorAssistant(errorMessage: string) {
   const ai = await loadPiAi();
   const createStream = ai.createAssistantMessageEventStream as () => {
@@ -92,22 +92,22 @@ test("empty reply retries exactly once on the same harness and succeeds", async 
     calls += 1;
     contexts.push(context as { messages: Array<Record<string, unknown>> });
     if (calls === 1) return streamAssistant([], "stop");
-    return streamAssistant([{ type: "text", text: "重试后的完整回答。" }], "stop");
+    return streamAssistant([{ type: "text", text: "Full answer after retry." }], "stop");
   };
 
-  const created = createAgentRun("empty-reply-owner", "讲讲这局的命中率", { sessionId: 71, streamFn });
+  const created = createAgentRun("empty-reply-owner", "Tell me about the hit rate this run", { sessionId: 71, streamFn });
   await waitForTask(created.run_ref);
 
   const run = getAgentRun("empty-reply-owner", created.run_ref);
   assert.ok(run);
   assert.equal(run.status, "succeeded", `retry should succeed, error: ${JSON.stringify(run.error)}`);
   assert.equal(calls, 2, `provider should be called exactly twice (1 retry), got ${calls}`);
-  assert.match(run.partial_text ?? "", /重试后的完整回答/);
+  assert.match(run.partial_text ?? "", /Full answer after retry/);
 
-  // nudge 不落历史：会话里只有原始用户消息与助手回复，没有系统口吻的假用户消息。
+  // Nudge not persisted: the session holds only the original user message and the assistant reply, no fake user message in a system voice.
   const messages = await readSessionMessages(71);
   assert.ok(
-    messages.some((message) => message.role === "assistant" && String(message.content).includes("重试后的完整回答")),
+    messages.some((message) => message.role === "assistant" && String(message.content).includes("Full answer after retry")),
     `assistant reply should be persisted: ${JSON.stringify(messages.map((message) => message.role))}`,
   );
   assert.equal(
@@ -116,8 +116,8 @@ test("empty reply retries exactly once on the same harness and succeeds", async 
     `nudge must not be persisted: ${JSON.stringify(messages.map((message) => [message.role, String(message.content).slice(0, 40)]))}`,
   );
 
-  // 重试请求不携带空 assistant 条目（422 验证）：第二次调用的 LLM 消息列表里
-  // 没有任何空 assistant 条目，且以 nudge 用户消息收尾。
+  // Retry request carries no empty assistant entry (422 check): the second call's LLM message list
+  // contains no empty assistant entry and ends with the nudge user message.
   const retryContext = contexts[1];
   assert.ok(retryContext);
   assert.equal(
@@ -143,7 +143,7 @@ test("a retry that is empty again fails with the layered Chinese copy", async ()
     return streamAssistant([], "stop");
   };
 
-  const created = createAgentRun("empty-reply-owner", "再来一轮还是空的", { sessionId: 72, streamFn });
+  const created = createAgentRun("empty-reply-owner", "Another round, still empty", { sessionId: 72, streamFn });
   await waitForTask(created.run_ref);
 
   const run = getAgentRun("empty-reply-owner", created.run_ref);
@@ -151,18 +151,18 @@ test("a retry that is empty again fails with the layered Chinese copy", async ()
   assert.equal(run.status, "failed");
   assert.equal(calls, 2, `exactly one retry, got ${calls} provider calls`);
   assert.equal(run.error?.retryable, true);
-  assert.equal(run.error?.message, "模型本次没有返回内容，请稍后重试。");
+  assert.equal(run.error?.message, "The model returned no content this time. Please try again later.");
 });
 
 test("provider error text stays passthrough for gateway classification (A3 channel)", async () => {
-  // EmptyAssistantReplyError(fromProviderError=true) 的 userFacing 必须原样透传
-  // 底层错误体：前端网关错误码分流（契约 §5.3）要从 run.error.message 里做
-  // 子串识别。走真实 turn 链路验证。
-  // 2026-10-06 错误分层矩阵：quota 类分类码确定后 retryable=false（重试无
-  // 意义），前端给充值引导而非重试按钮——原 true 断言随矩阵作废。
+  // The userFacing of EmptyAssistantReplyError(fromProviderError=true) must pass through the
+  // underlying error body verbatim: frontend gateway error-code routing (contract §5.3) does
+  // substring matching on run.error.message. Verified through the real turn chain.
+  // 2026-10-06 error layering matrix: once a quota-class code is determined, retryable=false (retrying is
+  // pointless); the frontend shows a top-up prompt instead of a retry button — the old true assertion is void under the matrix.
   const streamFn: StreamFn = async () =>
-    errorAssistant('403: {"error":{"message":"本回合预扣超过剩余额度","type":"quota_prehold_insufficient"}}');
-  const created = createAgentRun("empty-reply-owner", "网关错误透传", { sessionId: 73, streamFn });
+    errorAssistant('403: {"error":{"message":"Pre-hold for this turn exceeds Remaining quota","type":"quota_prehold_insufficient"}}');
+  const created = createAgentRun("empty-reply-owner", "Gateway error passthrough", { sessionId: 73, streamFn });
   await waitForTask(created.run_ref);
   const run = getAgentRun("empty-reply-owner", created.run_ref);
   assert.ok(run);

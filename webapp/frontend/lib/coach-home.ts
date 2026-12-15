@@ -1,13 +1,13 @@
-// Coach 空对话首页（点点 0910 拍板）：时间问候不带称呼、三颗建议 chips
-// 点击填入草稿（不直发）。纯逻辑无 React 依赖，便于单测。
-// 0910 二轮拍板：问候升级为完整引导句（参考桌面 Agent 客户端起始页感觉），
-// 原「能力提示」行的信息并入问候语后整行删除。
+// Coach empty-conversation home page (approved by Diandian on 0910): time-based greeting without a name, three suggestion chips
+// Clicking fills the draft (does not send directly). Pure logic with no React dependency, easy to unit test.
+// 0910 second-round decision: greeting upgraded to a full guiding sentence (modeled on the feel of desktop Agent client start pages);
+// the info from the former “capability hint” line is merged into the greeting and that line is removed entirely.
 //
-// i18n 批 1：问候池与 chips 文案入字典（coach.home.*），调用时经 t() 解析。
+// i18n batch 1: greeting pool and chip copy moved into the dictionary (coach.home.*), resolved via t() at call time.
 
 import { t, type MessageKey } from "./i18n/core";
 
-/** 时段 → 问候键池（同一时段两句，按「日 % 池大小」轮换）。 */
+/** Time of day → greeting key pool (two lines per time slot, rotated by “day % pool size”). */
 const GREETING_KEYS: ReadonlyArray<ReadonlyArray<MessageKey>> = [
   ["coach.home.greeting.morning1", "coach.home.greeting.morning2"],
   ["coach.home.greeting.noon1", "coach.home.greeting.noon2"],
@@ -17,8 +17,8 @@ const GREETING_KEYS: ReadonlyArray<ReadonlyArray<MessageKey>> = [
 ];
 
 /**
- * 按时段取问候语。同一日期内稳定同一句（按「日 % 池大小」轮换，不引随机数，
- * 测试可断言）；所有文案不携带称呼——应用内拿不到用户名（0910 拍板）。
+ * Get the greeting for the time of day. Stable within the same date (rotated by “day % pool size”, no randomness,
+ * so tests can assert); no copy includes a name — the app has no access to the username (0910 decision).
  */
 export function coachGreeting(now: Date): string {
   const hour = now.getHours();
@@ -37,13 +37,13 @@ export function coachGreeting(now: Date): string {
 
 export interface CoachHomeChip {
   id: string;
-  /** chips 上显示的短标签（一行三颗，0910 拍板）。 */
+  /** Short label shown on the chip (three per row, 0910 decision). */
   label: string;
-  /** 点击后填入输入框的完整提问；由用户确认后自己发送（不直发）。 */
+  /** Full question filled into the input box on click; the user confirms and sends it themselves (not sent directly). */
   prompt: string;
 }
 
-/** 首页建议 chips：每颗对应 Coach 现成的真能力，不是摆设文案。 */
+/** Home page suggestion chips: each maps to a real, existing Coach capability, not decorative copy. */
 export function coachHomeChips(): CoachHomeChip[] {
   return [
     {

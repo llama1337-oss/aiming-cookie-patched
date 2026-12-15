@@ -158,7 +158,7 @@ export const TASKS: TaskDetailV1[] = [
   task("running", 3),
   task("done", 4),
   task("failed", 5, {
-    failure: { domain: "alignment", code: "alignment_failed", message: "输入事件无法可靠对齐。", retryable: true },
+    failure: { domain: "alignment", code: "alignment_failed", message: "Input events could not be reliably aligned.", retryable: true },
     retryable: true,
     can_delete: true,
   }),
@@ -171,7 +171,7 @@ export const TASKS: TaskDetailV1[] = [
         state: "failed",
         state_label: "Failed",
         phase: "aligning_input_events",
-        failure: { domain: "alignment", code: "alignment_failed", message: "输入事件无法可靠对齐。", retryable: true },
+        failure: { domain: "alignment", code: "alignment_failed", message: "Input events could not be reliably aligned.", retryable: true },
         partial_outcome: null,
         retryable: true,
         can_delete: true,
@@ -221,24 +221,24 @@ const ANALYSIS_RESULT: AnalysisResultV2 = {
     status: "partial",
     support_status: "partial",
     diagnosis: {
-      profile: { archetype_id: "two_stage", label: "两段式型", confidence: 1, secondary_tags: ["急加速-长减速型", "减速抖动型"] },
+      profile: { archetype_id: "two_stage", label: "Two-stage profile", confidence: 1, secondary_tags: ["Hard-accel / long-decel profile", "Deceleration-jitter profile"] },
       issues: [
         {
           signal: "decel_frac high",
           severity: "info",
           root_causes: [
-            { level: "symptom", text: "减速段占比过高，在「蹭」" },
-            { level: "physical", text: "输入数据能观察到减速段偏长，但不能单独证明是制动释放不果断" },
-            { level: "training", text: "减速一次到位的意识" },
+            { level: "symptom", text: "After peak speed, the deceleration phase persists for quite a while." },
+            { level: "physical", text: "The evidence only shows a long deceleration phase." },
+            { level: "training", text: "Decelerate in one decisive move." },
           ],
           prescriptions: [
-            { scenario: "pasu", reason: "练完整的加速→减速，减速果断一次到位" },
-            { scenario: "1w4ts Voltaic", reason: "acc 90%+，逼你把单次 flick 加减速打完整" },
+            { scenario: "pasu", reason: "Practice full acceleration and deceleration, finishing the deceleration in one move." },
+            { scenario: "1w4ts Voltaic", reason: "Complete the acceleration and deceleration of a single flick." },
           ],
           priority: 1,
-          priority_reason: "[experimental] 观察项排序第 1",
+          priority_reason: "[experimental] Priority watch item for this run",
           claim_level: "experimental",
-          plain_language_meaning: "速度峰值后用了较长时间完成减速",
+          plain_language_meaning: "Took a long time to finish decelerating after peak speed",
           expected_result: "decel_frac toward individually calibrated target",
           metric_refs: ["decel_frac"],
           event_refs: ["analysis:42:event:static-flick:32", "analysis:42:event:static-flick:112"],
@@ -248,18 +248,18 @@ const ANALYSIS_RESULT: AnalysisResultV2 = {
           signal: "reverse_ratio high",
           severity: "info",
           root_causes: [
-            { level: "symptom", text: "减速段反复修正" },
-            { level: "physical", text: "输入数据能观察到反向修正偏多，但不能单独证明制动方向不稳的身体原因" },
-            { level: "training", text: "单次制动 + 流体修正" },
+            { level: "symptom", text: "Many reverse corrections appear during deceleration." },
+            { level: "physical", text: "The evidence only shows an excess of reverse corrections." },
+            { level: "training", text: "One braking move, then continuous micro-adjustments." },
           ],
           prescriptions: [
-            { scenario: "pasu", reason: "转流体派：减速段即微调，别 readjust" },
-            { scenario: "Multiclick", reason: "落点精度，减少二次修正" },
+            { scenario: "pasu", reason: "Micro-adjust during deceleration instead of re-correcting back and forth." },
+            { scenario: "Multiclick", reason: "Practice landing precision and reduce second corrections." },
           ],
           priority: 2,
-          priority_reason: "[experimental] 观察项排序第 2",
+          priority_reason: "[experimental] Priority watch item for this run",
           claim_level: "experimental",
-          plain_language_meaning: "接近落点后出现了较多反向修正",
+          plain_language_meaning: "Many reverse corrections appeared near the landing point",
           expected_result: "reverse_ratio ↓",
           metric_refs: ["reverse_ratio"],
           event_refs: ["analysis:42:event:static-flick:57", "analysis:42:event:static-flick:109"],
@@ -269,18 +269,18 @@ const ANALYSIS_RESULT: AnalysisResultV2 = {
           signal: "submovement two-stage",
           severity: "info",
           root_causes: [
-            { level: "symptom", text: "flick→急停→独立 micro" },
-            { level: "physical", text: "输入数据能观察到 corrective 与 primary 分离，但不能单独证明其由某种身体原因造成" },
-            { level: "training", text: "转流体派（overlapping submovements）" },
+            { level: "symptom", text: "A fairly independent micro-adjustment follows the primary movement." },
+            { level: "physical", text: "The evidence only shows separation between primary movement and follow-up corrections." },
+            { level: "training", text: "Primary movement and follow-up micro-adjustments overlap smoothly." },
           ],
           prescriptions: [
-            { scenario: "pasu", reason: "转流体派：corrective 与 primary 重叠，减速段即微调" },
-            { scenario: "Multiclick", reason: "落点精度，减少二次修正" },
+            { scenario: "pasu", reason: "Let corrections connect more smoothly with the primary movement, micro-adjusting during deceleration." },
+            { scenario: "Multiclick", reason: "Practice landing precision and reduce second corrections." },
           ],
           priority: 3,
-          priority_reason: "[experimental] 观察项排序第 3",
+          priority_reason: "[experimental] Priority watch item for this run",
           claim_level: "experimental",
-          plain_language_meaning: "主要移动与后续修正更像两个分离动作",
+          plain_language_meaning: "The main movement and the follow-up correction look more like two separate actions",
           expected_result: "submovement_overlap toward chosen technique",
           metric_refs: ["submovement_overlap"],
           event_refs: ["analysis:42:event:static-flick:10", "analysis:42:event:static-flick:26", "analysis:42:event:static-flick:47"],
@@ -392,8 +392,8 @@ export function registryBackedAnalysisSession(): SessionStatus {
     observation_ref: "static_clicking.reverse_ratio",
     knowledge_registry_version: "2026-07-29.v4",
     knowledge_entry_refs: ["knowledge:static.flicking-terminal-control@2"],
-    plain_language_meaning: "停枪控制不稳是当前证据支持的候选解释，不代表已确认的身体或动作根因。",
-    expected_result: "反向修正出现得更早，且在同一场景和证据质量下可以复测。",
+    plain_language_meaning: "Unstable stop control is a candidate explanation supported by current evidence, not a confirmed physical or movement root cause.",
+    expected_result: "Reverse corrections appear earlier, and can be retested in the same scenario with the same evidence quality.",
   };
   delete issue.root_causes;
   delete issue.prescriptions;
@@ -721,7 +721,7 @@ export const INCOMPLETE_CAPTURES: IncompleteCaptureListV1 = {
     size_bytes: 20_000_000,
     reason: "interrupted_finalization",
     removable: true,
-    impact: { code: "incomplete_recovery_only", message: "只移除未完成采集恢复材料。" },
+    impact: { code: "incomplete_recovery_only", message: "Removes only incomplete capture recovery material." },
     created_at: NOW,
   }],
 };
@@ -733,7 +733,7 @@ export const COACH_CONTEXTS: CoachContextListV1 = {
     context_ref: "context:analysis:42",
     kind: "analysis",
     status: "active",
-    label: "1wall 6targets small · 7月28日",
+    label: "1wall 6targets small · Jul 28",
     analysis_ref: "analysis:42",
     comparison_analysis_ref: null,
     target_ref: null,
@@ -750,7 +750,7 @@ export const COACH_PRIMARY: CoachPrimaryResponse = {
   messages: [{
     id: 1,
     role: "assistant",
-    content: "先稳定接近目标时的减速节奏，再复测同一场景。",
+    content: "First stabilize the decel rhythm when approaching the target, then retest the same scenario.",
     created_at: NOW,
     legacy_session_id: null,
     context_refs: COACH_CONTEXTS.contexts,
@@ -763,20 +763,20 @@ export const COACH_SESSIONS: CoachSessionOut[] = [
     id: 1,
     user_id: "dev",
     kind: "primary",
-    title: "长期训练",
+    title: "Long-term training",
     status: "active",
     deleted_at: null,
     created_at: NOW,
     updated_at: NOW,
     message_count: 1,
-    last_message_preview: "先稳定接近目标时的减速节奏，再复测同一场景。",
+    last_message_preview: "First stabilize the decel rhythm when approaching the target, then retest the same scenario.",
     analysis_session_ids: [42],
   },
   {
     id: 2,
     user_id: "dev",
     kind: "conversation",
-    title: "1wall 6targets 复盘",
+    title: "1wall 6targets review",
     status: "active",
     deleted_at: null,
     created_at: NOW,
@@ -802,11 +802,11 @@ export const CURRENT_TRAINING_ACTIVE: CurrentTrainingV1 = {
       scenario_availability: "available",
       local_match: true,
       status: "planned",
-      practice_condition: "保持完全相同的静态场景条件，只测试一个终点控制提示。",
-      cue: "只使用一个动作效果提示：先受控地到达目标，再让点击跟随已经稳定的瞄点。",
-      dose_guardrail: "使用能够清楚判断表现的难度版本，每次只改变一个任务变量；如果出现不适，或与提示无关的表现质量明显下降，就停止或降低难度。",
+      practice_condition: "Keep the exact same static scenario conditions and test only one endpoint-control prompt.",
+      cue: "Use only one movement-effect prompt: reach the target under control first, then let the click follow the already settled aim point.",
+      dose_guardrail: "Use a difficulty version where performance can be clearly judged, and change only one task variable at a time; if discomfort appears, or performance quality unrelated to the prompt drops noticeably, stop or lower the difficulty.",
       observation: null,
-      retest: "下一次可比训练后复查。",
+      retest: "Recheck after the next comparable training session.",
     },
   ],
 };
@@ -851,14 +851,14 @@ export const KOVAAK_SCORES_AVAILABLE: KovaaKScoresV1 = {
   availability: "available",
   observed_at: NOW,
   stages: [
-    { stage: "easier", completed: 18, required: 39, rank: 5, rank_name: "黄金 III" },
-    { stage: "medium", completed: 0, required: 39, rank: 0, rank_name: "未完成" },
+    { stage: "easier", completed: 18, required: 39, rank: 5, rank_name: "Gold III" },
+    { stage: "medium", completed: 0, required: 39, rank: 0, rank_name: "Incomplete" },
   ],
   items: [
-    { stage: "easier", name: "controlsphere", category: "Control Tracking", subcategory: "稳定跟随", score: 8214, item_rank: 4, item_rank_name: "黄金 I", completed: true },
-    { stage: "easier", name: "air", category: "Reactive Tracking", subcategory: "变化跟随", score: 5141, item_rank: 2, item_rank_name: "白银 I", completed: true },
-    { stage: "easier", name: "1wall 6targets small", category: "Flick Tech", subcategory: "快速点击", score: 1022, item_rank: 5, item_rank_name: "黄金 III", completed: true },
-    { stage: "medium", name: "microshot speed", category: "Click Timing", subcategory: "点击时机", score: 0, item_rank: 0, item_rank_name: "未完成", completed: false },
+    { stage: "easier", name: "controlsphere", category: "Control Tracking", subcategory: "Steady following", score: 8214, item_rank: 4, item_rank_name: "Gold I", completed: true },
+    { stage: "easier", name: "air", category: "Reactive Tracking", subcategory: "Reactive following", score: 5141, item_rank: 2, item_rank_name: "Silver I", completed: true },
+    { stage: "easier", name: "1wall 6targets small", category: "Flick Tech", subcategory: "Fast clicking", score: 1022, item_rank: 5, item_rank_name: "Gold III", completed: true },
+    { stage: "medium", name: "microshot speed", category: "Click Timing", subcategory: "Click timing", score: 0, item_rank: 0, item_rank_name: "Incomplete", completed: false },
   ],
 };
 
@@ -1029,7 +1029,7 @@ export function handleReviewApiRequest(scenario: ApiScenario, request: ReviewApi
     }
     const providerModels = scenario.catalog.providers.find((provider) => provider.provider_id === profile.provider_id)?.models ?? [];
     const model = providerModels.find((candidate) => candidate.model_id === modelId);
-    if (!model) return response({ detail: "所选模型不可用，请选择当前 Provider 目录中的模型" }, 400);
+    if (!model) return response({ detail: "The selected model is unavailable. Choose a model from the current Provider catalog" }, 400);
     profile.model_id = modelId;
     return response({
       schema_version: "coach_provider_profile_status.v1",
@@ -1232,7 +1232,7 @@ export function handleReviewApiRequest(scenario: ApiScenario, request: ReviewApi
     return response({ ok: true });
   }
   if (path === "/api/current-training" && method === "GET") return response(scenario.currentTraining);
-  if (path === "/api/coach/agent-runs" && method === "POST") return response({ schema_version: "coach_agent_run.v1", run_ref: "coach-run:1", parent_run_ref: null, attempt: 1, status: "running", phase: "text_generation", partial_text: "正在整理证据", error: null, analysis_refs: [], events: [], created_at: NOW, started_at: NOW, finished_at: null });
+  if (path === "/api/coach/agent-runs" && method === "POST") return response({ schema_version: "coach_agent_run.v1", run_ref: "coach-run:1", parent_run_ref: null, attempt: 1, status: "running", phase: "text_generation", partial_text: "Organizing evidence", error: null, analysis_refs: [], events: [], created_at: NOW, started_at: NOW, finished_at: null });
   return response({ detail: { code: "fixture_route_missing", message: `${method} ${path}` } }, 501);
 }
 

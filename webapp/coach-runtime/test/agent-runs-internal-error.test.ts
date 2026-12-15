@@ -48,19 +48,19 @@ test("a non-AgentRunError crash is classified as an internal error, not a model 
         arguments: { path: "analyses/13/overview.json" },
       }], "toolUse");
     }
-    return streamAssistant([{ type: "text", text: "历史对比讲完了。" }], "stop");
+    return streamAssistant([{ type: "text", text: "The history comparison is done." }], "stop");
   };
 
-  const created = createAgentRun("internal-owner", "和之前几局对比一下，总结共性问题。", { sessionId, streamFn });
+  const created = createAgentRun("internal-owner", "Compare with the previous few runs and summarize the common problems.", { sessionId, streamFn });
   await waitForTask(created.run_ref);
 
   const failed = getAgentRun("internal-owner", created.run_ref);
   assert.ok(failed);
   assert.equal(failed.status, "failed", `run should fail, error: ${JSON.stringify(failed.error)}`);
   assert.equal(failed.error?.domain, "coach_runtime", `error should be internal, got: ${JSON.stringify(failed.error)}`);
-  // 兜底走 classifyCoachFailureCode：EISDIR 不命中任何家族 → turn_failed
-  // （1008 前 code=internal_error；分类矩阵统一后兜底码与 turn 层一致）。
-  // 瞬态锁家族（EBUSY）会落 local_storage_busy 且 retryable=true。
+  // Fallback goes through classifyCoachFailureCode: EISDIR matches no family → turn_failed
+  // (before 1008, code=internal_error; after unifying the classification matrix, the fallback code matches the turn layer).
+  // The transient lock family (EBUSY) lands on local_storage_busy with retryable=true.
   assert.equal(failed.error?.code, "turn_failed", `error should be turn_failed, got: ${JSON.stringify(failed.error)}`);
   assert.equal(failed.error?.retryable, false, `internal errors must not be retryable, got: ${JSON.stringify(failed.error)}`);
 

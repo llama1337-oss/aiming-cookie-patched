@@ -18,7 +18,7 @@ test("history page is a light list and does not render full result payloads or b
 
 test("history preserves stale rows when refresh fails", async () => {
   const value = await source("components/task4/HistoryClient.tsx");
-  assert.match(value, /refreshing|unavailable|旧内容|保留/);
+  assert.match(value, /refreshing|unavailable|old content|kept/);
 });
 
 test("history renders unavailable Run sources as semantic notices", async () => {
@@ -41,8 +41,8 @@ test("history keeps refresh and Coach return without batch attach", async () => 
   assert.match(client, /className="task4-refresh-status"/);
   assert.match(client, /t\("history\.refresh\.updatedAt", \{ ago: relativeUpdatedAt/);
   assert.match(client, /onClick=\{\(\) => void loadHistory\(\)\}/);
-  assert.doesNotMatch(client, /variant="ghost">刷新</);
-  assert.doesNotMatch(client, /新建分析/);
+  assert.doesNotMatch(client, /variant="ghost">Refresh</);
+  assert.doesNotMatch(client, /New analysis/);
   assert.doesNotMatch(client, /attachCoachContext|publishCoachIntent|batch-analysis/);
   assert.doesNotMatch(styles, /@media \(min-width: 840px\) and \(max-width: 1159px\)[\s\S]*\.task3-workspace\[data-coach-open="true"\] \.task4-page-head[\s\S]*width:\s*calc\(100% - var\(--task3-coach-width, 360px\)\);[\s\S]*flex-wrap:\s*wrap;/);
 });
@@ -57,8 +57,8 @@ test("history hands multi-selected runs and analyses to the Coach via the pendin
   assert.match(value, /buildCoachAnalysisDraft\(\{/);
   assert.match(value, /sessionStorage\.setItem\(COACH_PENDING_INTENT_KEY/);
   assert.match(value, /t\("history\.coachPill\./);
-  assert.doesNotMatch(value, /查看 Run/);
-  assert.doesNotMatch(value, /查看摘要/);
+  assert.doesNotMatch(value, /View run/);
+  assert.doesNotMatch(value, /View summary/);
   assert.doesNotMatch(value, /RunInspector/);
   assert.doesNotMatch(value, /getHistoryAnalysisDetail/);
 });
@@ -94,14 +94,14 @@ test("History polls incomplete runs and desktop empty states, but not browser em
   assert.match(value, /clearInterval\(timer\)/);
 });
 
-test("history polling slows down in the empty-list state (1010 性能审计 FE-3)", async () => {
+test("history polling slows down in the empty-list state (1010 performance audit FE-3)", async () => {
   const value = await source("components/task4/HistoryClient.tsx");
   assert.match(value, /const HISTORY_POLL_INTERVAL_MS = 5_000;/);
   assert.match(value, /const HISTORY_EMPTY_POLL_INTERVAL_MS = 20_000;/);
   assert.match(value, /const interval = runs\.length === 0 \? HISTORY_EMPTY_POLL_INTERVAL_MS : HISTORY_POLL_INTERVAL_MS;/);
 });
 
-test("analysis rows surface the diagnosis type and one-line conclusion persistently (1010 审计 P0-3)", async () => {
+test("analysis rows surface the diagnosis type and one-line conclusion persistently (1010 audit P0-3)", async () => {
   const value = await source("components/task4/HistoryClient.tsx");
   const styles = await source("components/task4/task4.css");
   const shared = await source("lib/i18n/dict/shared.zh.ts");
@@ -110,7 +110,7 @@ test("analysis rows surface the diagnosis type and one-line conclusion persisten
   assert.match(styles, /\.task4-analysis-summary\s*\{[^}]*flex:\s*1;/);
   assert.match(styles, /\.task4-analysis-row \.task4-name\s*\{[^}]*flex:\s*0 1 auto;/);
   assert.match(value, /flicking: "analysis\.type\.flicking"/);
-  assert.match(shared, /"analysis\.type\.flicking": "静态点击"/);
+  assert.match(shared, /"analysis\.type\.flicking": "Static clicking"/);
 });
 
 test("history distinguishes desktop empty states with watcher guidance instead of new timers", async () => {
@@ -128,7 +128,7 @@ test("history distinguishes desktop empty states with watcher guidance instead o
   assert.doesNotMatch(value, /Always/);
 });
 
-test("run rows show match time from training_at and keep titles to scenario names (0911 审计 §12.6 + 0911 点点第一档)", async () => {
+test("run rows show match time from training_at and keep titles to scenario names (0911 audit §12.6 + 0911 Diandian tier 1)", async () => {
   const value = await source("components/task4/HistoryClient.tsx");
   const contracts = await source("lib/contracts.ts");
   assert.match(value, /const trainingAt = run\.training_at \?\? run\.created_at;/);
@@ -139,7 +139,7 @@ test("run rows show match time from training_at and keep titles to scenario name
   assert.match(value, /telemetry_multimodal: "analysis\.input\.multimodal"/);
 });
 
-test("history merges the drag band and page head into one 56px solid topbar (0911 点点第三批 A + 第四轮)", async () => {
+test("history merges the drag band and page head into one 56px solid topbar (0911 Diandian batch 3 A + round 4)", async () => {
   const client = await source("components/task4/HistoryClient.tsx");
   const styles = await source("components/task4/task4.css");
   assert.doesNotMatch(client, /task4-topbar-band/);
@@ -170,7 +170,7 @@ test("history merges the drag band and page head into one 56px solid topbar (091
   assert.match(styles, /\.task4-coach-pill\[data-active="true"\]\s*\{[^}]*background:\s*var\(--primary\)/);
 });
 
-test("history content column narrows to 520px while the topbar stays full width (0911 点点第四轮)", async () => {
+test("history content column narrows to 520px while the topbar stays full width (0911 Diandian round 4)", async () => {
   const client = await source("components/task4/HistoryClient.tsx");
   const styles = await source("components/task4/task4.css");
   assert.match(styles, /\.task4-col\s*\{[^}]*max-width:\s*580px/);
@@ -183,13 +183,13 @@ test("history content column narrows to 520px while the topbar stays full width 
   assert.ok(headAt < refreshAt && refreshAt < pageAt, "topbar must close before the scroll column opens (head outside .task4-page)");
 });
 
-test("run and analysis rows return to the wireframe 9px vertical rhythm (0911 点点第四轮)", async () => {
+test("run and analysis rows return to the wireframe 9px vertical rhythm (0911 Diandian round 4)", async () => {
   const styles = await source("components/task4/task4.css");
   assert.match(styles, /\.task4-rowline\s*\{[^}]*padding:\s*9px var\(--space-4\)/);
   assert.doesNotMatch(styles, /\.task4-run-row\s*\{[^}]*padding/);
 });
 
-test("analysis records section folds like run records, expanded by default with persisted state (0911 点点第四轮)", async () => {
+test("analysis records section folds like run records, expanded by default with persisted state (0911 Diandian round 4)", async () => {
   const value = await source("components/task4/HistoryClient.tsx");
   assert.match(value, /"aiming-cookie\.ui\.history-analysis-collapsed"/);
   assert.match(value, /const \[analysisRecordsOpen, setAnalysisRecordsOpen\] = useState\(true\)/);
@@ -200,13 +200,13 @@ test("analysis records section folds like run records, expanded by default with 
   assert.match(value, /aria-label=\{analysisRecordsOpen \? t\("history\.section\.collapseAnalysis"\) : t\("history\.section\.expandAnalysis"\)\}/);
 });
 
-test("run rows collapse to a single line with score, time and issue columns (0911 点点第三批 B)", async () => {
+test("run rows collapse to a single line with score, time and issue columns (0911 Diandian batch 3 B)", async () => {
   const client = await source("components/task4/HistoryClient.tsx");
   const styles = await source("components/task4/task4.css");
   assert.match(client, /className="task4-rowline task4-run-row"/);
   assert.match(client, /className="task4-rowline task4-analysis-row"/);
   assert.match(client, /function trainingTimeLabel/);
-  assert.doesNotMatch(client, /训练时间：/);
+  assert.doesNotMatch(client, /Training time:/);
   assert.match(client, /\{run\.score != null \? <span className="task4-run-score">\{formatScore\(run\.score\)\}<\/span> : null\}/);
   assert.match(client, /className="task4-run-time"/);
   assert.match(styles, /\.task4-analysis-row \+ \.task4-analysis-row\s*\{[^}]*border-top:\s*1px solid var\(--outline-variant\)/);
@@ -215,10 +215,10 @@ test("run rows collapse to a single line with score, time and issue columns (091
   assert.match(styles, /\.task4-day-label\s*\{[^}]*font:\s*600 var\(--text-caption\)/);
   assert.match(styles, /\.task4-day-label\s*\{[^}]*color:\s*var\(--on-surface\)/);
   assert.match(styles, /\.task4-day-label\s*\{[^}]*margin-top:\s*var\(--space-3\)/);
-  assert.doesNotMatch(client, /证据齐全/);
+  assert.doesNotMatch(client, /Evidence complete/);
 });
 
-test("run lists show the first 5 entries with an expand toggle persisted to localStorage (0911 点点第三批 D)", async () => {
+test("run lists show the first 5 entries with an expand toggle persisted to localStorage (0911 Diandian batch 3 D)", async () => {
   const value = await source("components/task4/HistoryClient.tsx");
   assert.match(value, /const MAX_VISIBLE_RUNS = 5;/);
   assert.match(value, /"aiming-cookie\.ui\.history-run-expand"/);
@@ -232,7 +232,7 @@ test("run lists show the first 5 entries with an expand toggle persisted to loca
   assert.match(value, /runs\.filter\(\(run\) => selectedRunIds\.includes\(run\.id\)\)/);
 });
 
-test("run rows surface the backend score with thousand separators (0911 点点第三批 E)", async () => {
+test("run rows surface the backend score with thousand separators (0911 Diandian batch 3 E)", async () => {
   const value = await source("components/task4/HistoryClient.tsx");
   const types = await source("lib/types.ts");
   const backend = await source("../backend/kovaak_run_projection.py");
@@ -243,7 +243,7 @@ test("run rows surface the backend score with thousand separators (0911 点点�
   assert.match(backend, /"score": _run_score\(run\),/);
 });
 
-test("abnormal runs show a red exclamation mark with a human-readable hover title (0911 点点第三批 F)", async () => {
+test("abnormal runs show a red exclamation mark with a human-readable hover title (0911 Diandian batch 3 F)", async () => {
   const client = await source("components/task4/HistoryClient.tsx");
   const icons = await source("ui/icons.tsx");
   const styles = await source("components/task4/task4.css");
@@ -257,13 +257,13 @@ test("abnormal runs show a red exclamation mark with a human-readable hover titl
   assert.match(client, /finalizationPendingText\(run\.finalization_error\)/);
   assert.match(client, /title=\{issue\}/);
   assert.match(client, /aria-label=\{t\("history\.aria\.runIssue", \{ issue \}\)\}/);
-  assert.doesNotMatch(client, /task4-ev|EvidenceChip|evidenceChipState|证据不完整/);
+  assert.doesNotMatch(client, /task4-ev|EvidenceChip|evidenceChipState|Evidence incomplete/);
   assert.doesNotMatch(styles, /task4-ev/);
   assert.match(client, /t\("history\.run\.analyzed"\)/);
-  assert.doesNotMatch(client, /task4-badge-warn">来源不可用|task4-badge-err">证据不完整/);
+  assert.doesNotMatch(client, /task4-badge-warn">Source unavailable|task4-badge-err">Evidence incomplete/);
 });
 
-test("history selection notice renders inside the sticky page head (0911 点点第二批 5A)", async () => {
+test("history selection notice renders inside the sticky page head (0911 Diandian batch 2 5A)", async () => {
   const value = await source("components/task4/HistoryClient.tsx");
   const styles = await source("components/task4/task4.css");
   const headAt = value.indexOf('className="task4-page-head" onMouseDown={startWindowDraggingOnBackground}');
@@ -276,7 +276,7 @@ test("history selection notice renders inside the sticky page head (0911 点点�
   assert.match(styles, /\.task4-head-notice\s*\{[^}]*top:\s*calc\(100% \+ 14px\)/);
 });
 
-test("history rows toggle from the whole row with a custom drawn checkbox (0911 点点第二批 6+10)", async () => {
+test("history rows toggle from the whole row with a custom drawn checkbox (0911 Diandian batch 2 6+10)", async () => {
   const value = await source("components/task4/HistoryClient.tsx");
   const styles = await source("components/task4/task4.css");
   assert.match(value, /data-interactive=\{interactive \|\| undefined\}/);
@@ -294,7 +294,7 @@ test("history rows toggle from the whole row with a custom drawn checkbox (0911 
   assert.doesNotMatch(styles, /task4-sel-dot|task4-row-select/);
 });
 
-test("history filters runs and sessions by scenario name (0911 点点第二批 7a)", async () => {
+test("history filters runs and sessions by scenario name (0911 Diandian batch 2 7a)", async () => {
   const value = await source("components/task4/HistoryClient.tsx");
   assert.match(value, /placeholder=\{t\("history\.filter\.placeholder"\)\}/);
   assert.match(value, /const normalizedFilter = scenarioFilter\.trim\(\)\.toLocaleLowerCase\(\)/);
@@ -303,7 +303,7 @@ test("history filters runs and sessions by scenario name (0911 点点第二批 7
   assert.match(value, /title=\{t\("history\.filter\.emptyTitle"\)\}/);
 });
 
-test("history groups run and analysis lists by day (0911 点点第二批 7b + 五轮对齐)", async () => {
+test("history groups run and analysis lists by day (0911 Diandian batch 2 7b + round 5 alignment)", async () => {
   const value = await source("components/task4/HistoryClient.tsx");
   assert.match(value, /function trainingDayLabel/);
   assert.match(value, /function groupByDay/);
@@ -313,7 +313,7 @@ test("history groups run and analysis lists by day (0911 点点第二批 7b + �
   assert.match(value, /t\("history\.day\.yesterday"\)/);
 });
 
-test("history run records section collapses by default with persisted state (0911 点点第二批 8)", async () => {
+test("history run records section collapses by default with persisted state (0911 Diandian batch 2 8)", async () => {
   const value = await source("components/task4/HistoryClient.tsx");
   assert.match(value, /"aiming-cookie\.ui\.history-runs-collapsed"/);
   assert.match(value, /const \[runRecordsOpen, setRunRecordsOpen\] = useState\(false\)/);
@@ -323,13 +323,13 @@ test("history run records section collapses by default with persisted state (091
   assert.match(value, /className="task4-sec-head task4-sec-collapsible" onClick=\{toggleRunRecords\}/);
 });
 
-test("history sticky page head fades rows out at its lower edge (0911 点点第二批 11)", async () => {
+test("history sticky page head fades rows out at its lower edge (0911 Diandian batch 2 11)", async () => {
   const styles = await source("components/task4/task4.css");
   assert.match(styles, /\.task4-page-head::after\s*\{[^}]*linear-gradient\(to bottom, var\(--surface-container\), transparent\)/);
   assert.match(styles, /\.task4-page-head::after\s*\{[^}]*pointer-events:\s*none/);
 });
 
-test("history updated-at status row avoids layout jitter (0911 点点第二批 12)", async () => {
+test("history updated-at status row avoids layout jitter (0911 Diandian batch 2 12)", async () => {
   const value = await source("components/task4/HistoryClient.tsx");
   const styles = await source("components/task4/task4.css");
   assert.match(value, /function relativeUpdatedAt/);

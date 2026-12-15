@@ -34,10 +34,10 @@ const REQUEST_TIMEOUT_MS = 15_000;
 const MAX_SCENARIO_NAME_CHARS = 200;
 const MAX_SCENARIO_QUERY_CHARS = 200;
 
-// 产品拍板（2026-10-07）：WHJ 系列是开发期样板场景（判型锚点已随 9b37c97d
-// 退役），不得进入 Coach 上下文引导推荐——本机清单在此滤除。注意这是为了
-// 不引导，不是清单不存在：Coach 主动 scenario.search 官方库仍可能碰到，
-// 那是它自己的检索选择。退役面扩大时在此追加前缀。
+// Product decision (2026-10-07): the WHJ series are dev-time sample scenarios (their classification anchors were
+// retired in 9b37c97d) and must not enter Coach context-guided recommendations; the local list is filtered here. Note this is about
+// not steering, not about the list being absent: Coach may still hit them via an active scenario.search of the official library,
+// which is its own retrieval choice. Append prefixes here when the retired set grows.
 const RETIRED_SCENARIO_PREFIXES = ["WHJ "];
 
 export function isNativeScenarioCommand(commandName: string): boolean {
@@ -49,7 +49,7 @@ async function listLocalScenarios(): Promise<NativeScenarioResult> {
   if (!config) {
     return {
       status: "unavailable",
-      warning_or_error: { code: "kovaak_list_unavailable", message: "本机 KovaaK 场景清单暂时不可用" },
+      warning_or_error: { code: "kovaak_list_unavailable", message: "Local KovaaK scenario list is temporarily unavailable" },
     };
   }
   let payload: AnyDict;
@@ -65,7 +65,7 @@ async function listLocalScenarios(): Promise<NativeScenarioResult> {
       status: "unavailable",
       warning_or_error: {
         code: "kovaak_list_unavailable",
-        message: `本机 KovaaK 场景清单暂时不可用（${String(error).slice(0, 80)}）`,
+        message: `Local KovaaK scenario list is temporarily unavailable (${String(error).slice(0, 80)})`,
       },
     };
   }
@@ -163,7 +163,7 @@ async function searchOfficialScenarios(params: AnyDict): Promise<NativeScenarioR
       status: "unavailable",
       warning_or_error: {
         code: "scenario_search_unavailable",
-        message: `官方场景库暂时不可用（${String(error).slice(0, 80)}）`,
+        message: `Official scenario library is temporarily unavailable (${String(error).slice(0, 80)})`,
       },
     };
   }

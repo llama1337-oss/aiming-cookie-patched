@@ -20,7 +20,7 @@ saveProfile({
   credential: { type: "api_key", key: "retry-test-key" },
 });
 
-const CONTENT = "帮我把刚才失败的分析重跑一遍";
+const CONTENT = "Please rerun the analysis that just failed";
 
 test("retrying a failed run does not duplicate the user message in the persistent session", async () => {
   // First attempt: Provider error reply -> run fails with a retryable error.
@@ -31,7 +31,7 @@ test("retrying a failed run does not duplicate the user message in the persisten
     if (providerCalls === 1) {
       return streamAssistant([], "error");
     }
-    return streamAssistant([{ type: "text", text: "已重新排队分析。" }], "stop");
+    return streamAssistant([{ type: "text", text: "Analysis re-queued." }], "stop");
   };
 
   const created = createAgentRun("retry-owner", CONTENT, { sessionId: 61, streamFn });
@@ -58,18 +58,18 @@ test("retrying a failed run does not duplicate the user message in the persisten
 });
 
 test("retry inherits contextRefs so the retried turn keeps its pinned analysis", async () => {
-  // contextRefs 是 RunRecord 级字段（前端引用菜单），createAgentRun 只对首次
-  // 回合生效；retryAgentRun 构造 newRecord 时曾漏抄 → 重试回合
-  // context_refs=undefined，主题钉选丢失。analysis_refs 是 context_refs 在本
-  // run 状态里的可观测投影（turn.ts 把 context_refs 记为主题级参与）。
+  // contextRefs is a RunRecord-level field (frontend reference menu); createAgentRun only applies it to the first
+  // turn; retryAgentRun used to omit it when building newRecord → the retried turn had
+  // context_refs=undefined and the pinned topic was lost. analysis_refs is the observable projection of context_refs in this
+  // run's state (turn.ts records context_refs as topic-level participation).
   let providerCalls = 0;
   const streamFn = async () => {
     providerCalls += 1;
     if (providerCalls === 1) return streamAssistant([], "error");
-    return streamAssistant([{ type: "text", text: "已按原主题重跑。" }], "stop");
+    return streamAssistant([{ type: "text", text: "Rerun with the original topic." }], "stop");
   };
 
-  const created = createAgentRun("retry-owner", "重跑刚才的主题分析", {
+  const created = createAgentRun("retry-owner", "Rerun the topic analysis from just now", {
     sessionId: 63,
     streamFn,
     contextRefs: ["analysis:7"],
@@ -95,13 +95,13 @@ test("retry inherits contextRefs so the retried turn keeps its pinned analysis",
 });
 
 test("a stream that resolves with stopReason=error and partial text fails retryably", async () => {
-  // 2026-08-21 实测形态：provider 中途断流时 harness resolve 一条
-  // stopReason=error 的部分消息而非 throw。半截话不能当完整答案交付：
-  // run 必须以可重试失败结束，且部分正文作为 partial 保留。
-  const created = createAgentRun("retry-owner", "讲讲这局的问题", {
+  // Observed shape on 2026-08-21: when the provider stream drops midway, the harness resolves a
+  // partial message with stopReason=error instead of throwing. A half-finished reply must not be delivered as a complete answer:
+  // the run must end as a retryable failure, with the partial text kept as partial.
+  const created = createAgentRun("retry-owner", "Talk about the problems in this run", {
     sessionId: 62,
     streamFn: async () =>
-      streamAssistant([{ type: "text", text: "这局先看命中率，第 6 杀只有 41%，这属于" }], "error"),
+      streamAssistant([{ type: "text", text: "First look at accuracy in this run: kill 6 was only 41%, which counts as" }], "error"),
   });
   await waitForTask(created.run_ref);
 
@@ -110,7 +110,7 @@ test("a stream that resolves with stopReason=error and partial text fails retrya
   assert.equal(failed.status, "failed", `run should fail, error: ${JSON.stringify(failed.error)}`);
   assert.equal(failed.error?.retryable, true);
   assert.ok(
-    (failed.partial_text ?? "").includes("这属于"),
+    (failed.partial_text ?? "").includes("which counts as"),
     `partial text should be preserved: ${JSON.stringify(failed.partial_text)}`,
   );
 });

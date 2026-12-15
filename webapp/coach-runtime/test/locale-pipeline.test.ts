@@ -1,6 +1,6 @@
-// B0 locale 管道测试：X-Locale 头的读取（sidecar HTTP 层）与转发
-// （python-analysis 桥 → Python backend）。纯管道：默认 zh-CN 行为不变，
-// 本波不接任何文案消费方。
+// B0 locale pipeline test: reading the X-Locale header (sidecar HTTP layer) and forwarding it
+// (python-analysis bridge → Python backend). Pure plumbing: default zh-CN behavior is unchanged,
+// and this wave wires up no copy consumers.
 import assert from "node:assert/strict";
 import http from "node:http";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -55,7 +55,7 @@ function writePythonConfig(baseUrl: string): void {
     JSON.stringify({ python_base_url: baseUrl, python_token: "desktop-token" }),
     "utf-8",
   );
-  // analysis.create_from_run 完成后等待 overview.json；预创建避免等待。
+  // analysis.create_from_run waits for overview.json after completion; pre-create it to avoid waiting.
   const dir = join(process.env.DATA_ROOT!, "analyses", "31");
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, "overview.json"), JSON.stringify({ status: "done" }), "utf-8");
@@ -135,7 +135,7 @@ test("sidecar accepts x-locale on agent-run creation without behavior change", a
       req.write(JSON.stringify({ content: "locale pipe smoke" }));
       req.end();
     });
-    // 创建本身不因带 x-locale 头而失败（turn 会因无 Provider 排队等待，属既有行为）。
+    // Creation itself does not fail because of the x-locale header (the turn queues waiting with no provider, which is existing behavior).
     assert.equal(res.statusCode, 202);
   } finally {
     await new Promise<void>((resolve, reject) => server.close((err) => (err ? reject(err) : resolve())));

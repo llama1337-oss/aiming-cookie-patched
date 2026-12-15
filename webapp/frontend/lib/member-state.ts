@@ -1,15 +1,15 @@
 "use client";
 
 /**
- * 会员状态的客户端单一入口（②/②b/②c/④/⑧/⑨ 共用）。
+ * Single client-side entry point for membership state (shared by ②/②b/②c/④/⑧/⑨).
  *
- * 刷新时机（任务书 ⑥：余量轮询 60s，读 `/api/me`）：启动、窗口聚焦、60s 轮询、
- * deep-link 回归事件；401 一律静默降级未登录态（契约 §7.1-8），绝不弹错误。
- * 账号服务不可达（网络/上游失败）是「未知」不是「未登录」：保留上次值与缓存
- * （1003 用户反馈：更新重启后首探失败被渲染成掉登录，实为大陆直连 Cloudflare
- * 抖动——与「更新要挂梯子才顺畅」同一条链路）。
+ * Refresh triggers (brief ⑥: quota polling every 60s, reads `/api/me`): startup, window focus, 60s polling,
+ * deep-link return events; any 401 silently degrades to the signed-out state (contract §7.1-8), never shows an error.
+ * Account service unreachable (network/upstream failure) means “unknown”, not “signed out”: keep the last value and cache
+ * (1003 user report: after an update restart the first probe failed and rendered as a logout; it was actually mainland direct-to-Cloudflare
+ * jitter — the same network path as “updates only go smoothly behind a VPN”).
  *
- * BYOK 用户全程不受影响：本 hook 只读会员态，不改任何 Provider 配置。
+ * BYOK users are unaffected throughout: this hook only reads membership state and never changes any provider config.
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -17,13 +17,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { fetchMemberStatus } from "@/lib/api";
 import type { MemberMe, MemberStatusResponse } from "@/lib/types";
 
-/** 余量轮询周期（任务书 ⑥；契约要求展示源只有 /api/me）。 */
+/** Quota polling interval (brief ⑥; the contract requires /api/me as the only display source). */
 export const MEMBER_POLL_INTERVAL_MS = 60_000;
 
 /**
- * 会员态变更广播（退出登录 / deep-link 换票成功 / 连通测试完成）：所有
- * `useMemberState` 实例立即重拉，不必等下一个 60s 周期。窗口事件而非模块状态，
- * 因为 sidecar 侧的变化（换票）发生在本进程之外。
+ * Membership state change broadcast (sign-out / deep-link ticket exchange success / connectivity test done): all
+ * `useMemberState` instances refetch immediately instead of waiting for the next 60s cycle. A window event rather than module state,
+ * because sidecar-side changes (ticket exchange) happen outside this process.
  */
 export const MEMBER_STATE_CHANGED_EVENT = "aiming-cookie:member-changed";
 
@@ -33,23 +33,23 @@ export function notifyMemberStateChanged(): void {
 }
 
 export interface MemberState {
-  /** null = 未登录 / 尚未取到（未登录是常态，不是错误）。 */
+  /** null = signed out / not fetched yet (signed out is normal, not an error). */
   me: MemberMe | null;
-  /** 服务端已给出确定答案（登录与否）。false + me=null = 还在加载，UI 应显示加载态。 */
+  /** The server has given a definite answer (signed in or not). false + me=null = still loading; UI should show a loading state. */
   resolved: boolean;
-  /** 最后一次读取是否失败（账号服务不可达）；UI 不必展示，供诊断。 */
+  /** Whether the last read failed (account service unreachable); UI need not show it, for diagnostics. */
   unavailable: boolean;
-  /** 手动刷新（deep-link 回归、退出登录后、教练回合结束后调用）。 */
+  /** Manual refresh (called on deep-link return, after sign-out, after a Coach turn ends). */
   refresh: () => Promise<MemberMe | null>;
 }
 
-/** 模块级缓存 + localStorage 持久化（点点 0928：用户中心打开即显示上次数据，不闪
- * 「未登录/未订阅」骨架——含应用重启后；本地单用户应用，member/plan/pct 无密钥，
- * 与会话 JSONL 同级敏感度）。所有 useMemberState 实例共享；损坏一律静默降级。 */
+/** Module-level cache + localStorage persistence (Diandian 0928: the user center shows the last data on open, without flashing
+ * a “signed out/not subscribed” skeleton — including after app restart; local single-user app, member/plan/pct contain no API keys,
+ * same sensitivity as session JSONL). Shared by all useMemberState instances; any corruption silently degrades. */
 const MEMBER_CACHE_KEY = "aiming-cookie.member.cache";
 
-/** 缓存形状闸：消费端（me.pools.* / me.user.email）对字段无守卫，半形坏缓存
- * 会在首帧渲染抛 TypeError（白屏且重启不自愈），这里验到关键字段为止。 */
+/** Cache shape gate: consumers (me.pools.* / me.user.email) have no field guards, so a half-broken cache
+ * would throw TypeError on first render (blank screen that a restart does not fix); validate up to the key fields here. */
 export function isMemberCacheShape(parsed: unknown): parsed is MemberMe {
   if (typeof parsed !== "object" || parsed === null) return false;
   const value = parsed as {
@@ -81,15 +81,15 @@ function writeMemberCache(me: MemberMe | null): void {
     if (me === null) window.localStorage.removeItem(MEMBER_CACHE_KEY);
     else window.localStorage.setItem(MEMBER_CACHE_KEY, JSON.stringify(me));
   } catch {
-    // 写失败不影响展示（内存缓存仍在）。
+    // Write failure does not affect display (in-memory cache remains).
   }
 }
 
 let memberMeCache: MemberMe | null = typeof window === "undefined" ? null : readMemberCache();
 
-/** 三态裁决（纯函数，供单测）：登录成功换新、账号服务不可达保留原值、
- * 服务端确定「未登录」才清场。unavailable 保留缓存是本文件的铁律——
- * 「未知」渲染成「未登录」就是 1003 用户反馈的掉登录。 */
+/** Three-state resolution (pure function, for unit tests): successful sign-in replaces, account service unreachable keeps the old value,
+ * only a definite server “signed out” clears. Keeping the cache on unavailable is this file's iron rule —
+ * rendering “unknown” as “signed out” is exactly the logout from the 1003 user report. */
 export type MemberStatusAction =
   | { kind: "signed-in"; me: MemberMe }
   | { kind: "unavailable"; keep: MemberMe | null }
@@ -106,7 +106,7 @@ export function reduceMemberStatus(
 
 export function useMemberState(enabled = true): MemberState {
   const [me, setMe] = useState<MemberMe | null>(memberMeCache);
-  // 服务端是否已给出确定答案（登录与否）：false 期间 UI 应显示加载态而非「未登录」。
+  // Whether the server has given a definite answer (signed in or not): while false, UI should show loading instead of “signed out”.
   const [resolved, setResolved] = useState(false);
   const [unavailable, setUnavailable] = useState(false);
   const mountedRef = useRef(true);
@@ -125,18 +125,18 @@ export function useMemberState(enabled = true): MemberState {
         return action.me;
       }
       if (action.kind === "unavailable") {
-        // 「未知」≠「未登录」：保留上次值与缓存，unavailable 供 UI 降级提示。
+        // “Unknown” != “signed out”: keep the last value and cache; unavailable lets the UI show a degraded hint.
         setUnavailable(true);
         return memberMeCache;
       }
-      // 服务端确定答案「未登录」（unauthorized）：清缓存清状态。
+      // Server's definite answer is “signed out” (unauthorized): clear cache and state.
       memberMeCache = null;
       writeMemberCache(null);
       setMe(null);
       setUnavailable(false);
       return null;
     } catch {
-      // 桌面运行时/sidecar 未就绪：保持上一次的值，不把已登录状态闪成未登录。
+      // Desktop runtime/sidecar not ready: keep the last value, do not flash a signed-in state to signed out.
       if (mountedRef.current) setUnavailable(true);
       return null;
     }

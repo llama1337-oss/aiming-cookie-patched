@@ -79,29 +79,29 @@ function turnRequest(sessionId: string, content: string) {
 test("intro-session SKILL.md carries the hard constraints", () => {
   const raw = readFileSync(join(skillsDir, "intro-session", "SKILL.md"), "utf8");
   for (const fragment of [
-    "开场分析",
-    "禁止动作层断言",
-    "社区基准训练单",
+    "Intro Session",
+    "No action-level assertions",
+    "community benchmark training list",
     "steam://run/824270/?action=jump-to-playlist;sharecode=KovaaKsScreamingPulledEgg",
     "steam_profile_url",
-    "处方卡等第一份正经分析后解锁",
-    "没有也行",
-    "每轮回复的最后一行固定带主线卡",
+    "Prescription cards unlock after the first proper analysis",
+    "it's fine if you don't have one",
+    "the last line of every reply always carries the main-quest card",
     "navigation.open",
-    "确保一切运作正常",
-    "开场即主线",
+    "make sure everything works properly",
+    "main quest from the first message",
   ]) {
     assert.ok(raw.includes(fragment), `SKILL.md must contain ${fragment}`);
   }
-  assert.ok(!raw.includes("验证"), "SKILL.md must not use the word 验证");
+  assert.ok(!/verif|validat/i.test(raw), "SKILL.md must not use the word verify/validate");
   assert.ok(
-    raw.includes("「歌单」「官方基准」这两个词不出现在你的对外回复里"),
+    raw.includes('the two words "playlist" and "official benchmark" never appear in your user-facing replies'),
     "SKILL.md must state the banned-term rule",
   );
   for (const line of raw.split(/\r?\n/)) {
-    if (line.includes("歌单") || line.includes("官方基准")) {
+    if (line.includes('"playlist"') || line.includes('"official benchmark"')) {
       assert.ok(
-        line.includes("不出现在你的对外回复里") || line.includes("术语铁律"),
+        line.includes("never appear in your user-facing replies") || line.includes("Terminology iron rule"),
         `banned term must only appear in the scoped prohibition statement: ${line}`,
       );
     }
@@ -177,11 +177,11 @@ test("intro skill is injected only into the intro session", async () => {
   const seenSystemPrompts: string[] = [];
   const captureStreamFn: StreamFn = (_model, context) => {
     seenSystemPrompts.push(String((context as { systemPrompt?: unknown }).systemPrompt ?? ""));
-    return streamAssistant([{ type: "text", text: "好的。" }], "stop");
+    return streamAssistant([{ type: "text", text: "OK." }], "stop");
   };
 
   const intro = await runCoachTurn(
-    turnRequest(`coach-thread:${ensured.session_id}`, "开场"),
+    turnRequest(`coach-thread:${ensured.session_id}`, "Intro"),
     { streamFn: captureStreamFn },
   );
   assert.equal(intro.ok, true, `intro turn should succeed: ${JSON.stringify(intro.error)}`);
@@ -189,10 +189,10 @@ test("intro skill is injected only into the intro session", async () => {
     seenSystemPrompts[0].includes("<intro_session_skill>"),
     "intro session system prompt must contain the intro skill block",
   );
-  assert.ok(seenSystemPrompts[0].includes("禁止动作层断言"));
+  assert.ok(seenSystemPrompts[0].includes("No action-level assertions"));
 
   const other = await runCoachTurn(
-    turnRequest("coach-thread:987654", "日常问题"),
+    turnRequest("coach-thread:987654", "Everyday question"),
     { streamFn: captureStreamFn },
   );
   assert.equal(other.ok, true);
@@ -203,8 +203,8 @@ test("intro skill is injected only into the intro session", async () => {
 
 test("intro kickoff user message never shows in UI reads", async () => {
   const ensured = await ensureIntroSession();
-  assert.equal(isIntroKickoffMessage(`${INTRO_KICKOFF_SENTINEL} 开始`), true);
-  assert.equal(isIntroKickoffMessage("平时都玩什么游戏？"), false);
+  assert.equal(isIntroKickoffMessage(`${INTRO_KICKOFF_SENTINEL} Start`), true);
+  assert.equal(isIntroKickoffMessage("What games do you usually play?"), false);
   const messages = await readSessionMessages(ensured.session_id);
   assert.ok(
     messages.every((message) => !isIntroKickoffMessage(message.content)),
@@ -215,12 +215,12 @@ test("intro kickoff user message never shows in UI reads", async () => {
 test("user_profile.update rejects non-whitelisted fields and accepts partial answers", () => {
   assert.match(String(userProfileUpdateError({ steam_id: "x" })), /unsupported fields/);
   assert.match(String(userProfileUpdateError({})), /at least one profile field/);
-  assert.equal(userProfileUpdateError({ self_assessment: "追踪还行" }), null);
+  assert.equal(userProfileUpdateError({ self_assessment: "Tracking is okay" }), null);
   assert.equal(
     userProfileUpdateError({
       games: ["CS2"],
-      experience: "小半年",
-      goal: "甩枪上 Fox",
+      experience: "About half a year",
+      goal: "Get flicks to Fox",
       steam_profile_url: "https://steamcommunity.com/id/vapor/",
     }),
     null,

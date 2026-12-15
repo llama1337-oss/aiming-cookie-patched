@@ -18,8 +18,8 @@ import { createSidecarServer } from "../src/sidecar-server.ts";
 import { DESKTOP_TEST_TOKEN } from "./desktop-token-env.ts";
 import { defaultThinkingLevel } from "../src/turn.ts";
 
-describe("parseProviderProfile（reasoning_effort 白名单校验）", () => {
-  it("接受五档合法值并保留字段", () => {
+describe("parseProviderProfile (reasoning_effort allowlist validation)", () => {
+  it("accepts the five valid values and keeps the field", () => {
     for (const effort of ["minimal", "low", "medium", "high", "off"] as const) {
       const profile = parseProviderProfile({
         kind: "builtin",
@@ -31,7 +31,7 @@ describe("parseProviderProfile（reasoning_effort 白名单校验）", () => {
     }
   });
 
-  it("custom 档同样校验并保留", () => {
+  it("custom profile is validated and kept the same way", () => {
     const profile = parseProviderProfile({
       kind: "custom_openai_compatible",
       provider_name: "Local Lab",
@@ -43,7 +43,7 @@ describe("parseProviderProfile（reasoning_effort 白名单校验）", () => {
     assert.equal(profile.reasoning_effort, "medium");
   });
 
-  it("非法值直接拒绝且不静默吞掉", () => {
+  it("invalid values are rejected outright, not silently swallowed", () => {
     for (const bad of ["ultra", "", 2, true, null]) {
       assert.throws(
         () =>
@@ -60,8 +60,8 @@ describe("parseProviderProfile（reasoning_effort 白名单校验）", () => {
   });
 });
 
-describe("profile 往返", () => {
-  it("sanitize 透传 reasoning_effort，未设置时不产出该键", () => {
+describe("profile round trip", () => {
+  it("sanitize passes reasoning_effort through and omits the key when unset", () => {
     const withEffort = sanitizeProviderProfile(parseProviderProfile({
       kind: "builtin",
       provider_id: "opencode-go",
@@ -77,7 +77,7 @@ describe("profile 往返", () => {
     assert.equal("reasoning_effort" in withoutEffort, false);
   });
 
-  it("provider store 原样往返 reasoning_effort（读入不白名单）", () => {
+  it("provider store round-trips reasoning_effort as-is (no allowlist on read)", () => {
     const profile = parseProviderProfile({
       kind: "builtin",
       provider_id: "opencode-go",
@@ -96,21 +96,21 @@ describe("profile 往返", () => {
   });
 });
 
-describe("defaultThinkingLevel（off / 未设置 三态语义）", () => {
+describe("defaultThinkingLevel (off / unset tri-state semantics)", () => {
   const reasoningModel = { provider: "opencode-go", reasoning: true };
 
-  it("未设置维持默认 fallback：推理模型 high（deepseek 说出声回归红线）", () => {
+  it("unset keeps the default fallback: high for reasoning models (deepseek speak-aloud regression red line)", () => {
     assert.equal(defaultThinkingLevel(reasoningModel), "high");
     assert.equal(defaultThinkingLevel(reasoningModel, undefined), "high");
-    // 非推理模型维持默认 off，不动请求形态。
+    // Non-reasoning models keep the default off; request shape unchanged.
     assert.equal(defaultThinkingLevel({ provider: "deepseek", reasoning: false }), undefined);
   });
 
-  it("off = 显式关闭思考：返回 undefined（harness 默认 off）", () => {
+  it("off = thinking explicitly disabled: returns undefined (harness default off)", () => {
     assert.equal(defaultThinkingLevel(reasoningModel, "off"), undefined);
   });
 
-  it("minimal..high 原样下发，不支持档由 Pi clampThinkingLevel 收敛", () => {
+  it("minimal..high are sent as-is; unsupported levels are clamped by Pi clampThinkingLevel", () => {
     assert.equal(defaultThinkingLevel(reasoningModel, "minimal"), "minimal");
     assert.equal(defaultThinkingLevel(reasoningModel, "low"), "low");
     assert.equal(defaultThinkingLevel(reasoningModel, "medium"), "medium");
@@ -118,7 +118,7 @@ describe("defaultThinkingLevel（off / 未设置 三态语义）", () => {
   });
 });
 
-describe("POST /v1/provider-profiles/model（reasoning_effort 挂档落盘）", () => {
+describe("POST /v1/provider-profiles/model (reasoning_effort set on profile and persisted to disk)", () => {
   function request(
     server: http.Server,
     method: string,
@@ -183,7 +183,7 @@ describe("POST /v1/provider-profiles/model（reasoning_effort 挂档落盘）", 
     });
   }
 
-  it("设置 → 缺省切模型保留 → null 清除，非法值 400 且不落盘", async () => {
+  it("set → switching model without it keeps it → null clears it; invalid value gives 400 and is not persisted", async () => {
     await withServer(async (server) => {
       const created = await request(server, "POST", "/v1/provider-profiles", JSON.stringify({
         kind: "builtin",
@@ -192,7 +192,7 @@ describe("POST /v1/provider-profiles/model（reasoning_effort 挂档落盘）", 
       }));
       assert.equal(created.statusCode, 201);
 
-      // 1) 挂力度：与 model_id 同路由、同落盘，响应 profile 带回当前值。
+      // 1) Set effort: same route and same persistence as model_id; the response profile returns the current value.
       const setRes = await request(server, "POST", "/v1/provider-profiles/model", switchBody("deepseek-v4-flash", "low"));
       assert.equal(setRes.statusCode, 200);
       assert.equal(
@@ -201,7 +201,7 @@ describe("POST /v1/provider-profiles/model（reasoning_effort 挂档落盘）", 
       );
       assert.equal(loadProviderStore().profiles[0]?.reasoning_effort, "low");
 
-      // 2) 缺省 reasoning_effort 切模型：力度是档级旋钮，不随模型切换丢失。
+      // 2) Switch model without reasoning_effort: effort is a profile-level knob and is not lost on model switch.
       const switchRes = await request(server, "POST", "/v1/provider-profiles/model", switchBody("deepseek-v4-pro"));
       assert.equal(switchRes.statusCode, 200);
       assert.equal(
@@ -212,7 +212,7 @@ describe("POST /v1/provider-profiles/model（reasoning_effort 挂档落盘）", 
       assert.equal(afterSwitch?.model_id, "deepseek-v4-pro");
       assert.equal(afterSwitch?.reasoning_effort, "low");
 
-      // 3) null = 显式清除回「未设置」，运行时恢复默认高档 fallback。
+      // 3) null = explicitly clear back to “unset”; runtime restores the default high fallback.
       const clearRes = await request(server, "POST", "/v1/provider-profiles/model", switchBody("deepseek-v4-pro", null));
       assert.equal(clearRes.statusCode, 200);
       const clearedProfile = (clearRes.json as { profile: Record<string, unknown> | null }).profile;
@@ -220,7 +220,7 @@ describe("POST /v1/provider-profiles/model（reasoning_effort 挂档落盘）", 
       assert.equal("reasoning_effort" in clearedProfile, false);
       assert.equal("reasoning_effort" in (loadProviderStore().profiles[0] ?? {}), false);
 
-      // 4) 非法值 400，且不得改动已存档。
+      // 4) Invalid value gives 400 and must not modify the saved profile.
       const badRes = await request(server, "POST", "/v1/provider-profiles/model", switchBody("deepseek-v4-pro", "ultra"));
       assert.equal(badRes.statusCode, 400);
       assert.equal("reasoning_effort" in (loadProviderStore().profiles[0] ?? {}), false);

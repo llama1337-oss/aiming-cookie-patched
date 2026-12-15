@@ -1,6 +1,6 @@
 import { chromium } from "@playwright/test";
 
-// CDP 连上实机 WebView，dump 右侧边缘的可疑"拖拽条"元素。
+// Connect via CDP to the real-device WebView and dump suspicious "drag bar" elements along the right edge.
 async function main() {
   const browser = await chromium.connectOverCDP("http://127.0.0.1:9223");
   const ctx = browser.contexts()[0];
@@ -15,7 +15,7 @@ async function main() {
       const cs = getComputedStyle(el);
       if (cs.display === "none" || cs.visibility === "hidden") continue;
       const r = el.getBoundingClientRect();
-      // 视口右缘附近（±24px）或超出右缘、窄条状（宽 ≤ 12px 且高 ≥ 200px，或宽 ≤4px）
+      // Near the viewport's right edge (±24px) or beyond it, strip-shaped (width ≤ 12px and height ≥ 200px, or width ≤4px)
       const nearRight = r.right > vw - 24;
       const stripish = (r.width <= 12 && r.height >= 200) || r.width <= 4;
       if (nearRight && stripish) {

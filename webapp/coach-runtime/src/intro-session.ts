@@ -23,11 +23,11 @@ import {
   writeConversationMeta,
 } from "./session-repo.ts";
 
-export const INTRO_SESSION_TITLE = "开场分析";
+export const INTRO_SESSION_TITLE = "Intro Session";
 export const INTRO_SESSION_TITLE_EN = "Intro Session";
 const INTRO_SESSION_FLAG_FILE = "intro-session.json";
 
-/** 会话标题按首启应用语言合成（PRD §6.1.1 的英文名即 Intro Session）；缺省 zh。 */
+/** Session title is synthesized from the first-launch app locale (the English name in PRD §6.1.1 is Intro Session); defaults to zh. */
 export function introSessionTitle(locale: "zh-CN" | "en-US" = "zh-CN"): string {
   return locale === "en-US" ? INTRO_SESSION_TITLE_EN : INTRO_SESSION_TITLE;
 }
@@ -92,7 +92,7 @@ let ensureInFlight: Promise<{ created: boolean; session_id: number }> | null = n
 
 /**
  * Idempotent creation: the first caller creates the Coach session titled
- * 「开场分析」/「Intro Session」(per the first-launch app locale) and persists
+ * “Intro Session”/“Intro Session” (per the first-launch app locale) and persists
  * the flag; later callers get the existing id back. Concurrent callers share
  * one in-flight creation (local single-user app, but a double-click on first
  * launch must not create two sessions).
@@ -110,7 +110,7 @@ export async function ensureIntroSession(
     await ensureSession(id);
     const now = new Date().toISOString();
     // title_source="user" pins the title: auto-naming must never overwrite
-    // 「开场分析」with the first sentence.
+    // “Intro Session” with the first sentence.
     writeConversationMeta(id, {
       id,
       title: introSessionTitle(locale),

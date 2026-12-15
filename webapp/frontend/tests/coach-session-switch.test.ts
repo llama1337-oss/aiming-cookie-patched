@@ -22,7 +22,7 @@ test("AppShell does not bounce a rail click back to the stale route", async () =
   const guard = shell.match(
     /const userSelect = userSelectedSessionRef\.current;[\s\S]*?if \(routeSessionId === selectedCoachSessionId\) \{[\s\S]*?userSelectedSessionRef\.current = null;[\s\S]*?\} else if \(\s*userSelect !== null\s*&& selectedCoachSessionId === userSelect\.id\s*&& routeSessionId === userSelect\.prevRoute\s*\) \{[\s\S]*?return;/,
   );
-  assert.ok(guard, "rail 点击在途守卫必须存在于路由绑定分支顶部");
+  assert.ok(guard, "The in-flight rail click guard must exist at the top of the route-binding branch");
   assert.match(guard[0], /userSelectedSessionRef\.current = null;/);
 });
 
@@ -31,6 +31,6 @@ test("Session switch progress bar ships with a reduced-motion fallback", async (
   assert.match(css, /\.task6-switch-bar \{/);
   assert.match(css, /@keyframes task6-switch-bar-slide \{/);
   const reduced = css.match(/@media \(prefers-reduced-motion: reduce\) \{\s*\.task6-switch-bar::before \{[\s\S]*?\}/);
-  assert.ok(reduced, "reduced-motion 下过渡条必须退化为静态细条");
+  assert.ok(reduced, "Under reduced-motion, the transition bar must degrade to a static thin bar");
   assert.match(reduced[0], /animation: none;/);
 });

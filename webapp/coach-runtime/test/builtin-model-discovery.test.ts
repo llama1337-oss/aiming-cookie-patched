@@ -6,7 +6,7 @@ import test from "node:test";
 
 const dataRoot = mkdtempSync(join(tmpdir(), "coach-builtin-discovery-"));
 process.env.DATA_ROOT = dataRoot;
-// 官方档（aiming-cookie-relay）的 base_url 走环境变量注入（源码不含真实地址）。
+// The official profile's (aiming-cookie-relay) base_url is injected via environment variable (source contains no real address).
 process.env.AC_RELAY_BASE_URL = "http://127.0.0.1:3000/v1";
 
 import {
@@ -28,7 +28,7 @@ import {
 const DISCOVERY_FILE = join(dataRoot, "config", "discovered-builtin-models.json");
 const DEEPSEEK_CREDENTIAL: ProviderCredential = { type: "api_key", key: "sk-discovery-test" };
 
-/** 发现层文档形状（测试断言用）。 */
+/** Discovery-layer document shape (used by test assertions). */
 type DiscoveryDocument = {
   providers: Record<string, { models: Array<{ model_id: string }>; base_url: string | null; api: string }>;
 };
@@ -56,7 +56,7 @@ function seedBuiltinProfile(providerId: string, modelId: string, credential?: Pr
 
 type FetchCall = { url: string; authorization: string | null };
 
-/** 只拦截 deepseek /models 的 fetch 桩；其余请求放行真实 fetch。 */
+/** Fetch stub that only intercepts deepseek /models; all other requests pass through to the real fetch. */
 function stubDeepseekModelsFetch(
   payload: Array<Record<string, unknown>>,
   status = 200,
@@ -106,7 +106,7 @@ test("discover persists the live list and the catalog merge appends unseen ids w
     const catalog = await listBuiltinProviderCatalog();
     const deepseek = catalog.providers.find((provider) => provider.provider_id === "deepseek");
     assert.ok(deepseek);
-    // 快照模型在前、发现的目录外 id 追加在后，且不重复。
+    // Snapshot models come first, discovered off-catalog ids are appended after, with no duplicates.
     assert.equal(deepseek.models[0].model_id, "deepseek-v4-flash");
     assert.equal(deepseek.models.filter((model) => model.model_id === "deepseek-chat").length, 1);
     const appended = deepseek.models.find((model) => model.model_id === "deepseek-live-new");
@@ -141,7 +141,7 @@ test("the builtin gate accepts discovered ids and rejects unknown ids again once
   const resolved = await resolveProviderModel(profile);
   assert.equal(resolved.model.baseUrl, "https://api.deepseek.com");
   assert.equal(resolved.model.contextWindow, 262144);
-  // 未命中目录按默认能力兜底（与自定义档同语义）。
+  // Ids not in the catalog fall back to default capabilities (same semantics as custom profiles).
   assert.equal(resolved.model.reasoning, true);
 
   rmSync(DISCOVERY_FILE, { force: true });
@@ -200,7 +200,7 @@ test("refresh discovers configured builtin providers only, skipping the relay ti
   rmSync(DISCOVERY_FILE, { force: true });
   seedBuiltinProfile("deepseek", "deepseek-v4-flash", DEEPSEEK_CREDENTIAL);
   seedBuiltinProfile(AIMING_COOKIE_RELAY_PROVIDER_ID, AIMING_COOKIE_RELAY_MODEL_ID, DEEPSEEK_CREDENTIAL);
-  seedBuiltinProfile("deepseek", "deepseek-v4-pro"); // 无凭证：不可发现
+  seedBuiltinProfile("deepseek", "deepseek-v4-pro"); // No credentials: not discoverable
   const stub = stubDeepseekModelsFetch(LIVE_MODELS);
   try {
     const results = await refreshConfiguredBuiltinProviders();

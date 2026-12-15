@@ -62,7 +62,7 @@ test("getCoachSessionDetail suppresses the trailing marker while a run is active
   const threadId = 832;
   await seedOngoingTrailingTurn(threadId);
 
-  const run = createAgentRun("marker-owner", "帮我安排一个训练计划", { sessionId: threadId });
+  const run = createAgentRun("marker-owner", "Help me arrange a training plan", { sessionId: threadId });
   await waitForTask(run.run_ref);
   assert.equal(getAgentRun("marker-owner", run.run_ref)?.status, "queued");
 
@@ -70,7 +70,7 @@ test("getCoachSessionDetail suppresses the trailing marker while a run is active
   assert.deepEqual(
     active.messages.map((message) => label(message as { role: string; content: string; stopped?: boolean })),
     ["user:u0", "assistant:a0", "user:u1", "assistant:#stopped", "user:u2"],
-    "活跃 run 期间不得合成「回答已停止」尾标记",
+    "Must not synthesize the “Reply stopped” trailing marker while a run is active",
   );
 
   await stopAgentRun("marker-owner", run.run_ref);
@@ -110,7 +110,7 @@ test("with an in-process run record, trailingTurnInProcess clears interrupted on
   const threadId = 834;
   await seedOngoingTrailingTurn(threadId);
 
-  const run = createAgentRun("marker-owner-b", "帮我热身", { sessionId: threadId });
+  const run = createAgentRun("marker-owner-b", "Help me warm up", { sessionId: threadId });
   await waitForTask(run.run_ref);
   await stopAgentRun("marker-owner-b", run.run_ref);
 
@@ -185,11 +185,11 @@ test("a turn cut off mid-text (partial reply + open tool activity) also gets an 
     session.appendMessage({ role, content: [{ type: "text", text: value }], timestamp: stamp });
   await text("user", "u0");
   await text("assistant", "a0");
-  await text("user", "分析这局");
+  await text("user", "Analyze this run");
   await session.appendMessage({
     role: "assistant",
     content: [
-      { type: "text", text: "我再读一下事件级数据" },
+      { type: "text", text: "Let me reread the event-level data" },
       { type: "toolCall", id: "call-read", name: "read", arguments: {} },
     ],
     timestamp: stamp,
@@ -198,7 +198,7 @@ test("a turn cut off mid-text (partial reply + open tool activity) also gets an 
     role: "toolResult",
     toolCallId: "call-read",
     toolName: "read",
-    content: [{ type: "text", text: "…大文件…" }],
+    content: [{ type: "text", text: "...large file..." }],
     timestamp: stamp,
   });
 
@@ -207,8 +207,8 @@ test("a turn cut off mid-text (partial reply + open tool activity) also gets an 
     [
       "user:u0",
       "assistant:a0",
-      "user:分析这局",
-      "assistant:我再读一下事件级数据",
+      "user:Analyze this run",
+      "assistant:Let me reread the event-level data",
       "assistant:#stopped#interrupted",
     ],
   );
@@ -218,8 +218,8 @@ test("a turn cut off mid-text (partial reply + open tool activity) also gets an 
     [
       "user:u0",
       "assistant:a0",
-      "user:分析这局",
-      "assistant:我再读一下事件级数据",
+      "user:Analyze this run",
+      "assistant:Let me reread the event-level data",
       "assistant:#stopped",
     ],
   );
@@ -235,7 +235,7 @@ test("mid-text cut-off marker settles at the next user turn and does not fire fo
   await session.appendMessage({
     role: "assistant",
     content: [
-      { type: "text", text: "旧半截话" },
+      { type: "text", text: "Old half-finished reply" },
       { type: "toolCall", id: "call-old", name: "read", arguments: {} },
     ],
     timestamp: stamp,
@@ -243,18 +243,18 @@ test("mid-text cut-off marker settles at the next user turn and does not fire fo
   await text("user", "u1");
   await session.appendMessage({
     role: "assistant",
-    content: [{ type: "text", text: "先读数据" }, { type: "toolCall", id: "call-ok", name: "read", arguments: {} }],
+    content: [{ type: "text", text: "Reading the data first" }, { type: "toolCall", id: "call-ok", name: "read", arguments: {} }],
     timestamp: stamp,
   });
   await session.appendMessage({
     role: "assistant",
-    content: [{ type: "text", text: "这是最终结论" }],
+    content: [{ type: "text", text: "This is the final conclusion" }],
     timestamp: stamp,
   });
   await text("user", "u2");
   await session.appendMessage({
     role: "assistant",
-    content: [{ type: "text", text: "被打断前的话" }],
+    content: [{ type: "text", text: "Words before the interruption" }],
     stopReason: "aborted",
     timestamp: stamp,
   });
@@ -263,13 +263,13 @@ test("mid-text cut-off marker settles at the next user turn and does not fire fo
     (await readSessionMessagesForUi(threadId)).map(labelEx),
     [
       "user:u0",
-      "assistant:旧半截话",
+      "assistant:Old half-finished reply",
       "assistant:#stopped",
       "user:u1",
-      "assistant:先读数据",
-      "assistant:这是最终结论",
+      "assistant:Reading the data first",
+      "assistant:This is the final conclusion",
       "user:u2",
-      "assistant:被打断前的话#stopped",
+      "assistant:Words before the interruption#stopped",
     ],
   );
 });

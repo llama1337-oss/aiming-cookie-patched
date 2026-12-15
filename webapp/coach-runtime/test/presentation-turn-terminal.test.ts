@@ -20,14 +20,14 @@ const { streamAssistant } = await import("./pi-fake-stream.ts");
 
 const SECRET = "sk-terminal-presentation-secret";
 const REPLY = [
-  `这局过早点火占了大半（key ${SECRET}）：`,
+  `Premature firing made up most of this run (key ${SECRET}):`,
   "",
   "```openui-lang",
   "root = Card([m1])",
   "m1 = MetricIndicatorInline(\"23%\")",
   "```",
   "",
-  "下一步只练停半拍。",
+  "Next step: only practice pausing for half a beat.",
 ].join("\n");
 
 function request(runId: string, threadId: number) {
@@ -36,7 +36,7 @@ function request(runId: string, threadId: number) {
     run_id: runId,
     session_id: `coach-thread:${threadId}`,
     user_id: "test-user",
-    messages: [{ role: "user", content: "分析这局" }],
+    messages: [{ role: "user", content: "Analyze this run" }],
     model: {
       kind: "builtin" as const,
       provider_id: "opencode-go",

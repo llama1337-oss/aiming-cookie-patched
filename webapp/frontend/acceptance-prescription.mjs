@@ -6,10 +6,10 @@ import fs from "node:fs";
 const require = createRequire(import.meta.url);
 const { chromium } = require(path.resolve("node_modules/playwright-core/index.js"));
 
-const OUT = path.resolve("C:/Users/袜子/Desktop/Aiming-cookie/.zcode/ac-prescription-acceptance");
+const OUT = path.resolve("C:/Users/user/Desktop/Aiming-cookie/.zcode/ac-prescription-acceptance");
 fs.mkdirSync(OUT, { recursive: true });
 
-const QUESTION = process.argv[2] || "我静态点击收尾控制差，该练什么？";
+const QUESTION = process.argv[2] || "My static clicking end control is poor, what should I practice?";
 
 const browser = await chromium.connectOverCDP("http://127.0.0.1:9223");
 const ctx = browser.contexts()[0];
@@ -17,10 +17,10 @@ const page = ctx.pages()[0] ?? (await ctx.newPage());
 await page.bringToFront();
 
 // Start a fresh conversation.
-await page.getByRole("button", { name: "新建对话" }).first().click();
+await page.getByRole("button", { name: "New chat" }).first().click();
 await page.waitForTimeout(1200);
 
-const composer = page.locator("textarea[placeholder^='向 Coach 提问']").first();
+const composer = page.locator("textarea[placeholder^='Ask Coach']").first();
 await composer.waitFor({ state: "visible", timeout: 15000 });
 await composer.click();
 await composer.fill(QUESTION);
@@ -28,7 +28,7 @@ await composer.fill(QUESTION);
 // Count assistant turns before submit so we can detect the new reply.
 const before = await page.locator(".coach-message-assistant, [data-role='assistant']").count();
 
-await page.getByRole("button", { name: "发送" }).first().click();
+await page.getByRole("button", { name: "Send" }).first().click();
 
 // Poll until a new assistant message appears and stops changing.
 const SEL = ".coach-message-assistant, [data-role='assistant']";

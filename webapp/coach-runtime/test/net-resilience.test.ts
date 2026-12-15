@@ -1,6 +1,6 @@
-// net-resilience 测试（2026-10-08 "涛"案）：韧性 fetch 的注入合同、连接级
-// 判定、救援/粘性/节流行为与 [netprobe] 诊断行格式。依赖全部注入（假
-// primary/forced4/dns/tcp/日志/时钟），单测零真实网络。
+// net-resilience tests (2026-10-08 "Tao" case): injection contract of the resilient fetch, connection-level
+// classification, rescue/sticky/throttle behavior, and the [netprobe] diagnostic line format. All dependencies are injected (fake
+// primary/forced4/dns/tcp/logging/clock), so unit tests use zero real network.
 import assert from "node:assert/strict";
 import test from "node:test";
 
@@ -8,7 +8,7 @@ const { createResilientFetch, forced4FetchDefault, wrapModelsWithResilientFetch,
   await import("../src/net-resilience.ts");
 const { classifyCoachFailureCode, isRetryableFailureCode } = await import("../src/turn.ts");
 
-// 测试辅助：让 emit 的后台微任务链全部 settle。
+// Test helper: let emit's background microtask chain fully settle.
 async function settle(times = 6): Promise<void> {
   for (let i = 0; i < times; i++) await new Promise((r) => setTimeout(r, 0));
 }
@@ -18,10 +18,10 @@ const BUN_ERR = new Error("Unable to connect. Is the computer able to access the
 const SDK_ERR = new Error("Connection error.");
 
 test("sticky-path diagnostic emit failures are contained, not unhandled rejections (P1-12)", async () => {
-  // 鲁棒性审计 P1-12：粘性路径两处 `void emit(...)` 的 rejection 此前会逃逸
-  // 成 unhandled rejection 杀掉 sidecar。日志通道死亡时 safeEmit 必须就地
-  // 收口（本用例通过 = 无 rejection 逃逸；Node 默认对未处理 rejection 直接
-  // 崩进程，逃逸即本套件失败）。
+  // Robustness audit P1-12: rejections from the two `void emit(...)` calls on the sticky path used to escape
+  // as unhandled rejections and kill the sidecar. When the log channel dies, safeEmit must contain them
+  // in place (this case passing = no rejection escaped; Node crashes the process on unhandled rejections
+  // by default, so any escape fails this suite).
   let logCalls = 0;
   let clock = 1_000_000;
   const fetch = createResilientFetch({
@@ -38,11 +38,11 @@ test("sticky-path diagnostic emit failures are contained, not unhandled rejectio
     },
     now: () => clock,
   });
-  await fetch("https://api.example.com/v1/a"); // rescue_ok：置粘性窗（日志放行一次）
+  await fetch("https://api.example.com/v1/a"); // rescue_ok: set the sticky window (log allowed once)
   clock += 1_000;
-  const res = await fetch("https://api.example.com/v1/b"); // 粘性跳：诊断发射必败
+  const res = await fetch("https://api.example.com/v1/b"); // Sticky hop: diagnostic emit always fails
   assert.equal(res.status, 200, "sticky hop must still serve the response");
-  await settle(); // rejection 若逃逸，这里会以进程崩溃形式暴露
+  await settle(); // If a rejection escapes, it surfaces here as a process crash
 });
 
 function okResponse(body = "ok", status = 200): Response {
@@ -91,7 +91,7 @@ function makeHarness(opts?: {
   };
 }
 
-// ── A. 分类层（turn.ts 正则补漏）───────────────────────────────────────────
+// ── A. Classification layer (filling gaps in turn.ts regexes) ───────────────────────────────────────────
 
 test("classify: OpenAI SDK 'Connection error.' maps to network_transient and is retryable", () => {
   assert.equal(classifyCoachFailureCode(SDK_ERR), "network_transient");
@@ -120,7 +120,7 @@ test("isConnectionLevelError: codes and message families, non-connection exclude
   assert.equal(isConnectionLevelError(new Error("quota exceeded")), false);
 });
 
-// ── B. coachFetch 行为 ─────────────────────────────────────────────────────
+// ── B. coachFetch behavior ─────────────────────────────────────────────────────
 
 test("primary success passes through with zero netprobe lines", async () => {
   const h = makeHarness({ primaryImpl: async () => okResponse("direct") });
@@ -154,7 +154,7 @@ test("connection-level failure + forced4 success: rescued, single parseable netp
   assert.ok(!line.toLowerCase().includes("authorization"), "must not leak headers");
 });
 
-// ── B2. 重放安全性（2026-10-10 双计费修复）：rescue 只允许「从未连上」族 ──
+// ── B2. Replay safety (2026-10-10 double-billing fix): rescue only allowed for the “never connected” family ──
 
 function errorWith(code: string, message = `read ${code}`): Error {
   const e = new Error(message);
@@ -264,7 +264,7 @@ test("sticky window: within TTL forced4 is used directly, after TTL back to prim
   await h.fetch("https://api.example.com/v1/a"); // rescue_ok → sticky on
   await settle();
   assert.equal(h.forced4Calls, 1);
-  h.setClock(1_000_000 + 60_000); // +1min，TTL 10min 内
+  h.setClock(1_000_000 + 60_000); // +1min, within TTL 10min
   const res = await h.fetch("https://api.example.com/v1/b");
   assert.equal(await res.text(), "rescued");
   assert.equal(h.primaryCalls, 1, "primary must be skipped during sticky window");
@@ -272,7 +272,7 @@ test("sticky window: within TTL forced4 is used directly, after TTL back to prim
   await settle();
   const stickyLine = h.lines.map((l) => JSON.parse(l.split("] ")[1])).find((r) => r.phase === "sticky");
   assert.ok(stickyLine, "sticky hop logs a netprobe line");
-  h.setClock(1_000_000 + 11 * 60_000); // TTL 过期
+  h.setClock(1_000_000 + 11 * 60_000); // TTL expired
   await h.fetch("https://api.example.com/v1/c");
   assert.equal(h.primaryCalls, 2, "after TTL primary is retried again");
 });
@@ -305,11 +305,11 @@ test("wrapModelsWithResilientFetch injects fetch but never overrides explicit on
   const explicit = () => {};
   (wrapped.streamSimple as (m: unknown, c: unknown, o?: unknown) => unknown)({}, {}, { fetch: explicit });
   assert.equal((calls[1] as { fetch?: unknown })?.fetch, explicit);
-  // 其余方法透传
+  // Other methods pass through
   assert.equal(wrapped.other, undefined);
 });
 
-// ── C. forced4 真传输（loopback，无外网）────────────────────────────────────
+// ── C. forced4 real transport (loopback, no external network) ────────────────────────────────────
 
 test("forced4FetchDefault: loopback http via resolved IPv4 keeps Host header and streams body", async () => {
   const http = await import("node:http");

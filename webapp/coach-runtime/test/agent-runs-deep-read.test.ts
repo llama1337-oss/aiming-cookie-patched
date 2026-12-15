@@ -44,10 +44,10 @@ test("a run's deep reads land in state and the session meta fallback list", asyn
         arguments: { path: "analyses/12/overview.json" },
       }], "toolUse");
     }
-    return streamAssistant([{ type: "text", text: "历史对比讲完了。" }], "stop");
+    return streamAssistant([{ type: "text", text: "The history comparison is done." }], "stop");
   };
 
-  const run = createAgentRun("deep-read-owner", "和之前几局对比一下，总结共性问题。", { sessionId, streamFn });
+  const run = createAgentRun("deep-read-owner", "Compare with the previous few runs and summarize the common problems.", { sessionId, streamFn });
   await waitForTask(run.run_ref);
 
   const final = getAgentRun("deep-read-owner", run.run_ref);
@@ -56,7 +56,7 @@ test("a run's deep reads land in state and the session meta fallback list", asyn
   assert.deepEqual(final.analysis_refs, []);
   assert.deepEqual(final.deep_read_analysis_refs, ["analysis:12"]);
 
-  // 会话聚合：深读 id 并列落在 deep_read_analysis_session_ids，不进主题列表。
+  // Session aggregation: deep-read ids are stored alongside in deep_read_analysis_session_ids, not added to the topic list.
   const meta = readConversationMeta(sessionId);
   assert.equal(meta.analysis_session_ids, undefined);
   assert.deepEqual(meta.deep_read_analysis_session_ids, [12]);

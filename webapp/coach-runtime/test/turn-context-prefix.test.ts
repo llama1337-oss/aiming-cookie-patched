@@ -103,7 +103,7 @@ test("buildContext keeps the compaction summary at the head after pi compaction"
   // count window gone, nothing else keeps a leading summary out of reach of
   // the alignment loop.
   const raw = createMemorySession();
-  raw.seedCompaction("历史摘要");
+  raw.seedCompaction("History summary");
   await raw.appendMessage(textMessage("user", "u1"));
   await raw.appendMessage(textMessage("assistant", "a1"));
   const wrapped = wrapCoachSession(raw, []);
@@ -116,7 +116,7 @@ test("buildContext keeps the compaction summary at the head after pi compaction"
 
 test("buildContext still trims a leading orphan assistant message defensively", async () => {
   const raw = createMemorySession();
-  await raw.appendMessage(textMessage("assistant", "孤儿回复"));
+  await raw.appendMessage(textMessage("assistant", "Orphan reply"));
   await raw.appendMessage(textMessage("user", "u0"));
   await raw.appendMessage(textMessage("assistant", "a0"));
   const wrapped = wrapCoachSession(raw, []);

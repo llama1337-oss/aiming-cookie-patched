@@ -145,18 +145,18 @@ function buildIndex(registry: KnowledgeRegistry, packDisplayName?: string): Know
 function prescriptionRecommendation(entry: KnowledgeEntryV2): string {
   const cue = entry.cue;
   const raw = cue !== undefined && cue !== "not_applicable" ? cue.text : entry.definition.text;
-  return raw.replace(/^(?:来源做法|推荐做法)（[^）]*）：/, "");
+  return raw.replace(/^(?:Source practice|Recommended practice) \([^)]*\): /, "");
 }
 
-/** Scenario availability codes extracted from the scope text ("场景可用性：..."). */
+/** Scenario availability codes extracted from the scope text ("Scenario availability: ..."). */
 function prescriptionScenarioAvailability(entry: KnowledgeEntryV2): string {
-  const match = /场景可用性：(.+)/.exec(entry.scope.text);
+  const match = /Scenario availability: (.+)/.exec(entry.scope.text);
   if (!match) return "method";
   const text = match[1];
   const codes: string[] = [];
-  if (text.includes("本机可开") || text.includes("本机已装")) codes.push("local");
-  if (text.includes("官方库")) codes.push("official");
-  if (text.includes("未解析") || text.includes("存疑")) codes.push("unresolved");
+  if (text.includes("Available locally") || text.includes("Installed locally")) codes.push("local");
+  if (text.includes("Official library")) codes.push("official");
+  if (text.includes("Unresolved") || text.includes("uncertain")) codes.push("unresolved");
   return codes.length > 0 ? codes.join("+") : "method";
 }
 

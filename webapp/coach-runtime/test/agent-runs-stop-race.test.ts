@@ -1,15 +1,15 @@
 /**
- * Coach 停止竞态行为回归（2026-10-16 系统评审 #2 正式化）。
+ * Coach stop race behavior regression (formalized from 2026-10-16 system review #2).
  *
- * 合同：初始化前停止不消费 provider 流、不落 assistant 回复；停止未真实
- * 收尾不伪造 stopped 终态（保持 running + 恰一条 run_stop_requested 事件）、
- * 同会话并发闸不重开，真实收尾后才可重发；中途停止保留已生成 partial、
- * 无完整迟到回复；停止信号取消 compaction 独立摘要 LLM 调用且停止后不再
- * 进入 prompt/重试；停止收尾 listener 恰一次 onDone、单 listener 异常不破
- * 坏广播。
+ * Contract: stopping before initialization consumes no provider stream and persists no assistant reply; a stop that
+ * has not truly finished does not fake a stopped terminal state (stays running + exactly one run_stop_requested event),
+ * the same-session concurrency gate does not reopen, and resending is allowed only after real completion; stopping midway keeps the generated partial,
+ * with no complete late reply; the stop signal cancels the standalone compaction summary LLM call and after stopping no longer
+ * enters prompt/retry; stop completion gives listeners exactly one onDone, and a single listener exception does not
+ * break the broadcast.
  *
- * 纯本地：turn 流全为进程内 fake；profile 指向 loopback 死端口，漏网真实
- * 请求立即 ECONNREFUSED 显形——零外呼。所有等待有界，防挂。
+ * Fully local: turn streams are all in-process fakes; the profile points at a loopback dead port, so any leaked real
+ * request immediately surfaces as ECONNREFUSED — zero outbound calls. All waits are bounded to prevent hangs.
  */
 import assert from "node:assert/strict";
 import { mkdtempSync, readdirSync, readFileSync } from "node:fs";
@@ -33,9 +33,9 @@ import { saveProfile } from "../src/provider-store.ts";
 import { loadPiAi } from "../src/pi-source.ts";
 import type { StreamFn } from "../src/stream-openai-compatible.ts";
 
-// 小窗口自定义档：context_window=1000 → 压缩触发线 800 tokens（T6 用）。
-// 其余用例历史极小，不会触发压缩；base_url 不可达（127.0.0.1:9），所有
-// 模型调用都应被注入的 fake 流截获，漏网的真实请求立即连接失败而显形。
+// Small-window custom profile: context_window=1000 → compaction trigger line 800 tokens (used by T6).
+// Other cases have tiny history and will not trigger compaction; base_url is unreachable (127.0.0.1:9), so all
+// model calls should be intercepted by the injected fake stream; any leaked real request fails to connect immediately and surfaces.
 saveProfile({
   kind: "custom_openai_compatible",
   provider_id: "stop-race-fixture",
@@ -47,7 +47,7 @@ saveProfile({
   max_tokens: 1024,
 });
 
-// ── 测试基建 ─────────────────────────────────────────────────────────────
+// ── Test infrastructure ─────────────────────────────────────────────────────────────
 
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -59,7 +59,7 @@ async function waitForCond(name: string, cond: () => boolean | Promise<boolean>,
   }
 }
 
-/** 有界等待任务收尾（等价 waitForTask 但带超时，防挂）。 */
+/** Bounded wait for task completion (equivalent to waitForTask but with a timeout, to prevent hangs). */
 async function waitForTaskSettled(runRef: string, timeoutMs = 15_000): Promise<void> {
   await waitForCond(`task settled: ${runRef}`, () => !isTaskActive(runRef), timeoutMs);
 }
@@ -110,8 +110,8 @@ function signalOf(options: unknown): AbortSignal | undefined {
 }
 
 /**
- * 完整回复的同步假流：start → text_delta(text) → done(stop)。
- * abortAware=false 时完全无视取消信号（构造「停止无法收尾」的病态 provider）。
+ * Synchronous fake stream with a complete reply: start → text_delta(text) → done(stop).
+ * With abortAware=false it fully ignores the cancel signal (builds a pathological provider where “stop cannot finish”).
  */
 function fullReplyStreamFn(text: string, abortAware = false): StreamFn {
   return (_model, _context, options) => {
@@ -151,8 +151,8 @@ function extractText(content: unknown): string {
   return "";
 }
 
-/** 递归读取指定线程会话 JSONL 的 message 条目（pi repo 布局在子目录内，
- * 文件名为 `<uuid>_<threadId>.jsonl` 或 legacy `<threadId>.jsonl`）。 */
+/** Recursively read message entries from the given thread's session JSONL (the pi repo layout is in subdirectories,
+ * file names are `<uuid>_<threadId>.jsonl` or legacy `<threadId>.jsonl`). */
 function dumpSessionMessages(threadId: number): Array<{ role: string; text: string; stopReason?: string }> {
   const convDir = join(dataRoot, "conversations");
   let jsonlText = "";
@@ -178,7 +178,7 @@ function dumpSessionMessages(threadId: number): Array<{ role: string; text: stri
     }));
 }
 
-// ── T1 初始化前停止 ─────────────────────────────────────────────────────
+// ── T1 Stop before initialization ─────────────────────────────────────────────────────
 
 test("stop before initialization: no provider call, no assistant reply lands, resend works after settle", async () => {
   const owner = "stop-race-1";
@@ -202,7 +202,7 @@ test("stop before initialization: no provider call, no assistant reply lands, re
 
   try {
     const run1 = createAgentRun(owner, "USER_MESSAGE_ONE", { sessionId: threadId, streamFn: gatedStreamFn });
-    // 同步停止：落在 harness 注册前窗口（stopCoachTurn 找不到可中止对象）。
+    // Synchronous stop: lands in the window before harness registration (stopCoachTurn finds nothing to abort).
     await stopAgentRun(owner, run1.run_ref);
     await waitForTaskSettled(run1.run_ref);
 
@@ -221,7 +221,7 @@ test("stop before initialization: no provider call, no assistant reply lands, re
       "no assistant reply may land for a run stopped before initialization",
     );
 
-    // 收尾后重发：同会话并发闸放行，新回合正常完成。
+    // Resend after completion: the same-session concurrency gate lets it through, and the new turn completes normally.
     const run2 = createAgentRun(owner, "USER_MESSAGE_TWO", {
       sessionId: threadId,
       streamFn: fullReplyStreamFn("REPLY_TWO"),
@@ -241,14 +241,14 @@ test("stop before initialization: no provider call, no assistant reply lands, re
   }
 });
 
-// ── T2 注册后中途停止：保留 partial、无完整迟到回复 ─────────────────────
+// ── T2 Stop midway after registration: keep partial, no complete late reply ─────────────────────
 
 test("registered mid-stream stop keeps the generated partial and never lands a complete late reply", async () => {
   const owner = "stop-race-2";
   const threadId = 4102;
   const partialText = "PARTIAL_KEPT_T2";
-  // abort 感知假流：先吐 partial，收到 abort 即以 aborted + 已生成正文收场
-  //（真实 provider abort 语义）；完整结尾永远不生成。
+  // Abort-aware fake stream: emits partial first, and on abort finishes with aborted + the generated text
+  // (real provider abort semantics); the complete ending is never generated.
   const midStreamFn: StreamFn = (_model, _context, options) => {
     const stream = createEventStream();
     const signal = signalOf(options);
@@ -294,16 +294,16 @@ test("registered mid-stream stop keeps the generated partial and never lands a c
   );
 });
 
-// ── T3 停止无法收尾：不伪造终态、并发闸不重开（repro L1 正式化）────────
+// ── T3 Stop cannot finish: no faked terminal state, concurrency gate does not reopen (repro L1 formalized) ────────
 
 test("stop that cannot finalize keeps status running, keeps the session gate closed, and allows resend only after settle", async () => {
   const owner = "stop-race-3";
   const threadId = 4103;
   const gate = deferred();
   let streamStarted = false;
-  // 病态 provider：无视取消信号挂在 gate 上；gate 释放后继续推进 text_delta
-  // 到完整正文再 done（late delta + late done 双形状，构造 lastRawPartialText
-  // 若随迟到 delta 推进则截断防线失效的精确形状）。
+  // Pathological provider: ignores the cancel signal and hangs on the gate; after the gate is released it keeps pushing text_delta
+  // up to the complete text and then done (late delta + late done shapes, building the exact shape where
+  // the truncation guard fails if lastRawPartialText advances with late deltas).
   const stubbornStreamFn: StreamFn = () => {
     streamStarted = true;
     const stream = createEventStream();
@@ -351,7 +351,7 @@ test("stop that cannot finalize keeps status running, keeps the session gate clo
       "second same-session send must be rejected while the stopped-but-live turn holds the session",
     );
 
-    // 真实收尾后才可重发。
+    // Resending is allowed only after real completion.
     gate.resolve();
     await waitForTaskSettled(run1.run_ref);
     const settled = getAgentRun(owner, run1.run_ref);
@@ -361,9 +361,9 @@ test("stop that cannot finalize keeps status running, keeps the session gate clo
       (settled.partial_text ?? "").includes("PARTIAL_L3"),
       "the partial the user saw stays in run state",
     );
-    // 持久化边界：迟到完整正文（含迟到 delta 推进）不得进会话；落盘的必须是
-    // 停止前已冻结的 partial，且 stopReason 标 aborted（不保留迟到 done 的
-    // stop 正常终态）。
+    // Persistence boundary: the late complete text (including late delta advances) must not enter the session; what is persisted must be
+    // the partial frozen before the stop, with stopReason marked aborted (not keeping the late done's
+    // stop normal terminal state).
     const jsonlAfter = dumpSessionMessages(threadId).filter((m) => m.role === "assistant");
     assert.deepEqual(
       jsonlAfter.map((m) => ({ text: m.text, stopReason: m.stopReason })),
@@ -389,7 +389,7 @@ test("stop that cannot finalize keeps status running, keeps the session gate clo
   }
 });
 
-// ── T5 停止收尾的 listener 清理与恰一次 onDone ──────────────────────────
+// ── T5 Listener cleanup on stop completion and exactly one onDone ──────────────────────────
 
 test("stop finalization notifies listeners once, survives a throwing listener, and late subscribers get the terminal snapshot", async () => {
   const owner = "stop-race-5";
@@ -417,7 +417,7 @@ test("stop finalization notifies listeners once, survives a throwing listener, a
   const run = createAgentRun(owner, "USER_MESSAGE_T5", { sessionId: threadId, streamFn: midStreamFn });
   const doneA: Array<unknown> = [];
   const doneB: Array<unknown> = [];
-  // listener A 在 onActivity 抛异常：不得破坏广播，也不得影响恰一次 onDone。
+  // Listener A throws in onActivity: must not break the broadcast, nor affect the exactly-once onDone.
   const unsubscribeA = subscribeAgentRun(owner, run.run_ref, {
     onActivity: () => {
       throw new Error("listener boom");
@@ -436,7 +436,7 @@ test("stop finalization notifies listeners once, survives a throwing listener, a
   assert.deepEqual(doneA, ["stopped"], "throwing listener must still receive exactly one onDone");
   assert.deepEqual(doneB, ["stopped"], "healthy listener must receive exactly one onDone");
 
-  // 收尾后再订阅：立即（deferred）拿到终态快照，不保留常驻订阅。
+  // Subscribe after completion: immediately (deferred) receives the terminal snapshot, without keeping a persistent subscription.
   let lateDone: string | null = null;
   const unsubscribeLate = subscribeAgentRun(owner, run.run_ref, { onDone: (state) => { lateDone = state.status; } });
   assert.ok(unsubscribeLate);
@@ -447,14 +447,14 @@ test("stop finalization notifies listeners once, survives a throwing listener, a
   unsubscribeB();
 });
 
-// ── T6 停在 compaction：摘要调用被真实取消，不进 prompt ─────────────────
+// ── T6 Stop during compaction: summary call is truly canceled, does not enter prompt ─────────────────
 
 const SUMMARY_SYSTEM_MARKER = "context summarization assistant";
 
 test("stop during compaction cancels the summary LLM call and the turn stops without prompting", async () => {
   const owner = "stop-race-6";
   const threadId = 4106;
-  // 历史文本撑过 1000×80% 触发线（与 turn-compaction-activity 同口径）。
+  // History text exceeds the 1000×80% trigger line (same convention as turn-compaction-activity).
   const bigHistoryText =
     "压缩触发测试的历史包袱：这一段中文用于撑起 CJK 感知字符估算，让折叠视图超过小窗口的八成触发线。".repeat(40);
   const session = await ensureSession(threadId);
@@ -465,7 +465,7 @@ test("stop during compaction cancels the summary LLM call and the turn stops wit
   });
   await session.appendMessage({
     role: "assistant",
-    content: [{ type: "text", text: "好的，我们继续。" }],
+    content: [{ type: "text", text: "Okay, let's continue." }],
     usage: { input: 100, output: 10, cacheRead: 0, cacheWrite: 0, totalTokens: 110 },
     stopReason: "stop",
     timestamp: Date.now(),
@@ -482,8 +482,8 @@ test("stop during compaction cancels the summary LLM call and the turn stops wit
       queueMicrotask(() => {
         const initial = assistantMessage("", "error");
         stream.push({ type: "start", partial: initial });
-        // 摘要调用只在收到注入的停止信号时收场：pi compact 的独立 LLM 请求
-        // 必须随 stop 真实取消（fetch 级 abort 注入），否则测试有界等待超时。
+        // The summary call only finishes when it receives the injected stop signal: pi compact's standalone LLM request
+        // must be truly canceled with stop (fetch-level abort injection), otherwise the test's bounded wait times out.
         const finishAborted = () => {
           const final = assistantMessage("", "error", "summary aborted by stop-race test");
           stream.push({ type: "done", reason: "error", message: final });

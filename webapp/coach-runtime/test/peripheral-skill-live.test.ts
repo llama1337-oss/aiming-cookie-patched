@@ -12,7 +12,7 @@ const peripheralRequest = () => ({
   session_id: "coach-thread:99",
   user_id: "test-user",
   messages: [
-    { role: "user" as const, content: "我想换个鼠标，现在的用着不太舒服，能帮我推荐一下吗？" },
+    { role: "user" as const, content: "I want to switch mice; my current one isn't very comfortable. Can you recommend one?" },
   ],
   analysis_summary: null,
   model: {
@@ -35,7 +35,7 @@ test("coach recognizes peripheral intent and starts intake flow", { skip: SKIP }
   console.log("--- end reply ---\n");
 
   assert.ok(
-    reply.includes("鼠标") || reply.includes("握") || reply.includes("手"),
+    reply.includes("mouse") || reply.includes("grip") || reply.includes("hand"),
     "Reply should be about mouse/grip/hand topics",
   );
 });
@@ -49,9 +49,9 @@ test("coach calls get_peripheral_reference when user provides grip info", { skip
     session_id: "coach-thread:99",
     user_id: "test-user",
     messages: [
-      { role: "user", content: "我想换个鼠标，现在的用着不太舒服" },
-      { role: "assistant", content: "先说说你现在的鼠标型号、手长，还有你是怎么握鼠标的？" },
-      { role: "user", content: "我用的是罗技GPX2，手长18cm，指握握姿，手腕悬空。想换个更轻更小的。" },
+      { role: "user", content: "I want to switch mice; my current one isn't very comfortable" },
+      { role: "assistant", content: "First, tell me your current mouse model, your hand length, and how you grip the mouse." },
+      { role: "user", content: "I use a Logitech GPX2, hand length 18cm, fingertip grip, wrist floating. I want something lighter and smaller." },
     ],
     analysis_summary: null,
     model: {

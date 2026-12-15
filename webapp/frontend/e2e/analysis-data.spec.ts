@@ -47,19 +47,19 @@ async function expectSvgToKeepViewBoxRatio(svg: Locator) {
 }
 
 test("Analysis Data renders its bounded input-native projection", async ({ page }) => {
-    test.skip(true, "独立 Analysis 页面已随 2026-08-10 Coach-first IA 下线（/analysis/:id 仅 redirect → /history）；等价断言待 Coach 卡片/History 详情稳定后按新 IA 重写");
+    test.skip(true, "Standalone Analysis page was retired with the 2026-08-10 Coach-first IA (/analysis/:id only redirects → /history); equivalent assertions to be rewritten for the new IA once Coach cards/History details stabilize");
   await installApiFixtures(page, apiScenario());
   await page.goto("/analysis/42");
-  await page.getByRole("tab", { name: "数据" }).click();
+  await page.getByRole("tab", { name: "Data" }).click();
 
-  await expect(page.getByText("运动平滑度（SPARC）").first()).toBeVisible();
+  await expect(page.getByText("Movement smoothness (SPARC)").first()).toBeVisible();
   await expect(page.getByText("sparc", { exact: true })).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "逐次 Flick" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Flick by flick" })).toBeVisible();
   await expect(page.getByText("analysis:42:source", { exact: false })).toHaveCount(0);
 });
 
 test("Analysis Data labels partial deterministic metrics as descriptive", async ({ page }) => {
-    test.skip(true, "独立 Analysis 页面已随 2026-08-10 Coach-first IA 下线（/analysis/:id 仅 redirect → /history）；等价断言待 Coach 卡片/History 详情稳定后按新 IA 重写");
+    test.skip(true, "Standalone Analysis page was retired with the 2026-08-10 Coach-first IA (/analysis/:id only redirects → /history); equivalent assertions to be rewritten for the new IA once Coach cards/History details stabilize");
   const base = analysisSession();
   if (!base.result || base.result.schema_version !== "analysis_result.v2") {
     throw new Error("Analysis Data fixture requires AnalysisResultV2");
@@ -77,14 +77,14 @@ test("Analysis Data labels partial deterministic metrics as descriptive", async 
   }));
 
   await page.goto("/analysis/42");
-  await expect(page.getByText(/描述性结果/)).toBeVisible();
-  await page.getByRole("tab", { name: "数据" }).click();
-  await expect(page.getByRole("heading", { name: "实验性或受限指标" })).toBeVisible();
-  await expect(page.getByText("运动平滑度（SPARC）", { exact: true }).first()).toBeVisible();
+  await expect(page.getByText(/Descriptive results/)).toBeVisible();
+  await page.getByRole("tab", { name: "Data" }).click();
+  await expect(page.getByRole("heading", { name: "Experimental or limited metrics" })).toBeVisible();
+  await expect(page.getByText("Movement smoothness (SPARC)", { exact: true }).first()).toBeVisible();
 });
 
 test("Analysis Data translates and deduplicates shared limitations", async ({ page }) => {
-    test.skip(true, "独立 Analysis 页面已随 2026-08-10 Coach-first IA 下线（/analysis/:id 仅 redirect → /history）；等价断言待 Coach 卡片/History 详情稳定后按新 IA 重写");
+    test.skip(true, "Standalone Analysis page was retired with the 2026-08-10 Coach-first IA (/analysis/:id only redirects → /history); equivalent assertions to be rewritten for the new IA once Coach cards/History details stabilize");
   const base = analysisSession();
   if (!base.result || base.result.schema_version !== "analysis_result.v2") {
     throw new Error("Analysis Data fixture requires AnalysisResultV2");
@@ -129,61 +129,61 @@ test("Analysis Data translates and deduplicates shared limitations", async ({ pa
   }));
 
   await page.goto("/analysis/42");
-  await page.getByRole("tab", { name: "数据" }).click();
-  await expect(page.getByText("仅适用于当前已审核场景、1920×1080 分辨率和单目标布局。")).toHaveCount(1);
-  await expect(page.getByText("未知场景或多目标布局不生成此类结论。")).toHaveCount(1);
-  await expect(page.getByText("对齐延迟单独报告，不等同于跟随滞后。")).toBeVisible();
+  await page.getByRole("tab", { name: "Data" }).click();
+  await expect(page.getByText("Applies only to the current reviewed scenario at 1920×1080 with a single-target layout.")).toHaveCount(1);
+  await expect(page.getByText("Unknown or multi-target layouts don't produce this kind of conclusion.")).toHaveCount(1);
+  await expect(page.getByText("Alignment latency is reported separately and isn't the same as tracking lag.")).toBeVisible();
   await expect(page.getByText("Exact scenario hash", { exact: false })).toBeHidden();
 });
 
 test("Tracking Data renders real windows and keeps response timing observational", async ({ page }) => {
-    test.skip(true, "独立 Analysis 页面已随 2026-08-10 Coach-first IA 下线（/analysis/:id 仅 redirect → /history）；等价断言待 Coach 卡片/History 详情稳定后按新 IA 重写");
+    test.skip(true, "Standalone Analysis page was retired with the 2026-08-10 Coach-first IA (/analysis/:id only redirects → /history); equivalent assertions to be rewritten for the new IA once Coach cards/History details stabilize");
   await installApiFixtures(page, apiScenario({
     analysis: familyAnalysis("continuous_tracking", "multimodal"),
     analysisData: ANALYSIS_DATA_TRACKING,
     analysisFamilyData: ANALYSIS_FAMILY_TRACKING,
   }));
   await page.goto("/analysis/42");
-  await page.getByRole("tab", { name: "数据" }).click();
-  await expect(page.getByRole("heading", { name: "跟踪分段" })).toBeVisible();
-  await expect(page.getByText("无法分离具体响应来源", { exact: false })).toBeVisible();
-  await expect(page.getByText(/人的反应(?:时间|延迟)/)).toHaveCount(0);
+  await page.getByRole("tab", { name: "Data" }).click();
+  await expect(page.getByRole("heading", { name: "Tracking segments" })).toBeVisible();
+  await expect(page.getByText("specific response sources can't be separated", { exact: false })).toBeVisible();
+  await expect(page.getByText(/human reaction (?:time|latency)/)).toHaveCount(0);
 });
 
 test("Switching Data renders each complete chain and its four bounded metrics", async ({ page }) => {
-    test.skip(true, "独立 Analysis 页面已随 2026-08-10 Coach-first IA 下线（/analysis/:id 仅 redirect → /history）；等价断言待 Coach 卡片/History 详情稳定后按新 IA 重写");
+    test.skip(true, "Standalone Analysis page was retired with the 2026-08-10 Coach-first IA (/analysis/:id only redirects → /history); equivalent assertions to be rewritten for the new IA once Coach cards/History details stabilize");
   await installApiFixtures(page, apiScenario({
     analysis: familyAnalysis("target_switching", "multimodal"),
     analysisFamilyData: ANALYSIS_FAMILY_SWITCHING,
   }));
   await page.goto("/analysis/42");
-  await page.getByRole("tab", { name: "数据" }).click();
-  await expect(page.getByRole("heading", { name: "切换链" })).toBeVisible();
-  await expect(page.getByRole("button", { name: /完整切换 #1.*切换到新目标耗时.*切换位移.*路径效率.*到达后稳定耗时/ })).toBeVisible();
+  await page.getByRole("tab", { name: "Data" }).click();
+  await expect(page.getByRole("heading", { name: "Switch chains" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Full switch #1.*Time to switch to the new target.*Switch distance.*Path efficiency.*Post-arrival settle duration/ })).toBeVisible();
 });
 
 test("native Flicking keeps real rows while video seek remains unavailable", async ({ page }) => {
-    test.skip(true, "独立 Analysis 页面已随 2026-08-10 Coach-first IA 下线（/analysis/:id 仅 redirect → /history）；等价断言待 Coach 卡片/History 详情稳定后按新 IA 重写");
+    test.skip(true, "Standalone Analysis page was retired with the 2026-08-10 Coach-first IA (/analysis/:id only redirects → /history); equivalent assertions to be rewritten for the new IA once Coach cards/History details stabilize");
   await installApiFixtures(page, apiScenario({
     analysis: familyAnalysis("static_clicking", "input_native"),
     analysisFamilyData: ANALYSIS_FAMILY_FLICKING,
   }));
   await page.goto("/analysis/42");
-  await page.getByRole("tab", { name: "数据" }).click();
-  await expect(page.getByRole("heading", { name: "逐次 Flick" })).toBeVisible();
-  await expect(page.getByText("加速阶段", { exact: true }).first()).toBeVisible();
-  await expect(page.getByText("减速阶段", { exact: true }).first()).toBeVisible();
-  await expect(page.getByText(/^稳定 0 ms$/).first()).toBeVisible();
-  await page.getByRole("tab", { name: "视频" }).click();
-  await expect(page.getByText("没有可用视觉证据", { exact: true })).toBeVisible();
+  await page.getByRole("tab", { name: "Data" }).click();
+  await expect(page.getByRole("heading", { name: "Flick by flick" })).toBeVisible();
+  await expect(page.getByText("Acceleration phase", { exact: true }).first()).toBeVisible();
+  await expect(page.getByText("Deceleration phase", { exact: true }).first()).toBeVisible();
+  await expect(page.getByText(/^Settle 0 ms$/).first()).toBeVisible();
+  await page.getByRole("tab", { name: "Video" }).click();
+  await expect(page.getByText("No visual evidence available", { exact: true })).toBeVisible();
 });
 
 test("Data charts preserve their geometry while Coach resizes the workspace", async ({ page }) => {
-    test.skip(true, "独立 Analysis 页面已随 2026-08-10 Coach-first IA 下线（/analysis/:id 仅 redirect → /history）；等价断言待 Coach 卡片/History 详情稳定后按新 IA 重写");
+    test.skip(true, "Standalone Analysis page was retired with the 2026-08-10 Coach-first IA (/analysis/:id only redirects → /history); equivalent assertions to be rewritten for the new IA once Coach cards/History details stabilize");
   await page.setViewportSize({ width: 1280, height: 820 });
   await installApiFixtures(page, apiScenario());
   await page.goto("/analysis/42");
-  await page.getByRole("tab", { name: "数据" }).click();
+  await page.getByRole("tab", { name: "Data" }).click();
 
   const coach = page.getByRole("complementary", { name: "Coach" });
   const phaseChart = page.locator('svg[viewBox="0 0 360 90"]');
@@ -193,7 +193,7 @@ test("Data charts preserve their geometry while Coach resizes the workspace", as
   await expectSvgToKeepViewBoxRatio(pathChart);
 
   const initialWidth = (await phaseChart.boundingBox())?.width ?? 0;
-  await page.getByRole("separator", { name: "调整 Coach 宽度" }).press("ArrowRight");
+  await page.getByRole("separator", { name: "Resize Coach width" }).press("ArrowRight");
   await expect.poll(async () => (await phaseChart.boundingBox())?.width ?? 0).toBeLessThan(initialWidth);
   await expectSvgToKeepViewBoxRatio(phaseChart);
   await expectSvgToKeepViewBoxRatio(pathChart);
@@ -209,7 +209,7 @@ test("Data charts preserve their geometry while Coach resizes the workspace", as
 });
 
 test("Tracking charts use the full card width when formal metrics are absent", async ({ page }) => {
-    test.skip(true, "独立 Analysis 页面已随 2026-08-10 Coach-first IA 下线（/analysis/:id 仅 redirect → /history）；等价断言待 Coach 卡片/History 详情稳定后按新 IA 重写");
+    test.skip(true, "Standalone Analysis page was retired with the 2026-08-10 Coach-first IA (/analysis/:id only redirects → /history); equivalent assertions to be rewritten for the new IA once Coach cards/History details stabilize");
   await page.setViewportSize({ width: 1280, height: 820 });
   await installApiFixtures(page, apiScenario({
     analysis: familyAnalysis("continuous_tracking", "multimodal"),
@@ -217,7 +217,7 @@ test("Tracking charts use the full card width when formal metrics are absent", a
     analysisFamilyData: ANALYSIS_FAMILY_TRACKING,
   }));
   await page.goto("/analysis/42");
-  await page.getByRole("tab", { name: "数据" }).click();
+  await page.getByRole("tab", { name: "Data" }).click();
 
   const layout = page.locator('[data-family="tracking"]');
   await expect(layout).toHaveAttribute("data-metrics", "empty");
@@ -237,15 +237,15 @@ test("Tracking charts use the full card width when formal metrics are absent", a
 });
 
 test("video-fallback Flicking stays unavailable without replacing generic metrics", async ({ page }) => {
-    test.skip(true, "独立 Analysis 页面已随 2026-08-10 Coach-first IA 下线（/analysis/:id 仅 redirect → /history）；等价断言待 Coach 卡片/History 详情稳定后按新 IA 重写");
+    test.skip(true, "Standalone Analysis page was retired with the 2026-08-10 Coach-first IA (/analysis/:id only redirects → /history); equivalent assertions to be rewritten for the new IA once Coach cards/History details stabilize");
   await installApiFixtures(page, apiScenario({
     analysis: familyAnalysis("static_clicking", "video_fallback"),
     analysisFamilyData: ANALYSIS_FAMILY_FLICKING_UNAVAILABLE,
   }));
   await page.goto("/analysis/42");
-  await page.getByRole("tab", { name: "数据" }).click();
+  await page.getByRole("tab", { name: "Data" }).click();
 
   await expect(page.getByRole("note").filter({ hasText: "Flick" })).toBeVisible();
-  await expect(page.getByText("运动平滑度（SPARC）", { exact: true }).first()).toBeVisible();
+  await expect(page.getByText("Movement smoothness (SPARC)", { exact: true }).first()).toBeVisible();
   await expect(page.getByText(/Flick #/)).toHaveCount(0);
 });

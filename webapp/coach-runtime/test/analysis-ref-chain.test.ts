@@ -24,7 +24,7 @@ test.after(() => {
 
 test("deep reads of analyses/N/ join the discussion list", async () => {
   // The model lectures by reading analyses/N/ with read/ls; those reads must
-  // report engagement so 本次讨论 and @time links keep their analysis ref.
+  // report engagement so “this discussion” and @time links keep their analysis ref.
   // Non-analysis paths stay invisible.
   ensureAppDataDirs();
   const dir = join(dataRoot, "analyses", "1");
@@ -50,14 +50,14 @@ test("deep reads of analyses/N/ join the discussion list", async () => {
 
 test("explicit analysis refs in user text pin the discussion subject", () => {
   assert.deepEqual(
-    explicitAnalysisRefsFromText("请结合这份分析：analysis:6，讲讲主要问题和改进方向。"),
+    explicitAnalysisRefsFromText("Please review this analysis: analysis:6, and discuss the main issues and how to improve."),
     [6],
   );
   assert.deepEqual(
-    explicitAnalysisRefsFromText("对比 analysis:2 和 analysis:2 以及 analysis:0"),
+    explicitAnalysisRefsFromText("Compare analysis:2 and analysis:2 and analysis:0"),
     [2],
   );
-  assert.deepEqual(explicitAnalysisRefsFromText("今天练什么"), []);
+  assert.deepEqual(explicitAnalysisRefsFromText("Today What to practice"), []);
 });
 
 test("session meta unions engaged analysis ids", () => {
@@ -69,8 +69,8 @@ test("session meta unions engaged analysis ids", () => {
 });
 
 test("reference reads stay out of the discussion subject list", async () => {
-  // 参照性读取（fs 深读等）只算 engagement，不进 analysis_refs；
-  // 主题级上报（创建分析/evidence 视频打开）带 subject=true。
+  // Reference reads (fs deep reads, etc.) only count as engagement and do not go into analysis_refs;
+  // subject-level reports (creating an analysis / opening an evidence video) carry subject=true.
   const subjects: number[] = [];
   const engaged: number[] = [];
   const unsubscribe = subscribeAnalysisReads((id, subject) => {
@@ -89,29 +89,29 @@ test("reference reads stay out of the discussion subject list", async () => {
 });
 
 test("user-facing text extraction drops blank narration separators", async () => {
-  // 模型 narration 块自带 \n\n 头尾：面向用户的拼接必须按块 trim、单换行
-  // 连接并丢弃纯空白块，否则对话气泡出现连续空行。
+  // Model narration blocks carry their own \n\n head and tail: user-facing concatenation must trim each block, join with single newlines
+  // and drop whitespace-only blocks, otherwise the chat bubble shows consecutive blank lines.
   const { extractUserFacingText } = await import("../src/session-repo.ts");
   const content = [
-    { type: "text", text: "\n\n我先查一下这局训练的记录，然后创建分析。\n\n" },
+    { type: "text", text: "\n\nLet me check the records for this training run first, then create an analysis.\n\n" },
     { type: "text", text: "\n\n" },
-    { type: "text", text: "\n\n这局有详细数据，我来创建分析。\n\n" },
+    { type: "text", text: "\n\nThis run has detailed data, so I will create an analysis.\n\n" },
     { type: "thinking", thinking: "invisible" },
   ];
   assert.equal(
     extractUserFacingText(content),
-    "我先查一下这局训练的记录，然后创建分析。\n这局有详细数据，我来创建分析。",
+    "Let me check the records for this training run first, then create an analysis.\nThis run has detailed data, so I will create an analysis.",
   );
 });
 
-test("analysis mounts keep an attached_at ledger in mount order (1002 串视频修复)", () => {
+test("analysis mounts keep an attached_at ledger in mount order (1002 mixed-up video fix)", () => {
   ensureAppDataDirs();
-  // 首挂 103；并集语义不变，台账按挂载时间记账。
+  // First mount 103; union semantics unchanged, the ledger records by mount time.
   updateConversationAnalysisIds(77, [103], "2026-10-01T10:00:00.000Z");
   let meta = readConversationMeta(77);
   assert.deepEqual(meta.analysis_session_ids, [103]);
   assert.deepEqual(meta.analysis_refs, [{ id: 103, attached_at: "2026-10-01T10:00:00.000Z" }]);
-  // 同回合再挂两个：按 attached_at 升序，同刻保持挂载先后。
+  // Mount two more in the same turn: ascending by attached_at, ties keep mount order.
   updateConversationAnalysisIds(77, [101, 102], "2026-10-01T11:00:00.000Z");
   meta = readConversationMeta(77);
   assert.deepEqual(meta.analysis_session_ids, [101, 102, 103]);
@@ -120,7 +120,7 @@ test("analysis mounts keep an attached_at ledger in mount order (1002 串视频�
     { id: 101, attached_at: "2026-10-01T11:00:00.000Z" },
     { id: 102, attached_at: "2026-10-01T11:00:00.000Z" },
   ]);
-  // 重挂旧分析：attached_at 刷新并移到台账末尾，之后的追问归它。
+  // Remounting an old analysis: attached_at refreshes and it moves to the end of the ledger; later follow-ups belong to it.
   updateConversationAnalysisIds(77, [101], "2026-10-01T12:00:00.000Z");
   meta = readConversationMeta(77);
   assert.deepEqual(meta.analysis_session_ids, [101, 102, 103]);
@@ -133,7 +133,7 @@ test("analysis mounts keep an attached_at ledger in mount order (1002 串视频�
 
 test("session detail returns the mount ledger; legacy id-only metas synthesize empty stamps", async () => {
   ensureAppDataDirs();
-  // detail 携带挂载台账（按 attached_at 升序）。
+  // detail carries the mount ledger (ascending by attached_at).
   await ensureSession(78);
   updateConversationAnalysisIds(78, [301], "2026-10-01T10:00:00.000Z");
   updateConversationAnalysisIds(78, [300], "2026-10-01T11:00:00.000Z");
@@ -142,7 +142,7 @@ test("session detail returns the mount ledger; legacy id-only metas synthesize e
     { id: 301, attached_at: "2026-10-01T10:00:00.000Z" },
     { id: 300, attached_at: "2026-10-01T11:00:00.000Z" },
   ]);
-  // 升级前的旧 meta 只有并集列表：detail 合成空时间戳 refs，前端退回序数近似。
+  // Pre-upgrade old meta only has the union list: detail synthesizes refs with empty timestamps, and the frontend falls back to ordinal approximation.
   await ensureSession(79);
   writeFileSync(
     join(getConversationsDir(), "79.meta.json"),
@@ -163,7 +163,7 @@ test("session detail returns the mount ledger; legacy id-only metas synthesize e
     { id: 202, attached_at: "" },
   ]);
   assert.deepEqual(legacyDetail.analysis_session_ids, [201, 202]);
-  // 旧会话再挂载：台账先以空时间戳播种存量 id，新挂载带真时间追加。
+  // Remounting in an old session: the ledger first seeds existing ids with empty timestamps; new mounts are appended with real times.
   updateConversationAnalysisIds(79, [203], "2026-10-02T10:00:00.000Z");
   assert.deepEqual(readConversationMeta(79).analysis_refs, [
     { id: 201, attached_at: "" },

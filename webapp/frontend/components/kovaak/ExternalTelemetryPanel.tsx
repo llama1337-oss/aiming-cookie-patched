@@ -14,7 +14,7 @@ import { Button, Notice, Status } from "@/ui/primitives";
 
 const MAX_LISTED_RUNS = 50;
 
-/** 设置：外部遥测导入（ExternalTelemetryRun，proposal-only 标签）。 */
+/** Settings: external telemetry import (ExternalTelemetryRun, proposal-only tag). */
 export function ExternalTelemetryPanel() {
   const t = useT();
   const [desktop, setDesktop] = useState(false);
@@ -22,7 +22,7 @@ export function ExternalTelemetryPanel() {
   const [runs, setRuns] = useState<ExternalRunListItemV1[]>([]);
   const [watchRootInput, setWatchRootInput] = useState("");
   const [operation, setOperation] = useState<"idle" | "loading" | "saving">("loading");
-  // i18n 批 2 解耦：反馈语气随调用点显式给出，不再按中文前缀（startsWith("已")）猜。
+  // i18n batch 2 decoupling: the feedback tone is passed explicitly by each call site, no longer guessed from a Chinese prefix (the old startsWith check on the "already" character).
   const [feedback, setFeedback] = useState<{ tone: "info" | "error"; text: string } | null>(null);
 
   const load = useCallback(async () => {

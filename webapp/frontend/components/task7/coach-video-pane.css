@@ -1,8 +1,8 @@
 .task7-coach-video-pane {
-  /* reveal/cover 模型（0827 拍板）：面板绝对定位垫在对话面板下层，宽度为
-     对话列让位后的全部剩余空间（几何反转回 Mac 原版：视频面板是弹性大头）。
-     isolation 把面板内部的全局 z-index（时间轴游标 z6/输入层 z7/标记层 z8）
-     关进本面板的堆叠上下文——否则盖板关闭后这些层仍穿透对话面板可见。 */
+  /* reveal/cover model (decided 0827): the pane is absolutely positioned underneath the chat panel, and its width is
+     all the remaining space after the chat column yields (geometry reverted to the Mac original: the video pane is the flexible main area).
+     isolation confines the pane's internal global z-indexes (timeline cursor z6 / input layer z7 / marker layer z8)
+     within this pane's stacking context — otherwise these layers would still show through the chat panel after the cover closes. */
   position: absolute;
   inset-block: 0;
   inset-inline-start: 0;
@@ -12,8 +12,8 @@
   min-width: 0;
   min-height: 0;
   flex-direction: column;
-  /* 与对话面板同面（0827）：surface 在 light 是全窗最亮、dark 比侧栏亮
-     一档——内容区恒为主面，参照 ZCode 的明暗关系两主题方向一致。 */
+  /* Same surface as the chat panel (0827): surface is the brightest in the window in light, and one step brighter than the sidebar in dark
+     — the content area is always the main surface; following ZCode's light/dark relationship, both themes go the same direction. */
   background: var(--surface);
 }
 

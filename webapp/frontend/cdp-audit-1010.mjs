@@ -19,7 +19,7 @@ const { chromium } = require(
   path.join(path.resolve("node_modules/playwright-core"), "index.js"),
 );
 
-const OUT_DIR = path.resolve("C:/Users/袜子/Desktop/Aiming-cookie/.zcode/ac-uiux-audit-1010");
+const OUT_DIR = path.resolve("C:/Users/wazi/Desktop/Aiming-cookie/.zcode/ac-uiux-audit-1010");
 fs.mkdirSync(OUT_DIR, { recursive: true });
 
 async function connect() {

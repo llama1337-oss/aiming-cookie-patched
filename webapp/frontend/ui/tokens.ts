@@ -47,15 +47,15 @@ export const LIGHT_TOKENS = {
   "event-miss": "#c53442",
   "event-corrective": "#1769c2",
   "event-peak": "#c83d00",
-  // 会员余量三档（member-pay 线框 v3.3 冻结值：绿/橙/红）。余量只以百分比呈现，
-  // 这三枚只用于进度条与百分比文字的分档着色，不做装饰。
+  // Membership remaining-quota tiers (member-pay wireframe v3.3 frozen values: green/orange/red). Remaining quota is shown only as a percentage;
+  // these three are used only for tiered coloring of the progress bar and percentage text, not for decoration.
   "quota-ok": "#16875b",
   "quota-warn": "#e8930c",
   "quota-low": "#c53442",
   "inverse-surface": "#312b25",
   "inverse-on-surface": "#f9eee8",
   "inverse-primary": "#ffb59d",
-  // frontend-parity digests §9 定稿的聚焦/强调色（浅 #c83d00 / 深 #ff8a5c）。
+  // Focus/accent color finalized in frontend-parity digests §9 (light #c83d00 / dark #ff8a5c).
   "ring-color": "#c83d00",
 } as const;
 
@@ -108,8 +108,8 @@ export const DARK_TOKENS: { [K in keyof typeof LIGHT_TOKENS]: string } = {
   "event-miss": "#ff8792",
   "event-corrective": "#85c2ff",
   "event-peak": "#ff8a5c",
-  // 暗色对应档：绿/红取 event-* 同族亮值，橙独立取亮琥珀（亮模式 #e8930c
-  // 在暗背景上对比不足，2.4:1）。
+  // Dark-mode counterparts: green/red use the bright values from the event-* family; orange uses a separate bright amber (light-mode #e8930c
+  // has insufficient contrast on dark backgrounds, 2.4:1).
   "quota-ok": "#4fdca0",
   "quota-warn": "#e8a33d",
   "quota-low": "#ff8792",
@@ -134,7 +134,7 @@ export const SCALE_TOKENS = {
   "radius-sm": "6px",
   "radius-md": "10px",
   "radius-lg": "14px",
-  // 0910 拍板：整体变软对齐新线框；xl 维持 frontend-parity digests §8 气泡档。
+  // 0910 decision: soften overall to match the new wireframes; xl keeps the bubble tier from frontend-parity digests §8.
   "radius-xl": "16px",
   "text-micro": "11px",
   "text-caption": "12px",
@@ -142,7 +142,7 @@ export const SCALE_TOKENS = {
   "text-body": "14px",
   "text-title": "15px",
   "text-display": "20px",
-  // 0910 拍板（点点）：空对话首页大问候档，参考桌面 Agent 客户端起始页感觉。
+  // 0910 decision (Diandian): large greeting tier for the empty-conversation home page, modeled on the start page feel of desktop Agent clients.
   "text-display-xl": "28px",
   "control-height": "36px",
   "control-height-compact": "32px",

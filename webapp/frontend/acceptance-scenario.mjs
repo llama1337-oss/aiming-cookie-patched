@@ -9,7 +9,7 @@ import fs from "node:fs";
 const require = createRequire(import.meta.url);
 const { chromium } = require(path.resolve("node_modules/playwright-core/index.js"));
 
-const OUT = path.resolve("C:/Users/袜子/Desktop/Aiming-cookie/.zcode/ac-scenario-acceptance");
+const OUT = path.resolve("C:/Users/Socks/Desktop/Aiming-cookie/.zcode/ac-scenario-acceptance");
 fs.mkdirSync(OUT, { recursive: true });
 
 const browser = await chromium.connectOverCDP("http://127.0.0.1:9223");
@@ -34,10 +34,10 @@ await page.evaluate(() => {
   }
 });
 
-await page.getByRole("button", { name: "新建对话" }).first().click();
+await page.getByRole("button", { name: "New chat" }).first().click();
 await page.waitForTimeout(1200);
 
-const composer = page.locator("textarea[placeholder^='向 Coach 提问']").first();
+const composer = page.locator("textarea[placeholder^='Ask Coach']").first();
 await composer.waitFor({ state: "visible", timeout: 15000 });
 const SEL = ".coach-message-assistant, [data-role='assistant']";
 
@@ -45,7 +45,7 @@ async function ask(question) {
   const before = await page.locator(SEL).count();
   await composer.click();
   await composer.fill(question);
-  await page.getByRole("button", { name: "发送" }).first().click();
+  await page.getByRole("button", { name: "Send" }).first().click();
   let last = "";
   let stable = 0;
   const deadline = Date.now() + 180000;
@@ -68,12 +68,12 @@ async function ask(question) {
 const results = {};
 
 // 1) overflick recommendation
-results.recommendation = await ask("我 overflick 该练什么？");
+results.recommendation = await ask("I overflick, what should I practice?");
 log("recommendation", { chars: results.recommendation.length, text: results.recommendation });
 await page.screenshot({ path: path.join(OUT, "1-recommendation.png") });
 
 // 2) consent to open a locally installed scenario
-results.openReply = await ask("好，帮我打开 1wall 6targets small");
+results.openReply = await ask("OK, open 1wall 6targets small for me");
 log("openReply", { chars: results.openReply.length, text: results.openReply });
 await page.waitForTimeout(6000);
 const calls = await page.evaluate(() => window.__scenarioOpenCalls || []);
@@ -82,12 +82,12 @@ log("scenarioOpenCalls", { calls });
 await page.screenshot({ path: path.join(OUT, "2-open.png") });
 
 // 3) local scenario list
-results.listReply = await ask("本机有哪些场景？");
+results.listReply = await ask("What scenarios are on this machine?");
 log("listReply", { chars: results.listReply.length, pretext: results.listReply.slice(0, 400) });
 await page.screenshot({ path: path.join(OUT, "3-list.png") });
 
 // 4) no video-source wording in recommendation replies
-const sourceMarkers = ["出处：", "《", "视频标题", "BV1", "bilibili"];
+const sourceMarkers = ["Source: ", "“", "Video Title", "BV1", "bilibili"];
 const found = sourceMarkers.filter((m) => results.recommendation.includes(m) || results.openReply.includes(m));
 results.sourceMarkersFound = found;
 log("sourceMarkers", { found });

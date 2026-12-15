@@ -1,8 +1,8 @@
 :root {
   color-scheme: light;
-  /* 排印（digests §10 批7）：维持系统字体栈、仅补 CJK 权重回退——
-     雅黑缺独立中黑字重（Win 中间权重发糊），装了思源黑体的环境优先取
-     Source Han Sans SC 的 Regular/SemiBold 两档；未安装则原样落回雅黑。 */
+  /* Typography (digests §10 batch 7): keep the system font stack, only add a CJK weight fallback —
+     YaHei lacks a standalone medium weight (mid weights blur on Win); where Source Han Sans is installed,
+     prefer the Regular/SemiBold weights of Source Han Sans SC; otherwise fall back to YaHei as-is. */
   --font-ui: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Source Han Sans SC", "Microsoft YaHei", sans-serif;
   --font-display: Outfit, "PingFang SC", "Source Han Sans SC", "Microsoft YaHei", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
@@ -11,22 +11,22 @@
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
   --duration-fast: 150ms;
   --shadow-overlay: 0 8px 24px color-mix(in srgb, var(--on-surface) 14%, transparent);
-  /* 悬浮卡下沉影（0929 点点拍板）：黑系下坠投影——shadow-overlay 的 on-surface
-     色混在深色主题下是浅色辉散，右下浮层卡片用它四周泛白光像发光；黑系影
-     两主题下都是自然悬浮影，上/左/右无辉散。物理投影非主题颜色角色，
-     不进 tokens.ts 双主题表，恒定 black。 */
+  /* Floating card drop shadow (0929, decided by Diandian): black downward shadow — shadow-overlay's on-surface
+     color mix becomes a light glow in the dark theme, making bottom-right floating cards glow white all around; a black shadow
+     looks like a natural floating shadow in both themes, with no glow on top/left/right. A physical shadow is not a theme color role,
+     so it stays out of the tokens.ts dual-theme table and is always black. */
   --shadow-lifted: 0 12px 28px color-mix(in srgb, black 38%, transparent);
   --ring: 0 0 0 3px var(--primary-container);
-  /* frontend-parity digests §9 的六枚 token 缺口（本文件只承载派生/规格型五枚；
-     颜色角色 --ring-color 与其它语义色一起住在 ui/tokens.ts 双主题表中）。
-     派生值跟随各自基色 token，组件内不得再私定同类字面量。 */
+  /* The six token gaps from frontend-parity digests §9 (this file only holds the five derived/spec tokens;
+     the color role --ring-color lives with the other semantic colors in the ui/tokens.ts dual-theme table).
+     Derived values follow their base color tokens; components must not define similar literals of their own. */
   --overlay-scrim: color-mix(in srgb, var(--inverse-surface) 32%, transparent);
   --divider-strong: color-mix(in srgb, var(--outline-variant) 50%, var(--outline));
   --state-hover: color-mix(in srgb, currentColor 8%, transparent);
   --state-pressed: color-mix(in srgb, currentColor 12%, transparent);
   --shadow-menu: 0 4px 12px color-mix(in srgb, var(--on-surface) 12%, transparent);
   --duration-surface: 200ms;
-  /* 面板级开合（视频讲解页等大块结构的出入场）：比 surface 慢一档。 */
+  /* Panel-level open/close (enter/exit of large structures such as the video walkthrough page): one step slower than surface. */
   --duration-slow: 300ms;
   --duration-reduced-motion: 120ms;
   --space-1: 4px;
@@ -38,9 +38,9 @@
   --radius-sm: 6px;
   --radius-md: 10px;
   --radius-lg: 14px;
-  /* 0910 拍板（点点）：整体变软对齐新线框——sm=6 小标签 / md=10 控件与
-     菜单项（嵌套公式 lg−space-1=md）/ lg=14 输入卡卡片菜单 / xl=16 大面
-     气泡（frontend-parity digests §8 不变）。1-3px 微形状豁免不变。 */
+  /* 0910 decision (Diandian): soften everything to match the new wireframes — sm=6 small tags / md=10 controls and
+     menu items (nesting formula lg−space-1=md) / lg=14 input cards, cards, menus / xl=16 large surfaces and
+     bubbles (frontend-parity digests §8 unchanged). The 1-3px micro-shape exemption is unchanged. */
   --radius-xl: 16px;
   --text-micro: 11px;
   --text-caption: 12px;
@@ -48,7 +48,7 @@
   --text-body: 14px;
   --text-title: 15px;
   --text-display: 20px;
-  /* 0910 拍板（点点）：空对话首页大问候档，参考桌面 Agent 客户端起始页感觉。 */
+  /* 0910 decision (Diandian): large greeting size for the empty-chat home, modeled on desktop Agent client start pages. */
   --text-display-xl: 28px;
   --control-height: 36px;
   --control-height-compact: 32px;
@@ -202,9 +202,9 @@ a {
   font-size: var(--text-title);
 }
 
-/* 工艺红线（digests §9）：16px 图标的命中区 ≥36px。compact 只压缩非图标控件，
-   icon 变体一律抬回 --control-height 下限；hover/pressed 用共享 state-layer
-   半透明叠层，不再私定实底色。 */
+/* Craft red line (digests §9): 16px icons need a hit area ≥36px. compact only shrinks non-icon controls;
+   icon variants are always raised back to the --control-height minimum; hover/pressed use the shared state-layer
+   translucent overlay instead of private solid colors. */
 .ac-icon-button[data-size="compact"] {
   width: var(--control-height);
   height: var(--control-height);
@@ -306,9 +306,9 @@ a {
   color: var(--on-error-container);
 }
 
-/* success（1010 审计 P0-2 接线）：按 design-system「成功=event-kill 文字
-   （透明底+hairline 边）」——与 Badge/Status 的 success tone 同一信号语义，
-   不新造 token。 */
+/* success (1010 audit P0-2 wiring): per design-system “success = event-kill text
+   (transparent background + hairline border)” — same signal semantics as the Badge/Status success tone,
+   no new token. */
 .ac-notice[data-tone="success"] {
   background: transparent;
   border-color: var(--outline-variant);
@@ -444,9 +444,9 @@ a {
   color: var(--error);
 }
 
-/* 弹层遮罩唯一户口：drawer/dialog 共用同一条规则（原先 dialog 的 transition
-   在文件后部二次声明、必漂移）。scrim 颜色/不透明度收敛进 --overlay-scrim，
-   开关动画只动元素 opacity，符合“阴影与遮罩都走共享 token”的深度合同。 */
+/* Single home for overlay scrims: drawer/dialog share one rule (previously dialog's transition
+   was redeclared later in the file and was bound to drift). Scrim color/opacity is consolidated into --overlay-scrim,
+   open/close animation only changes element opacity, per the depth contract “shadows and scrims all use shared tokens”. */
 .ac-drawer-backdrop,
 .ac-dialog-backdrop {
   position: fixed;
@@ -528,10 +528,10 @@ a {
   opacity: 1;
   transform: translateY(0);
   transition: opacity var(--duration-surface) var(--ease-out), transform var(--duration-surface) var(--ease-out);
-  /* Toast 悬浮在窗口右下角，与 Coach composer 的发送键几何重叠（窗口宽度
-       <~1568px 时必重叠，视频面板开启的窄对话列同样命中）；5 秒存活期内
-       它会整块吃掉发送键的点击（0.1.12 真机「发送键要点好几次」）。
-       正文是被动状态提示，不拦截下层点击；只保留关闭按钮可点。 */
+  /* The Toast floats at the window's bottom-right, geometrically overlapping the Coach composer's send button (window width
+       <~1568px always overlaps, and so does the narrow chat column when the video panel is open); during its 5-second lifetime
+       it swallows all clicks on the send button (0.1.12 on real hardware: “have to click send several times”).
+       The body is a passive status message and does not intercept clicks below; only the close button stays clickable. */
   pointer-events: none;
 }
 
@@ -541,9 +541,9 @@ a {
   transform: translateY(100%);
 }
 
-/* tone 承接（digests §9：Toast 暴露 tone prop 但样式层零承接＝API 说谎）。
-   Toast 以 inverse 底保可读，tone 用 inline-start 的 2px 语义色强调条区分；
-   颜色全部走既有角色（success/warning 复用 Status/Badge 同款信号色），零字面量。 */
+/* tone support (digests §9: Toast exposes a tone prop but the style layer ignored it = the API lies).
+   Toast keeps an inverse background for readability; tone is distinguished by a 2px semantic-color accent bar on inline-start;
+   all colors use existing roles (success/warning reuse the same signal colors as Status/Badge), zero literals. */
 .ac-toast[data-tone="info"] {
   border-inline-start: 2px solid var(--tertiary);
 }
@@ -568,7 +568,7 @@ a {
 .ac-toast__close {
   flex: 0 0 auto;
   color: var(--inverse-on-surface);
-  /* 容器 pointer-events:none 后，关闭按钮自己恢复可点。 */
+  /* With the container at pointer-events:none, the close button restores its own clickability. */
   pointer-events: auto;
 }
 
@@ -577,9 +577,9 @@ a {
   inset: 50% auto auto 50%;
   z-index: 41;
   width: min(520px, calc(100vw - 32px));
-  /* 内容超高不得顶出窗口（1003 向导 40 类型实雷）：限高后只有 body 区滚动，
-     标题栏与 footer 恒在——fixed+translate 居中定位下，无 max-height 的
-     高内容会把顶部裁出视口外。 */
+  /* Tall content must not push out of the window (1003 wizard with 40 types, a real bug): with a max height only the body scrolls,
+     the title bar and footer always stay — with fixed+translate centering, tall content without max-height
+     gets its top clipped out of the viewport. */
   display: flex;
   flex-direction: column;
   max-height: calc(100vh - var(--space-6) * 2);
@@ -604,7 +604,7 @@ a {
   padding: var(--space-4);
 }
 
-/* 限高后 body 自行滚动；min-height:0 允许 flex 收缩（否则内容仍撑爆容器）。 */
+/* With a max height the body scrolls itself; min-height:0 allows flex shrinking (otherwise content still overflows the container). */
 .ac-dialog__body {
   overflow-y: auto;
   min-height: 0;

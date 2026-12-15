@@ -22,7 +22,7 @@ test.after(() => {
   rmSync(dataRoot, { recursive: true, force: true });
 });
 
-test("isNativeScenarioCommand 只认 scenario.open / scenario.list / scenario.search", () => {
+test("isNativeScenarioCommand only recognizes scenario.open / scenario.list / scenario.search", () => {
   assert.equal(isNativeScenarioCommand("scenario.open"), true);
   assert.equal(isNativeScenarioCommand("scenario.list"), true);
   assert.equal(isNativeScenarioCommand("scenario.search"), true);
@@ -30,7 +30,7 @@ test("isNativeScenarioCommand 只认 scenario.open / scenario.list / scenario.se
   assert.equal(isNativeScenarioCommand("analysis.get"), false);
 });
 
-test("scenario.open 只发 coach_ui_event，不在后端打开场景", async () => {
+test("scenario.open only emits coach_ui_event and does not open the scenario in the backend", async () => {
   let fetched = false;
   globalThis.fetch = (async () => {
     fetched = true;
@@ -49,7 +49,7 @@ test("scenario.open 只发 coach_ui_event，不在后端打开场景", async () 
   });
 });
 
-test("scenario.open 拒绝未知字段与空名字", async () => {
+test("scenario.open rejects unknown fields and empty names", async () => {
   const unknown = await executeNativeScenario("scenario.open", { scenario_name: "x", mode: "challenge" });
   assert.equal(unknown.status, "failed");
   assert.match(unknown.warning_or_error!.message, /scenario_name/);
@@ -59,7 +59,7 @@ test("scenario.open 拒绝未知字段与空名字", async () => {
   assert.equal(empty.warning_or_error!.code, "invalid_parameters");
 });
 
-test("scenario.list 从 Python 后端读取本机场景清单", async () => {
+test("scenario.list reads the local scenario list from the Python backend", async () => {
   const runtimeConfig = join(dataRoot, "desktop-runtime.json");
   const { writeFileSync } = await import("node:fs");
   writeFileSync(runtimeConfig, JSON.stringify({ python_base_url: "http://127.0.0.1:9999", python_token: "tok" }), "utf-8");
@@ -86,7 +86,7 @@ test("scenario.list 从 Python 后端读取本机场景清单", async () => {
   assert.deepEqual((result.result as any).scenarios, ["1wall 6targets small", "pasu"]);
 });
 
-test("scenario.list 滤除退役样板场景（WHJ 前缀不进 Coach 上下文）", async () => {
+test("scenario.list filters out retired sample scenarios (WHJ prefix stays out of Coach context)", async () => {
   const runtimeConfig = join(dataRoot, "desktop-runtime.json");
   const { writeFileSync } = await import("node:fs");
   writeFileSync(runtimeConfig, JSON.stringify({ python_base_url: "http://127.0.0.1:9999", python_token: "tok" }), "utf-8");
@@ -117,7 +117,7 @@ test("scenario.list 滤除退役样板场景（WHJ 前缀不进 Coach 上下文�
   ]);
 });
 
-test("scenario.list 在 Python 未就绪时返回 unavailable", async () => {
+test("scenario.list returns unavailable when Python is not ready", async () => {
   process.env.AIMING_COOKIE_DESKTOP_RUNTIME_CONFIG = join(dataRoot, "missing-runtime.json");
   const result = await executeNativeScenario("scenario.list", {});
   assert.equal(result.status, "unavailable");
@@ -137,7 +137,7 @@ function stubPopular(data: unknown[]): { calls: string[] } {
   return { calls };
 }
 
-test("scenario.search 模糊搜官方场景库，默认 limit=10", async () => {
+test("scenario.search fuzzy-searches the official scenario library, default limit=10", async () => {
   const { calls } = stubPopular([
     {
       rank: 1,
@@ -172,7 +172,7 @@ test("scenario.search 模糊搜官方场景库，默认 limit=10", async () => {
   assert.ok(calls[0].includes("max=10"));
 });
 
-test("scenario.search 无结果时返回空列表而非报错", async () => {
+test("scenario.search returns an empty list instead of an error when there are no results", async () => {
   stubPopular([]);
   const result = await executeNativeScenario("scenario.search", { query: "zzz-none", limit: 5 });
   assert.equal(result.status, "succeeded");
@@ -180,7 +180,7 @@ test("scenario.search 无结果时返回空列表而非报错", async () => {
   assert.deepEqual((result.result as any).scenarios, []);
 });
 
-test("scenario.search limit 被钳到上限 20", async () => {
+test("scenario.search limit is clamped to the max of 20", async () => {
   const { calls } = stubPopular([]);
   const result = await executeNativeScenario("scenario.search", { query: "track", limit: 999 });
   assert.equal(result.status, "succeeded");
@@ -188,7 +188,7 @@ test("scenario.search limit 被钳到上限 20", async () => {
   assert.ok(calls[0].includes("max=20"));
 });
 
-test("scenario.search 网络失败返回可读的 unavailable", async () => {
+test("scenario.search returns a readable unavailable on network failure", async () => {
   globalThis.fetch = (async () => new Response("down", { status: 503 })) as typeof fetch;
   const result = await executeNativeScenario("scenario.search", { query: "1wall" });
   assert.equal(result.status, "unavailable");
@@ -196,7 +196,7 @@ test("scenario.search 网络失败返回可读的 unavailable", async () => {
   assert.match(result.warning_or_error!.message, /HTTP 503/);
 });
 
-test("scenario.search 拒绝未知字段、空 query 与非法 limit", async () => {
+test("scenario.search rejects unknown fields, empty query and invalid limit", async () => {
   const originalFetch = globalThis.fetch;
   globalThis.fetch = (async () => {
     throw new Error("network must not be reached for invalid parameters");

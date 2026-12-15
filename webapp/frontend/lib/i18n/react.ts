@@ -13,7 +13,7 @@ import {
   type TranslateParams,
 } from "./core";
 
-// 静态导出下没有 SSR 快照可读，水合帧必须与预渲染一致：恒返回默认 zh-CN。
+// Static export has no SSR snapshot to read, so the hydration frame must match prerender: always return the default zh-CN.
 const getServerLocale = (): Locale => DEFAULT_LOCALE;
 
 export interface UseLocaleResult {
@@ -22,8 +22,8 @@ export interface UseLocaleResult {
 }
 
 /**
- * locale 状态 hook：首帧（预渲染＋水合）恒为 zh-CN，挂载后 effect 从 localStorage
- * 同步已存偏好——现有 zh 用户与 e2e 不受惊扰，en 用户在挂载后切换。
+ * Locale state hook: the first frame (prerender + hydration) is always zh-CN; after mount an effect syncs
+ * the saved preference from localStorage, so existing zh users and e2e are undisturbed while en users switch after mount.
  */
 export function useLocale(): UseLocaleResult {
   useEffect(() => {
@@ -34,7 +34,7 @@ export function useLocale(): UseLocaleResult {
   return { locale, setLocale: updateLocale };
 }
 
-/** 组件内取文案的标准入口：locale 变化时随订阅一起重渲染。 */
+/** Standard entry point for reading copy inside components: re-renders along with the subscription when the locale changes. */
 export function useT(): TranslateFn {
   const { locale } = useLocale();
   return useCallback(

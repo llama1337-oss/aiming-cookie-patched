@@ -15,7 +15,7 @@ import {
 import { waitForTask } from "../src/task-manager.ts";
 
 test("createAgentRun returns a queued run with ISO UTC timestamps", () => {
-  const run = createAgentRun("test-owner", "请分析这一局", { sessionId: 1 });
+  const run = createAgentRun("test-owner", "Please analyze this run", { sessionId: 1 });
   assert.equal(run.schema_version, "coach_agent_run.v1");
   assert.ok(run.run_ref.startsWith("agent_run:"));
   assert.equal(run.session_id, 1);
@@ -39,7 +39,7 @@ test("createAgentRun rejects empty content", () => {
 });
 
 test("a missing Provider leaves the run queued for automatic recovery", async () => {
-  const created = createAgentRun("test-owner", "等 Provider 配好后继续", { sessionId: 2 });
+  const created = createAgentRun("test-owner", "Continue once the Provider is configured", { sessionId: 2 });
   await waitForTask(created.run_ref);
 
   const run = getAgentRun("test-owner", created.run_ref);

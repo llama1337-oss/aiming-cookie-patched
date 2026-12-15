@@ -14,7 +14,7 @@ test("legacy analysis route redirects while its reusable workspace assets remain
   const workspace = await source("components/task5/AnalysisWorkspace.tsx");
   const primitives = await source("ui/primitives.tsx");
   assert.match(page, /redirect\("\/history"\)/);
-  // 批 3 起三个 tab 文案走字典（analysis.tabs.*）。
+  // Starting from batch 3, the three tab labels go through the dictionary (analysis.tabs.*).
   assert.match(workspace, /t\("analysis\.tabs\.diagnosis"\)/);
   assert.match(workspace, /t\("analysis\.tabs\.video"\)/);
   assert.match(workspace, /t\("analysis\.tabs\.data"\)/);
@@ -27,7 +27,7 @@ test("legacy analysis route redirects while its reusable workspace assets remain
   assert.match(coachLocator, /event\.preventDefault\(\)/);
   assert.match(coachLocator, /setTab\("video"\)/);
   assert.match(coachLocator, /setPlayheadMs\(locator\.relative_start_ms\)/);
-  assert.doesNotMatch(workspace, /第二条|Benchmark|ReportView/);
+  assert.doesNotMatch(workspace, /second item|Benchmark|ReportView/);
 });
 
 test("video view consumes managed URLs and keeps the timeline seekable", async () => {
@@ -44,13 +44,13 @@ test("video view consumes managed URLs and keeps the timeline seekable", async (
 
 test("video view separates no-video and input-data tiers from real evidence loss", async () => {
   const video = await source("components/task5/VideoView.tsx");
-  // 无视频：本局没有录制视频（input-native 档）。
+  // No video: this run has no recorded video (input-native tier).
   assert.match(video, /t\("analysis\.video\.noEvidenceBody"\)/);
-  // 本档不消费视觉测量：文案不再暗示视频被移除或服务故障。
+  // This tier does not consume visual measurements: copy no longer implies the video was removed or the service failed.
   assert.match(video, /t\("analysis\.video\.inputOnlyTitle"\)/);
   assert.match(video, /t\("analysis\.video\.inputOnlyBody"\)/);
   assert.match(video, /presentation\.family\.status === "supported"/);
-  // 吓人文案只保留给本应消费视觉测量的档位与真实加载失败。
+  // Alarming copy is kept only for tiers that should consume visual measurements and for real load failures.
   assert.match(video, /t\("analysis\.video\.unavailableTitle"\)/);
 });
 
@@ -63,7 +63,7 @@ test("diagnosis suppresses scenario-specific advice when the scenario is not cla
 test("analysis header does not repeat the evidence summary", async () => {
   const workspace = await source("components/task5/AnalysisWorkspace.tsx");
   const styles = await source("components/task5/task5.module.css");
-  assert.doesNotMatch(workspace, /结论依赖|视觉证据已校验/);
+  assert.doesNotMatch(workspace, /Conclusion depends on|Visual evidence verified/);
   assert.doesNotMatch(workspace, /<div className=\{styles\.evidenceRow\}>/);
   assert.match(workspace, /aria-describedby="analysis-evidence-summary"/);
   assert.match(workspace, /aria-label=\{t\("analysis\.header\.evidenceAria"\)\}/);
@@ -101,11 +101,11 @@ test("diagnosis distinguishes current observations from legacy candidate explana
   assert.match(diagnosis, /issue\.severity !== "info"/);
   assert.match(diagnosis, /t\("analysis\.diagnosis\.candidateTitle"\)/);
   assert.match(diagnosis, /t\("analysis\.diagnosis\.prescriptionTitle"\)/);
-  assert.doesNotMatch(diagnosis, /历史候选说明/);
+  assert.doesNotMatch(diagnosis, /Historical candidate notes/);
   assert.match(diagnosis, /t\("analysis\.diagnosis\.viewEvidence"\)/);
   assert.match(diagnosis, /t\("analysis\.diagnosis\.viewMetric"\)/);
   assert.match(diagnosis, /t\("analysis\.diagnosis\.askCoach"\)/);
-  assert.doesNotMatch(diagnosis, /最需要处理|三层根因|<h4>处方<\/h4>/);
+  assert.doesNotMatch(diagnosis, /Most needs attention|Three-layer root cause|<h4>Prescription<\/h4>/);
   assert.match(data, /metrics\.formal/);
   assert.match(data, /t\("analysis\.data\.switching\.summaryPrefix"\)/);
   assert.match(data, /limitations/);
@@ -119,7 +119,7 @@ test("diagnosis keeps descriptive metrics and true empty states inside consisten
   assert.match(diagnosis, /summaryMode === "descriptive"/);
   assert.match(diagnosis, /t\("analysis\.diagnosis\.summaryDescriptiveHint"\)/);
   assert.match(diagnosis, /summaryMode !== "descriptive"/);
-  assert.doesNotMatch(diagnosis, /\? "描述性"/);
+  assert.doesNotMatch(diagnosis, /\? "Descriptive"/);
   assert.match(diagnosis, /unit === "percent"/);
   assert.match(diagnosis, /unit === "dimensionless" \|\| unit === "ratio"/);
   assert.match(diagnosis, /className=\{styles\.metricSummaryEmpty\}/);
@@ -147,7 +147,7 @@ test("data view consumes the bounded analysis-data projection without a pseudo t
   assert.match(data, /event_distribution/);
   assert.match(data, /target_relative_error_radius/);
   assert.match(data, /onSelectTime/);
-  // 事件/指标标签与格式化在共享 lib/metric-format.ts，DataView 导入复用。
+  // Event/metric labels and formatting live in the shared lib/metric-format.ts; DataView imports and reuses them.
   assert.match(data, /from "@\/lib\/metric-format"/);
   assert.match(formats, /tracking_fixed_window: "metric\.eventKind\.trackingFixedWindow"/);
   assert.match(formats, /tracking_episode: "metric\.eventKind\.trackingEpisode"/);
@@ -169,7 +169,7 @@ test("data view consumes the bounded analysis-data projection without a pseudo t
   assert.match(data, /<details className=\{styles\.unavailableMetrics\}>/);
   assert.doesNotMatch(data, /metric\.sources\.join\(" \+ "\)/);
   assert.doesNotMatch(data, /radiusPoints\.map\(\(point\) => <button/);
-  assert.doesNotMatch(data, /跨记录趋势|<p className={styles\.sectionKicker}>Trend/);
+  assert.doesNotMatch(data, /Cross-record trend|<p className={styles\.sectionKicker}>Trend/);
   assert.doesNotMatch(data, /preserveAspectRatio="none"/);
   assert.match(data, /data-metrics=\{hasFormalMetrics \? "available" : "empty"\}/);
   assert.match(styles, /\.chartGrid[\s\S]*repeat\(auto-fit, minmax\(min\(100%, 340px\), 1fr\)\)/);
@@ -194,7 +194,7 @@ test("data view renders bounded family rows without adding a family tab", async 
   assert.match(formats, /corrective: "metric\.eventKind\.corrective"/);
   assert.match(data, /presentation\.video\.kind === "seekable"/);
   assert.match(data, /t\("analysis\.data\.loadMore"/);
-  assert.doesNotMatch(data, /人的反应(?:时间|延迟)/);
+  assert.doesNotMatch(data, /human reaction (?:time|latency)/);
   assert.doesNotMatch(workspace, /Switching.*Tracking.*Flicking|family-tab/i);
 });
 

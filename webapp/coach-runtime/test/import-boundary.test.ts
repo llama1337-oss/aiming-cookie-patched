@@ -46,9 +46,9 @@ test("pi-source embeds pinned packages/ai, packages/agent and coding-agent tools
   assert.match(piSource, /third_party\/pi\/packages\/agent\/src\/index\.ts/);
   assert.match(piSource, /third_party\/pi\/packages\/ai\/src\/providers\/all\.ts/);
   assert.match(piSource, /third_party\/pi\/packages\/ai\/src\/api\/openai-completions\.ts/);
-  // 2026-09-06 拍板：工具层改用 coding-agent 原版实现（fs-tools.ts 只做 Coach 护栏包装）。
+  // 2026-09-06 decision: the tool layer now uses the original coding-agent implementation (fs-tools.ts only adds the Coach guardrail wrapper).
   assert.match(piSource, /third_party\/pi\/packages\/coding-agent\/src\/core\/tools\/index\.ts/);
-  // tools 目录之外的 coding-agent 面（TUI/modes/server 等）仍然禁止。
+  // coding-agent surfaces outside the tools directory (TUI/modes/server, etc.) remain forbidden.
   const codingImports = piSource.match(/coding-agent[\/\\][^\s"']+/g) ?? [];
   for (const importPath of codingImports) {
     assert.match(

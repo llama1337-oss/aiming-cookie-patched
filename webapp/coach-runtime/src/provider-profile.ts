@@ -56,7 +56,7 @@ function optionalReasoningEffort(raw: Record<string, unknown>): CoachReasoningEf
   return value as CoachReasoningEffort;
 }
 
-/** 内置档的用户显示名：缺省/空白都按未命名处理，非字符串按非法输入 400。 */
+/** Display name for built-in profiles: missing/blank is treated as unnamed; non-string input is invalid (400). */
 function optionalDisplayName(raw: Record<string, unknown>): string | undefined {
   if (raw.name === undefined) return undefined;
   if (typeof raw.name !== "string") {
@@ -166,7 +166,7 @@ export function parseProviderProfile(raw: unknown): CoachRuntimeProviderProfile 
       ...(reasoningEffort !== undefined ? { reasoning_effort: reasoningEffort } : {}),
       ...(contextWindow !== undefined ? { context_window: contextWindow } : {}),
       ...(maxTokens !== undefined ? { max_tokens: maxTokens } : {}),
-      // 模型发现存档（点点 0912 拍板）：逐项过滤，坏项直接丢弃不 400。
+      // Model discovery archive (decided by Diandian 0912): filter item by item; drop bad items instead of returning 400.
       ...(Array.isArray(raw.discovered_models)
         ? {
             discovered_models: (raw.discovered_models as unknown[])
@@ -357,15 +357,15 @@ function connectionTimeout(timeoutMs: number | undefined): number {
 }
 
 /**
- * 从探针错误文本提取 HTTP 状态码。pi 的 formatProviderError 形如
- * `"401: {body}"` 或 `"prefix (403): msg"`；探针自身的 fetch 错误形如
- * `"(HTTP 401)"`。要求前后边界，避免误抓正文里的普通数字。
+ * Extract the HTTP status code from probe error text. pi's formatProviderError looks like
+ * `"401: {body}"` or `"prefix (403): msg"`; the probe's own fetch errors look like
+ * `"(HTTP 401)"`. Boundaries are required on both sides to avoid grabbing ordinary numbers in the body.
  */
 function httpStatusOf(message: string): string | null {
   return /(?:^|[\s(])(?:HTTP )?(\d{3})(?=[\s):])/.exec(message)?.[1] ?? null;
 }
 
-/** 探针失败状态分类：401/403 → needs_reauth，404 → model_unavailable，其余维持现状。 */
+/** Probe failure status classification: 401/403 → needs_reauth, 404 → model_unavailable, everything else stays as-is. */
 function probeFailureStatus(
   code: ProviderProfileErrorCode | "connection_failed",
   message: string,
@@ -387,7 +387,7 @@ function baseUrlHost(base_url: unknown): string {
   }
 }
 
-/** 探针失败统一日志：只打脱敏后的文本，绝不带 API key。 */
+/** Unified probe failure log: only logs redacted text, never includes the API key. */
 function logProbeFailure(
   target: { provider_id?: unknown; model_id?: unknown; base_url?: unknown },
   startedAt: number,
@@ -438,8 +438,8 @@ export async function testProviderConnection(
       .result();
     const message = await Promise.race([result, timeoutResult]);
     if (message.stopReason === "error" || message.stopReason === "aborted") {
-      // 底层错误不再吞：error 时带出 pi 的 errorMessage（含 HTTP 状态码文本，
-      // 供下方状态分类）；aborted（超时）保持现有语义。
+      // Underlying errors are no longer swallowed: on error, surface pi's errorMessage (includes HTTP status code text,
+      // used for status classification below); aborted (timeout) keeps its existing semantics.
       throw new Error(
         message.stopReason === "error" && message.errorMessage
           ? message.errorMessage
@@ -483,10 +483,10 @@ export async function testProviderConnection(
 }
 
 /**
- * 免模型的连通性探测（点点 0911 两步式向导拍板）：候选档尚未选定 model 时，
- * 内置档验证 Provider 目录存在性、凭据与端点连通；自定义档验证 Base URL 与
- * Key 并顺带探测协议。与 testProviderConnection 同构的状态投影，只读干跑，
- * 零持久化；选定模型后的完整干跑仍走 testProviderConnection。
+ * Model-free connectivity probe (two-step wizard decided by Diandian 0911): when the candidate profile has no model selected yet,
+ * built-in profiles verify the provider exists in the catalog, credentials, and endpoint connectivity; custom profiles verify the Base URL and
+ * Key and also probe the protocol. Same status projection as testProviderConnection; read-only dry run,
+ * zero persistence. The full dry run after a model is selected still goes through testProviderConnection.
  */
 export async function probeProviderConnection(
   rawProfile: unknown,

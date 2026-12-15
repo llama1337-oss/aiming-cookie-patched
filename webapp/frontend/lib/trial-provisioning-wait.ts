@@ -1,36 +1,36 @@
 "use client";
 
 /**
- * 试用/会员额度在途的等待编排（2026-10-11 竞态修复，点点拍板）：
- * run 失败且 code=trial_provisioning 时，错误卡位置改装「初始化卡」，轮询
- * /api/me（经 useMemberState().refresh，即 sidecar 代理的 accounts /api/me），
- * 到账后自动 retry 原回合；墙钟超时降级为明确文案（禁止静默卡死/静默放行）。
+ * Wait orchestration while trial/membership quota is in flight (2026-10-11 race fix, signed off by Diandian):
+ * when a run fails with code=trial_provisioning, the error card slot shows an “initializing card” instead, polling
+ * /api/me (via useMemberState().refresh, i.e. the sidecar-proxied accounts /api/me),
+ * and auto-retries the original turn once credited; wall-clock timeout degrades to explicit copy (no silent hang/silent pass).
  *
- * 到达判定不依赖 trial.provisioning（additive 字段，Worker 未发时 undefined）：
- * pools 任一非空或 member=true 即到账。provisioning 字段只用于「提前终止」
- * （在途已消失且未到账 = failed），缺字段时不提前终止、等满超时——fail-open。
+ * Arrival check does not depend on trial.provisioning (additive field, undefined when the Worker omits it):
+ * any non-empty pool or member=true means credited. The provisioning field is only used for “early termination”
+ * (in-flight gone and not credited = failed); when missing, never terminate early and wait the full timeout — fail-open.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { MemberMe } from "./types";
 
-/** 轮询间隔：立即一次，之后每 5s（方案 §10-Q4 拍板默认值）。 */
+/** Poll interval: once immediately, then every 5s (default signed off in plan §10-Q4). */
 export const TRIAL_WAIT_POLL_INTERVAL_MS = 5_000;
-/** 总超时（墙钟）：120s，覆盖门铃关闭时的 60s 轮询降级路径（方案 §10-Q4）。 */
+/** Total timeout (wall clock): 120s, covering the 60s polling fallback path when the doorbell is off (plan §10-Q4). */
 export const TRIAL_WAIT_TIMEOUT_MS = 120_000;
 
 export type TrialWaitPhase = "idle" | "waiting" | "arrived" | "timed_out";
 
-/** 到达：任一池非空（发货 complete 写 grant 后 /me 按 100% 显示）或已是会员。 */
+/** Arrived: any pool non-empty (after fulfillment completes and writes the grant, /me shows 100%) or already a member. */
 export function trialWaitArrived(me: MemberMe | null): boolean {
   if (!me) return false;
   return Boolean(me.pools.sub ?? me.pools.boost) || me.member;
 }
 
 /**
- * 提前终止（需 trial.provisioning 字段）：试用视图仍 active、但已无在途单、
- * 又没有任何池与会员 → 发放已 failed，等不出结果。字段缺省（undefined）时
- * 一律 false（等满超时，fail-open）。
+ * Early termination (requires the trial.provisioning field): trial view still active, but no in-flight order,
+ * and no pools or membership → the grant has failed and waiting will not help. When the field is absent (undefined)
+ * always false (wait the full timeout, fail-open).
  */
 export function trialWaitVanished(me: MemberMe | null): boolean {
   if (!me) return false;
@@ -40,7 +40,7 @@ export function trialWaitVanished(me: MemberMe | null): boolean {
   return !me.member && me.pools.sub == null && me.pools.boost == null;
 }
 
-/** 轮询计划（纯逻辑，可测）：返回下次轮询延迟序列的步进。 */
+/** Polling plan (pure logic, testable): returns the step of the next poll delay sequence. */
 export function nextTrialWaitDelay(elapsedMs: number, intervalMs = TRIAL_WAIT_POLL_INTERVAL_MS): number | null {
   if (elapsedMs >= TRIAL_WAIT_TIMEOUT_MS) return null;
   return Math.min(intervalMs, TRIAL_WAIT_TIMEOUT_MS - elapsedMs);
@@ -48,21 +48,21 @@ export function nextTrialWaitDelay(elapsedMs: number, intervalMs = TRIAL_WAIT_PO
 
 export interface TrialProvisioningWaitHandle {
   phase: TrialWaitPhase;
-  /** 当前等待绑定的 runRef（等待中切换 run 自动重置）。 */
+  /** runRef currently bound to the wait (switching runs while waiting resets automatically). */
   runRef: string | null;
-  /** 已等待毫秒（渲染秒数用）。 */
+  /** Milliseconds waited (for rendering seconds). */
   elapsedMs: number;
-  /** 开始等待（绑定 runRef，进入 waiting）。 */
+  /** Start waiting (bind runRef, enter waiting). */
   begin: (runRef: string) => void;
-  /** 复位回 idle。 */
+  /** Reset back to idle. */
   reset: () => void;
 }
 
 /**
- * 等待编排 hook。deps 全注入便于测试与复用：
- * - refresh：useMemberState().refresh（拉 /api/me 并更新全局缓存）
- * - onArrived：到账回调（CoachPanel 传 () => retry(runRef)）
- * - onTimedOut：超时回调（渲染降级卡；日志由调用方打）
+ * Wait orchestration hook. All deps are injected for testing and reuse:
+ * - refresh: useMemberState().refresh (fetches /api/me and updates the global cache)
+ * - onArrived: credited callback (CoachPanel passes () => retry(runRef))
+ * - onTimedOut: timeout callback (renders the fallback card; the caller logs)
  */
 export function useTrialProvisioningWait(deps: {
   refresh: () => Promise<MemberMe | null>;
@@ -113,7 +113,7 @@ export function useTrialProvisioningWait(deps: {
       const delay = nextTrialWaitDelay(elapsed, intervalMs);
       if (delay !== null) timer = setTimeout(() => void tick(), delay);
     };
-    let timer = setTimeout(() => void tick(), 0); // 立即首查
+    let timer = setTimeout(() => void tick(), 0); // First check immediately
     return () => {
       cancelled = true;
       clearTimeout(timer);

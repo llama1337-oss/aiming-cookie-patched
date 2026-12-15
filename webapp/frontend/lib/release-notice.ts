@@ -1,12 +1,12 @@
-// Turbopack 不解析 frontend 项目根外的 import，仓库级单一事实源
-// design/opendesign-landing/changelog.json 由 scripts/sync-changelog.mjs
-// （predev / prebuild 钩子，或 `npm run sync-changelog`）同步成本地生成物。
+// Turbopack does not resolve imports outside the frontend project root; the repo-level single source of truth
+// design/opendesign-landing/changelog.json is synced by scripts/sync-changelog.mjs
+// (predev / prebuild hooks, or `npm run sync-changelog`) into a locally generated artifact.
 import changelogJson from "./changelog.generated.json";
 
-// 应用内更新公告（右下通知卡，0924 拍板线框 v2）的单一数据与判定来源。
-// 内容契约：design/opendesign-landing/changelog.json（应用 + 落地页同源），
-// 客户端 UI 只消费 zh 字段；zh 内的副行用「——」与主行分隔（共享 schema
-// 只有 zh/en 两个字符串字段，不为副行扩列）。
+// Single source of data and decision logic for the in-app update notice (bottom-right notification card, wireframe v2 approved 0924).
+// Content contract: design/opendesign-landing/changelog.json (shared by the app and the landing page);
+// the client UI only consumes the zh field; within zh, the subline is separated from the main line by “——” (the shared schema
+// has only two string fields, zh/en; no extra column is added for the subline).
 
 export const RELEASE_NOTICE_SEEN_KEY = "releaseNotice.lastSeenVersion";
 export const RELEASE_NOTICE_MAX_ITEMS = 3;
@@ -30,30 +30,30 @@ export interface ChangelogData {
   versions: ReleaseNoticeEntry[];
 }
 
-/** 与落地页共享的更新日志内容（design/opendesign-landing/changelog.json）。 */
+/** Changelog content shared with the landing page (design/opendesign-landing/changelog.json). */
 export const changelogData = changelogJson as ChangelogData;
 
 /**
- * lastSeen 与当前版本不同（含从未记录）→ 弹；拿不到当前版本 → 不弹
- * （fail-closed：纯浏览器预览无版本号时静默）。
+ * lastSeen differs from the current version (including never recorded) -> show; current version unavailable -> do not show
+ * (fail-closed: stay silent in plain browser preview where there is no version number).
  */
 export function shouldShowReleaseNotice(lastSeen: string | null, currentVersion: string): boolean {
   if (!currentVersion) return false;
   return lastSeen !== currentVersion;
 }
 
-/** 当前版本在 changelog 里有对应块才返回该块；找不到返回 null（不弹）。 */
+/** Returns the block only if the current version has a matching block in the changelog; otherwise returns null (do not show). */
 export function findReleaseEntryIn(data: ChangelogData, version: string): ReleaseNoticeEntry | null {
   if (!version) return null;
   return data.versions.find((entry) => entry.version === version) ?? null;
 }
 
-/** 组件直接用：读仓库内共享 changelog 找当前版本块。 */
+/** For direct use by components: reads the shared in-repo changelog to find the current version block. */
 export function findReleaseEntry(version: string): ReleaseNoticeEntry | null {
   return findReleaseEntryIn(changelogData, version);
 }
 
-/** 条目截断：卡片最多展示前 3 条，其余在「查看完整更新日志」里看。 */
+/** Entry truncation: the card shows at most the first 3 entries; the rest are in “View full changelog”. */
 export function visibleReleaseItems(
   items: ReleaseNoticeItem[],
   max: number = RELEASE_NOTICE_MAX_ITEMS,
@@ -61,7 +61,7 @@ export function visibleReleaseItems(
   return items.slice(0, max);
 }
 
-/** zh 主行与「——」后的副行拆分；无副行时 sub 为 null。 */
+/** Splits the zh main line from the subline after “——”; sub is null when there is no subline. */
 export function splitReleaseItemText(zh: string): { main: string; sub: string | null } {
   const index = zh.indexOf("——");
   if (index === -1) return { main: zh, sub: null };
@@ -72,7 +72,7 @@ export function readReleaseNoticeSeen(storage: Pick<Storage, "getItem">): string
   return storage.getItem(RELEASE_NOTICE_SEEN_KEY);
 }
 
-/** 用户点「知道了」后把当前版本记为已看，之后启动不再弹。 */
+/** After the user clicks “Got it”, mark the current version as seen so it no longer shows on later launches. */
 export function writeReleaseNoticeSeen(storage: Pick<Storage, "setItem">, version: string): void {
   storage.setItem(RELEASE_NOTICE_SEEN_KEY, version);
 }
