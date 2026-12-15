@@ -1,19 +1,22 @@
-"""Desktop-managed KovaaK's 目标真值遥测采集（telemetry_capture/ 的伴生进程管理）.
+"""Desktop-managed KovaaK's target ground-truth telemetry capture (companion-process management for telemetry_capture/).
 
-点点拍板（2026-09-06）：采集工具随产品分发并自动运行。本服务把仓库
-``telemetry_capture/`` 的三个采集脚本作为桌面后端的伴生子进程常驻管理：
+Diandian's call (2026-09-06): the capture tools ship with the product and run automatically. This service
+manages the three capture scripts of the repository's ``telemetry_capture/`` as resident companion child processes of the desktop backend:
 
-- 脚本自带 ``--wait`` / 重附着循环：服务启动即拉起，游戏出现即采、退出即停写、
-  重开游戏自动重新附着（每次附着 = 新文件新 clock_map，FORMAT §2.4-5）；
-- 监控线程观察游戏进程出现→消失的下降沿，把会话目录里已静止的原始 JSONL 收尾：
-  ``cleaner.py`` 清洗分轮 → ``merge_channels.py`` 并旁车 → 托管 cleaned 根；
-- 托管 cleaned 根在用户未配置 watch 根时由 ``ensure_managed_watch_root`` 自动
-  指给外部遥测导入器（已配置则绝不覆盖）；
-- AC 崩溃/被杀时残留的孤儿采集进程与会话目录，由下次启动的扫尾回收（孤儿按
-  pid + 进程创建时间精确匹配后才终止，避免误杀回收的 pid）。
+- the scripts bring their own ``--wait`` / re-attach loop: they launch when the service starts, capture as soon as the game appears, stop writing when it exits,
+  and re-attach automatically when the game is reopened (every attach = new file, new clock_map, FORMAT §2.4-5);
+- a monitor thread watches for the falling edge of the game process (present → gone) and finalizes the settled raw JSONL in the session directory:
+  ``cleaner.py`` cleans and splits rounds → ``merge_channels.py`` merges the sidecars → managed cleaned root;
+- when the user has not configured a watch root, ``ensure_managed_watch_root`` automatically
+  points the external telemetry importer at the managed cleaned root (an existing configuration is never overwritten);
+- orphaned capture processes and session directories left behind when AC crashes or is killed are reclaimed by the sweep at the next start (orphans
+  are terminated only after an exact pid + process-creation-time match, so a recycled pid is never killed by mistake).
 
-全部故障软化：采集/收尾的任何失败只记日志与诊断快照，绝不影响主摄取链路。
-安全阀：环境变量 ``AIMING_COOKIE_TELEMETRY_CAPTURE=0`` 整体停用。
+Every failure is softened: any capture/finalize failure only goes to the log and the diagnostics snapshot and never affects the main ingestion pipeline.
+Safety valve: the environment variable ``AIMING_COOKIE_TELEMETRY_CAPTURE=0`` disables all capture.
+
+Privacy: the input channel (``input_logger.py``) records mouse input from ALL applications
+while KovaaK's is running; see the disclosure above ``DISABLE_ENV``.
 """
 
 from __future__ import annotations
@@ -38,6 +41,16 @@ from .kovaaks_settings_inject import find_game_processes
 
 log = logging.getLogger(__name__)
 
+# Privacy disclosure: the "input" channel (telemetry_capture/input_logger.py)
+# registers a Windows Raw Input sink (RIDEV_INPUTSINK). A sink receives mouse
+# movement and button events from ALL applications, not only from KovaaK's.
+# input_logger registers it only while FPSAimTrainer-Win64-Shipping.exe is
+# running and removes it when the game exits. While the game runs, though, mouse
+# input in any other window (browser, chat, desktop) is recorded too. Raw input
+# logs (input_log.jsonl) are deleted after 7 days. Setting the environment
+# variable AIMING_COOKIE_TELEMETRY_CAPTURE=0 disables ALL telemetry capture
+# (target, camera and input channels): start() returns before any capture
+# process is spawned.
 DISABLE_ENV = "AIMING_COOKIE_TELEMETRY_CAPTURE"
 SCRIPTS_DIR_ENV = "TELEMETRY_CAPTURE_DIR"
 _MARKER_SCRIPT = "tp1.py"
@@ -65,13 +78,13 @@ _RUN_CUT_LOCK = threading.Lock()
 
 
 def run_cut_pending(run_id: int) -> bool:
-    """该 run 的按局切窗是否在途（分析侧等待门，进程级注册表）。"""
+    """Whether this run's per-run window cut is in flight (analysis-side wait gate, process-level registry)."""
     with _RUN_CUT_LOCK:
         return run_id in _RUN_CUT_EVENTS
 
 
 def wait_run_cut(run_id: int, timeout: float) -> bool:
-    """阻塞等该 run 的切窗结束；返回结束时是否仍登记（False=已完成/不存在）。"""
+    """Block until this run's window cut ends; return whether it is still registered at the end (False = finished/absent)."""
     with _RUN_CUT_LOCK:
         event = _RUN_CUT_EVENTS.get(run_id)
     if event is None:
@@ -82,7 +95,7 @@ def wait_run_cut(run_id: int, timeout: float) -> bool:
 
 
 def managed_capture_roots(data_root: Path | None = None) -> tuple[Path, Path]:
-    """返回 (会话根, 托管 cleaned 根)，均位于 DATA_ROOT 下。"""
+    """Return (sessions root, managed cleaned root), both under DATA_ROOT."""
     base = Path(data_root) if data_root else config.DATA_ROOT
     root = base / "external-capture"
     return root / "sessions", root / "cleaned"
@@ -110,7 +123,7 @@ def _recording_year(session_dir: Path, raw: Path) -> int:
 
 
 def resolve_scripts_dir() -> Path | None:
-    """定位 telemetry_capture/ 脚本目录（env > 打包数据 > 仓库）。"""
+    """Locate the telemetry_capture/ scripts directory (env > bundled data > repository)."""
     candidates: list[Path] = []
     override = os.environ.get(SCRIPTS_DIR_ENV, "").strip()
     if override:
@@ -127,11 +140,11 @@ def resolve_scripts_dir() -> Path | None:
 
 
 def _force_utf8_stdio() -> None:
-    """把 stdout/stderr 强制为 utf-8（冻结 bootloader 按系统 locale 初始化 stdio
-    且无视 PYTHONIOENCODING，见 1013 巴西报障分诊）。与
-    ``desktop_runtime.force_utf8_stdio`` 同逻辑的私有副本：desktop_runtime 模块级
-    导入了本模块，反向顶层导入成环、函数内导入又会把 uvicorn/FastAPI 拖进轻量
-    采集子进程，故就地内联；两处逻辑须同步维护。
+    """Force stdout/stderr to utf-8 (the frozen bootloader initializes stdio from the system locale
+    and ignores PYTHONIOENCODING; see the 1013 Brazil bug-report triage). A private copy of
+    ``desktop_runtime.force_utf8_stdio``'s logic: desktop_runtime imports this module at module level,
+    so a reverse top-level import would be circular, and a function-level import would drag uvicorn/FastAPI into the lightweight
+    capture child processes, hence inlined here; keep both copies in sync.
     """
     for stream in (sys.stdout, sys.stderr):
         if stream is not None:
@@ -144,11 +157,11 @@ def _force_utf8_stdio() -> None:
 
 
 def run_telemetry_child(script_name: str, argv: list[str]) -> None:
-    """desktop-runtime-entry 的 ``--telemetry-child`` 模式。
+    """desktop-runtime-entry's ``--telemetry-child`` mode.
 
-    打包态 sys.executable 是 frozen 运行时本体，不能 ``python script.py``；
-    主程序以脚本为主入口重新执行。脚本依赖按
-    文件名同目录解析（tp1/names），先把目录挂上 sys.path。
+    When packaged, sys.executable is the frozen runtime itself and cannot run ``python script.py``;
+    the main program re-executes itself with the script as the main entry. Script dependencies are resolved
+    by file name in the same directory (tp1/names), so the directory goes onto sys.path first.
     """
     _force_utf8_stdio()
     import runpy
@@ -163,16 +176,16 @@ def run_telemetry_child(script_name: str, argv: list[str]) -> None:
 
 
 def _is_managed_cleaned_path(path: Path) -> bool:
-    """路径是否长得像托管 cleaned 根（…/external-capture/cleaned）。"""
+    """Whether the path looks like a managed cleaned root (…/external-capture/cleaned)."""
     return path.name == "cleaned" and path.parent.name == "external-capture"
 
 
 def ensure_managed_watch_root() -> bool:
-    """watch 根未配置时自动指向托管 cleaned 根；已配置/失败一律不动现状。
+    """When no watch root is configured, point it at the managed cleaned root; when one is configured, or on failure, leave things as they are.
 
-    唯一例外（1.3.2 修复）：已配置的指针是"托管长相"但指向的目录已不存在
-    （1.3.0 存储迁移搬走 DATA_ROOT 后的陈旧遗留——迁移没重写这份配置），
-    且当前托管 cleaned 根真实存在时，重指当前托管根。用户自定义路径永不触碰。
+    The only exception (1.3.2 fix): when the configured pointer "looks managed" but its directory no longer exists
+    (a stale leftover after the 1.3.0 storage migration moved DATA_ROOT — the migration did not rewrite this setting)
+    and the current managed cleaned root really exists, re-point it to the current managed root. User-defined paths are never touched.
     """
     try:
         from . import external_telemetry_store as store
@@ -211,7 +224,7 @@ def create_telemetry_capture_service() -> TelemetryCaptureService | None:
 
 
 def _filetime_of(handle: int) -> int | None:
-    """进程创建时间（FILETIME 100ns），用于 pid 复用防误杀；不可得返回 None。"""
+    """Process creation time (FILETIME, 100ns), used so a recycled pid is never killed by mistake; None when unavailable."""
     class _FT(ctypes.Structure):
         _fields_ = [("lo", ctypes.c_uint32), ("hi", ctypes.c_uint32)]
 
@@ -226,7 +239,7 @@ def _filetime_of(handle: int) -> int | None:
 
 
 class TelemetryCaptureService:
-    """常驻三采集通道 + 游戏退场收尾。见模块 docstring。"""
+    """Three resident capture channels + finalization when the game exits. See the module docstring."""
 
     def __init__(
         self,
@@ -268,17 +281,17 @@ class TelemetryCaptureService:
         self._receipt_loop: asyncio.AbstractEventLoop | None = None
 
     def set_receipt_loop(self, loop: asyncio.AbstractEventLoop) -> None:
-        """登记切窗回执写 run meta 的目标事件循环（desktop_runtime 启动时调用）。
+        """Register the event loop on which window-cut receipts write run meta (called at desktop_runtime startup).
 
-        kovaak_run_store 的其余 run meta 写方全部在 runtime 事件循环线程上，
-        此前唯一的 off-loop 写方是切窗线程的整份读改写，旧快照会覆盖 loop 上
-        已落的新状态；登记后回执投递回 loop 执行，恢复单写方不变量。
+        All other run meta writers of kovaak_run_store run on the runtime event loop thread;
+        the only off-loop writer used to be the cut thread's whole-document read-modify-write, whose stale snapshot could overwrite
+        new state already persisted on the loop; once registered, receipts are posted back to the loop, restoring the single-writer invariant.
         """
         self._receipt_loop = loop
 
 
     def start(self) -> bool:
-        """常驻拉起三通道 + 起监控线程。返回是否实际启动。"""
+        """Launch the three resident channels + start the monitor thread. Returns whether it actually started."""
         if os.environ.get(DISABLE_ENV) == "0":
             log.info("telemetry capture disabled via %s", DISABLE_ENV)
             return False
@@ -390,7 +403,7 @@ class TelemetryCaptureService:
         return tails if tails else None
 
     def _attach_causes(self) -> dict[str, str]:
-        """[fix 病灶B 2026-10-06] 每 role 的附着被拒稳定 cause 码（拒绝记账用）。"""
+        """[fix root cause B 2026-10-06] Stable per-role cause codes for refused attaches (for rejection accounting)."""
         return _scan_attach_causes(self._collect_child_log_tails())
 
 
@@ -422,15 +435,15 @@ class TelemetryCaptureService:
                 self._persist_diagnostics()
 
     def _check_children_alive(self) -> None:
-        """采集子进程死亡可见性 + 自动拉起（滑动窗预算内）。
+        """Capture child death visibility + automatic relaunch (within a sliding-window budget).
 
-        [fix 2026-09-30] 子进程 stdout/stderr 已合并落会话目录 {role}.log（此前
-        DEVNULL 吞掉一切未捕获异常，rc=1 无从定位）；死亡时把该日志尾部（≤8000
-        字符）记入 diagnostics 的 child_log_tail，设置页诊断可见。
-        [rb P1-16 2026-10-11] 重启语义已由产品拍板（自动拉起，60s 窗最多 2 次）：
-        预算内即按同 role、同会话目录重新拉起（脚本自带 --wait，拉起不需要游戏
-        在场）；预算耗尽或拉起本身失败 → 明确失败（restart_exhausted 稳定 cause
-        码 + error 日志 + 诊断投影），设置页状态点据此转红，绝不静默降级。
+        [fix 2026-09-30] Child stdout/stderr are merged into {role}.log in the session directory (previously
+        DEVNULL swallowed every uncaught exception and rc=1 could not be traced); on death the tail of that log (≤8000
+        characters) goes into the diagnostics' child_log_tail, visible in the settings page diagnostics.
+        [rb P1-16 2026-10-11] The restart semantics were decided by product (automatic relaunch, at most 2 per 60s window):
+        within budget the same role is relaunched in the same session directory (the scripts bring --wait, so a launch does not need the game
+        to be present); an exhausted budget or a failed relaunch → explicit failure (stable restart_exhausted cause
+        code + error log + diagnostics projection), which turns the settings page status dot red; never a silent degradation.
         """
         for role, child in self._children.items():
             if role in self._dead_children:
@@ -454,7 +467,7 @@ class TelemetryCaptureService:
             self._persist_diagnostics()
 
     def _restart_child(self, role: str, returncode: int) -> None:
-        """死亡通道的预算内自动拉起；超限/失败折损为稳定 cause 码（不抛出）。"""
+        """Relaunch a dead channel within budget; over budget/failure is folded into a stable cause code (never raises)."""
         if self._restart_exhausted:
             self._last_error = f"restart_exhausted: {role} rc={returncode}"
             return
@@ -497,7 +510,7 @@ class TelemetryCaptureService:
     def _record_restart_attempt(
         self, role: str, returncode: int, epoch: float, *, ok: bool, cause: str | None,
     ) -> None:
-        """记账一次拉起尝试（成功与失败都占预算——失败重试同样不能热循环）。"""
+        """Account for one relaunch attempt (successes and failures both use budget — failed retries must not hot-loop either)."""
         self._restart_epochs.append(epoch)
         self._restarts_total += 1
         self._last_restart = {
@@ -552,13 +565,13 @@ class TelemetryCaptureService:
         error: str | None,
         kovaak_run_store,
     ) -> bool:
-        """把回执投递到 receipt loop 并有界等待；返回 True 表示已按 loop 路径
-        处置，调用方不得再跨线程直写。
+        """Post the receipt to the receipt loop and wait with a bound; True means it was handled via the loop
+        path, and the caller must not also write directly across threads.
 
-        单投递语义：提交失败（loop 已关）与等待超时（回执仍挂在 loop 队列稍
-        后执行）都绝不直写兜底——直写会重新引入丢更新与后到双写。失败按因分
-        类记 error 日志：delivery_loop_unavailable / delivery_pending /
-        write_failed（callback 已执行但写盘异常），不静默装正常。
+        Single-posting semantics: neither a submission failure (loop closed) nor a wait timeout (the receipt is still queued on the loop and
+        runs later) ever falls back to a direct write — that would reintroduce lost updates and late double writes. Failures are logged as
+        errors by cause: delivery_loop_unavailable / delivery_pending /
+        write_failed (the callback ran but the write failed); never silently pretending all is well.
         """
         loop = self._receipt_loop
         if loop is None:
@@ -619,12 +632,12 @@ class TelemetryCaptureService:
     def request_run_cut(
         self, run_id: int, window_start_ms: int, window_end_ms: int,
     ) -> bool:
-        """stats 局窗口的增量遥测切片（fire-and-forget，幂等去重）。
+        """Incremental telemetry slice for a stats run window (fire-and-forget, idempotent de-duplication).
 
-        与 mp4/raw-input 的按局收尾对齐：run 收尾即切，游戏退场时的全量收尾
-        仍是兜底（两者轮次会重叠入库一份，选轮按挑战窗贴合度择优，见
-        kovaak_run_store._select_external_telemetry_meta）。游戏不在场时跳过
-        （退场全量收尾已覆盖）。任何失败只记日志与诊断，不影响主链路。
+        Aligned with the per-run finalization of mp4/raw-input: cut as soon as a run finalizes; the full finalization when the game exits
+        remains the fallback (rounds from both overlap and are stored once; round selection prefers the best fit to the challenge window, see
+        kovaak_run_store._select_external_telemetry_meta). Skipped when the game is absent
+        (the full finalization on exit covers it). Any failure only goes to the log and diagnostics and never affects the main pipeline.
         """
         if not isinstance(run_id, int) or isinstance(run_id, bool):
             return False
@@ -836,7 +849,7 @@ class TelemetryCaptureService:
         return True
 
     def _child_command(self, role: str, session_dir: Path) -> list[str]:
-        """单通道采集子进程的固定 argv（初拉起与死亡重启共用同一拼装）。"""
+        """Fixed argv of one channel's capture child (the first launch and the restart after death share this assembly)."""
         if role == "target":
             return self._child_argv("target_poll2.py") + [
                 "--run", "--wait", "--out-dir", str(session_dir),
@@ -846,6 +859,8 @@ class TelemetryCaptureService:
                 "--run", "--wait", "--out-dir", str(session_dir),
             ]
         if role == "input":
+            # All-application mouse input, gated on KovaaK's inside input_logger
+            # (see the privacy disclosure above DISABLE_ENV).
             return self._child_argv("input_logger.py") + [
                 str(session_dir / _INPUT_NAME),
             ]
@@ -870,7 +885,7 @@ class TelemetryCaptureService:
             )
             log_stream = None
         try:
-            return subprocess.Popen(  # noqa: S603 - argv 由本模块固定拼装
+            return subprocess.Popen(  # noqa: S603 - argv is assembled by this module from fixed parts
                 argv,
                 cwd=str(self.scripts_dir),
                 env=child_env,
@@ -914,14 +929,14 @@ class TelemetryCaptureService:
         for role, child in self._children.items():
             creation = None
             try:
-                creation = _filetime_of(int(child._handle))  # noqa: SLF001 - ctypes 句柄
+                creation = _filetime_of(int(child._handle))  # noqa: SLF001 - ctypes handle
             except Exception:
                 creation = None
             entries[role] = {"pid": child.pid, "ctime": creation}
         _atomic_write_json(self._session_dir / _PIDS_FILE, entries)
 
     def _sweep_finished_sessions(self) -> None:
-        """回收旧会话：先杀孤儿采集进程（pid+创建时间双匹配），再补收尾。"""
+        """Reclaim old sessions: kill orphaned capture processes first (pid + creation time must both match), then finish their finalization."""
         try:
             dirs = [d for d in self.sessions_root.iterdir() if d.is_dir()]
         except OSError:
@@ -1083,9 +1098,9 @@ class TelemetryCaptureService:
                         child.kill()
 
     def _run_finalize_step(self, argv: list[str], *, label: str) -> str:
-        """跑单步收尾子进程；stdout/stderr 落会话 finalize.log；失败折损为返回码。"""
+        """Run one finalize step as a child process; stdout/stderr go to the session's finalize.log; failures fold into the return code."""
         try:
-            completed = subprocess.run(  # noqa: S603 - argv 由本模块固定拼装
+            completed = subprocess.run(  # noqa: S603 - argv is assembled by this module from fixed parts
                 argv,
                 cwd=str(self.scripts_dir),
                 stdin=subprocess.DEVNULL,
@@ -1138,14 +1153,14 @@ def _finalize_creation_flags() -> int:
 
 
 def _lower_current_thread_priority() -> None:
-    """当前线程降到 BELOW_NORMAL（[perf 2026-10-06 A] 切窗线程让路前台游戏）。
+    """Lower the current thread to BELOW_NORMAL ([perf 2026-10-06 A] the cut thread yields to the foreground game).
 
-    失败只记 debug 不阻断——降优先级是优化不是正确性依赖。
+    A failure is only logged at debug level and never blocks — lowering the priority is an optimization, not a correctness dependency.
     """
     try:
         ok = ctypes.windll.kernel32.SetThreadPriority(
             ctypes.c_void_p(-2), -1)
-    except Exception as error:  # noqa: BLE001 - 非 Windows/ctypes 缺失一律不阻断
+    except Exception as error:  # noqa: BLE001 - never blocks on non-Windows or missing ctypes
         log.debug("telemetry cut thread SetThreadPriority unavailable: %s", error)
         return
     if not ok:
@@ -1158,10 +1173,10 @@ def _latest_by_name(paths) -> Path | None:
 
 
 def _read_log_tail(path: Path, max_chars: int = _CHILD_LOG_TAIL_CHARS) -> str | None:
-    """读 {role}.log 尾部 ≤max_chars 字符；不可得（无文件/读失败）返回 None。
+    """Read the last ≤max_chars characters of {role}.log; None when unavailable (no file / read failure).
 
-    按字节从尾部回读（utf-8 最长 4B/字符），起点若撕裂多字节字符由
-    errors="replace" 吸收为一个替换符。"""
+    Reads bytes backwards from the end (utf-8 is at most 4B per character); if the start splits a multi-byte character,
+    errors="replace" absorbs it as one replacement character."""
     try:
         with path.open("rb") as stream:
             size = stream.seek(0, os.SEEK_END)
@@ -1174,11 +1189,11 @@ def _read_log_tail(path: Path, max_chars: int = _CHILD_LOG_TAIL_CHARS) -> str | 
 
 
 def _scan_attach_causes(tails: dict[str, str] | None) -> dict[str, str]:
-    """[fix 病灶B 2026-10-06] 从 child log 尾部提取每 role 最后一个已知 cause= 码。
+    """[fix root cause B 2026-10-06] Extract each role's last known cause= code from the child log tails.
 
-    无状态、有界（输入即 _read_log_tail 的尾部文本，诊断随用随算）。只认
-    open_process_denied / open_process_failed：未知码不收录、无 token 的 role
-    缺席——不编造归因（与前端"未知码原样显示"合同对齐）。
+    Stateless and bounded (the input is _read_log_tail's tail text, computed on demand for diagnostics). Only
+    open_process_denied / open_process_failed are recognized: unknown codes are not collected, and roles without a token
+    are absent — no attribution is invented (aligned with the frontend contract "unknown codes are shown verbatim").
     """
     causes: dict[str, str] = {}
     for role, tail in (tails or {}).items():
@@ -1189,9 +1204,9 @@ def _scan_attach_causes(tails: dict[str, str] | None) -> dict[str, str]:
 
 
 class _FreezeState:
-    """单个采集文件切窗增量读的记账（进程级内存态，不持久化 offset）。
+    """Bookkeeping for incremental window-cut reads of one capture file (process-level in-memory state; offsets are not persisted).
 
-    服务重启/换数据目录 → 字典为空/键不同 → 自然全量首扫；无跨进程状态。
+    Service restart / data directory change → empty dict / different keys → a natural full first scan; no cross-process state.
     """
 
     __slots__ = ("channel", "offset", "safe_epoch", "clock_lines", "anchor",
@@ -1225,12 +1240,12 @@ def _freeze_full_scan_fallbacks() -> int:
 
 
 def _freeze_safe_epoch_threshold(channel: str, hi_epoch_s: float) -> float:
-    """本局切窗后 offset 的可推进判据：首个数据行 epoch ≥ 阈值处才可推进。
+    """Criterion for advancing the offset after this run's cut: only up to where the first data line has epoch ≥ the threshold.
 
-    下一局窗口 lo 只要不早于该阈值（否则守卫回退全量），其所需行必然全部
-    位于记账位置之后。target/camera 取「本局 end」（hi 去掉后垫），input 再
-    减 extra margin——两通道效果对称：下一局 stats 起点距本局 end ≤10s 时
-    回退全量（可观测，见 _FREEZE_FULL_SCAN_FALLBACKS）。
+    As long as the next run's window lo is not earlier than this threshold (otherwise the guard falls back to a full scan), every line it
+    needs lies after the recorded position. target/camera use "this run's end" (hi without the post margin); input additionally
+    subtracts the extra margin — the effect is symmetric for both channels: when the next run's stats start is ≤10s after this run's end
+    it falls back to a full scan (observable, see _FREEZE_FULL_SCAN_FALLBACKS).
     """
     threshold = hi_epoch_s - _CUT_POST_MARGIN_S
     if channel == "input":
@@ -1242,22 +1257,22 @@ def _freeze_windowed_jsonl(
     src: Path, dst: Path, channel: str, lo_epoch_s: float, hi_epoch_s: float,
     *, count_event: str | None = None,
 ) -> int:
-    """把正在被采集进程追加的 JSONL 按绝对纪元窗冻结成副本。
+    """Freeze a JSONL that a capture process is still appending to into a copy, by absolute epoch window.
 
-    各通道锚约定（FORMAT §2.4-5）：target/camera 首行 clock_map 的 t 即纪元锚，
-    帧 epoch = 锚 + t；input 的 clock_map 带 t/t_unix（delta = t_unix - t，多次
-    出现用于漂移监控），事件 epoch ≈ t + 首个 delta（漂移为毫秒级，远小于切窗
-    垫量）。锚行无条件保留；撕裂的尾行（写了一半）直接丢弃。返回保留记录数。
+    Per-channel anchor conventions (FORMAT §2.4-5): for target/camera the t of the first clock_map line is the epoch anchor,
+    frame epoch = anchor + t; input's clock_map carries t/t_unix (delta = t_unix - t; repeated
+    occurrences serve drift monitoring), event epoch ≈ t + the first delta (drift is in milliseconds, far below the cut
+    margins). Anchor lines are always kept; a torn trailing line (half written) is dropped. Returns the number of kept records.
 
-    [perf 2026-10-06 C] 增量读：按文件记账（_FREEZE_STATE）从上次安全推进点
-    继续读，clock_map 行由缓存按序重发，输出与全量重读字节级等价。offset 只
-    推进到「首个数据行 epoch ≥ 本局 end（input 再减 extra margin）」处，撕裂
-    半行下次重读（=现行为等价）。count_event 用于按指定事件返回窗口数据行数。
-    全量回退（全部可观测，计入诊断
-    freeze_full_scan_fallbacks）：首次见到该文件（正常首扫，不计）、新窗口 lo
-    早于记账 safe_epoch（stats 乱序/回放）、文件被截断、poisoned 文件（完整
-    坏行——全量读法在此 break 且其后永不可达，增量绝不允许越过，本会话内
-    永远回退全量）。
+    [perf 2026-10-06 C] Incremental read: per-file bookkeeping (_FREEZE_STATE) resumes from the last safe advance point,
+    clock_map lines are re-emitted in order from the cache, and the output is byte-identical to a full re-read. The offset only
+    advances to "the first data line with epoch ≥ this run's end (input: minus the extra margin)"; a torn
+    half line is re-read next time (= equivalent to the current behavior). count_event returns the number of window data lines for the given event.
+    Full-scan fallbacks (all observable, counted in the diagnostics'
+    freeze_full_scan_fallbacks): first sight of the file (a normal first scan, not counted), a new window lo
+    earlier than the recorded safe_epoch (out-of-order stats/replay), a truncated file, a poisoned file (a complete
+    bad line — the full read breaks there and never reaches anything after it, the incremental read must never skip past it, so within this session
+    it always falls back to a full scan).
     """
     global _FREEZE_FULL_SCAN_FALLBACKS
     key = Path(src)
@@ -1406,7 +1421,7 @@ def _remove_tree_quietly(path: Path) -> None:
 
     try:
         shutil.rmtree(path, ignore_errors=True)
-    except Exception:  # noqa: BLE001 - 清理失败不影响产物
+    except Exception:  # noqa: BLE001 - a cleanup failure does not affect the outputs
         pass
 
 
