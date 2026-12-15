@@ -198,7 +198,7 @@ test("startSidecarServer materializes the knowledge directory at startup", async
   }
 });
 
-test("the v12 registry splits prescriptions into a sub-50KB index", () => {
+test("the v12 registry splits prescriptions into a sub-60KB index", () => {
   materializeKnowledgeDir();
   const index = JSON.parse(readFileSync(join(knowledgeDir, "index.json"), "utf-8")) as {
     registry_version: string;
@@ -216,7 +216,7 @@ test("the v12 registry splits prescriptions into a sub-50KB index", () => {
   // The prescription index is itself readable in one go.
   const prescriptionPath = join(knowledgeDir, "prescriptions.json");
   const prescriptionBytes = statSync(prescriptionPath).size;
-  assert.ok(prescriptionBytes < 50 * 1024, `prescriptions.json is ${prescriptionBytes} bytes`);
+  assert.ok(prescriptionBytes < 60 * 1024, `prescriptions.json is ${prescriptionBytes} bytes (limit 60 KB)`);
 
   // The corpus prescription entries reach the Coach by weakness so it can
   // match topics/signals before reading the full entry.

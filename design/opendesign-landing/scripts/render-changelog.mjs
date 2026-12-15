@@ -1,17 +1,19 @@
 #!/usr/bin/env node
 /**
- * 从仓库级单一事实源 design/opendesign-landing/changelog.json 预渲染公开 changelog 静态页：
- *   changelog/index.html      （zh-CN）
- *   en/changelog/index.html   （en）
+ * Pre-renders the public changelog static pages from the repo-level single source of truth
+ * design/opendesign-landing/changelog.json:
+ *   changelog/index.html      (zh-CN)
+ *   en/changelog/index.html   (en)
  *
- * 内容直接写进 HTML 源码（搜索引擎 / AI 爬虫可读，不依赖 JS 运行时渲染），
- * JS 仅保留与落地页同款的主题切换（localStorage 'ac-landing-theme'）。
- * 文案约定：变更条目原样取自 changelog.json（zh 页取 .zh、en 页取 .en），
- * 分组标签与弹窗一致（新增/改进/修复、最新 ↔ New/Improved/Fixed、Latest），
- * 页面骨架文案复用首页弹窗与页脚既有文案，不新造文案。
+ * Content is written directly into the HTML source (readable by search engines / AI crawlers;
+ * does not require JS runtime rendering). JS is kept only for the same theme toggle as the
+ * landing page (localStorage 'ac-landing-theme').
+ * Copy convention: changelog entries are taken verbatim from changelog.json (.zh for zh page,
+ * .en for en page). Group tags match the popup (新增/改进/修复 ↔ New/Improved/Fixed, Latest).
+ * Page skeleton copy reuses existing landing-page popup and footer copy; no new copy is added.
  *
- * 用法：node scripts/render-changelog.mjs
- * 不修改 changelog.json，不影响 webapp/frontend/scripts/sync-changelog.mjs。
+ * Usage: node scripts/render-changelog.mjs
+ * Does not modify changelog.json; does not affect webapp/frontend/scripts/sync-changelog.mjs.
  */
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -22,11 +24,11 @@ const source = path.join(root, "changelog.json");
 
 const data = JSON.parse(readFileSync(source, "utf8"));
 if (!Array.isArray(data.versions) || data.versions.length === 0) {
-  throw new Error(`[render-changelog] changelog.json 缺少非空 versions 数组：${source}`);
+  throw new Error(`[render-changelog] changelog.json missing non-empty versions array: ${source}`);
 }
 for (const entry of data.versions) {
   if (typeof entry.version !== "string" || !Array.isArray(entry.items)) {
-    throw new Error(`[render-changelog] changelog.json 版本块结构非法（缺 version 或 items）：${source}`);
+    throw new Error(`[render-changelog] changelog.json version block invalid (missing version or items): ${source}`);
   }
 }
 
@@ -49,7 +51,7 @@ const PAGES = {
     description:
       "Aiming Cookie 每个版本更新了什么，都在这里：新增、改进与修复的完整更新日志。KovaaK's 瞄准诊断 + AI 教练，免费 Windows 桌面应用。",
     h1: "更新日志",
-    // 复用首页弹窗 cl-sub 文案
+    // reuses landing-page popup cl-sub copy
     lead: "Aiming Cookie 每个版本更新了什么，都在这里。",
     backHome: "← 返回首页",
     backUrl: "/",
@@ -83,7 +85,7 @@ const PAGES = {
     description:
       "Every change to Aiming Cookie, in one place: the full changelog of new features, improvements and fixes. Free Windows desktop app for KovaaK's aim analysis with an AI coach.",
     h1: "Release notes",
-    // 复用英文首页弹窗 cl-sub 文案
+    // reuses English landing-page popup cl-sub copy
     lead: "Every change to Aiming Cookie, in one place.",
     backHome: "← Back to home",
     backUrl: "/en/",
@@ -109,7 +111,7 @@ const PAGES = {
 
 function renderItem(item, lang, t) {
   const text = item && typeof item[lang] === "string" ? item[lang] : "";
-  if (!text) throw new Error(`[render-changelog] 条目缺少 ${lang} 文案：${JSON.stringify(item)}`);
+  if (!text) throw new Error(`[render-changelog] item missing ${lang} text: ${JSON.stringify(item)}`);
   const cls = { new: "cl-new", imp: "cl-imp", fix: "cl-fix" }[item.type] || "cl-imp";
   const label = t.TAG[item.type] || t.TAG.imp;
   return `            <li class="${cls}"><span class="cl-tag">${esc(label)}</span><span>${esc(text)}</span></li>`;
@@ -130,9 +132,10 @@ function renderVersions(lang, t) {
   return data.versions.map((v, i) => renderVersion(v, i, lang, t)).join("\n");
 }
 
-// 与落地页 index.html 公共部分一致：token / base / topnav / type / pagefoot /
-// theme-toggle / lang-switch，加上弹窗同款 cl-* 条目样式（原样搬运）。
-const CSS = `    /* ─── tokens（绑定 brand-spec.md · Light）───────────────────────── */
+// Matches the shared sections of landing-page index.html:
+// tokens / base / topnav / type / pagefoot / theme-toggle / lang-switch,
+// plus the same cl-* entry styles as the popup.
+const CSS = `    /* ─── tokens (from brand-spec.md · Light) ─────────────────────── */
     :root {
       --bg:      oklch(96.6% 0.006 85);   /* #f7f5f0 background */
       --surface: oklch(99.2% 0.004 90);   /* #fffdf8 surface */
@@ -145,7 +148,7 @@ const CSS = `    /* ─── tokens（绑定 brand-spec.md · Light）───
       --accent-soft: color-mix(in oklch, var(--accent) 14%, transparent);
       --fg-soft:     color-mix(in oklch, var(--fg) 6%, transparent);
 
-      /* type — 品牌指定：Outfit 展示 / Inter 正文 / JetBrains Mono 数据 */
+      /* type — brand-specified: Outfit display / Inter body / JetBrains Mono data */
       --font-display: 'Outfit', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif;
       --font-body:    'Inter', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif;
       --font-mono:    'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace;
@@ -173,7 +176,7 @@ const CSS = `    /* ─── tokens（绑定 brand-spec.md · Light）───
 
       color-scheme: light;
     }
-    /* ─── 深色模式（绑定 app v1.1.0 深色 token）────────────────────── */
+    /* ─── Dark mode (from app v1.1.0 dark tokens) ──────────────────── */
     html.dark {
       --bg:      #141413;
       --surface: #1c1c1a;
@@ -206,7 +209,7 @@ const CSS = `    /* ─── tokens（绑定 brand-spec.md · Light）───
     .container { max-width: var(--container); margin-inline: auto; padding-inline: var(--gutter); }
     .section { padding-block: clamp(40px, 5vw, 72px); }
     .row-between { display: flex; align-items: center; justify-content: space-between; gap: var(--gap-md); }
-    /* ─── type ─────────────────────────────────────────────────────── */
+    /* ─── Typography ───────────────────────────────────────────────── */
     .h1, h1 { font-family: var(--font-display); font-size: var(--fs-h1); line-height: 1.08; letter-spacing: -0.02em; font-weight: 600; margin: 0; }
     .h2, h2 { font-family: var(--font-display); font-size: var(--fs-h2); line-height: 1.12; letter-spacing: -0.015em; font-weight: 600; margin: 0; }
     .lead   { font-size: var(--fs-lead); line-height: 1.6; color: var(--muted); max-width: 64ch; margin: 0; }
@@ -264,7 +267,7 @@ const CSS = `    /* ─── tokens（绑定 brand-spec.md · Light）───
     .pagefoot .row-between { flex-wrap: wrap; gap: var(--gap-md); }
     .pagefoot a { text-underline-offset: 2px; }
     .pagefoot a:hover { color: var(--fg); text-decoration: underline; }
-    /* ─── 更新日志条目（与首页弹窗 cl-* 同款，原样搬运）───────────────── */
+    /* ─── Changelog entry styles (same cl-* classes as landing-page popup) ── */
     .cl-rel { border: 1px solid var(--border); border-radius: 14px; padding: 16px 20px; margin-bottom: 12px; }
     .cl-rel:last-child { margin-bottom: 0; }
     .cl-rel-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 8px; }
@@ -280,7 +283,7 @@ const CSS = `    /* ─── tokens（绑定 brand-spec.md · Light）───
     .cl-new .cl-tag { background: var(--accent-soft); color: var(--accent); }
     .cl-imp .cl-tag { background: color-mix(in srgb, var(--muted) 16%, transparent); color: var(--muted); }
     .cl-fix .cl-tag { border: 1px solid var(--border); color: var(--muted); }
-    /* ─── 本页布局 ─────────────────────────────────────────────────── */
+    /* ─── Page layout ──────────────────────────────────────────────── */
     .cl-wrap { max-width: 760px; }
     .cl-head-block { margin-bottom: var(--gap-lg); }
     .cl-back {
@@ -289,7 +292,7 @@ const CSS = `    /* ─── tokens（绑定 brand-spec.md · Light）───
       color: var(--fg);
     }
     .cl-back:hover { color: var(--accent); }
-    /* 子页面压缩区块顶部留白，返回链接与标题的间隙单独给足 */
+    /* Sub-page: reduce top section padding; back-link to heading gap gets extra room */
     main > .section { padding-top: clamp(28px, 4vw, 48px); }
     .cl-head-block .lead { margin-top: var(--gap-sm); }
     @media (max-width: 560px) {
@@ -317,7 +320,7 @@ function renderPage(lang) {
   <meta name="robots" content="index, follow">
   <meta name="theme-color" content="#f7f5f0" id="metaThemeColor">
   <script>
-    // 首屏前应用持久化主题，避免深色用户闪白（与落地页同款）
+    // Apply persisted theme before first paint to avoid a flash-of-white for dark-mode users (same as landing page)
     try { if (localStorage.getItem('ac-landing-theme') === 'dark') document.documentElement.classList.add('dark'); } catch (e) {}
   </script>
   <link rel="canonical" href="${t.url}">
@@ -415,7 +418,7 @@ ${versions}
     </div>
   </footer>
   <script>
-    // ─── 深色模式切换（持久化，与落地页同款）─────────────────────────────
+    // ─── Dark mode toggle (persisted; same as landing page) ───────────────
     (function () {
       var toggle = document.getElementById('themeToggle');
       var meta = document.getElementById('metaThemeColor');
@@ -431,7 +434,7 @@ ${versions}
         try { localStorage.setItem('ac-landing-theme', dark ? 'dark' : 'light'); } catch (e) {}
       });
     })();
-    // ─── 移动端导航折叠（与落地页同款交互）───────────────────────────────
+    // ─── Mobile nav toggle (same interaction as landing page) ────────────
     (function () {
       var mt = document.querySelector('.menu-toggle');
       var nav = document.getElementById('site-nav');
@@ -451,10 +454,11 @@ for (const lang of ["zh", "en"]) {
   const t = PAGES[lang];
   mkdirSync(path.dirname(t.out), { recursive: true });
   writeFileSync(t.out, renderPage(lang), "utf8");
-  console.log(`[render-changelog] ${data.versions.length} 个版本 / ${data.versions.reduce((n, v) => n + v.items.length, 0)} 条条目 → ${path.relative(root, t.out)}`);
+  console.log(`[render-changelog] ${data.versions.length} versions / ${data.versions.reduce((n, v) => n + v.items.length, 0)} items → ${path.relative(root, t.out)}`);
 }
 
-// llms.txt 的版本号与安装包直链随最新版本同步，避免 AI 端读到滞后的版本信息
+// llms.txt version number and installer direct-link are synced to the latest release,
+// so AI agents always read up-to-date version info.
 const latest = data.versions[0].version;
 const llmsPath = path.join(root, "llms.txt");
 const llmsBefore = readFileSync(llmsPath, "utf8");
@@ -463,5 +467,5 @@ const llmsAfter = llmsBefore
   .replace(/latest version v[\d.]+/g, `latest version v${latest}`);
 if (llmsAfter !== llmsBefore) {
   writeFileSync(llmsPath, llmsAfter, "utf8");
-  console.log(`[render-changelog] llms.txt 版本信息已同步到 v${latest}`);
+  console.log(`[render-changelog] llms.txt version info synced to v${latest}`);
 }

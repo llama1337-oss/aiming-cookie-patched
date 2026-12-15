@@ -1,10 +1,10 @@
-// Aiming Cookie 下载计数 Worker（dl.aimingcookie.com 前置）。
-// zone 路由 dl.aimingcookie.com/* 把请求拦到本 Worker：R2 桶 aiming-cookie-downloads 读流原样回给
-// 客户端（支持 Range 断点续传），同时向 D1 库 ac-downloads 记一行事件（GET 记，HEAD 不记）。
-// 计数口径：installer 安装包 / update_check latest.json 更新检查 / sig 签名文件 / other。
-// 带 Range 的续传/分段请求各记一行（has_range=1），报表按 has_range=0 为主口径；
-// 计数失败不影响下载（best-effort）。客户端/落地页零改动：URL、字节、ETag、续传与 R2 直连一致。
-// 回滚：删掉 zone 路由 dl.aimingcookie.com/*，流量立即回落到原有 R2 自定义域（保留未动）。
+// Aiming Cookie download counter Worker (fronts dl.aimingcookie.com).
+// The zone route dl.aimingcookie.com/* intercepts requests in this Worker: streams R2 bucket aiming-cookie-downloads
+// to the client (Range/resume supported) and writes one event row to D1 database ac-downloads (GET recorded, HEAD not).
+// Event types: installer / update_check (latest.json) / sig (signature file) / other.
+// Each Range resume/partial request gets its own row (has_range=1); primary reporting metric uses has_range=0;
+// counter failures do not affect the download (best-effort). Zero client/landing-page changes: URL, bytes, ETag, Range parity with R2 direct.
+// Rollback: delete the zone route dl.aimingcookie.com/* and traffic immediately falls back to the original R2 custom domain (untouched).
 
 function classify(path) {
   if (/-setup\.exe$/i.test(path)) return "installer";
@@ -14,12 +14,12 @@ function classify(path) {
 }
 
 function parseVersion(path) {
-  // 兼容 Aiming.Cookie_0.1.10 与 Aiming_Cookie_1.2.2 两种历史命名
+  // Compatible with both legacy naming conventions: Aiming.Cookie_0.1.10 and Aiming_Cookie_1.2.2
   const m = path.match(/(\d+\.\d+\.\d+)/);
   return m ? m[1] : null;
 }
 
-// bytes=a-b / a- / -n → R2Range；无法解析或多段返回 null（按整文件 200 处理）
+// bytes=a-b / a- / -n → R2Range; returns null for unparseable or multi-range (treated as full-file 200)
 function parseRange(header) {
   if (!header) return null;
   const m = /^bytes=(\d*)-(\d*)$/.exec(header.trim());

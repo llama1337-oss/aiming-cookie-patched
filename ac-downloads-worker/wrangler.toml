@@ -3,9 +3,9 @@ main = "worker.js"
 compatibility_date = "2026-09-01"
 account_id = "db06f26da8dfb170ef578da1ab37b6e2"
 
-# dl.aimingcookie.com 前置下载计数 Worker。
-# routes 定义后 wrangler deploy 会一并创建/更新 zone 路由（workers.dev 随之关闭）。
-# 回滚 = 控制台删掉该路由（zone: aimingcookie.com → Workers Routes），流量立即回落 R2 自定义域。
+# Download counter Worker fronting dl.aimingcookie.com.
+# After defining routes, wrangler deploy creates/updates the zone route (workers.dev is disabled automatically).
+# Rollback = delete the route in the dashboard (zone: aimingcookie.com → Workers Routes); traffic falls back to R2 custom domain immediately.
 
 routes = [
   { pattern = "dl.aimingcookie.com/*", zone_name = "aimingcookie.com" }

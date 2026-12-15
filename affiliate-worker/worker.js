@@ -1,15 +1,15 @@
 /**
- * affiliate-links —— 型号→购买链接微服务（Cloudflare Workers）
+ * affiliate-links — model→purchase-link microservice (Cloudflare Workers)
  *
- * 淘宝联盟物料搜索（结果自带推广短链）+ 拼多多多多客搜索/转链。
- * 联盟密钥全部走 Worker Secrets，客户端（AC coach / mousedle 页面）只拿到短链。
+ * Taobao Alliance material search (results include affiliate short links) + Pinduoduo Duoduoke search/link conversion.
+ * All affiliate keys live in Worker Secrets; the client (AC coach / mousedle page) only receives short links.
  *
- * API：
- *   GET  /health → { ok, tb, pdd, kv }（只报布尔，不回显密钥）
- *   POST /links  header x-ac-token  body {"items":[{"brand":"罗技","model":"GPX2","variant":"SE"} | {"q":"罗技 gpx2"}]}
- *             → {"results":[{"q","taobao":{title,price,sales,url}|{miss,reason},"pdd":同形|null}]}
+ * API:
+ *   GET  /health → { ok, tb, pdd, kv }  (booleans only; keys never echoed)
+ *   POST /links  header x-ac-token  body {"items":[{"brand":"Logitech","model":"GPX2","variant":"SE"} | {"q":"logitech gpx2"}]}
+ *             → {"results":[{"q","taobao":{title,price,sales,url}|{miss,reason},"pdd":same shape|null}]}
  *
- * 部署与冒烟见同目录 README.md。
+ * Deployment and smoke-test: see README.md in this directory.
  */
 
 import brandAliasesData from "./brand-aliases.json";
@@ -17,11 +17,11 @@ import brandAliasesData from "./brand-aliases.json";
 const TB_GATEWAY = "https://eco.taobao.com/router/rest";
 const PDD_GATEWAY = "https://gw-api.pinduoduo.com/api/router";
 
-// 配件类目/标题词，命中即跳过（搜索会混进微动开关、伞绳线等配件）
-// 注意不能用裸"线"字——"无线鼠标"会全中枪
+// Accessory category/title words — skip a result if any match (searches can return switches, cables, etc.)
+// Note: bare “wire” (Chinese 线) cannot be used — “wireless mouse” (无线鼠标) contains it and all would match
 const ACCESSORY_WORDS = ["开关", "鼠标垫", "键帽", "脚贴", "伞绳", "数据线", "充电线", "换线", "线夹", "壳", "贴纸", "收纳", "维修", "修理", "快修", "防滑贴", "配件", "适用于"];
 
-// 型号词的中文俗名（淘宝标题常用中文名，英文官方名搜得到但标题匹配不上）
+// Chinese colloquial names for model keywords (commonly used in Taobao titles; English names work in search but fail title matching)
 const MODEL_CN = {
   viper: "毒蝰",
   deathadder: "蝰蛇",
@@ -37,28 +37,28 @@ const MODEL_CN = {
   gen: "二代",
 };
 
-// 品牌别名数据与代码分离：brand-aliases.json 由三路联网调研合并生成
-// （2026-09-11，186 品牌 / 85 个中文别名；ZywOo 特补 Pulsar 派世联名词）。
+// Brand alias data is separated from code: brand-aliases.json generated from three independent online research passes
+// (2026-09-11, 186 brands / 85 Chinese aliases; ZywOo's Pulsar joint-name terms added manually).
 const BRAND_ALIASES = brandAliasesData;
 
-// 无官方淘宝/京东渠道的品牌（点点拍板 2026-09-12）：不出链，免得把人引去
-// 第三方代购。命中即返回 miss，由 Coach 降级链接手（建议用户自行搜索）。
+// Brands with no official Taobao/JD store (decided 2026-09-12): return miss to avoid directing users
+// to third-party resellers. Coach falls back to suggesting users search manually.
 const NO_LINK_BRANDS = new Set(["vaxee", "finalmouse"]);
 
-// ── 官方直签联盟（品牌官方联盟计划，优先于淘宝联盟）──────────────────
-// ref 码公开可见（推广链接本就带在用户面前），非机密；以后品牌直签往这里加行。
+// ── Direct brand affiliates (official brand affiliate program; takes priority over Taobao Union) ────────
+// ref codes are public (promo links are shown to users), not secret; add new brand rows here.
 const DIRECT_AFFILIATES = {
   gwolves: {
     label: "G-Wolves 官方店",
     ref: "bzkvvtdy",
-    coupon: "click", // 点点的 ¥30 优惠码（GoAffPro 门户），/discount 路由自动挂券
+    coupon: "click", // ¥30 coupon code (GoAffPro portal); /discount route applies it automatically
     searchBase: "https://www.g-wolves.cn/search?q=",
     searchSuffix: "&options%5Bprefix%5D=last",
   },
 };
 
-// 官方店直搜：抓搜索结果页的 /products/ 链接与标题，按型号词挑最合适的，
-// 拼上 ref 码返回。失败返回 null（调用方回退淘宝联盟）。
+// Official store direct search: scrape /products/ links and titles from search results, pick the best match
+// by model keywords, append the ref code. Returns null on failure (caller falls back to Taobao Union).
 async function directAffiliateSearch(item, tok) {
   const cfg = DIRECT_AFFILIATES[norm(item.brand || "")];
   if (!cfg) return null;
@@ -88,10 +88,10 @@ async function directAffiliateSearch(item, tok) {
         break;
       }
     }
-    if (!pick) pick = links[0]; // 搜索页 prefix=last 已按相关度排序
+    if (!pick) pick = links[0]; // search page with prefix=last is already ranked by relevance
     const path = pick.startsWith("/") ? pick : "/" + pick;
-    // 有优惠码时走 /discount 路由：挂券 + redirect 直达商品页 + ref 佣金三合一
-    // （浏览器实测：落地商品页且写入 discount_code cookie）
+    // When a coupon is set, use the /discount route: applies coupon + redirect to product page + ref attribution in one step
+    // (browser-verified: lands on product page and writes discount_code cookie)
     const url = cfg.coupon
       ? `https://www.g-wolves.cn/discount/${cfg.coupon}?redirect=${encodeURIComponent(path)}&ref=${cfg.ref}`
       : "https://www.g-wolves.cn" + path + "?ref=" + cfg.ref;
@@ -107,23 +107,23 @@ async function directAffiliateSearch(item, tok) {
   }
 }
 
-// ── 小工具 ──────────────────────────────────────────────
+// ── Utilities ──────────────────────────────────────────────
 
 const enc = new TextEncoder();
 let kvWriteErrors = 0;
-// isolate 级内存缓存：批测风暴时同 isolate 重复查询不再消耗 KV 写入额度
+// Isolate-level in-memory cache: repeated queries within the same isolate during batch-test spikes avoid KV write quota
 const memCache = new Map(); // key → { val, until }
 
 function norm(s) {
   return (s || "").toLowerCase().replace(/[^0-9a-z\u4e00-\u9fff]/g, "");
 }
 
-// 淘宝返回的图片/短链常是协议相对地址（//img.alicdn.com/...）
+// Taobao image/shortlink URLs are often protocol-relative (//img.alicdn.com/...)
 function httpsUrl(u) {
   return typeof u === "string" && u ? (u.startsWith("//") ? "https:" + u : u) : "";
 }
 
-// UTF-8 字节串（供 md5 按字符处理，等价于对 UTF-8 字节做 MD5）
+// UTF-8 byte string (for md5 character-by-character processing, equivalent to MD5 over UTF-8 bytes)
 function utf8BinaryString(s) {
   const bytes = enc.encode(s);
   let out = "";
@@ -144,7 +144,7 @@ async function tbSign(secret, params) {
   return [...new Uint8Array(sig)].map((b) => b.toString(16).padStart(2, "0")).join("").toUpperCase();
 }
 
-// ── MD5（拼多多签名要求；Workers crypto.subtle 不支持 MD5）──────────────
+// ── MD5 (required by Pinduoduo signing; Workers crypto.subtle does not support MD5) ──────────
 
 function md5cycle(x, k) {
   let a = x[0], b = x[1], c = x[2], d = x[3];
@@ -219,7 +219,7 @@ function md5(s) {
   return md5Raw(utf8BinaryString(s));
 }
 
-// ── 选品 ──────────────────────────────────────────────
+// ── Product selection ──────────────────────────────────────────────
 
 function brandTokens(brand) {
   const nb = norm(brand);
@@ -244,7 +244,7 @@ function cnAlias(token) {
   return MODEL_CN[t] || token;
 }
 
-// 型号词命中：标题含原词或其中文俗名
+// Model keyword hit: title contains the keyword or its Chinese colloquial alias
 function tokenHit(title, token) {
   const t = norm(token);
   if (!t) return true;
@@ -261,7 +261,7 @@ function searchQuery(item) {
   const segs = [...new Set([...bt, ...parts])];
   if (v) segs.push(v);
   let q = segs.join(" ").trim();
-  // 淘宝 q 过长会截断，超 40 字符时先丢品牌词（中→英顺序）
+  // Taobao truncates q if too long; drop brand words first when >40 chars (Chinese→English order)
   while (q.length > 40 && segs.length > 1) {
     segs.shift();
     q = segs.join(" ").trim();
@@ -269,8 +269,8 @@ function searchQuery(item) {
   return q;
 }
 
-// 三级查询梯子：全词形态（品牌中英+型号）→ 纯中文品牌 → 纯英文品牌。
-// 中英混写会把不少品牌搜零（zaopin 皂品 z1 pro → 0），逐级降约束。
+// Three-level query ladder: full form (brand Chinese+English + model) → Chinese-only brand → English-only brand.
+// Mixed Chinese/English queries return zero results for many brands (e.g. zaopin z1 pro → 0); fall back progressively.
 function queryForms(item) {
   if (item.q) return { primary: item.q.trim(), forms: [] };
   const bt = brandTokens(item.brand);
@@ -296,8 +296,8 @@ function queryForms(item) {
   };
   push(build([cn, ...parts].filter(Boolean)));
   push(build([en, ...parts].filter(Boolean)));
-  // 型号英文尾缀（如 ultra wireless）在中文标题常写作「无线」，AND 搜索会被
-  // 卡死 → 再降级试「品牌 + 首个型号词」，由选品的放宽档兜住型号不全的标题
+  // English model suffixes (e.g. "ultra wireless") often appear as 「无线」 in Chinese titles; AND search would
+  // Still stuck → further fall back to 「brand + first model keyword」; relaxed product selection handles titles with partial model matches
   if (parts.length > 1) {
     push(build([cn, parts[0]].filter(Boolean)));
     push(build([en, parts[0]].filter(Boolean)));
@@ -325,7 +325,7 @@ function pickTaobao(list, tok) {
     if (ACCESSORY_WORDS.some((w) => cat.includes(w) || title.includes(w))) return false;
     return cat.includes("鼠标") || title.includes("鼠标");
   });
-  // 两级匹配：先严格（全部型号词命中），放宽（至少一半型号词命中且品牌对）
+  // Two-tier matching: strict (all model keywords hit) first, then relaxed (≥50% model keywords hit and brand matches)
   const strict = pool.filter((it) => {
     const title = titleText(it);
     return (!tok.bt.length || tok.bt.some((t) => title.includes(t)))
@@ -365,7 +365,7 @@ function pickPdd(list, tok) {
   })[0] || null;
 }
 
-// ── 平台调用 ──────────────────────────────────────────────
+// ── Platform calls ──────────────────────────────────────────────
 
 async function formPost(url, params) {
   const res = await fetch(url, {
@@ -402,12 +402,12 @@ async function taobaoSearchOnce(env, q, tok) {
   }
 }
 
-// 两级查询：全词形态失败（含淘宝对零结果回 api_error「无结果」）后，
-// 用纯中文品牌词形态重试一次
+// Two-level query: when the full query form fails (including Taobao returning api_error for zero results),
+// Retry once using the Chinese-only brand form
 async function taobaoSearch(env, item, tok) {
   const { primary, forms } = queryForms(item);
   if (!primary) return { platform: "taobao", miss: true, reason: "no_query" };
-  // 无官方渠道品牌不出链（第三方代购店不挂）
+  // No official Taobao/JD store: suppress link (third-party grey-market shops excluded)
   const nb = norm(item.brand || "");
   if (NO_LINK_BRANDS.has(nb)) {
     return { platform: "taobao", miss: true, reason: "no_official_store" };
@@ -461,7 +461,7 @@ async function pddGoodsLink(env, goodsSign) {
   return body.short_url || body.url || null;
 }
 
-// ── 缓存与入口 ──────────────────────────────────────────────
+// ── Cache & entry point ───────────────────────────────────────────────────────────
 
 async function cached(env, platform, q, fn) {
   const key = "v6:" + platform + ":" + q;
@@ -478,21 +478,21 @@ async function cached(env, platform, q, fn) {
     }
   } catch {}
   const val = await fn();
-  // 内存层一律记录（api_error 2 分钟、其余 5 分钟），同 isolate 重复查询零 KV 开销
+  // Memory layer always caches (api_error 2 min, others 5 min); repeated queries within the same isolate cost zero KV reads
   memCache.set(key, { val, until: now + (val?.reason === "api_error" ? 120_000 : 300_000) });
   if (memCache.size > 1000) memCache.clear();
   try {
-    // 命中缓存 7 天；no_match 24h；api_error（多为淘宝瞬时限流）**不写 KV**——
-    // 2 分钟就过期，写了没收益，风暴期每 2 分钟重烧一次写入额度
-    // （09-11 打爆 KV 每日 1000 put 的主凶）。
+    // Cache hits: 7 days; no_match: 24h; api_error (usually Taobao transient rate-limit) is **not written to KV** —
+    // it expires in 2 min anyway; during storms each 2-min cycle would re-burn write quota
+    // (this was the cause of exhausting the KV daily 1000-put limit on 2026-09-11).
     if (val && !val.miss) {
       await env.AFFILIATE_CACHE.put(key, JSON.stringify(val), { expirationTtl: 7 * 86400 });
     } else if (val?.reason !== "api_error") {
       await env.AFFILIATE_CACHE.put(key, JSON.stringify(val), { expirationTtl: 86400 });
     }
   } catch {
-    // KV 每日写入额度打爆时静默失败（2026-09-11 批测踩过）——计数暴露到
-    // /health，别再瞎着跑。
+    // KV daily write quota exhaustion silently fails (hit during batch test 2026-09-11) — count exposed via
+    // /health so we don't fly blind again.
     kvWriteErrors++;
   }
   return val;
@@ -548,7 +548,7 @@ export default {
         if (!q) return { q: "", taobao: null, pdd: null };
         const tok = tokensFor(it.q ? { brand: "", model: q } : it);
         const noLink = NO_LINK_BRANDS.has(norm(it.brand || ""));
-        // 官方直签品牌：走品牌官方店（ref 归属），不走淘宝联盟
+        // Official direct-affiliate brand: route through the brand's own store (ref attribution), not Taobao Union
         if (DIRECT_AFFILIATES[norm(it.brand || "")]) {
           const direct = await cached(env, "direct", norm(q), () => directAffiliateSearch(it, tok));
           return { q, direct, taobao: null, pdd: null };

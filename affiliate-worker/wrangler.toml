@@ -1,11 +1,11 @@
 name = "affiliate-links"
 main = "worker.js"
 compatibility_date = "2025-09-01"
-# Worker Observability 常开（免费）；2026-09-13 曾因关闭导致 KV 限流时无数据可查
+# Worker Observability always on (free tier); on 2026-09-13 a brief outage left no data during a KV rate-limit event
 observability = { enabled = true, head_sampling_rate = 1 }
 
-# 自有域名（workers.dev 在国内不可达）；zone gearclickist.com 在同账号
-# 注意：顶层键必须放在任何 [[table]] 之前，否则 routes 会被吞进上一个表
+# Custom domain (workers.dev is unreachable from mainland China); zone gearclickist.com on the same account
+# Note: top-level keys must come before any [[table]] section or routes get swallowed into the previous table
 routes = [
   { pattern = "affiliate.example.invalid", custom_domain = true },
 ]

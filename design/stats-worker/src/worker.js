@@ -1,7 +1,7 @@
-// aiming-stats — Aiming Cookie 落地页极简统计
-// POST /api/stats/c  采集：{t:"pv"|"dl", p:path, r:referrer, d:下载链接}
-// GET  /api/stats/v?t=<STATS_TOKEN>  仪表盘（HTML）
-// 隐私：无 cookie；IP 原文不落库，仅存「日 + IP + UA」哈希前缀做粗去重。
+// aiming-stats — Aiming Cookie landing page minimal analytics
+// POST /api/stats/c  collect: {t:"pv"|"dl", p:path, r:referrer, d:download_url}
+// GET  /api/stats/v?t=<STATS_TOKEN>  dashboard (HTML)
+// Privacy: no cookies; raw IP is never stored, only a "day + IP + UA" hash prefix for coarse deduplication.
 
 const ALLOWED_HOSTS = new Set(['aimingcookie.com', 'www.aimingcookie.com']);
 const DAY = 86400000;
@@ -76,13 +76,13 @@ async function dashboard(url, env) {
   const table = (head, rows) => rows.length
     ? `<table><tr>${head.map(h => `<th>${esc(h)}</th>`).join('')}</tr>${
         rows.map(r => `<tr>${r.map(c => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</table>`
-    : '<p class="empty">（暂无数据）</p>';
+    : '<p class="empty">(no data yet)</p>';
   const card = (label, v) => `<div class="card"><div class="num">${v ?? 0}</div><div class="label">${esc(label)}</div></div>`;
 
   const html = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>统计 · Aiming Cookie</title><style>
+<title>Stats · Aiming Cookie</title><style>
   body{font-family:'Inter','PingFang SC','Microsoft YaHei',sans-serif;background:#f7f5f0;color:#24211d;margin:0;padding:32px;}
   h1{font-size:22px;margin:0 0 6px;} .sub{color:#625c54;font-size:13px;margin-bottom:28px;}
   h2{font-size:16px;margin:32px 0 12px;}
@@ -92,27 +92,27 @@ async function dashboard(url, env) {
   th,td{padding:8px 14px;font-size:14px;border-bottom:1px solid #eee9e1;text-align:left;} th{color:#625c54;font-weight:600;}
   tr:last-child td{border-bottom:none;} .empty{color:#625c54;font-size:14px;} .grp{font-size:13px;color:#625c54;margin:26px 0 -6px;}
 </style></head><body>
-<h1>Aiming Cookie · 落地页统计</h1>
-<div class="sub">生成于 ${esc(new Date().toISOString().slice(0, 16).replace('T', ' '))} UTC · 数据为自托管采集，无 cookie</div>
+<h1>Aiming Cookie · Landing page stats</h1>
+<div class="sub">Generated at ${esc(new Date().toISOString().slice(0, 16).replace('T', ' '))} UTC · self-hosted analytics, no cookies</div>
 
-<div class="grp">页面浏览 / 独立访客（按日去重）/ 下载点击</div>
+<div class="grp">Page views / unique visitors (day-deduplicated) / download clicks</div>
 <div class="cards">
-  ${card('今日 PV', today.pv)}${card('今日访客', today.uniq)}${card('今日下载点击', today.dl)}
-  ${card('7日 PV', d7.pv)}${card('7日访客', d7.uniq)}${card('7日下载点击', d7.dl)}
-  ${card('30日 PV', d30.pv)}${card('30日访客', d30.uniq)}${card('30日下载点击', d30.dl)}
+  ${card('Today PV', today.pv)}${card('Today visitors', today.uniq)}${card('Today downloads', today.dl)}
+  ${card('7-day PV', d7.pv)}${card('7-day visitors', d7.uniq)}${card('7-day downloads', d7.dl)}
+  ${card('30-day PV', d30.pv)}${card('30-day visitors', d30.uniq)}${card('30-day downloads', d30.dl)}
 </div>
 
-<h2>近 14 天逐日</h2>
-${table(['日期', 'PV', '访客', '下载点击'], daily.map(r => [r.day, r.pv, r.uniq, r.dl]))}
+<h2>Last 14 days</h2>
+${table(['Date', 'PV', 'Visitors', 'Downloads'], daily.map(r => [r.day, r.pv, r.uniq, r.dl]))}
 
-<h2>来源（30 天）</h2>
-${table(['来源站', 'PV'], refs.map(r => [r.ref || '(空/直达)', r.n]))}
+<h2>Sources (30 days)</h2>
+${table(['Referrer', 'PV'], refs.map(r => [r.ref || '(direct/empty)', r.n]))}
 
-<h2>国家/地区（30 天）</h2>
-${table(['地区', 'PV'], countries.map(r => [r.country, r.n]))}
+<h2>Country/region (30 days)</h2>
+${table(['Region', 'PV'], countries.map(r => [r.country, r.n]))}
 
-<h2>下载点击明细（30 天）</h2>
-${table(['目标', '次数'], dls.map(r => [r.dl, r.n]))}
+<h2>Download click details (30 days)</h2>
+${table(['Target', 'Clicks'], dls.map(r => [r.dl, r.n]))}
 </body></html>`;
   return new Response(html, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
 }
