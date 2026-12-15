@@ -1,29 +1,40 @@
-"""Desktop 启动时自动开启 KovaaK's 统计导出（Challenge Completion）。
+"""Automatically enable KovaaK's stats export (Challenge Completion) at desktop startup.
 
-Aiming Cookie 的数据摄取依赖 KovaaK 每局落盘 stats CSV + .perf 文件；这由 PUS
-（PrimaryUserSettings.json，位于 <安装根>/FPSAimTrainer/Saved/SaveGames/）中的
-SaveStatistics=true + StatsExportLevel=1（Challenge Completion）两键控制。用户没开
-它时 History 会一直空白 —— 这里在 watcher 启动等时机自动保底开启（点点拍板：
-直接帮用户打开）。
+Aiming Cookie's data ingestion depends on KovaaK writing a stats CSV + .perf file to
+disk after every run; that is controlled by two keys in PUS
+(PrimaryUserSettings.json, located in <install root>/FPSAimTrainer/Saved/SaveGames/):
+SaveStatistics=true + StatsExportLevel=1 (Challenge Completion). If the user has not
+turned it on, History stays empty forever — so this module enables it automatically
+as a safety net at moments such as watcher startup (Diandian's call: just turn it on
+for the user).
 
-注入语义全部来自同目录 vendor 的 kovaaks_settings_inject.py（来源：
-Desktop/FPSAimTrainer 仓库 analysis/migration_tool/，零依赖单文件；自带游戏进程
-检测、写前备份、原子写 + 结构无损断言、幂等 no-op）。本模块只做薄包装：
+All injection semantics come from the vendored kovaaks_settings_inject.py in the same
+directory (source: the Desktop/FPSAimTrainer repository's analysis/migration_tool/, a
+zero-dependency single file; it brings its own game-process detection, pre-write
+backup, atomic write + lossless-structure assertion, and idempotent no-op). This
+module is only a thin wrapper:
 
-- 一切失败 fail-soft（绝不阻塞/中断 AC 启动），结果与原因写入 backend.log；
-- 游戏未运行时直接写入（注入器自带备份 + 原子写 + 幂等 no-op）；
-- 游戏运行中且 PUS 未达标时硬重启 KovaaK（点点拍板：杀游戏进程 → 写 PUS →
-  重新拉起，不给确认弹窗）。游戏会话内/退出时会用内存值整文件回写，所以必须
-  先让游戏退出才写，不能带进程写；
-- PUS 不存在（未安装/未运行过游戏）或缺少目标键（跨版本 PUS）时跳过；
-- stdout 全程捕获：桌面运行时 stdout 是 Tauri 的 ready 协议通道，注入器的
-  print 输出一律转入日志，不得外泄。
+- every failure is fail-soft (never blocks/interrupts AC startup); the result and the
+  reason go to backend.log;
+- when the game is not running, write directly (the injector brings backup + atomic
+  write + idempotent no-op);
+- when the game is running and PUS is not at target, hard-restart KovaaK (Diandian's
+  call: kill the game process → write PUS → relaunch, no confirmation dialog). During
+  a session and on exit the game writes the whole file back from in-memory values, so
+  the game has to exit before we write; we cannot write while the process is alive;
+- skip when PUS does not exist (not installed / never started) or lacks the target
+  keys (cross-version PUS);
+- stdout is captured throughout: in the desktop runtime stdout is Tauri's ready
+  protocol channel, so the injector's print output always goes to the log and must
+  never leak.
 
-硬重启的进程检测/杀/拉起都走本模块的可注入缝（``_find_game_processes`` /
-``_kill_game_processes`` / ``_launch_kovaak``），测试不触碰真实进程；进程名来源
-与注入器 ``find_game_processes`` 一致（FPSAimTrainer 前缀），只杀游戏本体进程。
-重启后进入退避窗口：N 分钟内复查若发现仍不对则只记日志、不二次重启，防止
-「写不进 → 反复重启」死循环。
+Process detection/kill/relaunch for the hard restart all go through this module's
+injectable seams (``_find_game_processes`` / ``_kill_game_processes`` /
+``_launch_kovaak``), so tests never touch real processes; the process-name source is
+the same as the injector's ``find_game_processes`` (FPSAimTrainer prefix), and only
+the game's own processes are killed. A restart opens a backoff window: if a re-check
+within N minutes finds the settings still wrong, only log and never restart a second
+time, to prevent a "cannot write → restart over and over" loop.
 """
 
 from __future__ import annotations
@@ -41,34 +52,34 @@ from . import kovaaks_settings_inject as injector
 
 log = logging.getLogger(__name__)
 
-# 与 kovaaks_settings_inject.PRESET_AIMINGCOOKIE 一致的两键目标值。
+# Target values for the two keys, consistent with kovaaks_settings_inject.PRESET_AIMINGCOOKIE.
 _TARGET_BOOLEAN_KEY = "EBooleanSettingId::SaveStatistics"
 _TARGET_INTEGER_KEY = "EIntegerSettingId::StatsExportLevel"
-_TARGET_EXPORT_LEVEL = 1  # Challenge Completion（None=0, or Reset=2, Always=3）
+_TARGET_EXPORT_LEVEL = 1  # Challenge Completion (None=0, or Reset=2, Always=3)
 
 _SAVEGAMES_RELATIVE = Path("FPSAimTrainer") / "Saved" / "SaveGames"
 
-# 结果类别（调用方与日志使用；保持平铺字符串便于 grep backend.log）。
-RESULT_ALREADY_OK = "already_ok"                    # 两键已是目标值，未写盘
-RESULT_FIXED = "fixed"                              # 本次注入修复（已写 + 备份）
-RESULT_HARD_RESTARTED = "hard_restarted"            # 游戏运行中：杀/写/拉起已完成
-RESULT_RESTART_BACKOFF = "restart_backoff"          # 退避窗口内，抑制二次重启
-RESULT_RESTART_FAILED = "restart_failed"            # 杀进程或拉起失败（fail-soft）
-RESULT_SKIPPED_GAME_RUNNING = "skipped_game_running"  # KovaaK 运行中，未硬重启时跳过
-RESULT_FILE_MISSING = "file_missing"                # PUS 不存在
-RESULT_KEYS_MISSING = "keys_missing"                # PUS 缺少目标键（跨版本）
-RESULT_NO_INSTALL = "no_install"                    # 无法定位 KovaaK 安装根
+# Result categories (used by callers and logs; kept as flat strings so backend.log is easy to grep).
+RESULT_ALREADY_OK = "already_ok"                    # both keys already at target, nothing written
+RESULT_FIXED = "fixed"                              # fixed by this injection (written + backed up)
+RESULT_HARD_RESTARTED = "hard_restarted"            # game was running: kill/write/relaunch done
+RESULT_RESTART_BACKOFF = "restart_backoff"          # inside the backoff window, second restart suppressed
+RESULT_RESTART_FAILED = "restart_failed"            # kill or relaunch failed (fail-soft)
+RESULT_SKIPPED_GAME_RUNNING = "skipped_game_running"  # KovaaK running, skipped without a hard restart
+RESULT_FILE_MISSING = "file_missing"                # PUS does not exist
+RESULT_KEYS_MISSING = "keys_missing"                # PUS lacks the target keys (cross-version)
+RESULT_NO_INSTALL = "no_install"                    # KovaaK install root could not be located
 RESULT_ERROR = "error"
 
-# 硬重启参数。
-_HARD_RESTART_BACKOFF_SECONDS = 120.0   # 重启后 N 秒内不再二次硬重启（防死循环）
-_GAME_EXIT_TIMEOUT_SECONDS = 10.0       # 杀进程后等待游戏完全退出写盘的上限
+# Hard-restart parameters.
+_HARD_RESTART_BACKOFF_SECONDS = 120.0   # no second hard restart within N seconds of a restart (prevents a loop)
+_GAME_EXIT_TIMEOUT_SECONDS = 10.0       # upper bound for waiting until the killed game has fully exited and flushed
 _GAME_EXIT_POLL_SECONDS = 0.5
-# Steam 应用 ID（KovaaK's）；与 backend.config._STEAM_APP_ID 一致，仅供 exe 缺失时
-# 的 steam:// 深链兜底使用。
+# Steam app ID (KovaaK's); matches backend.config._STEAM_APP_ID and is used only for
+# the steam:// deep-link fallback when the exe is missing.
 _STEAM_APP_ID = "824270"
 
-# 最近一次硬重启时刻（time.monotonic），None 表示本进程尚未硬重启过。
+# Time of the most recent hard restart (time.monotonic); None = this process has not hard-restarted yet.
 _restart_state_lock = threading.Lock()
 _last_hard_restart_monotonic: float | None = None
 
@@ -78,7 +89,7 @@ def _pus_path(install_root: Path) -> Path:
 
 
 def _at_target(pus_path: Path) -> tuple[bool, bool, bool]:
-    """返回 (是否已达标, SaveStatistics 键存在, StatsExportLevel 键存在)。"""
+    """Return (at target, SaveStatistics key present, StatsExportLevel key present)."""
     text, _ = injector.read_text(pus_path)
     data = injector.parse_pus(text)
     booleans = data.get("booleanSettings", {})
@@ -91,7 +102,7 @@ def _at_target(pus_path: Path) -> tuple[bool, bool, bool]:
 
 
 def _run_injector(savegames_parent: Path) -> None:
-    """以 aimingcookie 预设注入（捕获 stdout，映射注入器的 SystemExit 语义）。"""
+    """Inject with the aimingcookie preset (stdout captured, the injector's SystemExit semantics mapped)."""
     output = io.StringIO()
     try:
         with contextlib.redirect_stdout(output):
@@ -100,8 +111,9 @@ def _run_injector(savegames_parent: Path) -> None:
                 "--install", str(savegames_parent),
             ])
     except SystemExit as exit_error:
-        # 注入器约定：exit 2 = 游戏运行中拒绝写入（包装层预检后仍可能在窄窗口内
-        # 拉起游戏，这里按同类跳过处理）；其他非零退出视为错误。
+        # Injector convention: exit 2 = write refused because the game is running (the
+        # game can still start in a narrow window after this wrapper's pre-check; it is
+        # treated as the same kind of skip); any other non-zero exit is an error.
         if exit_error.code == 2:
             raise _GameRunningError(output.getvalue()) from exit_error
         raise InjectorError(exit_error.code, output.getvalue()) from exit_error
@@ -114,27 +126,29 @@ def _run_injector(savegames_parent: Path) -> None:
 
 
 # ---------------------------------------------------------------------------
-# 硬重启缝（可注入/可 mock；进程名语义与注入器 find_game_processes 同源）
+# Hard-restart seams (injectable/mockable; process-name semantics shared with the injector's find_game_processes)
 # ---------------------------------------------------------------------------
 
 
 def _find_game_processes() -> list[tuple[int, str]]:
-    """游戏本体进程列表；来源与注入器完全一致（FPSAimTrainer 前缀）。"""
+    """The game's own processes; same source as the injector (FPSAimTrainer prefix)."""
     return injector.find_game_processes()
 
 
 def _kill_game_processes(processes: list[tuple[int, str]]) -> None:
-    """只杀游戏本体进程（按 PID，无 /T 不牵连子进程/其它程序）。
+    """Kill only the game's own processes (by PID; no /T, so child processes and other programs are untouched).
 
-    taskkill 是 Windows 自带命令；失败不抛异常，交由 ``_wait_for_game_exit``
-    复核是否真的退出（仍存活则中止本次写入）。
+    taskkill is the Windows built-in command, launched by its absolute System32 path so
+    that a taskkill.exe planted on PATH or in the working directory is never run in its
+    place. Failures do not raise; ``_wait_for_game_exit`` re-checks that the game
+    really exited (if it is still alive, this write is aborted).
     """
     for pid, name in processes:
         if not isinstance(pid, int) or pid <= 0:
             continue
         try:
             subprocess.run(
-                ["taskkill", "/F", "/PID", str(pid)],
+                [r"C:\Windows\System32\taskkill.exe", "/F", "/PID", str(pid)],
                 capture_output=True,
                 timeout=20,
             )
@@ -143,9 +157,9 @@ def _kill_game_processes(processes: list[tuple[int, str]]) -> None:
 
 
 def _wait_for_game_exit(timeout_seconds: float | None = None) -> bool:
-    """轮询直到游戏进程全部退出；超时返回 False（此时必须放弃写入）。
+    """Poll until every game process has exited; return False on timeout (the write must then be abandoned).
 
-    超时默认在调用时读取模块常量（便于测试按需覆盖）。
+    The timeout defaults to the module constant, read at call time (so tests can override it).
     """
     if timeout_seconds is None:
         timeout_seconds = _GAME_EXIT_TIMEOUT_SECONDS
@@ -159,11 +173,12 @@ def _wait_for_game_exit(timeout_seconds: float | None = None) -> bool:
 
 
 def _launch_kovaak(install_root: Path) -> None:
-    """重新拉起 KovaaK：优先直接启动安装根下的 FPSAimTrainer.exe。
+    """Relaunch KovaaK: prefer starting FPSAimTrainer.exe under the install root directly.
 
-    本机实测安装布局为 ``<install_root>/FPSAimTrainer.exe``（Steam
-    appmanifest_824270 的 installdir）；exe 缺失时才退回 steam:// 深链。
-    os.startfile 是 Windows ShellExecute，非阻塞，不产生 stdout。
+    The install layout measured on this machine is ``<install_root>/FPSAimTrainer.exe``
+    (the installdir of Steam appmanifest_824270); only when the exe is missing does it
+    fall back to the steam:// deep link. os.startfile is Windows ShellExecute: it does
+    not block and produces no stdout.
     """
     exe = Path(install_root) / "FPSAimTrainer.exe"
     try:
@@ -182,7 +197,7 @@ def _hard_restart_allowed(now: float) -> bool:
 
 
 def _note_hard_restart(now: float) -> None:
-    """记录本次硬重启时刻（在动手前记录，杀进程失败也照算一次，避免紧循环）。"""
+    """Record the time of this hard restart (recorded before acting; a failed kill still counts, so there is no tight loop)."""
     global _last_hard_restart_monotonic
     with _restart_state_lock:
         _last_hard_restart_monotonic = now
@@ -211,7 +226,7 @@ def _hard_restart_kovaak(
         )
         return RESULT_RESTART_FAILED
     try:
-        # --install 需要「含 Saved/SaveGames/ 的目录」，即 <install_root>/FPSAimTrainer。
+        # --install needs "the directory that contains Saved/SaveGames/", i.e. <install_root>/FPSAimTrainer.
         _run_injector(pus_path.parents[2])
     except _GameRunningError:
         log.warning(
@@ -271,8 +286,9 @@ def _ensure(install_root: Path | str | None) -> str:
     install = Path(install_root)
     processes = _find_game_processes()
     if processes:
-        # 游戏运行中 + 设置不达标：硬重启（点点拍板：不分时机、不要确认弹窗）。
-        # 退避窗口内只记日志，避免「写不进 → 反复重启」死循环。
+        # Game running + settings not at target: hard restart (Diandian's call: whatever
+        # the timing, no confirmation dialog). Inside the backoff window only log, to
+        # avoid a "cannot write → restart over and over" loop.
         if not _hard_restart_allowed(time.monotonic()):
             log.warning(
                 "KovaaK stats export not enabled and the game is running, but a "
@@ -283,7 +299,7 @@ def _ensure(install_root: Path | str | None) -> str:
             return RESULT_RESTART_BACKOFF
         return _hard_restart_kovaak(install, pus_path, processes)
     try:
-        # --install 需要「含 Saved/SaveGames/ 的目录」，即 <install_root>/FPSAimTrainer。
+        # --install needs "the directory that contains Saved/SaveGames/", i.e. <install_root>/FPSAimTrainer.
         _run_injector(pus_path.parents[2])
     except _GameRunningError:
         log.warning(
@@ -295,19 +311,20 @@ def _ensure(install_root: Path | str | None) -> str:
 
 
 class _GameRunningError(Exception):
-    """注入器在窄窗口内检测到游戏拉起，拒绝写入（SystemExit(2) 的内部映射）。"""
+    """The injector saw the game start within the narrow window and refused to write (internal mapping of SystemExit(2))."""
 
 
 class InjectorError(Exception):
-    """注入器因校验/写盘失败主动退出（SystemExit 非 2/0 的内部映射）。"""
+    """The injector exited on a validation/write failure (internal mapping of a SystemExit other than 2/0)."""
 
 
 def ensure_kovaak_stats_export(install_root: Path | str | None) -> str:
-    """确保 SaveStatistics=true + StatsExportLevel=1(Challenge Completion)。
+    """Ensure SaveStatistics=true + StatsExportLevel=1 (Challenge Completion).
 
-    幂等；绝不抛异常（所有失败折损为结果类别并记日志），供桌面启动流程在线程中
-    调用。``install_root`` 是含 ``FPSAimTrainer/`` 子目录的 KovaaK 安装根
-    （``config.resolve_kovaak_install_dir()`` 的返回值）。
+    Idempotent; never raises (every failure is folded into a result category and
+    logged), so the desktop startup flow can call it in a thread. ``install_root`` is
+    the KovaaK install root containing the ``FPSAimTrainer/`` subdirectory (the return
+    value of ``config.resolve_kovaak_install_dir()``).
     """
     try:
         result = _ensure(install_root)
