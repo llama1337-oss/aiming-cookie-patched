@@ -12,18 +12,36 @@ export const PROVIDER_MODEL_SWITCH_SCHEMA = "coach_provider_model_switch.v1" as 
 
 import type { CoachPresentation } from "./presentation/types.ts";
 
-// Aiming Cookie 官方会员档的模型锁（契约 §0：sub / boost 两令牌都是这一个
-// 模型；1.4.19 起锁 deepseek-v4.1-flash，旧档存量的 deepseek-v4-flash 由
-// provider-store 读取自愈静默迁移）。常量本体放 contracts（最底层共享模块），
-// provider-models 复出——provider-store 的读取自愈需要它们，但 store 不能
-// 反向依赖 resolver 的重图（provider-models 静态引入整个 pinned Pi）。
+// Model lock for Aiming Cookie's official membership tier (contract §0: the sub and
+// boost tokens both map to this one model; since 1.4.19 it is locked to
+// deepseek-v4.1-flash, and legacy profiles still on deepseek-v4-flash are migrated
+// silently by provider-store's self-healing read). The constants live in contracts
+// (the lowest-level shared module) and provider-models re-exports them —
+// provider-store's self-healing read needs them, but the store must not depend back
+// on the resolver's heavy graph (provider-models statically imports all of pinned Pi).
 export const AIMING_COOKIE_RELAY_PROVIDER_ID = "aiming-cookie-relay";
 export const AIMING_COOKIE_RELAY_MODEL_ID = "deepseek-v4.1-flash";
 
-export const FORBIDDEN_TOOL_NAMES = new Set([
-  "bash", "shell", "exec", "read", "write", "edit", "read_file",
+/**
+ * Tool names that must never reach the Coach model: shell/process execution and
+ * file mutation. Text the model reads (fetched pages, web search results, files)
+ * must not be able to run commands or rewrite files on the user's machine.
+ * Read-only tools (read/ls/grep/find) stay allowed: the Coach reads analyses/,
+ * knowledge/ and skills/<name>/SKILL.md through them. Product state changes go
+ * through run_product_command.
+ *
+ * Enforced in turn.ts: the tool list is filtered with isToolForbidden() before it
+ * is handed to the AgentHarness, so a forbidden tool is never registered.
+ */
+export const FORBIDDEN_TOOL_NAMES: ReadonlySet<string> = new Set([
+  "bash", "shell", "exec", "write", "edit",
   "write_file", "apply_patch", "filesystem", "coding-agent", "coding_agent",
 ]);
+
+/** Case-insensitive: "Bash" is the same capability as "bash". */
+export function isToolForbidden(name: string): boolean {
+  return FORBIDDEN_TOOL_NAMES.has(name.toLowerCase());
+}
 
 export type CoachToolBridge = {
   schema_version: "coach_tool_bridge.v1";
@@ -61,8 +79,9 @@ export type CoachRuntimeToolEvent =
       warning_or_error: Record<string, unknown> | null;
     }
   | {
-      /** 模型 read SKILL.md 即视为加载该技能（系统提示词的 available_skills
-       * location 指向该文件）；每个 run 只记首次，供实机评估与前端工作流呈现。 */
+      /** A model `read` of SKILL.md counts as loading that skill (the system prompt's
+       * available_skills location points at that file); only the first load per run
+       * is recorded, for live evaluation and the frontend workflow display. */
       type: "skill";
       skill_name: string;
     };
@@ -196,15 +215,17 @@ export type OAuthCredential = {
 export type ProviderCredential = ApiKeyCredential | OAuthCredential;
 
 /**
- * Profile 级 reasoning effort 旋钮暴露给 UI 的语义档。xhigh/max 是 Pi 内部
- * 档位，不对用户开放；"off" = 显式关闭思考，缺省 = 维持运行时默认（推理
- * 模型回落高档，见 turn.ts defaultThinkingLevel 的 deepseek 回归背景）。
+ * Semantic levels of the profile-level reasoning effort knob exposed to the UI.
+ * xhigh/max are Pi-internal levels and are not offered to users; "off" = thinking
+ * explicitly disabled, absent = keep the runtime default (reasoning models fall back
+ * to a high level; see the deepseek regression background in turn.ts
+ * defaultThinkingLevel).
  */
 export type CoachReasoningEffort = "minimal" | "low" | "medium" | "high" | "off";
 
 export type BuiltinProviderProfile = {
   kind: "builtin";
-  /** 用户命名的显示名；缺省（旧档案）时投影回落 provider_id。 */
+  /** User-chosen display name; when absent (legacy profiles) the projection falls back to provider_id. */
   name?: string;
   provider_id: string;
   model_id: string;
@@ -227,7 +248,7 @@ export type CustomOpenAiCompatibleProfile = {
   /** Limits returned by this Provider's model discovery response. */
   context_window?: number;
   max_tokens?: number;
-  /** 存档的模型发现结果（点点 0912 拍板）：详情页直接显示，获取模型时更新。 */
+  /** Persisted model discovery results (Diandian's call, 0912): shown directly on the details page, refreshed when models are fetched. */
   discovered_models?: CustomProviderModel[];
   /** Custom providers require an api_key credential. */
   credential?: ApiKeyCredential;
@@ -246,7 +267,7 @@ export type CustomAnthropicCompatibleProfile = {
   /** Limits returned by this Provider's model discovery response. */
   context_window?: number;
   max_tokens?: number;
-  /** 存档的模型发现结果（点点 0912 拍板）：详情页直接显示，获取模型时更新。 */
+  /** Persisted model discovery results (Diandian's call, 0912): shown directly on the details page, refreshed when models are fetched. */
   discovered_models?: CustomProviderModel[];
   /** Custom providers require an api_key credential. */
   credential?: ApiKeyCredential;
@@ -268,8 +289,9 @@ export type CoachRuntimeTurnRequest = {
   messages: CoachRuntimeMessage[];
   analysis_summary: string | null;
   system_prompt?: string;
-  /** 结构化分析引用（前端引用菜单选择）：与消息文本里的 analysis:N 同效，
-      但用户界面不再出现机器码（0911 点点）。 */
+  /** Structured analysis references (picked from the frontend reference menu): same
+      effect as analysis:N in the message text, but the user interface no longer shows
+      machine codes (Diandian, 0911). */
   context_refs?: string[];
   model: CoachRuntimeProviderProfile;
   tool_bridge?: CoachToolBridge;
@@ -286,8 +308,9 @@ export type CoachRuntimeError = {
 };
 
 /**
- * pi 每条 assistant 消息自带的 provider usage（审计#20）。字段缺失时为 null，
- * 不用 0 充数——0 是真实计量，null 才是"这个 provider 没报"。
+ * Provider usage that pi attaches to every assistant message (audit #20). Missing
+ * fields are null, never padded with 0 — 0 is a real measurement, null means "this
+ * provider did not report it".
  */
 export type CoachRuntimeUsage = {
   input_tokens: number | null;
@@ -306,7 +329,7 @@ export type CoachRuntimeTurnResponse = {
   reply: string | null;
   partial_reply: string | null;
   error: CoachRuntimeError | null;
-  /** 最终 assistant 消息的 provider 用量；无法取得时为 null。 */
+  /** Provider usage of the final assistant message; null when unavailable. */
   usage: CoachRuntimeUsage | null;
   notes: string[];
   tool_events: CoachRuntimeToolEvent[];
@@ -316,12 +339,13 @@ export type CoachRuntimeTurnResponse = {
    * Non-subject deep reads (`analysis:{id}`): analyses the AI read as history
    * references this turn. Frontend fallback for @time links in summary /
    * comparison conversations where analysis_refs is empty — viewable, but
-   * they are NOT 本次讨论 subjects.
+   * they are NOT "This discussion" subjects.
    */
   deep_read_analysis_refs: string[];
   /**
-   * coach_presentation.v1 展示投影（ARCHITECTURE §5.3）：成功路径的终态
-   * 快照；失败/停止路径由调用方用最后一份流式快照收口。旧调用方忽略。
+   * coach_presentation.v1 display projection (ARCHITECTURE §5.3): the final
+   * snapshot on the success path; on failure/stop paths the caller closes out with
+   * the last streamed snapshot. Legacy callers ignore it.
    */
   presentation?: CoachPresentation | null;
 };
@@ -358,7 +382,7 @@ export type ProviderCatalogModel = {
   provider_id: string;
   base_url: string;
   reasoning: boolean;
-  /** 该模型真实支持的 UI 语义档（pi getSupportedThinkingLevels ∩ 五档白名单）。 */
+  /** UI semantic levels this model actually supports (pi getSupportedThinkingLevels ∩ the five-level allowlist). */
   reasoning_efforts: CoachReasoningEffort[];
   input: string[];
   context_window: number;
@@ -379,9 +403,9 @@ export type CustomProviderModel = {
   model_id: string;
   context_window: number | null;
   max_tokens: number | null;
-  /** 目录元数据投影（1003 修复）：力度菜单显隐依据；未命中目录默认 true（与运行时兜底一致）。 */
+  /** Catalog metadata projection (fix 1003): decides whether the effort menu is shown; defaults to true when the model is not in the catalog (matches the runtime fallback). */
   reasoning?: boolean;
-  /** 该模型真实支持的 UI 语义档；未命中目录默认全五档（运行时 clamp 兜底）。 */
+  /** UI semantic levels this model actually supports; defaults to all five levels when the model is not in the catalog (the runtime clamps as a fallback). */
   reasoning_efforts?: CoachReasoningEffort[];
 };
 

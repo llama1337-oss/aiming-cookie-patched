@@ -1,43 +1,21 @@
 /**
- * File system + shell tools for the Coach agent.
+ * Read-only file system tools for the Coach agent.
  *
- * The heavy lifting (truncation, offset/limit paging, image handling, grep,
- * file-mutation queueing, shell execution) comes from pi coding-agent's
- * canonical tool implementations — we stopped hand-rolling those when we
- * adopted the upstream tools (2026-09-06). This layer only adds Coach product
- * guards: protected product-state files on write, and analysis-read
- * notifications that drive the @time video links.
+ * The heavy lifting (truncation, offset/limit paging, image handling, grep)
+ * comes from pi coding-agent's canonical tool implementations — we stopped
+ * hand-rolling those when we adopted the upstream tools (2026-09-06). This
+ * layer only adds the analysis-read and skill-read notifications that drive
+ * the @time video links and skill tool events. Shell and file-mutation tools
+ * are deliberately absent (FORBIDDEN_TOOL_NAMES in contracts.ts); product
+ * state changes go through run_product_command.
  */
 
 import { AsyncLocalStorage } from "node:async_hooks";
 import { constants } from "node:fs";
 import { access as fsAccess, readFile } from "node:fs/promises";
-import { isAbsolute, relative, resolve as resolvePath, sep } from "node:path";
+import { isAbsolute, resolve as resolvePath } from "node:path";
 
 import { loadPiCodingTools } from "./pi-source.ts";
-
-// ── Coach-managed product state guard ──────────────────────────────────
-//
-// These files are the on-disk state of the native write commands in
-// product-commands-write.ts. Hand-writing them via the raw `write` tool
-// bypasses every contract (plan_id/status/version, phase transitions,
-// override schema) and desyncs the product commands (Bug 4 of the 2026-08-16
-// deep test). The write tool refuses them and points at the product command.
-const PROTECTED_STATE_FILES: ReadonlyMap<string, string> = new Map([
-  ["training/plan.json", "training_plan.*"],
-  ["training/history.jsonl", "training_plan.execution.record / training_plan.retest.record"],
-  ["teaching/session.json", "teaching_session.update"],
-  ["config/scenario-overrides.json", "scenario_memory.set"],
-  ["config/calibration.json", "calibration.save / calibration.delete"],
-  ["config/peripheral.json", "peripheral_profile.update"],
-  ["config/kovaak-connection.json", "kovaak.connection.disconnect"],
-]);
-
-function protectedStateFile(absolutePath: string, cwd: string): { relative: string; command: string } | null {
-  const relativePath = relative(cwd, absolutePath).split(sep).join("/");
-  const command = PROTECTED_STATE_FILES.get(relativePath);
-  return command ? { relative: relativePath, command } : null;
-}
 
 function resolveToCwd(path: string, cwd: string): string {
   return isAbsolute(path) ? path : resolvePath(cwd, path);
@@ -154,12 +132,9 @@ type CoachTool = {
 async function loadTools() {
   return (await loadPiCodingTools()) as unknown as {
     createReadTool: (cwd: string, options?: Record<string, unknown>) => CoachTool;
-    createWriteTool: (cwd: string, options?: Record<string, unknown>) => CoachTool;
     createLsTool: (cwd: string, options?: Record<string, unknown>) => CoachTool;
-    createEditTool: (cwd: string, options?: Record<string, unknown>) => CoachTool;
     createGrepTool: (cwd: string, options?: Record<string, unknown>) => CoachTool;
     createFindTool: (cwd: string, options?: Record<string, unknown>) => CoachTool;
-    createBashTool: (cwd: string, options?: Record<string, unknown>) => CoachTool;
   };
 }
 
@@ -184,31 +159,9 @@ export async function createReadTool(cwd: string) {
   });
 }
 
-/**
- * write: pi 原版（自带同文件写入排队）+ 写前拦截产品状态文件。
- */
-export async function createWriteTool(cwd: string) {
-  const { createWriteTool: create } = await loadTools();
-  const inner = create(cwd);
-  return {
-    ...inner,
-    execute: async (id: string, args: { path: string; content: string }, signal?: AbortSignal) => {
-      const absolutePath = resolveToCwd(args.path, cwd);
-      const protectedFile = protectedStateFile(absolutePath, cwd);
-      if (protectedFile) {
-        throw new Error(
-          `Refusing to write ${protectedFile.relative}: it is product state managed by ${protectedFile.command}. ` +
-          `Use run_product_command with that command instead of the write tool.`,
-        );
-      }
-      return inner.execute(id, args, signal);
-    },
-  };
-}
-
-// ls / edit / grep / find / bash：原版直通，Coach 层无附加逻辑。
-// 各工具的截断/上限/排队语义全部来自 pi coding-agent 原版（如 ls 默认 500
-// 条上限、edit 走同文件变更队列、bash 自带超时与 Windows shell 选择）。
+// ls / grep / find: stock pi tools. Truncation and limit semantics all come from
+// pi coding-agent (for example the ls default 500-entry cap); the Coach layer only
+// adds the ls analysis-read report below.
 
 export async function createLsTool(cwd: string) {
   const { createLsTool: create } = await loadTools();
@@ -230,11 +183,6 @@ export async function createLsTool(cwd: string) {
   };
 }
 
-export async function createEditTool(cwd: string) {
-  const { createEditTool: create } = await loadTools();
-  return create(cwd);
-}
-
 export async function createGrepTool(cwd: string) {
   const { createGrepTool: create } = await loadTools();
   return create(cwd);
@@ -242,10 +190,5 @@ export async function createGrepTool(cwd: string) {
 
 export async function createFindTool(cwd: string) {
   const { createFindTool: create } = await loadTools();
-  return create(cwd);
-}
-
-export async function createBashTool(cwd: string) {
-  const { createBashTool: create } = await loadTools();
   return create(cwd);
 }

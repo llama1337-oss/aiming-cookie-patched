@@ -8,6 +8,7 @@ import {
   COACH_RUNTIME_TURN_SCHEMA_V1,
   failureResponse,
   isRecord,
+  isToolForbidden,
   makeError,
   successResponse,
   type CoachReasoningEffort,
@@ -20,7 +21,7 @@ import {
 } from "./contracts.ts";
 import { skillsExecutionEnv } from "./skills-env.ts";
 import { createProductCommandTool } from "./product-command-tools.ts";
-import { resolveSystemPromptWithEnvFacts } from "./load-system-prompt.ts";
+import { resolveSystemPrompt } from "./load-system-prompt.ts";
 import {
   extractRuntimeSecrets,
   parseProviderProfile,
@@ -32,7 +33,7 @@ import { loadPiAgent, loadPiNodeEnv } from "./pi-source.ts";
 import { getDataRoot } from "./app-data.ts";
 import { wrapModelsWithResilientFetch } from "./net-resilience.ts";
 import { adaptiveThinkingFetch } from "./adaptive-thinking-fallback.ts";
-import { createBashTool, createEditTool, createFindTool, createGrepTool, createLsTool, createReadTool, createWriteTool, explicitAnalysisRefsFromText, runScopedAnalysisReads, runScopedSkillReads } from "./fs-tools.ts";
+import { createFindTool, createGrepTool, createLsTool, createReadTool, explicitAnalysisRefsFromText, runScopedAnalysisReads, runScopedSkillReads } from "./fs-tools.ts";
 import { createWebSearchTools } from "./web-search-native.ts";
 import { extractMessageText } from "./session-repo.ts";
 import { isIntroSession } from "./intro-session.ts";
@@ -912,7 +913,7 @@ export async function runCoachTurn(
           return memorySession;
         })();
 
-    const baseSystemPrompt = await resolveSystemPromptWithEnvFacts(request.system_prompt);
+    const baseSystemPrompt = resolveSystemPrompt(request.system_prompt);
     const systemPrompt = (context: { resources: { skills?: unknown[] } }) =>
       assembleSystemPrompt(
         baseSystemPrompt + introSkillBlock,
@@ -920,19 +921,19 @@ export async function runCoachTurn(
       );
 
     const dataRoot = getDataRoot();
+    // Read-only file tools plus product commands and web search. FORBIDDEN_TOOL_NAMES
+    // (contracts.ts) gates the list before it reaches the AgentHarness, so shell/exec
+    // and file-mutation tools are never offered to the model.
     const tools = [
       await createReadTool(dataRoot),
-      await createWriteTool(dataRoot),
       await createLsTool(dataRoot),
-      await createEditTool(dataRoot),
       await createGrepTool(dataRoot),
       await createFindTool(dataRoot),
-      await createBashTool(dataRoot),
       createProductCommandTool(request.tool_bridge ?? null, {
         ownerId: request.user_id,
       }),
       ...await createWebSearchTools(),
-    ];
+    ].filter((tool) => !isToolForbidden(tool.name));
 
     const harnessModels: PiModels = options.streamFn
       ? Object.assign(Object.create(resolved.models), {
