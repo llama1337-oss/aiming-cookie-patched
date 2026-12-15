@@ -1,8 +1,8 @@
-"""生成 NSIS 安装器位图（header.bmp 150x57 / sidebar.bmp 164x314）。
+"""Generate NSIS installer bitmaps (header.bmp 150x57 / sidebar.bmp 164x314).
 
-NSIS MUI2 要求 BMP：24 位、无压缩，尺寸即上述标准值。
-品牌色取自 DESIGN-cursor.md 深色主题 token。
-用法：python gen-images.py（在 nsis/ 目录下运行）
+NSIS MUI2 requires BMP: 24-bit, uncompressed, at the exact dimensions above.
+Brand colors from DESIGN-cursor.md dark-theme tokens.
+Usage: python gen-images.py (run from the nsis/ directory)
 """
 
 from pathlib import Path
@@ -44,7 +44,7 @@ def make_sidebar() -> None:
     mark = Image.open(ICON).convert("RGBA").resize((92, 92), Image.LANCZOS)
     img.paste(mark, ((164 - 92) // 2, 52), mark)
     centered(d, "Aiming Cookie", 172, font(FONT_BOLD, 15), FG, 164)
-    centered(d, "AI 瞄准教练", 200, font(FONT_ZH, 12), ACCENT, 164)
+    centered(d, "AI Aim Coach", 200, font(FONT_BOLD, 12), ACCENT, 164)
     img.save(HERE / "sidebar.bmp")
 
 
