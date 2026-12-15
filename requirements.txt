@@ -1,8 +1,8 @@
-# 研究期遗留文件：此清单不再是桌面构建的事实源。
-# 桌面打包实际依赖见 webapp/requirements.txt + pandas/numpy/scipy/plotly。
-# opencv-contrib-python（CV 视频分析）已随 CV 退役（2026-10-24，PRD §14）
-# 不再进包，build-windows-runtime.ps1 显式 exclude-module cv2/PIL/pyarrow；
-# 重新安装本清单不会把 CV 带回运行时，但会把大依赖装进环境——勿照单全装。
+# Research-era legacy file: this list is no longer the source of truth for the desktop build.
+# Actual desktop packaging dependencies: see webapp/requirements.txt + pandas/numpy/scipy/plotly.
+# opencv-contrib-python (CV video analysis) retired with the CV pipeline (2026-10-24, PRD §14);
+# no longer bundled; build-windows-runtime.ps1 explicitly excludes cv2/PIL/pyarrow.
+# Re-installing this list will NOT bring CV back into the runtime, but WILL pull large dependencies into the environment — do not install wholesale.
 opencv-contrib-python
 streamlit
 pandas

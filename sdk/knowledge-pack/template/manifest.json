@@ -1,7 +1,7 @@
 {
   "schema_version": "coach_knowledge_pack.v1",
   "pack_id": "com.example.my-kb",
-  "display_name": "我的瞄准知识库（SDK 模板）",
+  "display_name": "My Aiming Knowledge Base (SDK Template)",
   "author": "你的名字",
   "homepage": "https://example.com/my-kb",
   "pack_version": "1.0.0",

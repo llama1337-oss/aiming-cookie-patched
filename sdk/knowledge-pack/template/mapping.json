@@ -4,7 +4,7 @@
     {
       "signal": "sparc low",
       "severity": "fix",
-      "text": "减速段平滑度 SPARC={sparc_med:.1f}：速度轮廓中快速波动偏多。示例阈值，请按你的知识体系调整并注明依据。",
+      "text": "Deceleration-phase smoothness SPARC={sparc_med:.1f}: speed度轮廓中快速波动偏多。示例阈值，请按你的知识体系调整并注明依据。",
       "plain_language_meaning": "减速阶段的速度轮廓含较多快速波动",
       "expected_result": "sparc ↑",
       "claim_level": "experimental",
