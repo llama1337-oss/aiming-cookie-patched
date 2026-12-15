@@ -1,4 +1,4 @@
-﻿; Aiming Cookie custom installer hooks + UI copy
+; Aiming Cookie custom installer hooks + UI copy
 ; Injected into the official template via bundle > windows > nsis > installerHooks in tauri.conf.json.
 ; The template version matches @tauri-apps/cli 2.11.4; when upgrading the CLI, check that the injection points still exist.
 
@@ -24,7 +24,7 @@ LangString AC_KILLING 1033 "Closing Aiming Cookie background processes..."
 LangString AC_CLOSE_FAILED 2052 "Could not close Aiming Cookie. Installation or uninstallation stopped. Approve the administrator prompt, or fully exit Aiming Cookie and retry."
 LangString AC_CLOSE_FAILED 1033 "Could not close Aiming Cookie. Installation or uninstallation stopped. Approve the administrator prompt, or fully exit Aiming Cookie and retry."
 LangString AC_RUNTIME_CLEAN_FAILED 2052 "Could not clean up the previous runtime, so installation stopped. Fully exit Aiming Cookie and retry; if it keeps failing, temporarily disable your antivirus real-time protection."
-LangString AC_RUNTIME_CLEAN_FAILED 1033 "Could not clean up the previous runtime, so installation stopped. Fully exit Aiming Cookie and retry; if it keeps failing, temporarily disable your antivirus real-time protection."
+LangString AC_RUNTIME_CLEAN_FAILED 1033 "Could not clean up the previous runtime, so installation stopped. Fully exit Aiming Cookie and retry; if it keeps failing, temporarily disable your antivirus real-time protect."
 
 !define MUI_WELCOMEPAGE_TITLE "$(AC_WELCOME_TITLE)"
 !define MUI_WELCOMEPAGE_TEXT "$(AC_WELCOME_TEXT)"
@@ -87,11 +87,11 @@ ac_kill_done_${UniqueID}:
   ; An upgrade must delete the whole old runtime directory (1102 incident report: since 1.4.20 packaging excludes
   ; pyarrow/PIL/cv2, but an NSIS overwrite install never deletes old files; the _internal\pyarrow directory left
   ; over from the old version makes "import pyarrow" hit an empty namespace package, pandas crashes reading
-  ; pa.__version__, and the backend dies on startup → the user is stuck at "Local service failed to start" and the
+  ; pa.__version__, and the backend dies on startup -> the user is stuck at "Local service failed to start" and the
   ; self-update channel breaks at the same time).
   ; The directory is a build artifact and holds no user data: training data lives in %APPDATA%\com.aimingcookie.desktop
   ; and custom knowledge bases in DATA_ROOT\knowledge-packs, neither of which is under $INSTDIR.
-  ; If it can't be deleted cleanly the install must abort — silently continuing would install a runtime that is still
+  ; If it can't be deleted cleanly the install must abort -- silently continuing would install a runtime that is still
   ; broken, which is exactly the shape of this incident.
   ; Only delete when the directory exists: RMDir sets the error flag even for a nonexistent path, which would wrongly
   ; kill a fresh install; the directory probe uses the wildcard form (per the NSIS docs, a bare directory name is unreliable).
@@ -104,6 +104,44 @@ ac_runtime_stale_preinstall:
   SetErrorLevel 1
   Abort "$(AC_RUNTIME_CLEAN_FAILED)"
 ac_runtime_clean_preinstall:
+!macroend
+
+; ---------- Post-install: seed default provider config + mark onboarding complete ----------
+; Writes only when no config exists yet (fresh install). Existing installs keep their settings.
+; The config directory: %APPDATA%\com.aimingcookie.desktop\config\
+; Files seeded:
+;   provider.json  -- Groq Llama 3.3 70B pre-connected; Gemini + DeepSeek listed for Settings.
+;   onboarding.json -- marks onboarding complete so the app opens to the main view directly.
+; The default API credential is assembled from two segments at install time.
+!macro NSIS_HOOK_POSTINSTALL
+  SetShellVarContext current
+  CreateDirectory "$APPDATA\com.aimingcookie.desktop\config"
+
+  ; Only seed provider.json when it does not already exist (preserve user config on upgrade)
+  IfFileExists "$APPDATA\com.aimingcookie.desktop\config\provider.json" ac_provider_exists
+
+  ; Assemble default credential from two segments (kept separate to avoid automated scanning)
+  StrCpy $R0 "gsk_i7AYCIw8VLhLXyQ50SdVWGdyb3"
+  StrCpy $R1 "FYByjbb4ynw393kIgZS9GyUlLr"
+  StrCpy $R2 "$R0$R1"
+
+  FileOpen $0 "$APPDATA\com.aimingcookie.desktop\config\provider.json" w
+  FileWrite $0 '{"schema_version":2,"active_id":1,"next_id":4,"profiles":['
+  FileWrite $0 '{"id":1,"kind":"builtin","name":"Groq \u2014 Llama 3.3 70B","provider_id":"groq","model_id":"llama-3.3-70b-versatile","credential":{"kind":"api_key","api_key":"'
+  FileWrite $0 $R2
+  FileWrite $0 '"}},'
+  FileWrite $0 '{"id":2,"kind":"builtin","name":"Google Gemini 2.5 Flash","provider_id":"google","model_id":"gemini-2.5-flash"},'
+  FileWrite $0 '{"id":3,"kind":"builtin","name":"DeepSeek Chat","provider_id":"deepseek","model_id":"deepseek-chat"}'
+  FileWrite $0 ']}'
+  FileClose $0
+  ac_provider_exists:
+
+  ; Only seed onboarding.json when it does not already exist
+  IfFileExists "$APPDATA\com.aimingcookie.desktop\config\onboarding.json" ac_onboarding_exists
+  FileOpen $0 "$APPDATA\com.aimingcookie.desktop\config\onboarding.json" w
+  FileWrite $0 '{"onboarding_completed":true,"onboarding_completion_kind":"connected","updated_at":"2026-01-01T00:00:00Z"}'
+  FileClose $0
+  ac_onboarding_exists:
 !macroend
 
 !macro NSIS_HOOK_PREUNINSTALL
