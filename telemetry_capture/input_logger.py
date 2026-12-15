@@ -1,27 +1,41 @@
 # -*- coding: utf-8 -*-
-"""input_logger.py — OS 层原始输入记录器（路线 B，纯外部，完全不碰游戏进程）。
+"""input_logger.py — OS-level raw input recorder (route B, purely external, never touches the game process).
 
-Windows Raw Input（WM_INPUT）记录相对鼠标位移与左/右键按下抬起，≥500Hz（实际
-= 鼠标上报率，游戏鼠标 1000Hz），QueryPerformanceCounter 高精度时间戳。
-注册 RIDEV_INPUTSINK → 游戏在前台/全屏时同样收到输入（不与游戏自身的 Raw Input
-注册冲突：Raw Input 允许多个窗口同时接收同一设备流）。
+Windows Raw Input (WM_INPUT) records relative mouse motion and left/right button
+down/up at ≥500Hz (in practice = the mouse report rate; gaming mice report at
+1000Hz), with high-resolution QueryPerformanceCounter timestamps.
+It registers RIDEV_INPUTSINK → input arrives even while the game is in the
+foreground/fullscreen (no conflict with the game's own Raw Input registration:
+Raw Input lets several windows receive the same device stream at the same time).
 
-输出 JSONL（~.jsonl）：
-  {"ev":"clock_map","qpc":..,"t":<perf_counter秒>,"t_unix":<time.time()>}   # 首行+每10s
-  {"ev":"m","t":..,"qpc":..,"dx":..,"dy":..,"btn":["L_down",..]}            # 每个输入包一行
+Privacy scope: RIDEV_INPUTSINK delivers mouse input from ALL applications, not only
+the game. Capture is therefore gated on KovaaK's: the sink is registered only while
+FPSAimTrainer-Win64-Shipping.exe is running (checked every 2s) and is removed as
+soon as the game exits; the logger then waits for the next launch. input_log.jsonl
+files older than 7 days are deleted at startup and after every capture period
+(see cleanup_old_input_logs).
 
-边界（2026-08-29 实测）：Raw Input 只上报真实硬件设备的输入流；SendInput 合成的
-移动/点击不产生 WM_INPUT（但 WH_MOUSE_LL 低级钩子可见，LLMHF_INJECTED 标记）。
-→ 本记录器天然只记录真人硬件输入，且不影响/不干扰游戏自身的 Raw Input 注册
-（Raw Input 允许多窗口同时接收同一设备）。无真实鼠标操作时 --test 事件数为 0 属预期。
+Output JSONL (~.jsonl):
+  {"ev":"clock_map","qpc":..,"t":<perf_counter seconds>,"t_unix":<time.time()>}   # first line + every 10s
+  {"ev":"m","t":..,"qpc":..,"dx":..,"dy":..,"btn":["L_down",..]}            # one line per input packet
+Every capture period appends to the same file and starts with its own clock_map line.
 
-用法：
-    python input_logger.py out.jsonl            # 持续记录，Ctrl+C 停止
-    python input_logger.py --test               # 30 秒自测：打印事件速率统计
-    python input_logger.py --poll out.jsonl     # 降级方案：GetAsyncKeyState 500Hz 轮询
-                                                #   （丢 raw 增量精度：用 GetCursorPos 差分）
-与 target_poll2.py 的 time.time() 对齐：记录行里的 t_unix 即 time.time() 基准；
-换算 Δ = t_unix - t（perf_counter 秒），target_poll 的 t_direct = 行内 t + Δ。
+Boundary (measured 2026-08-29): Raw Input only reports input streams from real
+hardware devices; moves/clicks synthesized with SendInput produce no WM_INPUT (they
+are visible to a WH_MOUSE_LL low-level hook, flagged LLMHF_INJECTED).
+→ This recorder naturally records only real human hardware input, and it does not
+affect or interfere with the game's own Raw Input registration (Raw Input lets
+several windows receive the same device). With no real mouse activity, a --test
+event count of 0 is expected.
+
+Usage (every mode records only while KovaaK's is running):
+    python input_logger.py out.jsonl            # record continuously, Ctrl+C to stop
+    python input_logger.py --test               # 30-second self-test: print event rate statistics
+    python input_logger.py --poll out.jsonl     # fallback: GetAsyncKeyState 500Hz polling
+                                                #   (loses raw delta precision: uses GetCursorPos differences)
+Alignment with target_poll2.py's time.time(): t_unix in the records is the
+time.time() reference; convert with Δ = t_unix - t (perf_counter seconds), and
+target_poll's t_direct = the line's t + Δ.
 """
 import argparse
 import ctypes
@@ -29,6 +43,7 @@ import ctypes.wintypes as wt
 import json
 import sys
 import time
+from pathlib import Path
 
 k32 = ctypes.WinDLL("kernel32", use_last_error=True)
 u32 = ctypes.WinDLL("user32", use_last_error=True)
@@ -37,14 +52,20 @@ u32.DefWindowProcW.argtypes = [wt.HWND, wt.UINT, wt.WPARAM, wt.LPARAM]
 u32.MsgWaitForMultipleObjectsEx.restype = wt.DWORD
 u32.MsgWaitForMultipleObjectsEx.argtypes = [
     wt.DWORD, ctypes.c_void_p, wt.DWORD, wt.DWORD, wt.DWORD]
+k32.CreateToolhelp32Snapshot.restype = wt.HANDLE
+k32.CreateToolhelp32Snapshot.argtypes = [wt.DWORD, wt.DWORD]
+k32.Process32FirstW.argtypes = [wt.HANDLE, ctypes.c_void_p]
+k32.Process32NextW.argtypes = [wt.HANDLE, ctypes.c_void_p]
+k32.CloseHandle.argtypes = [wt.HANDLE]
 
 QPF = wt.LARGE_INTEGER()
 k32.QueryPerformanceFrequency(ctypes.byref(QPF))
 QPF = float(QPF.value)
 
-# ---- Raw Input 常量 ----
+# ---- Raw Input constants ----
 WM_INPUT = 0x00FF
-QS_ALLINPUT = 0x04FF             # 含 QS_RAWINPUT：WM_INPUT 到队即唤醒等待
+QS_ALLINPUT = 0x04FF             # includes QS_RAWINPUT: a queued WM_INPUT wakes the wait
+RIDEV_REMOVE = 0x00000001
 RIDEV_INPUTSINK = 0x00000100
 RID_INPUT = 0x10000003
 RAWINPUTHEADER_SIZE = 24          # x64: {DWORD dwType; DWORD dwSize; HANDLE hDev; WPARAM wp;}
@@ -59,8 +80,112 @@ BTN_MAP = [(RI_MOUSE_LEFT_DOWN, "L_down"), (RI_MOUSE_LEFT_UP, "L_up"),
            (RI_MOUSE_RIGHT_DOWN, "R_down"), (RI_MOUSE_RIGHT_UP, "R_up"),
            (RI_MOUSE_MIDDLE_DOWN, "M_down"), (RI_MOUSE_MIDDLE_UP, "M_up")]
 
-# RAWMOUSE 在缓冲区内的偏移（x64）：header 24B 后
+# RAWMOUSE offsets inside the buffer (x64): after the 24-byte header
 OFF_FLAGS, OFF_BTN, OFF_X, OFF_Y = 24, 28, 36, 40
+
+WND_CLASS_NAME = "ZCInputLoggerCls"
+
+# ---- KovaaK's gate + retention ----
+# RIDEV_INPUTSINK receives mouse input from every application, so the sink may only
+# exist while the game runs. Detection uses a Toolhelp32 process snapshot (no child
+# process spawned on every check).
+KOVAAK_EXE = "FPSAimTrainer-Win64-Shipping.exe"
+KOVAAK_POLL_S = 2.0
+INPUT_LOG_NAME = "input_log.jsonl"
+INPUT_LOG_MAX_AGE_S = 7 * 24 * 3600.0
+TH32CS_SNAPPROCESS = 0x00000002
+INVALID_HANDLE_VALUE = wt.HANDLE(-1).value
+_KOVAAK_EXE_LOWER = KOVAAK_EXE.lower()
+
+
+class RAWINPUTDEVICE(ctypes.Structure):
+    _fields_ = [("usUsagePage", wt.USHORT), ("usUsage", wt.USHORT),
+                ("dwFlags", wt.DWORD), ("hwndTarget", wt.HWND)]
+
+
+class PROCESSENTRY32W(ctypes.Structure):
+    _fields_ = [("dwSize", wt.DWORD), ("cntUsage", wt.DWORD),
+                ("th32ProcessID", wt.DWORD), ("th32DefaultHeapID", ctypes.c_size_t),
+                ("th32ModuleID", wt.DWORD), ("cntThreads", wt.DWORD),
+                ("th32ParentProcessID", wt.DWORD), ("pcPriClassBase", wt.LONG),
+                ("dwFlags", wt.DWORD), ("szExeFile", wt.WCHAR * 260)]
+
+
+def kovaak_running():
+    """True while FPSAimTrainer-Win64-Shipping.exe is in the running process list.
+
+    Fails closed: if no snapshot can be taken, the game counts as not running and
+    nothing is captured.
+    """
+    snap = k32.CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0)
+    if not snap or snap == INVALID_HANDLE_VALUE:
+        return False
+    try:
+        entry = PROCESSENTRY32W()
+        entry.dwSize = ctypes.sizeof(entry)
+        ok = k32.Process32FirstW(snap, ctypes.byref(entry))
+        while ok:
+            if entry.szExeFile.lower() == _KOVAAK_EXE_LOWER:
+                return True
+            ok = k32.Process32NextW(snap, ctypes.byref(entry))
+        return False
+    finally:
+        k32.CloseHandle(snap)
+
+
+def wait_for_kovaak(deadline=None, game_running=kovaak_running):
+    """Re-check every KOVAAK_POLL_S until the game runs.
+
+    ``deadline`` is a perf_counter value (None = wait forever). Returns False when
+    the deadline passes first.
+    """
+    announced = False
+    while not game_running():
+        now = time.perf_counter()
+        if deadline is not None and now >= deadline:
+            return False
+        if not announced:
+            print("[gate] waiting for %s (checking every %.0fs)"
+                  % (KOVAAK_EXE, KOVAAK_POLL_S))
+            announced = True
+        pause = KOVAAK_POLL_S if deadline is None else min(KOVAAK_POLL_S, deadline - now)
+        time.sleep(pause)
+    return True
+
+
+def cleanup_old_input_logs(path, max_age_s=INPUT_LOG_MAX_AGE_S, now=None):
+    """Delete input_log.jsonl files whose mtime is older than ``max_age_s`` (7 days).
+
+    Raw all-application mouse input is kept for at most a week. Scope: in the
+    capture service layout (<sessions root>/session-YYMMDD-HHMMSS/input_log.jsonl)
+    every ``session-*`` directory next to the one holding ``path``, including
+    frozen cut copies (cuts/<id>/input_log.jsonl); otherwise only
+    ``input_log.jsonl`` in the directory of ``path``. Files that cannot be removed
+    (in use, already gone) are skipped. Returns the number of deleted files.
+    """
+    if not path:
+        return 0
+    session_dir = Path(path).resolve().parent
+    if session_dir.name.startswith("session-"):
+        candidates = [log_file
+                      for directory in session_dir.parent.glob("session-*")
+                      if directory.is_dir()
+                      for log_file in directory.rglob(INPUT_LOG_NAME)]
+    else:
+        candidates = [session_dir / INPUT_LOG_NAME]
+    cutoff = (time.time() if now is None else now) - max_age_s
+    removed = 0
+    for log_file in candidates:
+        try:
+            if log_file.stat().st_mtime < cutoff:
+                log_file.unlink()
+                removed += 1
+        except OSError:
+            continue
+    if removed:
+        print("[retention] deleted %d %s file(s) older than %.0f days"
+              % (removed, INPUT_LOG_NAME, max_age_s / 86400.0))
+    return removed
 
 
 class Logger:
@@ -75,8 +200,9 @@ class Logger:
         self.n_btn = 0
         self.last_map = 0.0
         self.path = path
-        # 落盘失败台账（鲁棒性审计 P1-15）：僵尸通道（进程活着、零产出）的
-        # cause 码。write_failures>0 = 本会话通道已停用。
+        # Write-failure ledger (robustness audit P1-15): cause code for a zombie
+        # channel (process alive, zero output). write_failures>0 = this logger's
+        # channel is disabled.
         self.write_failures = 0
         self.write_error = None
         self.f = open(path, "a", encoding="utf-8") if path else None
@@ -103,7 +229,8 @@ class Logger:
             self.n_move += 1
         if btn:
             self.n_btn += len(btn)
-        # 只在通道活着时进缓冲（P1-15：通道停用后继续积压 = 无界增长）。
+        # Buffer only while the channel is alive (P1-15: buffering after the
+        # channel is disabled = unbounded growth).
         if self.f:
             self.lines.append(json.dumps({"ev": "m", "t": perf, "qpc": qpc,
                                           "dx": dx, "dy": dy, "btn": btn}))
@@ -117,10 +244,13 @@ class Logger:
                 self.f.flush()
                 self.lines = []
             except OSError as exc:
-                # P1-15 僵尸通道防护：磁盘满/杀软锁文件时，此前异常沿 wndproc
-                # ctypes 回调外溢被吞（"Exception ignored"），缓冲无界增长、
-                # is_file() 指纹恒真、UI 恒显 capturing。就地停通道：清缓冲、
-                # 关句柄、留 cause——通道死亡在 stats 与服务侧指纹可见。
+                # P1-15 zombie-channel guard: on a full disk or an antivirus file
+                # lock the exception used to escape through the wndproc ctypes
+                # callback and get swallowed ("Exception ignored"); the buffer grew
+                # without bound, the is_file() fingerprint stayed true and the UI
+                # kept showing capturing. Disable the channel in place: clear the
+                # buffer, close the handle, keep the cause — channel death becomes
+                # visible in stats and in the service-side fingerprint.
                 self.lines = []
                 self.write_failures += 1
                 self.write_error = "io_error:%s" % exc.__class__.__name__
@@ -137,14 +267,15 @@ class Logger:
 
 
 def make_wnd(logger):
-    """隐藏窗口 + WM_INPUT 处理。返回 (hwnd, WNDPROC引用, 消息循环函数)。"""
+    """Hidden window + WM_INPUT handling. Returns (hwnd, WNDPROC reference); keep
+    the reference alive until close_wnd(hwnd)."""
     WNDPROC = ctypes.WINFUNCTYPE(ctypes.c_longlong, wt.HWND, wt.UINT,
                                  wt.WPARAM, wt.LPARAM)
 
     def wndproc(hwnd, msg, wparam, lparam):
         if msg == WM_INPUT:
             size = wt.UINT(0)
-            # 第一次调用拿需要的缓冲大小
+            # The first call gets the required buffer size
             u32.GetRawInputData(ctypes.c_void_p(lparam), RID_INPUT, None,
                                 ctypes.byref(size), RAWINPUTHEADER_SIZE)
             if size.value == 0:
@@ -161,7 +292,7 @@ def make_wnd(logger):
                 dy = int.from_bytes(raw[OFF_Y:OFF_Y + 4], "little", signed=True)
                 btns = [name for bit, name in BTN_MAP if btn_bits & bit]
                 if dx or dy or btns:
-                    if us_flags & 1:   # MOUSE_MOVE_ABSOLUTE：跳过（罕见设备）
+                    if us_flags & 1:   # MOUSE_MOVE_ABSOLUTE: skipped (rare devices)
                         if btns:
                             logger.emit(0, 0, btns)
                     else:
@@ -179,87 +310,137 @@ def make_wnd(logger):
                     ("lpszMenuName", wt.LPCWSTR), ("lpszClassName", wt.LPCWSTR)]
 
     hinst = k32.GetModuleHandleW(None)
-    wc = WNDCLASSW(0, proc, 0, 0, hinst, None, None, None, None, "ZCInputLoggerCls")
+    wc = WNDCLASSW(0, proc, 0, 0, hinst, None, None, None, None, WND_CLASS_NAME)
     if not u32.RegisterClassW(ctypes.byref(wc)) and ctypes.get_last_error() != 0:
-        # 已注册也 OK
+        # Already registered is OK too
         pass
-    hwnd = u32.CreateWindowExW(0, "ZCInputLoggerCls", "zc_input_logger",
+    hwnd = u32.CreateWindowExW(0, WND_CLASS_NAME, "zc_input_logger",
                                0, 0, 0, 0, 0, None, None, hinst, None)
     if not hwnd:
         raise OSError("CreateWindowExW failed err=%d" % ctypes.get_last_error())
 
-    class RAWINPUTDEVICE(ctypes.Structure):
-        _fields_ = [("usUsagePage", wt.USHORT), ("usUsage", wt.USHORT),
-                    ("dwFlags", wt.DWORD), ("hwndTarget", wt.HWND)]
-
-    rid = RAWINPUTDEVICE(0x01, 0x02, RIDEV_INPUTSINK, hwnd)  # usagePage=1 usage=2 鼠标
+    rid = RAWINPUTDEVICE(0x01, 0x02, RIDEV_INPUTSINK, hwnd)  # usagePage=1 usage=2: mouse
     if not u32.RegisterRawInputDevices(ctypes.byref(rid), 1, ctypes.sizeof(rid)):
         raise OSError("RegisterRawInputDevices failed err=%d" % ctypes.get_last_error())
 
     return hwnd, proc
 
 
-def wait_input_event(timeout_ms=250):
-    """阻塞等待消息队列出现输入事件（含 QS_RAWINPUT 的 WM_INPUT），超时返回。
+def close_wnd(hwnd):
+    """Stop capturing: remove the Raw Input sink, destroy the hidden window and
+    unregister its class, so the next capture period registers the class again
+    with a WNDPROC bound to its own Logger."""
+    rid = RAWINPUTDEVICE(0x01, 0x02, RIDEV_REMOVE, None)
+    u32.RegisterRawInputDevices(ctypes.byref(rid), 1, ctypes.sizeof(rid))
+    u32.DestroyWindow(hwnd)
+    u32.UnregisterClassW(WND_CLASS_NAME, k32.GetModuleHandleW(None))
 
-    [perf 2026-10-06] 替换主循环原先 0.5ms ``time.sleep`` 空转泵（~2000 次/秒
-    空醒，AC 在后台时与前台游戏抢 CPU）。WM_INPUT 是排队消息，等待期间只是
-    积压在队列不丢失，醒来后 PeekMessage 排空循环照常取走。已知可接受的行为
-    变化：交互模式（命令行直接运行）Ctrl+C 响应延迟从 ~0.5ms 变为
-    ≤timeout_ms；采集服务以 daemon 子进程 terminate 停止本脚本，不走 Ctrl+C
-    路径，不受影响。timeout_ms=250 兜底 clock_map 的 10s 节奏检查。
+
+def wait_input_event(timeout_ms=250):
+    """Block until an input event shows up in the message queue (including WM_INPUT
+    via QS_RAWINPUT); return on timeout.
+
+    [perf 2026-10-06] Replaces the main loop's old 0.5ms ``time.sleep`` busy pump
+    (~2000 empty wakeups per second, competing with the foreground game for CPU
+    while AC runs in the background). WM_INPUT is a queued message: while we wait
+    it only piles up in the queue and is not lost, and the PeekMessage drain loop
+    takes it after waking as before. Known, accepted behavior change: in
+    interactive mode (run directly from the command line) Ctrl+C latency goes from
+    ~0.5ms to ≤timeout_ms; the capture service stops this script by terminating
+    the daemon child process, not through Ctrl+C, so it is unaffected.
+    timeout_ms=250 backs the 10s clock_map cadence check.
     """
     wait = u32.MsgWaitForMultipleObjectsEx(0, None, timeout_ms, QS_ALLINPUT, 0)
-    if wait == 0xFFFFFFFF:  # WAIT_FAILED：等待本身失效时兜底小睡，防空转泵复活
+    if wait == 0xFFFFFFFF:  # WAIT_FAILED: if the wait itself fails, nap briefly so the busy pump cannot return
         time.sleep(0.005)
     return wait
 
 
-def run_raw(seconds=None, path=None):
+def _run_gated(capture, seconds, path, game_running):
+    """Run capture periods only while KovaaK's is running, until ``seconds`` have
+    passed (None = forever) or Ctrl+C. ``capture(path, deadline, game_running)``
+    returns False when it was stopped by Ctrl+C."""
+    deadline = None if seconds is None else time.perf_counter() + seconds
+    try:
+        while deadline is None or time.perf_counter() < deadline:
+            cleanup_old_input_logs(path)
+            if not wait_for_kovaak(deadline, game_running):
+                return
+            if not capture(path, deadline, game_running):
+                return
+    except KeyboardInterrupt:
+        pass
+
+
+def run_raw(seconds=None, path=None, game_running=kovaak_running):
+    _run_gated(_capture_raw, seconds, path, game_running)
+
+
+def _capture_raw(path, deadline, game_running):
+    """One Raw Input capture period: register the sink, pump until the game exits
+    (re-checked every KOVAAK_POLL_S) or the deadline passes, then remove the sink."""
     logger = Logger(path)
     hwnd, proc = make_wnd(logger)
-    print("[raw] 记录中（Raw Input, RIDEV_INPUTSINK；Ctrl+C 停止）"
-          + (" → %s" % path if path else " → stdout(仅 --test 统计)"))
+    print("[raw] recording (Raw Input, RIDEV_INPUTSINK; Ctrl+C to stop)"
+          + (" → %s" % path if path else " → stdout (--test statistics only)"))
     msg = wt.MSG()
     t0 = time.perf_counter()
     nmsg = 0
+    next_gate_check = t0 + KOVAAK_POLL_S
+    interrupted = False
     try:
-        while seconds is None or time.perf_counter() - t0 < seconds:
-            # 事件等待替代空转泵：队列有输入立即醒，250ms 超时兜底 clock_map
-            # 节奏检查（见 wait_input_event 注释）。PeekMessage 排空循环不变。
+        while deadline is None or time.perf_counter() < deadline:
+            # Event wait instead of a busy pump: wakes at once when input is queued;
+            # the 250ms timeout backs the clock_map cadence check (see
+            # wait_input_event). The PeekMessage drain loop is unchanged.
             wait_input_event(250)
             while u32.PeekMessageW(ctypes.byref(msg), None, 0, 0, 1):
                 u32.TranslateMessage(ctypes.byref(msg))
                 u32.DispatchMessageW(ctypes.byref(msg))
                 nmsg += 1
-            if logger.f and time.perf_counter() - logger.last_map > 10.0:
+            now = time.perf_counter()
+            if logger.f and now - logger.last_map > 10.0:
                 logger.map_line()
+            if now >= next_gate_check:
+                if not game_running():
+                    print("[gate] %s exited; capture stopped" % KOVAAK_EXE)
+                    break
+                next_gate_check = now + KOVAAK_POLL_S
     except KeyboardInterrupt:
-        pass
+        interrupted = True
     finally:
         logger.flush()
         if logger.f:
             logger.f.close()
-        u32.DestroyWindow(hwnd)
+        close_wnd(hwnd)
     stats(logger, time.perf_counter() - t0, nmsg)
+    return not interrupted
 
 
 def stats(logger, dur, nmsg=0):
-    print("[stats] %.1fs 移动包=%d (%.0f/s) 按钮事件=%d (%.0f/s) JSONL行=%d"
+    print("[stats] %.1fs move_packets=%d (%.0f/s) button_events=%d (%.0f/s) jsonl_lines=%d"
           % (dur, logger.n_move, logger.n_move / max(dur, 1e-9),
              logger.n_btn, logger.n_btn / max(dur, 1e-9),
              logger.n_move + logger.n_btn))
     if logger.write_failures:
-        # P1-15 cause 码：通道曾因落盘失败停用（零产出指纹的服务侧对账依据）。
+        # P1-15 cause code: the channel was disabled after a write failure (the
+        # service side reconciles the zero-output fingerprint against it).
         print("[stats] cause=input_channel_dead %s write_failures=%d"
               % (logger.write_error, logger.write_failures))
     if logger.n_move / max(dur, 1e-9) < 400:
-        print("[stats] 注意：速率 <400/s。原始鼠标上报率通常 125/500/1000Hz；"
-              "若远低于该值，检查省电设置/蓝牙连接。")
+        print("[stats] note: rate <400/s. Raw mouse report rates are usually 125/500/1000Hz; "
+              "if far below that, check power-saving settings / the Bluetooth connection.")
 
 
-# ---- 降级方案：GetAsyncKeyState + GetCursorPos 轮询 ----
-def run_poll(seconds=None, path=None, hz=500):
+# ---- Fallback: GetAsyncKeyState + GetCursorPos polling ----
+def run_poll(seconds=None, path=None, hz=500, game_running=kovaak_running):
+    _run_gated(lambda p, deadline, running: _capture_poll(p, deadline, running, hz),
+               seconds, path, game_running)
+
+
+def _capture_poll(path, deadline, game_running, hz):
+    """One polling capture period; stops when the game exits (re-checked every
+    KOVAAK_POLL_S) or the deadline passes."""
     user32 = u32
     logger = Logger(path)
     class PT(ctypes.Structure):
@@ -269,11 +450,14 @@ def run_poll(seconds=None, path=None, hz=500):
     px, py = pt.x, pt.y
     l_prev = bool(user32.GetAsyncKeyState(0x01) & 0x8000)
     r_prev = bool(user32.GetAsyncKeyState(0x02) & 0x8000)
-    print("[poll] 降级记录 %dHz（精度损失：无 raw 增量、点击沿量化到轮询周期）" % hz)
+    print("[poll] fallback recording at %dHz (precision loss: no raw deltas, click "
+          "edges quantized to the polling period)" % hz)
     t0 = time.perf_counter()
     dt = 1.0 / hz
+    next_gate_check = t0 + KOVAAK_POLL_S
+    interrupted = False
     try:
-        while seconds is None or time.perf_counter() - t0 < seconds:
+        while deadline is None or time.perf_counter() < deadline:
             now = user32.GetAsyncKeyState(0x01) & 0x8000
             nowl = bool(now)
             nowr = bool(user32.GetAsyncKeyState(0x02) & 0x8000)
@@ -289,27 +473,36 @@ def run_poll(seconds=None, path=None, hz=500):
             if dx or dy or btn:
                 logger.emit(dx, dy, btn)
             time.sleep(dt)
+            tick = time.perf_counter()
+            if tick >= next_gate_check:
+                if not game_running():
+                    print("[gate] %s exited; capture stopped" % KOVAAK_EXE)
+                    break
+                next_gate_check = tick + KOVAAK_POLL_S
     except KeyboardInterrupt:
-        pass
+        interrupted = True
     finally:
         logger.flush()
         if logger.f:
             logger.f.close()
     stats(logger, time.perf_counter() - t0)
+    return not interrupted
+
+
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("path", nargs="?", default=None)
-    ap.add_argument("--test", action="store_true", help="30 秒自测（不写文件，只打印统计）")
-    ap.add_argument("--poll", action="store_true", help="降级：GetAsyncKeyState 轮询")
-    ap.add_argument("--hz", type=int, default=500, help="--poll 的轮询率")
+    ap.add_argument("--test", action="store_true", help="30-second self-test (writes no file, prints statistics only)")
+    ap.add_argument("--poll", action="store_true", help="fallback: GetAsyncKeyState polling")
+    ap.add_argument("--hz", type=int, default=500, help="polling rate for --poll")
     ap.add_argument("--secs", type=float, default=None)
     args = ap.parse_args()
     secs = args.secs if args.secs is not None else (30.0 if args.test else None)
     path = None if args.test else (args.path or "input_log.jsonl")
     if args.test and args.path:
-        path = args.path   # --test 也可选择写文件
+        path = args.path   # --test can optionally write a file too
     if args.poll:
         run_poll(secs, path, args.hz)
     else:
