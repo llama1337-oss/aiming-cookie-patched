@@ -1,7 +1,8 @@
 //! Custom data storage location (custom root).
 //!
 //! The Rust shell is the sole authority on the data root: the default root comes from Tauri
-//! `app_data_dir()`. Users can move the data root to any drive in Settings; the pointer file
+//! `app_data_dir()`. Users can move the data root in Settings (only between locations inside the
+//! user's `%LOCALAPPDATA%`/`%APPDATA%`, see the security note below); the pointer file
 //! `storage-location.json` **must stay in the default root** (it points elsewhere, so it cannot
 //! itself be moved). Its content looks like:
 //!
@@ -41,6 +42,14 @@
 //! are **copied** over (no verification, source not deleted) to preserve historical log continuity
 //! for the diagnostics bundle; logs have a rotation cap (MB-scale), so leaving them in place has
 //! negligible disk impact.
+//!
+//! Security: the app runs elevated (`requireAdministrator`), but the pointer and the migration
+//! record live in the user-writable default root, and a migration copies every entry of the
+//! source and then deletes it. Without a check, any process of the user could rewrite the record
+//! and make the elevated app copy and delete protected directories. A move is therefore only
+//! planned (`set_location`) or performed (`start_pending_migration`) when both roots resolve
+//! strictly inside `%LOCALAPPDATA%` or `%APPDATA%` (`migration_root_allowed`); a record naming
+//! anything else is marked failed (`untrusted_root`), the error is logged and nothing is touched.
 
 use std::fs;
 use std::io;
@@ -105,6 +114,9 @@ pub const MIGRATION_PHASE_RUNNING: &str = "running";
 pub const MIGRATION_PHASE_DONE: &str = "done";
 pub const MIGRATION_PHASE_PARTIAL: &str = "partial";
 pub const MIGRATION_PHASE_FAILED: &str = "failed";
+/// Error prefix recorded when a migration record names a root outside the allowed locations (see
+/// `migration_root_allowed`).
+const MIGRATION_ERROR_UNTRUSTED_ROOT: &str = "untrusted_root";
 
 // ── Pointer ────────────────────────────────────────────────────────────────────
 
@@ -303,6 +315,70 @@ fn is_ancestor(ancestor: &Path, path: &Path) -> bool {
     let ancestor = normalize(ancestor);
     let path = normalize(path);
     ancestor.len() < path.len() && path[..ancestor.len()] == ancestor[..]
+}
+
+/// Security gate for migration roots (see the module header): a root is accepted only if it
+/// resolves to a location strictly inside the user's `%LOCALAPPDATA%` or `%APPDATA%`.
+#[cfg(windows)]
+fn migration_root_allowed(root: &Path) -> bool {
+    let bases: Vec<PathBuf> = ["LOCALAPPDATA", "APPDATA"]
+        .into_iter()
+        .filter_map(std::env::var_os)
+        .map(PathBuf::from)
+        .collect();
+    root_inside_any(root, &bases)
+}
+
+/// Non-Windows builds do not run elevated, so there is no privilege boundary to defend.
+#[cfg(not(windows))]
+fn migration_root_allowed(_root: &Path) -> bool {
+    true
+}
+
+/// Whether `root` resolves strictly inside one of `bases` (both sides resolved with
+/// [`resolve_for_containment`]; components compared case-insensitively, like Windows paths).
+#[cfg(windows)]
+fn root_inside_any(root: &Path, bases: &[PathBuf]) -> bool {
+    let Some(root) = resolve_for_containment(root) else {
+        return false;
+    };
+    let lowered = |path: &Path| -> Vec<String> {
+        path.components()
+            .map(|part| part.as_os_str().to_string_lossy().to_lowercase())
+            .collect()
+    };
+    let root = lowered(&root);
+    bases
+        .iter()
+        .filter_map(|base| resolve_for_containment(base))
+        .map(|base| lowered(&base))
+        .any(|base| base.len() < root.len() && root[..base.len()] == base[..])
+}
+
+/// Absolute, `.`/`..`-free form of `path` for containment checks: the deepest existing ancestor
+/// is canonicalized, which follows junctions and symlinks (a link inside AppData cannot point the
+/// migration somewhere else), and the not-yet-existing remainder is appended. Relative paths and
+/// paths with `.`/`..` components yield `None`.
+#[cfg(windows)]
+fn resolve_for_containment(path: &Path) -> Option<PathBuf> {
+    use std::path::Component;
+    if !path.is_absolute()
+        || path
+            .components()
+            .any(|part| matches!(part, Component::CurDir | Component::ParentDir))
+    {
+        return None;
+    }
+    let mut existing = path;
+    let mut remainder = Vec::new();
+    loop {
+        if let Ok(mut resolved) = fs::canonicalize(existing) {
+            resolved.extend(remainder.iter().rev());
+            return Some(resolved);
+        }
+        remainder.push(existing.file_name()?);
+        existing = existing.parent()?;
+    }
 }
 
 fn now_iso_like() -> String {
@@ -1153,6 +1229,25 @@ impl StorageLocationState {
         }
         let source_root = PathBuf::from(&state.source_root);
         let target_root = PathBuf::from(&state.target_root);
+        if let Some(untrusted) = [&source_root, &target_root]
+            .into_iter()
+            .find(|root| !migration_root_allowed(root))
+        {
+            // The record is user-writable but the move runs elevated: never act on a root
+            // outside %LOCALAPPDATA%/%APPDATA% (see migration_root_allowed). Nothing is touched.
+            state.phase = MIGRATION_PHASE_FAILED.to_string();
+            state.error = Some(format!(
+                "{MIGRATION_ERROR_UNTRUSTED_ROOT}: {}",
+                untrusted.display()
+            ));
+            state.updated_at = now_iso_like();
+            let _ = write_migration_state(&self.default_root, &state);
+            crate::diag_log::write_line(&format!(
+                "storage-migration: error: record names {} outside %LOCALAPPDATA%/%APPDATA%; migration aborted",
+                untrusted.display()
+            ));
+            return;
+        }
         if !source_root.is_dir() {
             // Source dir missing (external drive not plugged in, etc.): record failed, keep source,
             // wait for next launch.
@@ -1246,6 +1341,15 @@ impl StorageLocationState {
         };
         // Precheck free space on the target drive: reject outright if insufficient (no pointer write).
         if !same_path(&resolved_effective, &self.effective_root) {
+            // start_pending_migration refuses roots outside %LOCALAPPDATA%/%APPDATA%, so never plan
+            // such a move: the pointer would switch while the data never arrives.
+            if !migration_root_allowed(&self.effective_root)
+                || !migration_root_allowed(&resolved_effective)
+            {
+                return Err(StorageLocationError::code(
+                    "storage_location.outside_app_data",
+                ));
+            }
             if let Err((required, available)) =
                 precheck_free_space(&self.effective_root, &resolved_effective)
             {
@@ -1328,6 +1432,40 @@ mod tests {
             }
         };
         fs::write(root.join(STORAGE_LOCATION_FILE_NAME), payload).expect("write pointer");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn migration_roots_must_resolve_strictly_inside_an_allowed_base() {
+        let root = scratch("containment");
+        let base = root.join("AppData").join("Local");
+        fs::create_dir_all(base.join("existing")).expect("mkdir");
+        let bases = [base.clone()];
+        // Inside the base, whether or not the directory exists yet; case does not matter.
+        assert!(root_inside_any(&base.join("existing"), &bases));
+        assert!(root_inside_any(&base.join("not-yet").join("deeper"), &bases));
+        let upper = base.join("existing").to_string_lossy().to_uppercase();
+        assert!(root_inside_any(Path::new(&upper), &bases));
+        // The base itself, a sibling sharing the name prefix, `..` escapes and relative paths
+        // are refused.
+        assert!(!root_inside_any(&base, &bases));
+        assert!(!root_inside_any(&root.join("AppData").join("LocalEvil"), &bases));
+        assert!(!root_inside_any(&base.join("..").join("..").join("elsewhere"), &bases));
+        assert!(!root_inside_any(Path::new(r"relative\dir"), &bases));
+        // A junction inside the base that points elsewhere is resolved and refused.
+        let outside = root.join("outside");
+        fs::create_dir_all(&outside).expect("mkdir");
+        let link = base.join("link-out");
+        let status = std::process::Command::new("cmd")
+            .args(["/C", "mklink", "/J"])
+            .arg(&link)
+            .arg(&outside)
+            .status()
+            .expect("mklink");
+        assert!(status.success());
+        assert!(!root_inside_any(&link, &bases));
+        assert!(!root_inside_any(&link.join("child"), &bases));
+        let _ = fs::remove_dir_all(&root);
     }
 
     #[test]
