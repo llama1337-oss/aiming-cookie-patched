@@ -1,36 +1,36 @@
 # Coach Streaming, Latency, And DeepSeek Web Search v1 Implementation Plan
 
-> **Status: active for Task 1 only.** 点点于 2026-08-05 明确批准先修流式输出
-> 和测速。Task 2 与 Task 3 仍未授权，不得施工。
+> **Status: active for Task 1 only.** Diandian explicitly approved on 2026-08-05 to first fix streaming output
+> and latency measurement. Task 2 and Task 3 remain unauthorized and must not be implemented.
 
-**Goal:** 让普通 Coach 回答在安全文本生成后尽快可见，能用无敏感信息的分段
-时序区分本地与 Provider 耗时，并为显式触发的 DeepSeek 在线检索建立可审查边界。
+**Goal:** Make ordinary Coach answers visible as soon as possible after safe text is generated, use segmented timing free of sensitive information
+to distinguish local from Provider time, and establish a reviewable boundary for explicitly triggered DeepSeek online search.
 
-**Current evidence:** 真实 Coach 回合总耗时为 6-34 秒，现有 Provider 连接测试约
-1.3-1.8 秒；但当前没有 Provider TTFT、模型轮次、工具轮次或 repair 耗时，不能把
-完整回合耗时归因于 Provider。Pi 已产生文本增量，sidecar 和 Python 仍等待整轮 JSON，
-`partial_text` 也只在终态写入。DeepSeek `/responses` 与强制 `web_search` 已真实返回
-成功；后者本次 TTFT 约 18 秒、总耗时约 22 秒，且未返回可依赖的结构化 citations。
+**Current evidence:** Real Coach turns take 6-34 seconds in total, and the existing Provider connection test takes about
+1.3-1.8 seconds; but there is currently no Provider TTFT, model round, tool round or repair timing, so the
+full turn duration cannot be attributed to the Provider. Pi already produces text deltas, but the sidecar and Python still wait for the whole-turn JSON,
+and `partial_text` is only written at the terminal state. DeepSeek `/responses` and forced `web_search` have both actually returned
+success; the latter had a TTFT of about 18 seconds and a total duration of about 22 seconds this time, and returned no reliable structured citations.
 
 ## Frozen decisions
 
-- 第一阶段使用 sidecar -> Python 的 NDJSON 响应流；前端继续复用现有 400/700 ms
-  Run polling 与 `partial_text` 展示，不新增 SSE endpoint、DB migration 或第二套事件库。
-- 每个文字 revision 都是经过 secret redaction、egress 与 grounding 校验的完整替换快照，
-  不是 raw token delta。thinking、工具参数、原始工具结果和 Provider 搜索事件不得投影。
-- `partial_text` 更新与对应 run-local event 必须在同一 SQLite transaction 提交；terminal
-  状态只有一个 winner，terminal 后拒绝新的 partial、tool 与 status event。
-- 收到首个流 frame 后发生中断时保留最后安全文本并明确失败，不静默重跑 Provider；
-  只有首 frame 前的连接失败可保留既有 subprocess fallback。
-- TeachingSession 的原始 JSON envelope 不得流给 UI。Task 1 只发布完整校验后的 Teaching
-  文本；Teaching 的真正渐进文本必须由 Task 2 先改变本地合同并单独验证。
-- 时序使用 monotonic duration，只记录阶段名、毫秒值、Provider round 数、tool round 数和
-  repair 标志；不记录 prompt、回复、URL、ref、credential、token、路径或原始 payload。
-- Web Search 默认关闭，只在用户本轮明确要求联网、最新信息或来源时启用；搜索结果只作为
-  `online_reference`，不能触发或升级正式 diagnosis、Knowledge Registry、Training Plan、
-  外设推荐或本地测量事实。
-- 当前 Coach egress 禁止 URL，而本次 DeepSeek 实测未提供可靠结构化 citations。Task 3
-  在来源身份与安全投影合同获批前不得把模型生成的 URL 变成可点击链接。
+- Phase 1 uses an NDJSON response stream from sidecar -> Python; the frontend continues to reuse the existing 400/700 ms
+  Run polling and `partial_text` display, with no new SSE endpoint, DB migration or second event store.
+- Every text revision is a complete replacement snapshot that has passed secret redaction, egress and grounding validation,
+  not a raw token delta. Thinking, tool arguments, raw tool results and Provider search events must never be projected.
+- A `partial_text` update and its corresponding run-local event must be committed in the same SQLite transaction; the terminal
+  state has exactly one winner, and after terminal, new partial, tool and status events are rejected.
+- An interruption after the first stream frame is received keeps the last safe text and fails explicitly, without silently rerunning the Provider;
+  only connection failures before the first frame may keep the existing subprocess fallback.
+- The raw JSON envelope of TeachingSession must never be streamed to the UI. Task 1 only publishes fully validated Teaching
+  text; true progressive Teaching text requires Task 2 to first change the local contract and be validated separately.
+- Timing uses monotonic durations and records only stage names, millisecond values, Provider round count, tool round count and
+  the repair flag; it never records prompts, replies, URLs, refs, credentials, tokens, paths or raw payloads.
+- Web Search is off by default and is enabled only when the user explicitly asks this turn for online access, the latest information or sources; search results serve only as
+  `online_reference` and cannot trigger or upgrade formal diagnosis, Knowledge Registry, Training Plan,
+  peripheral recommendations or local measurement facts.
+- Current Coach egress forbids URLs, and this DeepSeek test did not provide reliable structured citations. Task 3
+  must not turn model-generated URLs into clickable links before the source identity and safe projection contract is approved.
 
 ## Task 1 - Safe ordinary-turn revisions and latency trace
 

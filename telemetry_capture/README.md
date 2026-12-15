@@ -1,62 +1,62 @@
-# telemetry_capture — KovaaK's 目标真值采集工具
+# telemetry_capture — KovaaK's target ground-truth capture tool
 
-> 状态：**已入仓，已接线（2026-09-06）**。本目录自研究工作区
-> `Desktop\FPSAimTrainer\analysis\external\` 整体复制（点点拍板：采集工具随产品分发；
-> 复制而非移动，研究工作区流程与 RUNBOOK 原路径不受影响）。
-> 桌面后端 `webapp/backend/telemetry_capture_service.py` 随运行时常驻拉起三通道
-> （脚本自带 --wait/重附着，游戏出现即采），游戏退场后自动 cleaner 分轮 +
-> merge 旁车进托管 cleaned 根；watch 根未配置时自动指向该根。安全阀：
-> `AIMING_COOKIE_TELEMETRY_CAPTURE=0` 整体停用；诊断快照在
-> `diagnostics/telemetry-capture.json`。
+> Status: **in the repo and wired up (2026-09-06)**. This directory was copied in its entirety from the research workspace
+> `Desktop\FPSAimTrainer\analysis\external\` (signed off by Diandian: the capture tool ships with the product;
+> copied rather than moved, so the research workspace workflow and the RUNBOOK's original paths are unaffected).
+> The desktop backend `webapp/backend/telemetry_capture_service.py` launches the three channels as resident processes alongside the runtime
+> (the scripts have built-in --wait/re-attach, so capture starts as soon as the game appears); after the game exits it automatically runs cleaner to split rounds +
+> merges the sidecars into the managed cleaned root; when the watch root is not configured it automatically points to that root. Safety valve:
+> `AIMING_COOKIE_TELEMETRY_CAPTURE=0` disables it entirely; the diagnostics snapshot is at
+> `diagnostics/telemetry-capture.json`.
 
-## 它是什么
+## What it is
 
-纯外部 `ReadProcessMemory` 读取 KovaaK's 目标/相机遥测（零注入、零写入游戏、
-零崩溃风险），配合 OS Raw Input 记录器，产出 Aiming Cookie 外部遥测导入器
-（`EXTERNAL_TELEMETRY_IMPORT.md` 所述 ExternalTelemetryRun 管线）消费的 cleaned
-轮次目录。Windows 专用，Python 3.9+，**全部仅标准库依赖**。
+Purely external `ReadProcessMemory` reading of KovaaK's target/camera telemetry (zero injection, zero writes to the game,
+zero crash risk), paired with an OS Raw Input recorder, producing the cleaned
+round directories consumed by the Aiming Cookie external telemetry importer (the ExternalTelemetryRun pipeline described in `EXTERNAL_TELEMETRY_IMPORT.md`).
+Windows only, Python 3.9+, **standard library dependencies only**.
 
-## 管线与入口
+## Pipeline and entry points
 
 ```text
-target_poll2.py --run    目标遥测（通道 A，~50Hz）→ target_poll_out_<ts>.jsonl
-camera_probe.py --run    相机/POV（通道 B）          → camera_probe_out_<ts>.jsonl
-camera_probe.py --calibrate   L2 运行时自校准（换版本后先跑这个）
-input_logger.py          OS Raw Input（通道 C，≥500Hz）→ input_log*.jsonl
-cleaner.py               清洗分轮                    → cleaned/<源>/round_NN.jsonl + rounds_index.json
-merge_channels.py        相机/输入旁车并入轮目录      → views_NN.jsonl / inputs_NN.jsonl / merge_manifest.json
-reoffset.py              8 项偏移体检（游戏更新后的判定工具）
+target_poll2.py --run    target telemetry (channel A, ~50Hz) → target_poll_out_<ts>.jsonl
+camera_probe.py --run    camera/POV (channel B)          → camera_probe_out_<ts>.jsonl
+camera_probe.py --calibrate   L2 runtime self-calibration (run this first after a version change)
+input_logger.py          OS Raw Input (channel C, ≥500Hz) → input_log*.jsonl
+cleaner.py               cleaning and round splitting → cleaned/<source>/round_NN.jsonl + rounds_index.json
+merge_channels.py        merge camera/input sidecars into round directories → views_NN.jsonl / inputs_NN.jsonl / merge_manifest.json
+reoffset.py              8-item offset health check (the diagnostic tool after a game update)
 ```
 
-上游格式合同：`FORMAT.md`（cleaned v2）、`SIDECARS.md`（旁车）。
-版本偏移恢复手册：`RUNBOOK_OFFSETS.md`。
+Upstream format contracts: `FORMAT.md` (cleaned v2), `SIDECARS.md` (sidecars).
+Version offset recovery manual: `RUNBOOK_OFFSETS.md`.
 
-## 版本维护义务（重要）
+## Version maintenance obligations (important)
 
-`offsets.json` 按 KovaaK's 主程序 exe 的 sha256 选偏移表。解析走四级链
-（`offset_resolver.py`，2026-09-12 起）：
+`offsets.json` selects the offset table by the sha256 of the KovaaK's main exe. Resolution goes through a four-level chain
+(`offset_resolver.py`, since 2026-09-12):
 
-1. 包内表 `offsets.json`（人工策源，随仓库/打包分发）；
-2. 用户缓存 `offsets.local.json`（自动定位成功后写入；桌面服务经
-   `AIMING_COOKIE_OFFSETS_CACHE` 把它指到 DATA_ROOT，打包版内嵌表只读）；
-3. 云表 `https://offsets.aimingcookie.com`（ac-offsets worker，只读、人工策源、
-   表内嵌脚本，更新=重新部署；3 秒超时失败静默让位；`AIMING_COOKIE_OFFSETS_URL=0`
-   可显式关闭）；
-4. 运行时自定位 GUObjectArray（主菜单态签名扫描 + FName 探针可读率 ≥60% 验收，
-   通过后写用户缓存）。
+1. Bundled table `offsets.json` (manually curated, distributed with the repo/packaging);
+2. User cache `offsets.local.json` (written after successful auto-location; the desktop service uses
+   `AIMING_COOKIE_OFFSETS_CACHE` to point it at DATA_ROOT, since the table embedded in the packaged build is read-only);
+3. Cloud table `https://offsets.aimingcookie.com` (ac-offsets worker, read-only, manually curated,
+   table embedded in the script, update = redeploy; on a 3-second timeout failure it silently yields; `AIMING_COOKIE_OFFSETS_URL=0`
+   disables it explicitly);
+4. Runtime self-location of GUObjectArray (main-menu-state signature scan + FName probe readability ≥60% acceptance,
+   writes the user cache once passed).
 
-**不变量：绝不静默猜偏移**——第 4 级不达验收判据、或全链失败（如游戏未运行），
-仍 fail-fast 并指向 `RUNBOOK_OFFSETS.md`。自动推导表只含录制必需的 GUObjectArray
-（类槽不在录制主路径上），缺失时 `tp1.calibrate` 报错指回手册。引擎级大更新
-（L1/L2 自扫描也失效）仍需人工按 `RUNBOOK_OFFSETS.md` §3 重取（目标 ≤30 分钟，
-2026-09-01 / 2026-09-12 两次实战）。
+**Invariant: never silently guess offsets** — if level 4 fails the acceptance criteria, or the whole chain fails (e.g. the game is not running),
+it still fails fast and points to `RUNBOOK_OFFSETS.md`. The auto-derived table only contains GUObjectArray, which recording requires
+(class slots are not on the recording main path); when missing, `tp1.calibrate` errors and points back to the manual. Major engine-level updates
+(where L1/L2 self-scanning also fails) still require manual re-acquisition per `RUNBOOK_OFFSETS.md` §3 (target ≤30 minutes,
+proven in practice twice: 2026-09-01 / 2026-09-12).
 
-## 刻意未复制的内容
+## Content deliberately not copied
 
-- 全部采集产物（`*_out_*.jsonl`、`input_log*.jsonl`、`rec_cam*.log`、`cleaned/`、
-  `validation_*` 等）——运行数据，不入产品仓库；
-- 研究快照（`_a2_calib_*`、`_a2_watch_anchors.json`、`thunk_map.json`、
-  `_fix0830_snapshot/`）——无运行时代码引用；
-- 离线研究工具（`restart_marker.py` 及其 `analysis/perf/perf_probe` 依赖、
-  `sce_bb.py` 及 `scenario_meta/`、`target_poll.py` v1、`ai_input.py` SendInput
-  测试注入器、census/dump/enum/gvas 等考古脚本）。
+- All capture artifacts (`*_out_*.jsonl`, `input_log*.jsonl`, `rec_cam*.log`, `cleaned/`,
+  `validation_*`, etc.) — runtime data, not included in the product repo;
+- Research snapshots (`_a2_calib_*`, `_a2_watch_anchors.json`, `thunk_map.json`,
+  `_fix0830_snapshot/`) — not referenced by any runtime code;
+- Offline research tools (`restart_marker.py` and its `analysis/perf/perf_probe` dependency,
+  `sce_bb.py` and `scenario_meta/`, `target_poll.py` v1, the `ai_input.py` SendInput
+  test injector, census/dump/enum/gvas and other archaeology scripts).

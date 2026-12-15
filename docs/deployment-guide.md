@@ -1,211 +1,211 @@
-# Aiming Cookie 部署候选方案调研（2026-07-10 快照）
+# Aiming Cookie Deployment Candidate Research (2026-07-10 Snapshot)
 
-> **状态**：历史候选方案与时间敏感调研，不是已批准的实施计划，也不是产品、架构、合规或当前运行状态的事实源。供应商、价格、政策、平台能力和代码入口必须在实际部署前重新核实。
+> **Status**: Historical candidate options and time-sensitive research; this is not an approved implementation plan, nor a source of truth for product, architecture, compliance or current operational state. Vendors, pricing, policies, platform capabilities and code entry points must be re-verified before any actual deployment.
 >
-> 建立于 2026-07-10，记录当时的候选方案和调研证据。PRD 现在只冻结“合规境外部署 + 发布前复核”的产品约束，不再指定供应商；本文中的香港 VPS、Cloudflare、GitHub Releases、价格与线路均为候选参考。
+> Created on 2026-07-10 to record the candidate options and research evidence at that time. The PRD now only freezes the product constraint of "compliant offshore deployment + pre-release review" and no longer specifies vendors; the Hong Kong VPS, Cloudflare, GitHub Releases, pricing and network routes in this document are all candidate references.
 >
-> 使用前先读取 `docs/PRD.md` 与 `docs/ARCHITECTURE.md`，再重新核实法规、供应商、价格、地区可用性与数据义务。未经新的 active plan 批准，不得把本文 checklist 当作当前部署指令。
+> Before use, first read `docs/PRD.md` and `docs/ARCHITECTURE.md`, then re-verify regulations, vendors, pricing, regional availability and data obligations. Without approval from a new active plan, the checklists in this document must not be treated as current deployment instructions.
 >
-> ⚠️ 本文的 SQLite / Postgres / VPS 部署描述对应旧的 Web 服务架构，已随 2026-08-13 架构重写废弃——当前产品是本地桌面应用，数据存 JSON 文件（见 [`ARCHITECTURE.md`](ARCHITECTURE.md) §4），本文仅作历史调研参考。
+> ⚠️ The SQLite / Postgres / VPS deployment descriptions in this document correspond to the old Web service architecture and were deprecated with the 2026-08-13 architecture rewrite — the current product is a local desktop app that stores data in JSON files (see [`ARCHITECTURE.md`](ARCHITECTURE.md) §4); this document serves only as historical research reference.
 
-## 0. 信息来源与可信度
+## 0. Information Sources and Reliability
 
-本文的价格/政策数据通过 `gemini-grounding-search`（Antigravity OAuth 路径，gemini-2.5-flash）于 2026-07-10 获取。每条标注可信度：
+The pricing/policy data in this document was obtained via `gemini-grounding-search` (Antigravity OAuth path, gemini-2.5-flash) on 2026-07-10. Each entry is marked with a reliability level:
 
-- ✅ = 有搜索 sources 背书（grounding 触发）
-- ⚠️ = 未触发 grounding 或基于通用知识，**下单/配置前请实时核实**
+- ✅ = backed by search sources (grounding triggered)
+- ⚠️ = grounding not triggered or based on general knowledge; **verify in real time before ordering/configuring**
 
-> 工具说明：gemini grounding 从大陆 IP 会出现间歇性 `User location is not supported`（400），与 VPN 波动相关——查询时若全批失败，等几分钟或切节点重试。综述性/政策性 query 不易触发搜索，需拆成"具体套餐/产品名/数字"才会返回 sources。
+> Tool note: from mainland China IPs, gemini grounding intermittently returns `User location is not supported` (400), related to VPN fluctuations — if an entire batch of queries fails, wait a few minutes or switch nodes and retry. Overview/policy-style queries rarely trigger search; they need to be broken down into "specific plans/product names/numbers" to return sources.
 
 ---
 
-## 1. 合规与托管边界（部署前重新核实）
+## 1. Compliance and Hosting Boundaries (Re-verify Before Deployment)
 
-**2026-07-10 的调研结论**（当时参考 huaweicloud.com / aliyun.com / alibabacloud.com 等厂商资料）：香港等境外托管与中国大陆境内托管适用的备案要求不同，CDN 节点、域名解析和实际服务形态也会影响义务。该结论不是持续有效的法律意见。
+**Research conclusion as of 2026-07-10** (referencing vendor materials from huaweicloud.com / aliyun.com / alibabacloud.com, etc. at the time): Offshore hosting such as Hong Kong and hosting within mainland China are subject to different ICP filing requirements, and CDN nodes, domain resolution and the actual form of service also affect obligations. This conclusion is not a continuously valid legal opinion.
 
-候选 checklist；实际结论必须在上线前由最新法规和目标服务形态重新确认：
+Candidate checklist; actual conclusions must be reconfirmed before launch based on the latest regulations and the target form of service:
 
-- [ ] 核实后端托管地区对应的备案、许可和数据义务
-- [ ] 核实域名解析、托管地区与目标用户服务方式对应的备案义务
-- [ ] 核实 CDN 节点地区、备案要求和服务条款
-- [ ] 核实对象存储、公网回源与数据跨境义务
-- [ ] DNS、证书和域名供应商按发布时合规性与可用性选择
-- [ ] landing 托管方案需按实际节点、域名和监管要求重新确认
+- [ ] Verify the ICP filing, licensing and data obligations corresponding to the backend hosting region
+- [ ] Verify the ICP filing obligations corresponding to domain resolution, hosting region and the way target users are served
+- [ ] Verify CDN node regions, ICP filing requirements and terms of service
+- [ ] Verify object storage, public-network origin fetch and cross-border data obligations
+- [ ] Choose DNS, certificate and domain vendors based on compliance and availability at release time
+- [ ] The landing hosting option must be reconfirmed based on actual nodes, domains and regulatory requirements
 
-**合规补充**：境外托管不等于无监管。内容、个人信息、数据跨境、支付和用户所在地义务必须在上线前由合适的法律/合规渠道确认。
+**Compliance addendum**: Offshore hosting does not mean unregulated. Obligations regarding content, personal information, cross-border data, payments and users' locations must be confirmed through appropriate legal/compliance channels before launch.
 
 ---
 
-## 2. 域名候选调研
+## 2. Domain Candidate Research
 
-注册商对比 ✅（sources: cloudflare.com / porkbun.com / namesilo.com）：
+Registrar comparison ✅ (sources: cloudflare.com / porkbun.com / namesilo.com):
 
-| 注册商 | .com 首年/续费 | WHOIS 隐私 | 备注 |
+| Registrar | .com first year/renewal | WHOIS privacy | Notes |
 |---|---|---|---|
-| **Cloudflare Registrar** | **$10.44/年** | 免费 | 注册局成本价，**无溢价**，续费透明；推荐 |
-| **Porkbun** | $10.99/年 | 免费 | 界面友好，价格低 |
-| NameSilo | $17.29/年（预存 $50 后 $11.05） | 免费 | 零售偏贵 |
+| **Cloudflare Registrar** | **$10.44/year** | Free | Registry cost price, **no markup**, transparent renewal; recommended |
+| **Porkbun** | $10.99/year | Free | Friendly interface, low price |
+| NameSilo | $17.29/year ($11.05 after $50 prepayment) | Free | Retail is on the expensive side |
 
-**当时的候选判断**：Cloudflare Registrar 偏向低成本和一站式管理，Porkbun 偏向注册商与 DNS 解耦。该判断不是当前推荐；注册前应重新核实价格、地区可用性、转入限制和目标 TLD 支持。
+**Candidate judgment at the time**: Cloudflare Registrar leans toward low cost and one-stop management; Porkbun leans toward decoupling the registrar from DNS. This judgment is not a current recommendation; before registering, re-verify pricing, regional availability, transfer-in restrictions and target TLD support.
 
-**历史方案路径**：注册 `.com` → 将域名 NS 指向 Cloudflare → 在 Cloudflare 管理 DNS。只有在新的 active plan 明确选定该方案后才执行。
+**Historical option path**: Register `.com` → point the domain's NS to Cloudflare → manage DNS in Cloudflare. Execute only after a new active plan explicitly selects this option.
 
 ---
 
-## 3. 香港 VPS 选型
+## 3. Hong Kong VPS Selection
 
-五家对比 ✅（价格均为活动参考区间，**下单前以官网实时报价为准**）：
+Comparison of five vendors ✅ (prices are promotional reference ranges; **before ordering, the official website's real-time quote prevails**):
 
-| 服务商 | 代表套餐 | 配置 | 带宽 / 线路 | 流量 | 价格 | 大陆延迟 |
+| Provider | Representative plan | Specs | Bandwidth / route | Traffic | Price | Mainland latency |
 |---|---|---|---|---|---|---|
-| **腾讯云轻量** 香港 | 2核2G | 2C2G | 3-30Mbps，CN2 优化 | 300GB-4TB | ~30-70 元/月 | 15-45ms |
-| **腾讯云轻量** 香港 | 2核4G | 2C4G | ~30Mbps | 1.5-2TB | ~80-150 元/月 | 15-45ms |
-| **阿里云轻量** 香港 | 2核2G | 2C2G | **200Mbps** BGP 优化 | 不限流量 | 活动 38-68 元/年；常规 ~25 元/月 | — |
-| **阿里云轻量** 香港 | 2核4G | 2C4G | 200Mbps | 不限流量 | 活动 188-199 元/年 | — |
-| 搬瓦工 BandwagonHost | HK CN2 GIA | 2C2G/40GB SSD | **1Gbps 三网 CN2 GIA 直连** | 500GB | **$89.99/月 / $899.99/年** | 30-50ms |
-| DMIT | Premium MINI | 2C2G/60GB | 1Gbps CN2 GIA | 1.5TB | $119.9/月 | ~15ms |
-| DMIT | Eyeball EB.STARTER | 1C2G/40GB | 2Gbps CMI | 2TB | $59.9/月 | — |
-| GigsGigs | HK-K1 | 1C512M/20GB | 50Mbps PCCW 直连 | 300GB | $8.8/月 | — |
-| GigsGigs | HK-V1 | 1C512M/10GB | 10Mbps CN2 GIA | 60GB | $22/月 | — |
+| **Tencent Cloud Lighthouse** Hong Kong | 2-core 2G | 2C2G | 3-30Mbps, CN2 optimized | 300GB-4TB | ~30-70 CNY/month | 15-45ms |
+| **Tencent Cloud Lighthouse** Hong Kong | 2-core 4G | 2C4G | ~30Mbps | 1.5-2TB | ~80-150 CNY/month | 15-45ms |
+| **Alibaba Cloud Simple Application Server** Hong Kong | 2-core 2G | 2C2G | **200Mbps** BGP optimized | Unlimited traffic | Promo 38-68 CNY/year; regular ~25 CNY/month | — |
+| **Alibaba Cloud Simple Application Server** Hong Kong | 2-core 4G | 2C4G | 200Mbps | Unlimited traffic | Promo 188-199 CNY/year | — |
+| BandwagonHost | HK CN2 GIA | 2C2G/40GB SSD | **1Gbps CN2 GIA direct to all three carriers** | 500GB | **$89.99/month / $899.99/year** | 30-50ms |
+| DMIT | Premium MINI | 2C2G/60GB | 1Gbps CN2 GIA | 1.5TB | $119.9/month | ~15ms |
+| DMIT | Eyeball EB.STARTER | 1C2G/40GB | 2Gbps CMI | 2TB | $59.9/month | — |
+| GigsGigs | HK-K1 | 1C512M/20GB | 50Mbps PCCW direct | 300GB | $8.8/month | — |
+| GigsGigs | HK-V1 | 1C512M/10GB | 10Mbps CN2 GIA | 60GB | $22/month | — |
 
-**决策维度**：线路质量（CN2 GIA > CN2 GT > 普通 BGP/国际）→ 大陆延迟 → 带宽 → 流量 → 价格。
+**Decision dimensions**: route quality (CN2 GIA > CN2 GT > regular BGP/international) → mainland latency → bandwidth → traffic → price.
 
-**当时记录的候选分层**（需重新评估）：
-- **v1 流量小、求省心**：**腾讯云或阿里云轻量香港**（¥25-70/月档，控制台中文友好、CN2/BGP 优化对 API 后端够用、活动价极低）。阿里云 200Mbps 不限流量性价比突出。
-- **追求极致大陆质量**：**搬瓦工 HK CN2 GIA**（$75/月均，三网 GIA 1Gbps，业内天花板）或 **DMIT Premium**（~15ms，口碑最佳，但贵）。
-- **极度预算 / 玩票**：GigsGigs HK-K1（$8.8/月），但配置太低（512M）跑 FastAPI+SQLite 勉强。
+**Candidate tiers recorded at the time** (need re-evaluation):
+- **v1 low traffic, hassle-free**: **Tencent Cloud or Alibaba Cloud lightweight server in Hong Kong** (¥25-70/month tier, Chinese-friendly console, CN2/BGP optimization is sufficient for an API backend, extremely low promotional prices). Alibaba Cloud's 200Mbps unlimited traffic offers outstanding value.
+- **Pursuing ultimate mainland quality**: **BandwagonHost HK CN2 GIA** ($75/month on average, GIA 1Gbps across all three carriers, the industry ceiling) or **DMIT Premium** (~15ms, best reputation, but expensive).
+- **Extreme budget / hobby use**: GigsGigs HK-K1 ($8.8/month), but the specs are too low (512M) and can barely run FastAPI+SQLite.
 
-**若重新选择香港 VPS，购买前应做**：用各家的 **Looking Glass / 测速 IP** 在本地（大陆网络）ping。香港到大陆**合理区间 20-50ms**；若长期 >80ms 或丢包严重，说明非真 CN2 GIA 直连，慎选。
+**If re-selecting a Hong Kong VPS, before purchasing**: ping each vendor's **Looking Glass / speed-test IP** locally (from a mainland network). A **reasonable range from Hong Kong to the mainland is 20-50ms**; if it is consistently >80ms or packet loss is severe, it is not a genuine CN2 GIA direct connection — choose with caution.
 
-> ⚠️ v1 后端只跑「鉴权 + LLM 代理 + 数据」（CV 已搬本地 sidecar，见 PRD §9），负载很轻，2核2G 足够起步，不够再升。轻量服务器一般不支持随时降配，按当前需求买即可。
+> ⚠️ The v1 backend only runs "authentication + LLM proxy + data" (CV has moved to the local sidecar, see PRD §9), so the load is very light; 2-core 2G is enough to start, upgrade if insufficient. Lightweight servers generally do not support downgrading at any time, so just buy according to current needs.
 
 ---
 
-## 4. Cloudflare 候选配置（历史方案）
+## 4. Cloudflare Candidate Configuration (Historical Option)
 
 ### 4.1 landing → Cloudflare Pages ✅
-免费额度（sources: cloudflare.com）：500 次构建/月、1 并发、20 分钟构建超时、100 自定义域名、静态资源**请求与带宽均无限制**。Next.js 部署须 `output: 'export'` 静态导出（配合 `@cloudflare/next-on-pages`）。
+Free tier (sources: cloudflare.com): 500 builds/month, 1 concurrent build, 20-minute build timeout, 100 custom domains, **unlimited requests and bandwidth** for static assets. Next.js deployment requires `output: 'export'` static export (together with `@cloudflare/next-on-pages`).
 
-> 注意：webapp 前端是 Next.js 16，但 landing（营销官网）是独立静态站，可纯静态导出上 Pages。**产品本体是桌面应用**，不走 Pages。
+> Note: the webapp frontend is Next.js 16, but the landing (marketing website) is a standalone static site and can be fully statically exported to Pages. **The product itself is a desktop app** and does not go through Pages.
 
-### 4.2 大陆访问优化 ⚠️（方案基于通用实践，未触发 grounding）
-Cloudflare 默认智能路由常把大陆流量绕到拥堵国际节点。优化方案（"优选 IP"）：
+### 4.2 Mainland Access Optimization ⚠️ (approach based on general practice, grounding not triggered)
+Cloudflare's default smart routing often detours mainland traffic to congested international nodes. Optimization approach ("preferred IP"):
 
-1. 用 `XIU2/CloudflareSpeedTest` 或 `Better Cloudflare IP` 测出本地三网（电信/联通/移动）延迟最低、丢包最低的 Cloudflare 边缘 IP。
-2. 通过 Cloudflare **SaaS（自定义主机名）**回源到优选 IP（SaaS 免费但需国际信用卡/PayPal 激活，通常不扣费）。
-3. 在 DNS（DNSPod/阿里云 DNS 等支持分线路解析的）配置**分运营商解析**，三网分别指向各自优选 IP。
+1. Use `XIU2/CloudflareSpeedTest` or `Better Cloudflare IP` to find the Cloudflare edge IPs with the lowest latency and lowest packet loss on the local three carriers (China Telecom/China Unicom/China Mobile).
+2. Use Cloudflare **SaaS (custom hostnames)** to route back to the preferred IPs (SaaS is free but requires activation with an international credit card/PayPal; usually no charge is made).
+3. In DNS (DNSPod/Alibaba Cloud DNS, etc., which support per-route resolution), configure **per-carrier resolution** so that each of the three carriers points to its own preferred IP.
 
-**时效性**：优选 IP 会变，需配合 DDNS 脚本定期更新。
+**Timeliness**: Preferred IPs change and need to be updated periodically with a DDNS script.
 
-**当时对 Aiming Cookie 的候选建议**（不是当前批准方案）：
-- landing（Pages）可走 Cloudflare + 优选 IP。
-- **后端 API 直连 VPS IP，不走 Cloudflare 代理**（DNS 只解析 A 记录到 VPS，关掉橙云）——VPS 本身在香港 CN2 GIA 线路上，直连延迟最低，且避免 Cloudflare 在大陆偶发的干扰/回源绕路。LLM 流式响应走 Cloudflare 反代还可能增加延迟。
+**Candidate recommendations for Aiming Cookie at the time** (not the currently approved option):
+- landing (Pages) can go through Cloudflare + preferred IP.
+- **The backend API connects directly to the VPS IP, not through the Cloudflare proxy** (DNS only resolves an A record to the VPS, with the orange cloud turned off) — the VPS itself is on a Hong Kong CN2 GIA route, so a direct connection has the lowest latency and avoids Cloudflare's occasional interference/origin-fetch detours in the mainland. Routing LLM streaming responses through a Cloudflare reverse proxy may also add latency.
 
 ---
 
-## 5. 后端部署候选形态（香港 VPS · FastAPI）
+## 5. Backend Deployment Candidate Form (Hong Kong VPS · FastAPI)
 
-以下内容记录 2026-07-10 时设想的部署形态。实际部署必须先以当前代码、测试和 `docs/ARCHITECTURE.md` 核验服务边界，再由新的 active plan 冻结入口、存储、身份和回滚方案。
+The following records the deployment form envisioned as of 2026-07-10. Actual deployment must first verify service boundaries against the current code, tests and `docs/ARCHITECTURE.md`, then have a new active plan freeze the entry points, storage, identity and rollback plan.
 
-- **进程**：`docker-compose`（FastAPI + 可选 Postgres）+ systemd 开机自启
-- **反代**：nginx + Let's Encrypt (certbot) HTTPS
-- **DB**：SQLite（v1 单机够）→ B 阶段升 Postgres
-- **密钥**：LLM API key 等走环境变量 / `.env`，不进代码仓库
-- **目录结构建议**：`/opt/aiming-cookie/{docker-compose.yml, .env, data/}`
+- **Processes**: `docker-compose` (FastAPI + optional Postgres) + systemd auto-start on boot
+- **Reverse proxy**: nginx + Let's Encrypt (certbot) HTTPS
+- **DB**: SQLite (sufficient for v1 on a single machine) → upgrade to Postgres in phase B
+- **Secrets**: LLM API keys etc. go through environment variables / `.env`, never into the code repository
+- **Suggested directory structure**: `/opt/aiming-cookie/{docker-compose.yml, .env, data/}`
 
-### 5.1 探活、就绪与预览身份（内部技术预览）
+### 5.1 Liveness, Readiness and Preview Identity (Internal Technical Preview)
 
-| 端点 / 变量 | 用途 |
+| Endpoint / variable | Purpose |
 |---|---|
-| `GET /healthz` | **存活探针**：进程能响应即 200 `{"ok":true}`，给负载均衡 / systemd 轻量检查。 |
-| `GET /readyz` | **就绪探针**：DB 可连，且配置了 `COACH_SIDECAR_URL` 时 sidecar `/healthz` 可达 → 200；任一失败 → 503。 |
-| `TRUST_PROXY_USER=1` | **预览/生产身份**：只认反代注入的 `X-Forwarded-User` 或 `Remote-User`，**忽略**客户端自填的 `X-User-Id`。前面必须有 VPN/SSO/nginx 等可信反代。 |
-| `COACH_SIDECAR_URL` | Pi coach 常驻 sidecar 基址（默认 `http://127.0.0.1:8765`）。 |
+| `GET /healthz` | **Liveness probe**: returns 200 `{"ok":true}` as long as the process can respond; for load balancer / systemd lightweight checks. |
+| `GET /readyz` | **Readiness probe**: DB is connectable, and when `COACH_SIDECAR_URL` is configured the sidecar `/healthz` is reachable → 200; any failure → 503. |
+| `TRUST_PROXY_USER=1` | **Preview/production identity**: only trusts `X-Forwarded-User` or `Remote-User` injected by the reverse proxy, and **ignores** client-supplied `X-User-Id`. A trusted reverse proxy such as VPN/SSO/nginx must sit in front. |
+| `COACH_SIDECAR_URL` | Base URL of the resident Pi coach sidecar (default `http://127.0.0.1:8765`). |
 
-**当时的本地预览建议**：与 API 同机用 `./scripts/dev-up.sh` 一并拉起 sidecar + API（见 `webapp/README.md`）。
+**Local preview recommendation at the time**: on the same machine as the API, use `./scripts/dev-up.sh` to bring up the sidecar + API together (see `webapp/README.md`).
 
-**Coach sidecar 启动**（与 API 同机 loopback）：
+**Coach sidecar startup** (loopback on the same machine as the API):
 
 ```bash
 ./scripts/run-coach-sidecar.sh
-# 可选：COACH_SIDECAR_PORT=8765 COACH_SIDECAR_HOST=127.0.0.1
+# Optional: COACH_SIDECAR_PORT=8765 COACH_SIDECAR_HOST=127.0.0.1
 ```
 
-API 环境示例：`.env` 中 `COACH_SIDECAR_URL=http://127.0.0.1:8765`；配置该 URL 后，`/readyz` 会把 sidecar 健康作为就绪条件。不使用 sidecar 时将该变量设为空。
+API environment example: `COACH_SIDECAR_URL=http://127.0.0.1:8765` in `.env`; once this URL is configured, `/readyz` treats sidecar health as a readiness condition. Set this variable to empty when not using the sidecar.
 
-**nginx 预览身份示例**（示意，按实际 SSO 改 `auth_request` / header）：
+**nginx preview identity example** (illustrative; adjust `auth_request` / headers according to the actual SSO):
 
 ```nginx
 proxy_set_header X-Forwarded-User $remote_user;
-# 应用侧 TRUST_PROXY_USER=1
+# On the application side, TRUST_PROXY_USER=1
 ```
 
-本地开发默认 `TRUST_PROXY_USER=0`，仍可用 `X-User-Id: dev`。
+Local development defaults to `TRUST_PROXY_USER=0`, and `X-User-Id: dev` can still be used.
 
-**浏览器验收骨架**（可选 CI / 发布前）：`webapp/tests/test_browser_smoke.py`；需 `pip install playwright && playwright install chromium`。
+**Browser acceptance skeleton** (optional, for CI / pre-release): `webapp/tests/test_browser_smoke.py`; requires `pip install playwright && playwright install chromium`.
 
 
 ---
 
-## 6. CI/CD 候选方案（2026-07-10 调研）
+## 6. CI/CD Candidate Options (2026-07-10 Research)
 
-| 产物 | 方案 | 要点 |
+| Artifact | Option | Key points |
 |---|---|---|
-| landing | **Cloudflare Pages 官方 Git 集成** | Dashboard 绑 GitHub 仓库 → git push 自动构建。无需维护 workflow，原生支持预览部署 |
-| 后端 API | **GitHub Actions → GHCR → SSH** | 构建镜像推 GHCR → `appleboy/ssh-action` 登 VPS → `docker-compose pull && up -d` |
-| 桌面安装包 | **GitHub Actions 构建 → GitHub Releases** | 历史候选；发布渠道、签名和平台矩阵须由新的 active plan 冻结 |
+| landing | **Cloudflare Pages official Git integration** | Bind the GitHub repository in the Dashboard → git push triggers automatic builds. No workflow to maintain; native support for preview deployments |
+| Backend API | **GitHub Actions → GHCR → SSH** | Build the image and push to GHCR → `appleboy/ssh-action` logs into the VPS → `docker-compose pull && up -d` |
+| Desktop installer | **GitHub Actions build → GitHub Releases** | Historical candidate; the release channel, signing and platform matrix must be frozen by a new active plan |
 
-**若采用上述方案，仍需满足的安全基线**：
-- SSH 私钥、`CLOUDFLARE_API_TOKEN`、`CLOUDFLARE_ACCOUNT_ID` 全部存 **GitHub Secrets**
-- 所有第三方 Action **固定到具体 commit SHA**（不 pin `@main`/`@v2`），防供应链攻击
-- SSH key 用 `ssh-keygen -m PEM -t rsa -b 4096` 生成
+**If the above approach is adopted, the following security baseline must still be met**:
+- SSH private key, `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` must all be stored in **GitHub Secrets**
+- All third-party Actions must be **pinned to a specific commit SHA** (do not pin `@main`/`@v2`) to prevent supply-chain attacks
+- Generate the SSH key with `ssh-keygen -m PEM -t rsa -b 4096`
 
-当时调研认为 GitHub Actions 免费额度可能足够早期使用；实际额度、计费与仓库策略必须在启用前重新核实。
+The research at the time concluded that the GitHub Actions free quota might be sufficient for early use; actual quotas, billing and repository policies must be re-verified before enabling.
 
 ---
 
-## 7. 历史成本快照（月）
+## 7. Historical Cost Snapshot (Monthly)
 
-| 项 | 方案 | 月成本 |
+| Item | Option | Monthly Cost |
 |---|---|---|
-| VPS | 腾讯云/阿里云轻量香港 2核 | ~¥25-70 |
-| （或） | 搬瓦工 HK CN2 GIA | ~$75（¥540） |
-| 域名 | .com（Cloudflare Registrar） | ~¥6（$10.44/年摊） |
-| landing | Cloudflare Pages | 免费 |
-| 桌面包分发 | GitHub Releases | 免费 |
-| CI/CD | GitHub Actions | 免费（私有仓 2000 分钟/月） |
-| LLM | DeepSeek 默认（按 token） | 按用量 |
+| VPS | Tencent Cloud/Alibaba Cloud Lightweight Hong Kong 2-core | ~¥25-70 |
+| (or) | BandwagonHost HK CN2 GIA | ~$75 (¥540) |
+| Domain | .com (Cloudflare Registrar) | ~¥6 ($10.44/year amortized) |
+| landing | Cloudflare Pages | Free |
+| Desktop package distribution | GitHub Releases | Free |
+| CI/CD | GitHub Actions | Free (private repo 2000 minutes/month) |
+| LLM | DeepSeek default (per token) | Usage-based |
 
-**2026-07-10 粗估**：国产轻量路线约 ¥30-80/月，较高线路质量方案约 ¥550/月。该估算不再由 PRD 背书，不得用于当前预算或采购决策。
-
----
-
-## 8. 若重新批准后的复核清单
-
-> 本节保留的是历史步骤轮廓，不代表推荐顺序。只有新的 active plan 明确了负责人、环境、回滚、验证和供应商后，才能把对应条目转成可执行任务。
-
-1. [ ] **域名**：Cloudflare Registrar（或 Porkbun）注册 `.com`
-2. [ ] **VPS**：下单腾讯云/阿里云轻量香港 2核2G（起步）；用 Looking Glass 验证大陆延迟 <50ms
-3. [ ] **DNS**：域名 NS → Cloudflare；A 记录指向 VPS IP（后端关橙云直连）
-4. [ ] **后端**：VPS 上 docker-compose 起 FastAPI + SQLite；nginx + certbot HTTPS
-5. [ ] **landing**：Cloudflare Pages 绑仓库，git push 自动部署
-6. [ ] **验证大陆访问**：本地 ping/curl 测后端 API + landing 延迟与可用性
-7. [ ] （可选）**Cloudflare 优选 IP**：landing 走优选 IP 提速
-8. [ ] （B 阶段）DB 升 Postgres、history 上云、计费
+**2026-07-10 rough estimate**: the domestic lightweight route is about ¥30-80/month, and the higher line-quality option is about ¥550/month. This estimate is no longer backed by the PRD and must not be used for current budget or procurement decisions.
 
 ---
 
-## 9. 历史未决选项（需重新评估）
+## 8. Review Checklist If Re-approved
 
-1. **托管区域与供应商**：先依据最新合规、目标用户、延迟、可靠性和成本重新形成候选，不沿用本文结论。
-2. **域名与 DNS 供应商**：重新核实价格、地区可用性、账户安全和解耦需求。
-3. **CDN 与大陆访问策略**：基于发布时的真实网络测试和合规边界重新选择，不默认采用优选 IP。
-4. **桌面打包分发**：发布渠道、签名、公证、安装器和更新机制需通过新的 active plan 冻结；历史研究见 `docs/archive/legacy/desktop-packaging-research.md`。
+> This section retains a historical outline of steps and does not represent a recommended order. Only after a new active plan specifies the owner, environment, rollback, verification and vendors can the corresponding items be turned into executable tasks.
+
+1. [ ] **Domain**: register a `.com` via Cloudflare Registrar (or Porkbun)
+2. [ ] **VPS**: order a Tencent Cloud/Alibaba Cloud Lightweight Hong Kong 2-core 2G (starter); use Looking Glass to verify mainland latency <50ms
+3. [ ] **DNS**: domain NS → Cloudflare; A record points to the VPS IP (backend with orange cloud off, direct connection)
+4. [ ] **Backend**: run FastAPI + SQLite via docker-compose on the VPS; nginx + certbot HTTPS
+5. [ ] **landing**: bind Cloudflare Pages to the repository, auto-deploy on git push
+6. [ ] **Verify mainland access**: test latency and availability of the backend API + landing locally with ping/curl
+7. [ ] (Optional) **Cloudflare preferred IP**: route landing through preferred IPs for speed
+8. [ ] (Phase B) Upgrade DB to Postgres, move history to the cloud, billing
 
 ---
 
-## 关联
+## 9. Historical Open Options (Require Re-evaluation)
 
-- 产品与合规方向锚：`docs/PRD.md`
-- 架构前提：`docs/ARCHITECTURE.md`（Desktop、Local Runtime 与 Cloud 边界）
-- 桌面打包历史研究：`docs/archive/legacy/desktop-packaging-research.md`（只供追溯，选型需通过新 spike）
+1. **Hosting region and vendor**: first re-form candidates based on the latest compliance, target users, latency, reliability and cost; do not carry over the conclusions of this document.
+2. **Domain and DNS vendor**: re-verify pricing, regional availability, account security and decoupling needs.
+3. **CDN and mainland access strategy**: reselect based on real network tests at release time and compliance boundaries; do not adopt preferred IPs by default.
+4. **Desktop packaging and distribution**: release channels, signing, notarization, installer and update mechanism must be frozen through a new active plan; historical research is in `docs/archive/legacy/desktop-packaging-research.md`.
+
+---
+
+## Related
+
+- Product and compliance direction anchor: `docs/PRD.md`
+- Architecture premises: `docs/ARCHITECTURE.md` (Desktop, Local Runtime and Cloud boundaries)
+- Desktop packaging historical research: `docs/archive/legacy/desktop-packaging-research.md` (for traceability only; selection must go through a new spike)

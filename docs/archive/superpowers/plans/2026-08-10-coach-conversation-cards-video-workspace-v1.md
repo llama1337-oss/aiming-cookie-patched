@@ -2,7 +2,7 @@
 
 > **For Codex:** execute one Task at a time, tests first, and stop if a frozen backend privacy or Analysis ownership contract must change.
 
-**Status:** active; 点点已于 2026-08-10 连续授权 Tasks 1-7。
+**Status:** active; Diandian consecutively authorized Tasks 1-7 on 2026-08-10.
 
 **Goal:** Complete the Coach-first desktop workspace so useful Analysis evidence is consumed inside Coach, video opens beside the conversation, History and Settings stay centered at large sizes, and obsolete Tasks/Analysis pages are no longer user-facing.
 

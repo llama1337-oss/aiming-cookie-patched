@@ -1,195 +1,195 @@
-# cleaned 轮次旁车合同 v1（SIDECARS）
+# cleaned Per-Round Sidecar Contract v1 (SIDECARS)
 
-> 定位：`cleaned/<source>/` 目录里、`round_NN.jsonl` + `rounds_index.json` 之外的**附加
-> 数据件**（旁车）合同。目标：让一个轮次目录成为自足的分析单元（目标轨迹 + 视角 +
-> 输入 + 目标尺寸 + 对齐回执），Aiming-cookie 导入侧/分析侧按合同消费。
-> 命名铁律：**旁车文件名不得以 `round_` 开头**——Aiming-cookie 导入器按 `round_*.jsonl`
-> glob 轮文件，旁车匹配该模式会被当孤儿轮误导入。
+> Purpose: contract for the **auxiliary
+> data artifacts** (sidecars) in a `cleaned/<source>/` directory beyond `round_NN.jsonl` + `rounds_index.json`. Goal: make a round directory a self-contained analysis unit (target trajectory + view +
+> input + target size + alignment receipt), consumed by the Aiming-cookie import side/analysis side per the contract.
+> Naming iron rule: **sidecar filenames must not start with `round_`** — the Aiming-cookie importer globs round files by `round_*.jsonl`
+> and a sidecar matching that pattern would be wrongly imported as an orphan round.
 
-## 0. 件清单
+## 0. Artifact List
 
-| 文件 | 生成者 | 内容 |
+| File | Producer | Content |
 |---|---|---|
-| `views_NN.jsonl` | merge_channels.py | 每行 `{"t", "pos":[x,y,z], "rot":[pitch,yaw,roll], "fov"}` |
-| `inputs_NN.jsonl` | merge_channels.py | 每行 `{"t", "dx", "dy", "btn":[...]}` |
-| `bb.json` | sce_bb.py from-crosscheck | 挑战窗 → 每目标命中盒（MainBB*） |
-| `merge_manifest.json` | merge_channels.py | 对齐回执 + 每轮覆盖统计（+可选几何回执） |
-| `scenario.json` | scenario_meta.py label（既有） | 轨迹签名场景标签 proposal（不变） |
+| `views_NN.jsonl` | merge_channels.py | Each line `{"t", "pos":[x,y,z], "rot":[pitch,yaw,roll], "fov"}` |
+| `inputs_NN.jsonl` | merge_channels.py | Each line `{"t", "dx", "dy", "btn":[...]}` |
+| `bb.json` | sce_bb.py from-crosscheck | Challenge window → per-target hitbox (MainBB*) |
+| `merge_manifest.json` | merge_channels.py | Alignment receipt + per-round coverage stats (+ optional geometry receipt) |
+| `scenario.json` | scenario_meta.py label (existing) | Trajectory-signature scenario label proposal (unchanged) |
 
-## 1. 时间域（重要）
+## 1. Time Domain (Important)
 
-- 旁车 `t` 与轮文件 `t` **同域**：源录制文件相对秒（`round_NN.jsonl` 的 `t` 字段，
-  非 `tr`）。消费者按 t 直接 join。
-- 绝对时间：`epoch = merge_manifest.alignment.s_epoch_of_t0 + t`。
-- `rounds_index.json` source 条目的 `t0_epoch`（cleaner 配套透传，仅新录制文件有）
-  是同义的精确锚；有它时 merge_channels 直接采用、互相关仅作校验。
-- 旧录制文件（无 clock_map）：`s_epoch_of_t0` 来自文件名墙钟粗锚 + 池化
-  click↔death 互相关细化（±5ms 级，见 FORMAT §5.3/§5.4）。
+- Sidecar `t` is in the **same domain** as round file `t`: seconds relative to the source recording file (the `t` field of `round_NN.jsonl`,
+  not `tr`). Consumers join directly on t.
+- Absolute time: `epoch = merge_manifest.alignment.s_epoch_of_t0 + t`.
+- The `t0_epoch` of a source entry in `rounds_index.json` (passed through by the cleaner, present only for new recording files)
+  is an equivalent precise anchor; when present, merge_channels adopts it directly and cross-correlation is only used for verification.
+- Old recording files (no clock_map): `s_epoch_of_t0` comes from a coarse filename wall-clock anchor + pooled
+  click↔death cross-correlation refinement (±5ms level, see FORMAT §5.3/§5.4).
 
-## 2. views_NN.jsonl（相机通道切窗）
+## 2. views_NN.jsonl (Camera Channel Windowing)
 
-- 来源 `camera_probe_out_*.jsonl` 的 `ev:"cam"` 帧（null 行丢弃，计数入 manifest）。
-- 字段语义同 FORMAT §2.2：`pos` UE4 世界 cm、`rot` FRotator 度（Pitch/Yaw/Roll）、
-  `fov` 度。轮窗 = `rounds_index` 该轮 `t_start..t_end`；**轮窗可能重叠**
-  （cleaner 按出生事件切分，长寿命目标可跨轮）——重叠段属于所有包含它的轮，
-  views 与 inputs 同语义。
-- dt 特征：~32Hz 可变间隔；`merge_manifest.rounds[].view_gaps_gt_200ms` 标空洞。
+- Source: `ev:"cam"` frames from `camera_probe_out_*.jsonl` (null lines dropped, count recorded in manifest).
+- Field semantics same as FORMAT §2.2: `pos` UE4 world cm, `rot` FRotator degrees (Pitch/Yaw/Roll),
+  `fov` degrees. Round window = that round's `t_start..t_end` in `rounds_index`; **round windows may overlap**
+  (the cleaner splits by spawn events, long-lived targets can span rounds) — an overlapping segment belongs to every round containing it,
+  with the same semantics for views and inputs.
+- dt characteristics: ~32Hz variable interval; `merge_manifest.rounds[].view_gaps_gt_200ms` marks gaps.
 
-## 3. inputs_NN.jsonl（OS 输入切窗）
+## 3. inputs_NN.jsonl (OS Input Windowing)
 
-- 来源 `input_log*.jsonl` 的 `ev:"m"` 行：`dx/dy` 设备原始计数、`btn` 按钮沿
-  （`L_down` 等）。时间已从 QPC 域换算到轮 t 域（经 clock_map 的 epoch↔perf 换算
-  + §1 的 s）。**不要**用武器通道 D 的 ±50ms 电平当点击（FORMAT §4.4-5）。
-- 点击聚类口径：50ms 内连点并簇（与 crosscheck 系列一致）；逐发沿保留在旁车里，
-  聚类由消费者按需做。
+- Source: `ev:"m"` lines from `input_log*.jsonl`: `dx/dy` raw device counts, `btn` button edges
+  (`L_down`, etc.). Time has been converted from the QPC domain to the round t domain (via clock_map's epoch↔perf conversion
+  + the s from §1). **Do not** use weapon channel D's ±50ms level as clicks (FORMAT §4.4-5).
+- Click clustering convention: consecutive clicks within 50ms are merged into a cluster (consistent with the crosscheck series); per-shot edges are kept in the sidecar,
+  and clustering is done by consumers as needed.
 
-## 4. bb.json（目标命中盒）
+## 4. bb.json (Target Hitboxes)
 
-- `schema_version: round_bb.v1`；`challenges[]`：每挑战窗
-  `{perf_file, scenario, rounds[], window_t:[lo,hi]（轮 t 域）, timescale, bots[]}`。
-- `bots[].character.bb = {type, radius, height, has_head, head_radius}`——来自本机
-  `.sce` 的 `[Character Profile].MainBB*`（运行时解析，新场景天然覆盖，零预制表）。
-- **消费红线**：bb.radius 是碰撞盒半径（cm）；角半径 = atan(radius / 视点-目标距离)，
-  距离用 views 的 pos 与轮帧目标坐标算（同 UE4 世界域）。**bb 即目标尺寸权威**
-  （.sce 静态 MainBB）。~~变尺寸场景以 .perf 的 targetSize 事件流为准~~
-  **[修订 2026-09-02] .perf 的 targetSize 通道实测恒空**：schema 有字段 16（两侧
-  解析器 perf_probe.py / AC performance_parser.py 均有映射），但本 build 从不发射
-  ——202 个 .perf 全库扫描（E 盘 133 + 仓副本 69，含 4 个 pasu 变体与 SuperbAim）
-  零事件；"解析器有映射"≠"数据存在"。若未来出现真变尺寸场景（TargetSize modifier
-  类），需另走内存碰撞体半径探针（Scale3D 已证死路，§8）或视频测径，届时再立
-  尺寸时间线旁车合同。
-- 挑战窗配对（crosscheck_session.pair_members，2026-09-02 修订）：优先取**完全
-  覆盖挑战窗**的轮（freeplay 长寿目标并入的覆盖轮合法，pasu round_04 案：轮窗早
-  挑战窗 44s）；无覆盖轮时退回窗相交拼接（6targets 1+2 先例）。配对后 anchor_check
-  打分校验：官方 kills>0 且锚处 score=0 才拒绝出窗；死亡偏多不拒绝（官方 kills
-  权威，deaths 仅诊断，pasu +64% 异常见 §9）。
-- mega-round（一轮跨多挑战）：按 `window_t` 分段取各自的 bb。
+- `schema_version: round_bb.v1`; `challenges[]`: per challenge window
+  `{perf_file, scenario, rounds[], window_t:[lo,hi] (round t domain), timescale, bots[]}`.
+- `bots[].character.bb = {type, radius, height, has_head, head_radius}` — from the local machine's
+  `.sce` `[Character Profile].MainBB*` (parsed at runtime, new scenarios covered naturally, zero prebuilt tables).
+- **Consumption red line**: bb.radius is the collision box radius (cm); angular radius = atan(radius / viewpoint-to-target distance),
+  with distance computed from views' pos and the round frame target coordinates (same UE4 world domain). **bb is the authority on target size**
+  (static .sce MainBB). ~~For variable-size scenarios, the .perf targetSize event stream takes precedence~~
+  **[Revised 2026-09-02] The .perf targetSize channel is empirically always empty**: the schema has field 16 (both
+  parsers perf_probe.py / AC performance_parser.py map it), but this build never emits it
+  — a full-library scan of 202 .perf files (133 on drive E + 69 repo copies, including 4 pasu variants and SuperbAim)
+  found zero events; "the parser has a mapping" ≠ "the data exists". If a truly variable-size scenario appears in the future (TargetSize modifier
+  type), it will need a separate in-memory collision radius probe (Scale3D is a proven dead end, §8) or video-based measurement, and a
+  size-timeline sidecar contract will be established then.
+- Challenge window pairing (crosscheck_session.pair_members, revised 2026-09-02): prefer rounds that **fully
+  cover the challenge window** (covering rounds that absorb freeplay long-lived targets are legitimate; pasu round_04 case: round window starts
+  44s before the challenge window); when no covering round exists, fall back to stitching window-intersecting rounds (6targets 1+2 precedent). After pairing, anchor_check
+  score verification: the window is rejected only if official kills>0 and score=0 at the anchor; excess deaths do not cause rejection (official kills
+  are authoritative, deaths are diagnostic only; for the pasu +64% anomaly see §9).
+- mega-round (one round spanning multiple challenges): segment by `window_t` and take each segment's own bb.
 
-## 5. merge_manifest.json（对齐回执）
+## 5. merge_manifest.json (Alignment Receipt)
 
-- `alignment`：`{method, seed_epoch, s_epoch_of_t0, xcorr{score,n_deaths,plateau_s,
-  baseline{mean,p95,max}, click_to_death_latency_ms}, accepted, t0_epoch_from_index}`。
-  **[fix 2026-10-09]** 拒绝路径也写本 manifest（`accepted=false` +
-  `reject{causes[], detail{}}` 机读 cause 码，旁车数据件仍一个不落；退出码仍 2）。
-  cause 码枚举：`camera_zero_frames / xcorr_below_peak_no_anchor /
+- `alignment`: `{method, seed_epoch, s_epoch_of_t0, xcorr{score,n_deaths,plateau_s,
+  baseline{mean,p95,max}, click_to_death_latency_ms}, accepted, t0_epoch_from_index}`.
+  **[fix 2026-10-09]** The rejection path also writes this manifest (`accepted=false` +
+  `reject{causes[], detail{}}` machine-readable cause codes; still no sidecar data artifacts are written; exit code still 2).
+  Cause code enum: `camera_zero_frames / xcorr_below_peak_no_anchor /
   click_semantics_low / click_geom_n_below_min / click_geom_median_above_max /
   aim_n_below_min / aim_median_above_band / aim_share_below_min /
-  per_round_all_failed / no_prior_verdict_reuse`。
-- 接受判据（本工具实现）：峰值 ≥5×基线均值 **且** 平台宽 ≤50ms。FORMAT §5.3 的
-  "≥5×基线p95"按稀疏会话标定；连续点击密集会话（pasu/连点类）随机基线 p95 可达
-  峰值 1/3（250ms 窗 × ~1点击/秒 的碰撞率），峰形锐度才是判别量（实测平台 4ms）。
-- **[fix 2026-09-01]** 带**精确 index t0_epoch 锚**（clock_map 来源）时判据换轨为
-  **双分级验收**（`alignment.accept_grade` / `accept_rule` 自描述）：
-  - `click_geom`（点击富集局）：`check.n≥5 且 check.median_deg≤1°`——0901 验证局
-    中位 0.233°/<1°占98%，与 0831 黄金回执一致；**[fix 2026-10-09] xcorr 峰−锚
-    偏差摘出硬门**（言行对齐：本路径互相关本就"仅诊断"，click 稀疏局峰被场景
-    动力学锁偏时一个自称诊断的量会误杀几何回执健康的局；偏差保留为诊断值随
-    manifest.xcorr / reject.detail 留档。锚真错误仍被 n≥5+中位≤1° 拦住——准星
-    不在靶上时该回执必爆炸）；
-  - `tracking_aim`（跟枪/hold-fire 局）：`aim_check.n≥5 且 median_deg≤5° 且
-    share_lt_10deg≥0.5`。click 稀疏时互相关峰被场景动力学锁偏（峰偏≈−平均击杀延迟；
-    2156 TileFrenzy tracking 实测 +1.125s，而双录 target_poll2×2 + 相机 yaw↔输入
-    幅度 + 目标方位角↔相机 yaw 三方对账实证三通道钟互差 ≤±40ms——峰偏与钟无关），
-    故该级 xcorr 降为纯诊断；`aim_check`（死亡前 200ms 窗 准心→垂死目标 最小夹角，
-    点击无关）在 index 锚上评估，锚真错位时数量级恶化（2156 负对照：正确锚中位
-    1.75°/<10°占56% vs 错位 ±1.125s → 34°/10% 与 44°/3%），不会静默放过坏锚。
-    两级都不过 ⇒ 拒写旁车（退出码 2）。
-  - **[fix 2026-10-04] `click_geom` 场景守卫**：死亡-点击配对率
-    （`xcorr.click_to_death_latency_ms.n / n_deaths`）< 0.5 ⇒ 跟枪/hold-fire 语义，
-    kill-click 几何回执无判别力（现网实证：tracking 局中位 43° 为语义噪音，同局
-    tracking_aim 1.23° 真值健康），该级判 False 但不作为旁车拒绝依据，仅诊断。
-  - **[fix 2026-10-04] 逐轮部分验收**：session 级双挂时常因个别脏轮（厚血场景死亡
-    动画期位置停更、多目标混杂轮）拉爆汇总分布，其余轮回执其实健康（zxldewil 1003
-    案：唯一进考场的 session 被 4 目标混杂轮拖死，3 局干净轮陪葬）。此时按轮独立
-    fail-closed：轮级判据 `aim_check.per_round[].n≥3 且 median_deg≤5° 且
-    share_lt_10deg≥0.5`，有过验轮 ⇒ `alignment.accept_grade="tracking_aim_per_round"`、
-    `alignment.round_verdicts`（round 字符串 → bool）入 manifest；过验轮照常写
-    views/inputs，脏轮**不写**且 `rounds[].alignment_rejected=true`（重跑时清旧副本）；
-    全挂仍退出码 2。消费侧（worker 投影）按 `round_verdicts` 拒被拒轮 →
-    `telemetry_alignment_round_rejected`。注意轮级 n=3 的短尾轮（死亡瞬间甩靶）
-    median 可达 5°+，被拒是 fail-closed 对小样本的保守行为，非数据损坏。
-  - **[fix 2026-10-06] tracking_aim 缓冲带**：`5° < aim_check.median_deg ≤ 7°` 且
-    share 达标 ⇒ `accept_grade="tracking_aim_degraded"` 放行（grade 值 + aim_check
-    数字全量入 manifest，非静默降级）。标定：健康锚 0.7~2.5°（0901 验证局 0.233°、
-    2156 正确锚 1.75°）、rounds_index 重洗样本集漂移实测 5.95~6.58°（1.3.9
-    cut-run51 同数据三跑两样）、错锚负对照/垃圾死亡流 34°+——7° 上界覆盖实测漂移
-    且与坏 regime 差 ~5 倍；>7° 或 share 不足仍拒（虚拟显示器病例 7.5~14.7°
-    照拒），逐轮判据不放宽。大夹角样本归因（真实局逐样本核查）：>10° 样本中
-    「垂死目标位置停更」占 69~100%、「已转向下一目标」占 14~36%，与窗内峰值甩速
-    无稳定正相关（中位 0~60°/s，48-50Hz 相机采样下相位运气至多贡献 1~2°）——
-    灰区是死亡窗伪影混合态（该指标锚在死亡时戳而非击杀点击；知识库正名指标
-    first_shot_error 系点击/输入锚），不是玩家瞄不准。
-  - **[fix 2026-10-06] 同源 verdict 复用**：分级验收的语义是「锚正确性」（双回执
-    都在 index t0_epoch 锚上评估）。重洗触发的重跑在 session 级与逐轮都不达标时，
-    查游戏指纹匹配的已过验 manifest——`manifest.game_fingerprint`：源件名 +
-    t0_epoch + 相机 clock_map 锚 + 输入 delta（±0.25s 容差；旧版 manifest 无该键
-    时从既有字段 source / t0_epoch_from_index / camera.epoch_anchor /
-    input.delta_epoch_perf 合成，存量前科同样可复用）——命中且新回执仍有样本
-    （n>0，排除轮文件结构性破坏）⇒ 继承 prior grade 放行，`alignment.
-    verdict_reuse` 记录前科来源与生成时间。查找范围：本目录 →
-    `cleaned/incr/cut-run*/<stem>/`（增量洗前科）。fail-closed 保留：指纹不匹配
-    （真新数据/换局）走完整验收，回执零样本不复用。重放实证（152319 同录制
-    4 种历史洗）：7 目标洗 click_geom 0.487° 过验、1+1 目标退化洗样本坍缩 n=3
-    修复前 exit 2 翻案，带入前科后复用放行。
-  - 无精确锚的旧判据与 fail-closed 不变。
-- 不达峰且无 t0_epoch ⇒ **拒绝写任何旁车**（退出码 2，fail-closed）。
-- `rounds[]`：每轮 `{n_views, view_gaps_gt_200ms, n_inputs}` 覆盖统计。
-- `check`（--check 时）：击杀点击瞬间 准心→垂死目标 角误差分布。**几何+对齐总验收**：
-  实测参照 final_0831（596 击杀）中位 0.466°、p25 0.229°、66% <1°、71% <3°。
-  显著劣于该水平 = 对齐或几何链路有问题，拒绝消费。**[fix 2026-10-09]** 局末存活
-  life（`death_event=false`，t_end=窗尾）不参与互相关 deaths、点击配对与
-  kill_click 采样（非死亡 t_end 与窗尾点击假配对；兼容：旧 index 无该键照旧计入）。
-- `aim_check`（精确锚路径必含）：死亡前 200ms 窗 准心→垂死目标 **最小**夹角分布
-  （`{n, median_deg, p25/p75_deg, share_lt_5deg, share_lt_10deg, window_ms, per_round}`）。
-  tracking_aim 级的验收证据；参照 2156 tracking 中位 2.48°/56% <10°（错位对照 34°/10%）。
-  消费侧注意：跟枪局碎片轮（场景切换收尾的 life）p75 可达数十度，取中位与占比判读。
-- 过期判定：`rounds_index_mtime_ns` 与现 index mtime 不符 ⇒ 旁车过期，重跑
-  merge_channels（cleaner 重洗后轮窗可能移动）。重跑的验收稳定性见 §5
-  verdict 复用条目：同源数据不翻案。
+  per_round_all_failed / no_prior_verdict_reuse`.
+- Acceptance criterion (as implemented by this tool): peak ≥5× baseline mean **and** plateau width ≤50ms. FORMAT §5.3's
+  "≥5× baseline p95" was calibrated on sparse sessions; in dense continuous-click sessions (pasu/rapid-click types) the random baseline p95 can reach
+  1/3 of the peak (collision rate of a 250ms window × ~1 click/sec), so peak sharpness is the discriminating quantity (measured plateau 4ms).
+- **[fix 2026-09-01]** With a **precise index t0_epoch anchor** (from clock_map), the criterion switches to
+  **two-grade acceptance** (self-described via `alignment.accept_grade` / `accept_rule`):
+  - `click_geom` (click-rich runs): `check.n≥5 and check.median_deg≤1°` — the 0901 validation run
+    had median 0.233° / 98% <1°, consistent with the 0831 golden receipt; **[fix 2026-10-09] the xcorr peak−anchor
+    deviation is removed as a hard gate** (aligning words with behavior: on this path cross-correlation was already "diagnostic only", and when the peak in click-sparse runs is
+    biased by scenario dynamics, a self-declared diagnostic quantity would wrongly kill runs with healthy geometry receipts; the deviation is kept as a diagnostic value
+    archived in manifest.xcorr / reject.detail. A truly wrong anchor is still caught by n≥5 + median≤1° — when the crosshair
+    is not on target this receipt is bound to blow up);
+  - `tracking_aim` (tracking/hold-fire runs): `aim_check.n≥5 and median_deg≤5° and
+    share_lt_10deg≥0.5`. When clicks are sparse, the cross-correlation peak is biased by scenario dynamics (peak offset ≈ −mean kill latency;
+    2156 TileFrenzy tracking measured +1.125s, while dual recording target_poll2×2 + camera yaw↔input
+    magnitude + target azimuth↔camera yaw three-way reconciliation empirically showed the three channel clocks differ by ≤±40ms — the peak offset is unrelated to the clocks),
+    so xcorr is downgraded to pure diagnostic at this grade; `aim_check` (minimum crosshair→dying-target angle in the 200ms window before death,
+    click-independent) is evaluated on the index anchor, and degrades by orders of magnitude when the anchor is truly misaligned (2156 negative control: correct anchor median
+    1.75° / 56% <10° vs misaligned ±1.125s → 34°/10% and 44°/3%), so a bad anchor will never silently pass.
+    If neither grade passes ⇒ refuse to write sidecars (exit code 2).
+  - **[fix 2026-10-04] `click_geom` scenario guard**: death-click pairing rate
+    (`xcorr.click_to_death_latency_ms.n / n_deaths`) < 0.5 ⇒ tracking/hold-fire semantics,
+    where the kill-click geometry receipt has no discriminating power (production evidence: a tracking run's 43° median is semantic noise, while the same run's
+    tracking_aim of 1.23° is a healthy true value); this grade evaluates to False but is not used as grounds for sidecar rejection, diagnostic only.
+  - **[fix 2026-10-04] Per-round partial acceptance**: session-level failure of both grades is often caused by a few dirty rounds (positions frozen during death
+    animations in thick-HP scenarios, mixed multi-target rounds) blowing up the aggregate distribution, while the other rounds' receipts are actually healthy (zxldewil 1003
+    case: the only session that made it to evaluation was killed by a mixed 4-target round, taking 3 clean runs down with it). In that case, rounds are independently
+    fail-closed: round-level criterion `aim_check.per_round[].n≥3 and median_deg≤5° and
+    share_lt_10deg≥0.5`; if any round passes ⇒ `alignment.accept_grade="tracking_aim_per_round"`,
+    and `alignment.round_verdicts` (round string → bool) goes into the manifest; passing rounds write
+    views/inputs as usual, dirty rounds are **not written** and get `rounds[].alignment_rejected=true` (old copies are cleared on rerun);
+    if all fail, exit code is still 2. The consumer side (worker projection) rejects rejected rounds per `round_verdicts` →
+    `telemetry_alignment_round_rejected`. Note that short tail rounds with round-level n=3 (flicking off target at the moment of death)
+    can have a median of 5°+; their rejection is fail-closed conservative behavior on small samples, not data corruption.
+  - **[fix 2026-10-06] tracking_aim buffer band**: `5° < aim_check.median_deg ≤ 7°` with
+    share meeting the threshold ⇒ passed as `accept_grade="tracking_aim_degraded"` (grade value + full aim_check
+    figures go into the manifest; not a silent downgrade). Calibration: healthy anchor 0.7~2.5° (0901 validation run 0.233°,
+    2156 correct anchor 1.75°), measured drift on rounds_index re-cleaned sample sets 5.95~6.58° (1.3.9
+    cut-run51, same data, two different results across three runs), wrong-anchor negative control/garbage death streams 34°+ — the 7° upper bound covers measured drift
+    and is ~5× away from the bad regime; >7° or insufficient share is still rejected (virtual display cases 7.5~14.7°
+    still rejected), and the per-round criterion is not relaxed. Attribution of large-angle samples (per-sample review of real runs): among samples >10°,
+    "dying target position frozen" accounts for 69~100% and "already turned to the next target" 14~36%, with no stable positive correlation with peak flick speed
+    within the window (median 0~60°/s; at 48-50Hz camera sampling, phase luck contributes at most 1~2°) —
+    the gray zone is a mixed state of death-window artifacts (this metric is anchored on the death timestamp rather than the kill click; the knowledge base's canonical metric
+    first_shot_error is click/input-anchored), not the player failing to aim.
+  - **[fix 2026-10-06] Same-source verdict reuse**: graded acceptance means "anchor correctness" (both receipts
+    are evaluated on the index t0_epoch anchor). When a rerun triggered by re-cleaning fails at both session level and per-round,
+    look up an already-passed manifest with a matching game fingerprint — `manifest.game_fingerprint`: source file name +
+    t0_epoch + camera clock_map anchor + input delta (±0.25s tolerance; when an old manifest lacks this key,
+    it is synthesized from existing fields source / t0_epoch_from_index / camera.epoch_anchor /
+    input.delta_epoch_perf, so existing prior records are equally reusable) — on a hit, with the new receipt still having samples
+    (n>0, excluding structural damage to round files) ⇒ inherit the prior grade and pass, with `alignment.
+    verdict_reuse` recording the prior record's source and generation time. Lookup scope: this directory →
+    `cleaned/incr/cut-run*/<stem>/` (prior records from incremental cleaning). Fail-closed is preserved: fingerprint mismatch
+    (truly new data/different run) goes through full acceptance, and zero-sample receipts are not reused. Replay evidence (152319, same recording
+    with 4 historical cleanings): the 7-target cleaning passed click_geom at 0.487°, the 1+1-target degraded cleaning had samples collapse to n=3
+    and exited 2 before the fix — overturned; with the prior record carried in, it passes via reuse.
+  - The old criterion without a precise anchor and fail-closed are unchanged.
+- Peak not reached and no t0_epoch ⇒ **refuse to write any sidecar** (exit code 2, fail-closed).
+- `rounds[]`: per-round `{n_views, view_gaps_gt_200ms, n_inputs}` coverage stats.
+- `check` (with --check): crosshair→dying-target angular error distribution at the moment of the kill click. **Overall geometry + alignment acceptance**:
+  measured reference final_0831 (596 kills) median 0.466°, p25 0.229°, 66% <1°, 71% <3°.
+  Significantly worse than this level = a problem in the alignment or geometry chain; refuse to consume. **[fix 2026-10-09]** End-of-run surviving
+  lives (`death_event=false`, t_end=window end) do not participate in cross-correlation deaths, click pairing, or
+  kill_click sampling (a non-death t_end falsely pairs with end-of-window clicks; compatibility: old indexes without this key are still counted as before).
+- `aim_check` (always present on the precise-anchor path): distribution of the **minimum** crosshair→dying-target angle in the 200ms window before death
+  (`{n, median_deg, p25/p75_deg, share_lt_5deg, share_lt_10deg, window_ms, per_round}`).
+  Acceptance evidence for the tracking_aim grade; reference 2156 tracking median 2.48° / 56% <10° (misaligned control 34°/10%).
+  Consumer note: in tracking runs, fragment rounds (lives ending at scenario transitions) can have p75 of tens of degrees; interpret by median and share.
+- Staleness check: `rounds_index_mtime_ns` not matching the current index mtime ⇒ sidecars are stale; rerun
+  merge_channels (round windows may shift after the cleaner re-cleans). For rerun acceptance stability, see the §5
+  verdict reuse entry: same-source data is not overturned.
 
-## 6. 录制器/cleaner 配套变更（2026-08-31，本批落地）
+## 6. Companion recorder/cleaner changes (2026-08-31, landed in this batch)
 
-1. `target_poll2.py`：首行 `clock_map`（epoch 锚）；`--scale` 每秒每目标读
-   `ComponentToWorld` FTransform 的 Scale3D（+0x20）写 `ev:"scale"` 旁线（尺寸
-   缺口的内存侧兜底路线，待真机验证值域）；calibrate 增加偏移哨兵（样例全出域/
-   全零 ⇒ fail-fast，防游戏更新后静默错坐标）。
-2. `camera_probe.py`：持续失联 >15s 熔断 + main 重附着循环（新进程新文件）；
-   `--wait` 初始也等游戏进程。
-3. `cleaner.py`：`load_frames` 跳过 `ev` 非 frame/None 的行（clock_map/scale），
-   clock_map 锚透传为 `rounds_index.sources[].t0_epoch`（旧输入文件无此键，产物
-   不变——回归已验证）。**注意：旧版 cleaner 吃新录制文件会把 clock_map 的 epoch
-   当 t 排到末尾，两个补丁必须配套升级。**
+1. `target_poll2.py`: first line `clock_map` (epoch anchor); `--scale` reads, once per second per target,
+   the Scale3D (+0x20) of the `ComponentToWorld` FTransform and writes an `ev:"scale"` side line (the memory-side
+   fallback route for the size gap, value range pending real-machine verification); calibrate adds an offset sentinel (samples all out of range/
+   all zero ⇒ fail-fast, to prevent silently wrong coordinates after a game update).
+2. `camera_probe.py`: circuit breaker on sustained disconnection >15s + main reattach loop (new process, new file);
+   `--wait` also waits for the game process initially.
+3. `cleaner.py`: `load_frames` skips lines whose `ev` is neither frame nor None (clock_map/scale),
+   the clock_map anchor is passed through as `rounds_index.sources[].t0_epoch` (old input files lack this key, output
+   unchanged — verified by regression). **Note: an old cleaner consuming new recording files will treat the clock_map epoch
+   as t and sort it to the end; the two patches must be upgraded together.**
 
-## 7. 验收基线（final_0831 实测，2026-08-31）
+## 7. Acceptance baseline (final_0831 measured, 2026-08-31)
 
-- 13 轮全部出旁车；views 覆盖 401~9152 帧/轮，>200ms 空洞 **0**；
-- 对齐：s*=1788107500.368，平台 4ms，596/833 死亡有点击关联，
-  click→death 中位 56.2ms（含 31ms 死亡量化 + 50ms 聚类的卷积）；
-- 几何回执：见 §5；
-- bb：6 挑战窗全解析（1wall6ts r=60 / pasu r=60 / Controlsphere r=20 /
-  Humanoid Cylindrical r=37 h=185 等）。
+- All 13 rounds produced sidecars; views cover 401~9152 frames/round, >200ms gaps **0**;
+- Alignment: s*=1788107500.368, plateau 4ms, 596/833 deaths have an associated click,
+  click→death median 56.2ms (includes the convolution of 31ms death quantization + 50ms clustering);
+- Geometry receipt: see §5;
+- bb: all 6 challenge windows parsed (1wall6ts r=60 / pasu r=60 / Controlsphere r=20 /
+  Humanoid Cylindrical r=37 h=185, etc.).
 
-## 8. 待真机验证项（点点）
+## 8. Items pending real-machine verification (Diandian)
 
-- ~~`target_poll2.py --scale`~~ **已验证（2026-08-31 晚）**：31 地址×两场景全读 [1.0,1.0,1.0] —— actor 缩放不编码尺寸，**内存路线关闭，.sce 配置路线（sce_bb.py）为唯一答案**。
-- ~~相机熔断/重附着~~ **已验证（0831 晚，两个完整周期）**：退出→15s 熔断停笔→10s 轮询→重开自动重附着开新文件。
-- ~~进程死亡熔断（target_poll2）~~ **实测发现真 bug 并已修**：RPM 对已退出进程返回 None 不抛异常 → run() 永远写空帧、main 重附着循环永不触发（§1.3-8 的"confirmed"仅覆盖抛异常死法）。修复=差分周期搭车活性探测（对象数组头，连续 15s 失败熔断）。实测 19:41:26 精确熔断 + 19:44:02 重附着新文件（该 main 循环首次真实运行）。
-- ~~t0_epoch 全链路~~ **已验证（0831 晚 verify0831 会话）**：录制器首行 clock_map → cleaner 透传 → merge 走精确锚路径；与互相关独立求出的锚**仅差 65ms**（两种独立方法互证）。
-- 偏移哨兵：被动项，待 KovaaK 更新时自然检验。
-- verify0831 会话几何回执：170 击杀中位 **0.231°**、87% <1°（优于 final_0831 的 0.466°/66%，该局轮次更干净）。
-- 附带发现：三个录制器均可由后台进程拉起（对齐未来 supervisor 总控）。
+- ~~`target_poll2.py --scale`~~ **Verified (2026-08-31 evening)**: 31 addresses × two scenarios all read [1.0,1.0,1.0] — actor scale does not encode size, **the memory route is closed; the .sce config route (sce_bb.py) is the only answer**.
+- ~~Camera circuit breaker/reattach~~ **Verified (0831 evening, two full cycles)**: exit → 15s circuit break stops writing → 10s polling → reopen auto-reattaches and opens a new file.
+- ~~Process-death circuit breaker (target_poll2)~~ **Testing found a real bug, now fixed**: RPM returns None for an exited process instead of throwing → run() writes empty frames forever and the main reattach loop never triggers (the "confirmed" in §1.3-8 only covered the throw-an-exception death mode). Fix = liveness probe piggybacked on the diff cycle (object array header, circuit break after 15s of consecutive failures). Measured: precise circuit break at 19:41:26 + reattach to a new file at 19:44:02 (first real run of that main loop).
+- ~~t0_epoch end-to-end~~ **Verified (0831 evening verify0831 session)**: recorder first-line clock_map → cleaner pass-through → merge takes the exact-anchor path; differs from the anchor independently derived by cross-correlation **by only 65ms** (two independent methods corroborate each other).
+- Offset sentinel: passive item, to be naturally tested when KovaaK updates.
+- verify0831 session geometry receipt: 170 kills, median **0.231°**, 87% <1° (better than final_0831's 0.466°/66%; that run's rounds were cleaner).
+- Side finding: all three recorders can be launched by a background process (aligned with a future supervisor controller).
 
-## 9. 已知异常：pasu 挑战窗 deaths≫kills（非击杀性目标更换，待专项）
+## 9. Known anomaly: pasu challenge window deaths≫kills (non-kill target replacement, pending dedicated investigation)
 
-- session_0901_2132（2026-09-01）1wall5targets_pasu 挑战窗 [411.052, 497.249] 内
-  cleaner 死亡 **156** vs 官方 kills **95**（+64%）；同会话 1wall 6targets small
-  为 114 vs 112（正常，±2 属对齐抖动）——排除对齐/聚类系统性偏差。
-- 这是"死亡通道 ≠ 官方 kills 即不可作对齐权威"红线的又一形态：死亡流混入了
-  **非击杀性的目标消失**。机制未明：.sce 无任何可实现它的字段（§4 修订同日复核），
-  疑似场景内置的目标更换/重生策略（0.1s 秒重生场景）；poller 侧按 pointer 生命
-  事件记 death，无法区分"被打死"与"被场景回收"。
-- 处置（已落地）：官方 kills 为配对/验收权威，死亡计数降级为诊断量——
-  score_offset 逐 tick min(kills, deaths) 天然抗死亡偏多；配对拒绝条件只有
-  "kills>0 且锚处 score=0"（§4）。
-- 后续专项（未排期）：内存侧对照 actor 生命周期，把"击杀死亡"与"回收死亡"分开
-  （如读 Health 或 despawn 原因），届时死亡通道才可重新升级为对齐证据。
+- session_0901_2132 (2026-09-01), 1wall5targets_pasu challenge window [411.052, 497.249]:
+  cleaner deaths **156** vs official kills **95** (+64%); in the same session 1wall 6targets small
+  was 114 vs 112 (normal, ±2 is alignment jitter) — ruling out systematic alignment/clustering bias.
+- This is another form of the red line "death channel ≠ official kills, so it cannot be the alignment authority": the death stream is contaminated with
+  **non-kill target disappearances**. Mechanism unknown: the .sce has no field that could implement it (§4 revision re-checked the same day),
+  suspected to be a scenario-built-in target replacement/respawn policy (0.1s instant-respawn scenarios); the poller records death from pointer lifecycle
+  events and cannot distinguish "killed" from "recycled by the scenario".
+- Handling (landed): official kills are the pairing/acceptance authority; death count is downgraded to a diagnostic metric —
+  score_offset per-tick min(kills, deaths) is naturally robust to excess deaths; the only pairing rejection condition is
+  "kills>0 and score=0 at the anchor" (§4).
+- Follow-up investigation (unscheduled): compare against actor lifecycle on the memory side to separate "kill deaths" from "recycle deaths"
+  (e.g., read Health or the despawn reason); only then can the death channel be re-promoted to alignment evidence.

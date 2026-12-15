@@ -1,44 +1,44 @@
-# P0 Worker Recovery — 可执行施工计划
+# P0 Worker Recovery — Executable Work Plan
 
-> 状态：已完成（架构负责人批准并验收，点点大方向：分析别永远转圈）  
-> 上游：`docs/ARCHITECTURE.md` §4.2 / §7，`docs/ROADMAP.md` P0  
-> 产品锁：自用内部预览；失败/中断可读；用户可重试；视频默认保留由用户删  
-> 执行规则：一次一个 Task；可并行仅当 Allowed files 不重叠
+> Status: Completed (approved and accepted by the architecture lead; Diandian's overall direction: analysis must never spin forever)  
+> Upstream: `docs/ARCHITECTURE.md` §4.2 / §7, `docs/ROADMAP.md` P0  
+> Product lock: internal preview for personal use; failures/interruptions are readable; user can retry; videos are kept by default and deleted by the user  
+> Execution rules: one Task at a time; parallel only when Allowed files do not overlap
 
 ## 1. Goal
 
-消灭永久 `running`，并在文件仍在时允许失败任务显式重试：
+Eliminate permanent `running`, and allow explicit retry of failed jobs while the files still exist:
 
-1. claim 时写入 lease + heartbeat；
-2. 分析期间周期性 heartbeat 续租；
-3. worker 循环回收过期 lease 的 stale job（可再试则 requeue，否则 failed）；
-4. 新 job 默认 `max_attempts=3`；
-5. `POST /api/sessions/{id}/retry`：failed + 输入文件仍在 → 重新 queued；
-6. 分析失败**不再**自动删视频/CSV（与「用户自己删」一致，并支持重试）。
+1. Write lease + heartbeat on claim;
+2. Periodically renew the lease via heartbeat during analysis;
+3. The worker loop reclaims stale jobs with expired leases (requeue if retryable, otherwise failed);
+4. New jobs default to `max_attempts=3`;
+5. `POST /api/sessions/{id}/retry`: failed + input files still exist → queued again;
+6. Analysis failure **no longer** auto-deletes the video/CSV (consistent with "users delete them themselves", and supports retry).
 
 ## 2. Frozen decisions
 
-| 项 | 值 |
+| Item | Value |
 |---|---|
-| `LEASE_TTL_SECONDS` | `300`（CV 可 ~160s，留余量） |
+| `LEASE_TTL_SECONDS` | `300` (CV can take ~160s, leaving headroom) |
 | `HEARTBEAT_INTERVAL_SECONDS` | `30` |
 | `DEFAULT_MAX_ATTEMPTS` | `3` |
-| SQLite `PRAGMA user_version` | 保持 `1`（列已在 contracts 计划加入，不升版本） |
-| stale + attempts 未耗尽 | `running → queued`，清 `worker_id` / lease / heartbeat，**不**减 attempts |
-| stale + attempts 已耗尽 | `running → failed`，Error v1 `code=stale_lease_exhausted`，`retryable=true` |
-| 分析异常 | 立即 `failed`（本计划不做异常自动 requeue） |
-| 失败删文件 | **停止删除**（成功路径本就不删） |
-| 用户 retry | 仅 `failed`；要求 video/csv 路径非空且文件存在；`attempts=0`、清 error/finished/worker/lease，`status=queued` |
-| 显式 retry 次数 | 重置 attempts，不另计费；自用足够 |
-| lease 时间存储 | SQLite UTC `YYYY-MM-DD HH:MM:SS`（与 CURRENT_TIMESTAMP 一致） |
+| SQLite `PRAGMA user_version` | Stays at `1` (columns were already added in the contracts plan; no version bump) |
+| stale + attempts not exhausted | `running → queued`, clear `worker_id` / lease / heartbeat, do **not** decrement attempts |
+| stale + attempts exhausted | `running → failed`, Error v1 `code=stale_lease_exhausted`, `retryable=true` |
+| Analysis exception | Immediately `failed` (this plan does not auto-requeue on exceptions) |
+| Delete files on failure | **Stop deleting** (the success path never deleted them anyway) |
+| User retry | Only `failed`; requires video/csv paths to be non-empty and the files to exist; `attempts=0`, clear error/finished/worker/lease, `status=queued` |
+| Explicit retry count | Reset attempts, no separate accounting; sufficient for personal use |
+| Lease time storage | SQLite UTC `YYYY-MM-DD HH:MM:SS` (consistent with CURRENT_TIMESTAMP) |
 
 ## 3. Out of scope
 
-- History 列表/删除 UI
-- supervisor / health 端点（可后置）
-- 真正的 job 取消 token
+- History list/delete UI
+- supervisor / health endpoint (can be deferred)
+- A real job cancellation token
 - Desktop / tracking
-- 自动清理 TTL
+- Automatic cleanup TTL
 
 ## 4. Tasks
 
@@ -50,7 +50,7 @@
 - `webapp/backend/queue.py`
 - `webapp/tests/test_queue.py`
 
-**Tests first（精确名）**
+**Tests first (exact names)**
 
 ```text
 test_claim_next_sets_lease_and_heartbeat
@@ -71,14 +71,14 @@ HEARTBEAT_INTERVAL_SECONDS = 30
 DEFAULT_MAX_ATTEMPTS = 3
 
 # queue
-async def claim_next(worker_id: str) -> Optional[dict]:  # 写 lease_expires_at, heartbeat_at
+async def claim_next(worker_id: str) -> Optional[dict]:  # writes lease_expires_at, heartbeat_at
 async def heartbeat(session_id: int, worker_id: str) -> bool
 async def recover_stale_jobs(now: str | None = None) -> dict  # {requeued: int, failed: int}
 async def requeue_for_retry(session_id: int) -> dict  # raises/returns structured; only failed+files ok
 ```
 
-`recover_stale_jobs` 条件：`status='running' AND lease_expires_at IS NOT NULL AND lease_expires_at < now`  
-legacy `running` 且 `lease_expires_at IS NULL`：用 `updated_at` 或 `started_at` 早于 now-LEASE_TTL 视为 stale（兼容 contracts 上线后未写 lease 的 row）。
+`recover_stale_jobs` condition: `status='running' AND lease_expires_at IS NOT NULL AND lease_expires_at < now`  
+Legacy `running` with `lease_expires_at IS NULL`: treat as stale if `updated_at` or `started_at` is earlier than now-LEASE_TTL (compatibility for rows that did not write a lease after contracts went live).
 
 ### Task 2 — worker heartbeat loop + recover + no delete on fail
 
@@ -96,24 +96,24 @@ test_process_one_failure_keeps_input_files
 test_run_loop_recovers_stale_when_idle
 ```
 
-实现要点：
+Implementation notes:
 
-- `process_one` 开头 `await recover_stale_jobs()`
-- `run_analysis`（及如需 `run_report`）经 `asyncio.to_thread`，并行 heartbeat task
-- 失败路径：`mark_failed` 后**不**调用 `_delete_video_safely`
-- idle sleep 前也可 `recover_stale_jobs`（双保险）
+- Call `await recover_stale_jobs()` at the start of `process_one`
+- `run_analysis` (and `run_report` if needed) goes through `asyncio.to_thread`, with a parallel heartbeat task
+- Failure path: do **not** call `_delete_video_safely` after `mark_failed`
+- Can also call `recover_stale_jobs` before idle sleep (double safeguard)
 
-### Task 3 — API retry + 前端失败态可重试
+### Task 3 — API retry + retryable failed state in frontend
 
 **Allowed files**
 
 - `webapp/backend/routes.py`
-- `webapp/backend/schemas.py`（若需 RetryResponse）
+- `webapp/backend/schemas.py` (if RetryResponse is needed)
 - `webapp/tests/test_routes.py`
 - `webapp/frontend/app/sessions/[id]/page.tsx`
 - `webapp/frontend/lib/api.ts`
 
-**Tests / 验证**
+**Tests / Verification**
 
 ```text
 test_retry_failed_session_requeues
@@ -121,8 +121,8 @@ test_retry_rejects_done_or_running
 test_retry_rejects_missing_files
 ```
 
-- `POST /api/sessions/{id}/retry` + owner 校验
-- 前端 failed 卡：展示 `error.message`，按钮「重新分析」调 retry 后回到 processing 轮询
+- `POST /api/sessions/{id}/retry` + owner check
+- Frontend failed card: show `error.message`; the "Re-analyze" button calls retry, then returns to processing polling
 - `npm run build` + `pytest webapp/tests -q`
 
 ## 5. Verification (full)
@@ -135,6 +135,6 @@ cd webapp/frontend && npm run build
 
 ## 6. Stop conditions
 
-- 需要改 Domain Core / 拆表 / 升 user_version
-- heartbeat 无法在不阻塞 event loop 下实现
-- 与用户未提交改动冲突
+- Need to change Domain Core / split tables / bump user_version
+- heartbeat cannot be implemented without blocking the event loop
+- Conflicts with the user's uncommitted changes

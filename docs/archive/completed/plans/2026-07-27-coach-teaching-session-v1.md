@@ -1,12 +1,12 @@
 # Coach TeachingSession v1 - Implementation Plan
 
-> **Status: Task 1-3 已实现；点点于 2026-07-28 授权 Task 4。** TeachingSession、bounded lesson hydration、practice/execution/retest confirmation、not-comparable fallback 与可比复测的 `retain / lower / reject` 已接通。Task 4 只复用现有 Analysis candidate、Knowledge Registry、TeachingSession 与 Training Plan 合同补主动教学接线，不新建平行分析或状态系统。
+> **Status: Task 1-3 implemented; Diandian authorized Task 4 on 2026-07-28.** TeachingSession, bounded lesson hydration, practice/execution/retest confirmation, the not-comparable fallback and comparable-retest `retain / lower / reject` are wired up. Task 4 only reuses the existing Analysis candidate, Knowledge Registry, TeachingSession and Training Plan contracts to add proactive-teaching wiring; it does not create a parallel analysis or state system.
 
-**Goal:** 让 Coach 在跨 turn、重试、确认和复测之间稳定执行“解释观察 -> 教一个 cue -> 直接进入单变量练习 -> 执行确认 -> 可比复测 -> revise”闭环；只有用户明确提问或误解时才澄清一次。Provider 的违规输出降级为自然、有用且安全的本地教学步骤。
+**Goal:** Make Coach reliably execute the "explain observation -> teach one cue -> go straight into single-variable practice -> execution confirmation -> comparable retest -> revise" loop across turns, retries, confirmations and retests; clarify once only when the user explicitly asks a question or misunderstands. Provider rule-violating output degrades into a natural, useful and safe local teaching step.
 
-**Architecture:** SQLite 中的独立 owner/thread-scoped `TeachingSession` 是 lesson phase 的唯一真相。每个 Agent run 在启动前生成并持久化不可变 `TeachingTurnContract`；backend planner/reconciler 决定唯一下一动作，Pi runtime 的 renderer/validator 限制用户可见输出。Training Plan、execution、retest 和 confirmation 保持原有 owner-scoped store 及写入路径。
+**Architecture:** The standalone owner/thread-scoped `TeachingSession` in SQLite is the single source of truth for the lesson phase. Each Agent run generates and persists an immutable `TeachingTurnContract` before starting; the backend planner/reconciler decides the single next action, and the Pi runtime renderer/validator constrains user-visible output. Training Plan, execution, retest and confirmation keep their existing owner-scoped stores and write paths.
 
-**Tech Stack:** FastAPI local backend / SQLite / pytest；pinned Pi TypeScript runtime / Node test runner；现有 generic confirmation UI。
+**Tech Stack:** FastAPI local backend / SQLite / pytest; pinned Pi TypeScript runtime / Node test runner; existing generic confirmation UI.
 
 ---
 
@@ -103,8 +103,8 @@ On Stop, preserve the latest valid session state, record the exact violated cont
 
 - SQLite v20 persists one owner/primary-thread `TeachingSession`, immutable per-run contracts, active-run CAS, retry replay, pending confirmation and bounded lesson state. A stale CAS cannot persist an assistant reply.
 - The local planner hydrates only canonical Coach context: selected issue `plain_language_meaning`, explicitly labelled candidate root causes, one prescription cue and deterministic ratio values with a user-facing definition. Missing or detached evidence fails closed; profile labels, metric keys, expected results and unsafe/raw fields do not become lesson claims.
-- Intake asks one question. A user-initiated mouse-change question receives “现在没必要换鼠标” plus one discriminator; device advice is not inserted into unrelated turns.
-- Coach 讲清 cue 后直接进入练习，不要求用户复述。“好 / 明白了 / 开始吧”继续练；只有用户明确提问或误解时才澄清一次。旧 `await_teach_back / teach_back_repair` 状态仅为已存 contract 的重放兼容，并在下一轮迁移到新流程。明确拒绝会暂停；只有用户主动报告不适时才停止当前练习；确认跳过的执行不会推进到复测。
+- Intake asks one question. A user-initiated mouse-change question receives "there's no need to change your mouse right now" plus one discriminator; device advice is not inserted into unrelated turns.
+- After Coach explains the cue clearly, it goes straight into practice without asking the user to repeat it back. "OK / Got it / Let's start" continues practice; clarification happens once only when the user explicitly asks a question or misunderstands. The legacy `await_teach_back / teach_back_repair` states exist only for replay compatibility of already-stored contracts and are migrated to the new flow on the next turn. An explicit refusal pauses; the current practice stops only when the user proactively reports discomfort; a confirmed-skipped execution does not advance to retest.
 - Confirmed `training_plan.item.add` binds the exact owner-scoped `active_item_ref`; execution/retest writes must target that item. Confirmed execution advances to a bounded retest intent, and not-comparable retest remains unresolved without a revision decision.
 - The TypeScript planner/validator owns the action, exact question, required observation/candidate/alternatives/cue, active item, confirmation semantics and retest boundary. Provider omissions, extra causes/questions/dose/completion, wrong item writes and unsupported ratio semantics use the local stage fallback; user-visible protocol phrasing and unsolicited symptom checklists are rejected. Pause, user-reported discomfort and not-comparable retest accept varied natural Provider wording but emit an internal hold note, so the run releases without clearing the pause reason or advancing the lesson. The fallback wording is used only when Provider output fails validation.
 
@@ -134,7 +134,7 @@ Until that decision is frozen, a comparable retest with no canonical decision re
 
 ## Task 2 - Connect confirmed retest outcome to lesson revision
 
-> **Status: active and authorized by 点点 on 2026-07-28.** 本 Task 只关闭 Task 1 的 comparable-retest 断点；不新增事实表、比较器、计划命令或 Profile store。
+> **Status: active and authorized by Diandian on 2026-07-28.** This Task only closes Task 1's comparable-retest breakpoint; it does not add fact tables, comparators, plan commands or a Profile store.
 
 ### Allowed files
 
@@ -205,7 +205,7 @@ No other file is allowed. In particular, do not modify `db.py`, `schemas.py`, `r
 
 ## Task 3 - Make confirmations, Analysis retests and plan revisions concrete
 
-> **Status: active and authorized by 点点 on 2026-07-28.** This Task closes the three remaining guided-loop gaps without changing the concurrent Analysis pipeline or inventing uncalibrated metric thresholds.
+> **Status: active and authorized by Diandian on 2026-07-28.** This Task closes the three remaining guided-loop gaps without changing the concurrent Analysis pipeline or inventing uncalibrated metric thresholds.
 
 ### Allowed files
 
@@ -340,7 +340,7 @@ No other file is allowed. In particular, do not modify Knowledge Registry assets
 ### Implemented
 
 - Coach context now calls the existing canonical Knowledge Registry v2 query after an analyzer issue exists. One exact active signal/metric match atomically replaces the issue prescription with the Registry cue, dose guardrail, matched retest and stop rule; existing Analysis candidates remain attached to the issue, and unmatched or ambiguous knowledge remains absent. No second registry, family switch table, query engine, store or schema was added.
-- Static, Dynamic and Tracking fixtures prove the same Registry path. TeachingSession uses the current observation and candidates to ask one issue-specific discriminator, normalizes the selected direction into primary/alternative wording, and rejects ambiguous or negated feedback such as “不是张力介入” instead of promoting it.
+- Static, Dynamic and Tracking fixtures prove the same Registry path. TeachingSession uses the current observation and candidates to ask one issue-specific discriminator, normalizes the selected direction into primary/alternative wording, and rejects ambiguous or negated feedback such as "it's not tension kicking in" instead of promoting it.
 - `dosage` now survives the existing Python and TypeScript bounded projections as `approved_dose`. Practice text must preserve the approved cue and dose.
 - The complete Training Plan item requires diagnosis, knowledge, scenario, metric, matched/near-transfer retest and review refs that are not present in TeachingTurn v1. Consequently every Coach `training_plan.item.add` attempt is rejected before the product bridge, including a payload with correct cue/dose but fabricated well-formed refs. Existing execution and retest writes for an already grounded active item remain unchanged.
 - When an Analysis has no grounded issue, intake now says that the Analysis has not identified a clear problem and asks which mistake or movement segment the learner wants to address, instead of presenting a generic category picker.

@@ -1,113 +1,113 @@
-# 视频面板复盘体验升级 Brief
+# Video Pane Review Experience Upgrade Brief
 
-> **状态：设计已拍板（2026-08-27 点点逐项确认），待派工授权。** 第三节 D1–D7 已全部拍板；P2 已按「时间段按钮」方案重写（原 AB 三态设计废弃、折叠保留作历史参照）。本文不改变 PRD/ARCHITECTURE/frontend-uiux-design 任何既有合同。行业参照来自只读调研（Frame.io、Vimeo Review、Loom、YouTube、media-chrome/Vidstack/videojs-markers 插件生态、Kinovea/mpv/VLC、OBS replay 心智），证据以调研原文为准。
+> **Status: design signed off (confirmed item by item by Diandian on 2026-08-27), awaiting dispatch authorization.** Section 3 D1–D7 are all signed off; P2 has been rewritten per the "time-segment button" approach (the original AB three-state design is deprecated and kept collapsed as a historical reference). This document does not change any existing contract in PRD/ARCHITECTURE/frontend-uiux-design. Industry references come from read-only research (Frame.io, Vimeo Review, Loom, YouTube, the media-chrome/Vidstack/videojs-markers plugin ecosystem, Kinovea/mpv/VLC, the OBS replay mental model); the original research text is authoritative for evidence.
 
-## 一、现状诊断（基线于 `webapp/frontend/components/task5/VideoView.tsx`）
+## 1. Current-State Diagnosis (baseline: `webapp/frontend/components/task5/VideoView.tsx`)
 
-现有能力：播放/暂停、音量+静音、全屏、**固定 ±5 秒**快进退（`step()`）、**1×/0.5× 两档**变速、进度填充 + 拖动条的时间轴。
+Existing capabilities: play/pause, volume + mute, fullscreen, **fixed ±5 second** fast-forward/rewind (`step()`), **two-step 1×/0.5×** speed, and a timeline with progress fill + drag bar.
 
-四个核心缺口（对照射击录像复盘场景）：
+Four core gaps (against the shooting-recording review scenario):
 
-| # | 缺口 | 后果 |
+| # | Gap | Consequence |
 |---|------|------|
-| 1 | 无帧级步进（±5s 跳过细） | 无法精读击发前后的准星轨迹 |
-| 2 | 变速只有两档且无 0.25× | 慢放精讲不可用 |
-| 3 | 时间轴上零标记 | 击杀/死亡/甩枪/讲评事件不可见，时间轴只是刻度尺 |
-| 4 | 无 AB 循环（产品已有「信号片段」概念但播放器不支持） | 讲评无法反复看某一段 |
-| 5 | 聊天 @51.5s 跳转后继续播放、无到达反馈 | 用户来不及看清证据帧 |
+| 1 | No frame-level stepping (±5s jumps are too coarse) | Cannot closely read the crosshair trajectory before and after firing |
+| 2 | Speed has only two steps and no 0.25× | Slow-motion detailed explanation is unusable |
+| 3 | Zero markers on the timeline | Kill/death/flick/commentary events are invisible; the timeline is just a ruler |
+| 4 | No AB loop (the product already has the "signal clip" concept but the player does not support it) | Commentary cannot repeatedly show a given segment |
+| 5 | Chat @51.5s jump keeps playing, no arrival feedback | The user has no time to clearly see the evidence frame |
 
-另有结构事实：`CoachVideoPane.tsx` 仅是标题/加载壳；`presentationCache` 已在 pane 与消息卡间共享分析呈现数据，是事件标记的数据来源候选。
+Other structural facts: `CoachVideoPane.tsx` is only a title/loading shell; `presentationCache` already shares analysis presentation data between the pane and message cards, making it a candidate data source for event markers.
 
-## 二、分层方案
+## 2. Layered Plan
 
-### P0 精读三件套（小而硬）
+### P0 Close-Reading Trio (small but solid)
 
-1. **逐帧步进**：`,/.` 键与按钮按当前视频帧率步进（33ms@30fps，从 video 元素实际 fps 推算或取 33ms 常量），Shift 加倍粗调；替换现有 ⏮⏭ 的 ±5s（保留为长按或另设跳转）。
-2. **变速三档循环**：0.25× → 0.5× → 1× → 回 0.25×；按钮明示当前档位字样；切换即时作用于 `playbackRate`。
-3. **@time 到达即暂停 + 到达反馈 + 显示格式升级（点点 2026-08-27 拍板）**：从聊天时间链接 seek 时 `video.pause()`，播放头做一次性高亮脉冲（合规写法：`box-shadow: 0 0 0 4px var(--ring)` —— ring 属阴影合同白名单 token；reduced-motion 下静态高亮一次）。手动拖动进度条不改变播放状态。**显示格式**：消息内时间标记不再显示原文 `@51.5s`，渲染层格式化为时间码——单点 `@51.5s`→`00:51.5`，区间 `@38.2-43.7s`→`00:38–00:43`；既有 `task6-time-link` 语义色保留；点击行为不变（跳转＋暂停）。渲染层做＝JSONL 原文不动，历史消息零迁移。正则扩展支持区间模式；Coach 是否输出区间由提示词宽松允许、不强制（区间数据权威源在分析侧，见 P2 时间段按钮）。
+1. **Frame-by-frame stepping**: the `,/.` keys and buttons step by the current video frame rate (33ms@30fps, derived from the video element's actual fps or using a 33ms constant), Shift doubles for coarse adjustment; replaces the current ±5s of ⏮⏭ (kept as long-press or a separate jump).
+2. **Three-step speed cycle**: 0.25× → 0.5× → 1× → back to 0.25×; the button explicitly shows the current step label; switching applies to `playbackRate` immediately.
+3. **Pause on @time arrival + arrival feedback + display format upgrade (signed off by Diandian on 2026-08-27)**: when seeking from a chat time link, call `video.pause()`, and the playhead does a one-time highlight pulse (compliant form: `box-shadow: 0 0 0 4px var(--ring)` — ring is a whitelisted token in the shadow contract; under reduced-motion, a single static highlight). Manually dragging the progress bar does not change playback state. **Display format**: in-message time markers no longer show the raw `@51.5s`; the render layer formats them as timecodes — single point `@51.5s`→`00:51.5`, range `@38.2-43.7s`→`00:38–00:43`; the existing `task6-time-link` semantic color is kept; click behavior is unchanged (jump + pause). Done in the render layer = JSONL raw text untouched, zero migration for historical messages. The regex is extended to support the range pattern; whether Coach outputs ranges is loosely allowed by the prompt, not enforced (the authoritative source for range data is on the analysis side; see P2 time-segment buttons).
 
-### P1 事件上轴
+### P1 Events on the Timeline
 
-- 标记数据契约对齐 `videojs-markers` 四元组习惯：`{ timeMs, type, label }`；type 映射语义色 token：kill→`--event-kill`、miss/death→`--event-miss`、纠偏→`--event-corrective`、峰值/甩枪→`--event-peak`。
-- 渲染：绝对定位 2px 竖条插层（位置见 P2 栈图），**颜色+形状双通道**（竖条/三角/菱形之一待细化）防色盲不可辨；
-- hover 显示 label tooltip；点击 = seek 并暂停在锚点帧；
-- 扎堆聚合（间距 <4px 合并为带数量徽标的簇钉）列为可选后续。
+- The marker data contract aligns with the `videojs-markers` tuple convention: `{ timeMs, type, label }`; type maps to semantic color tokens: kill→`--event-kill`, miss/death→`--event-miss`, correction→`--event-corrective`, peak/flick→`--event-peak`.
+- Rendering: an absolutely positioned 2px vertical-bar layer (position per the P2 stack diagram), **color + shape dual channel** (one of vertical bar/triangle/diamond, to be refined) so color-blind users can still distinguish them;
+- Hover shows a label tooltip; click = seek and pause on the anchor frame;
+- Cluster aggregation (spacing <4px merged into a cluster pin with a count badge) is listed as an optional follow-up.
 
-### P2 信号片段循环——时间段按钮方案（点点 2026-08-27 拍板，取代下方原 AB 三态设计）
+### P2 Signal Clip Looping — Time-Segment Button Approach (signed off by Diandian on 2026-08-27, replacing the original AB three-state design below)
 
-> 原方案（mpv 式 [ ] 设点三态、独立循环按钮、三路入口）经点点评审后**整体废弃**，理由：状态机复杂易故障、手动设点对普通用户不自明。保留原文于本节末仅作历史参照。
+> The original approach (mpv-style [ ] three-state point setting, a separate loop button, three entry paths) was **deprecated in full** after Diandian's review, because: the state machine is complex and fault-prone, and manual point setting is not self-explanatory to ordinary users. The original text is kept at the end of this section for historical reference only.
 
-**入口与形态**：Coach 分析提到的时间段（信号窗口，起止毫秒来自分析数据——数据权威源在 presentationCache，不依赖模型文本输出）渲染为一排**时间段按钮**，放在视频播放区域底部的既有留白处。按钮文案「00:38–00:43 甩枪」（mm:ss 区间＋短类型词），横向排列放不下则横向滚动；先不做聚合归类。
+**Entry and form**: time segments mentioned in Coach analysis (signal windows, with start/end milliseconds from analysis data — the authoritative data source is presentationCache, not dependent on model text output) are rendered as a row of **time-segment buttons**, placed in the existing blank space at the bottom of the video playback area. Button label "00:38–00:43 Flick" (mm:ss range + short type word), laid out horizontally with horizontal scrolling if they don't fit; no aggregation/grouping for now.
 
-**交互（点点拍板）**：
-- 按下按钮＝从该段起点开始循环播放；
-- 再按一次同一按钮＝退出循环，从当前位置继续正常播放；
-- 拖动进度条 / 暂停播放切换 / 点另一个时间段按钮（＝切换循环目标）也退出或切换当前循环；**变速不退出**——慢放是循环观察的搭档，循环中切档保持循环；
-- 无独立「循环 A–B」按钮、无键盘设点（`[` `]` 缓到有真实用户要求再评估）；Esc 退出可作为可选快捷方式，非主要路径。
+**Interaction (signed off by Diandian)**:
+- Pressing a button = start loop playback from that segment's start;
+- Pressing the same button again = exit the loop and continue normal playback from the current position;
+- Dragging the progress bar / toggling pause/play / clicking another time-segment button (= switching the loop target) also exits or switches the current loop; **changing speed does not exit** — slow motion is the companion of loop observation, so switching speed during a loop keeps the loop;
+- No separate "Loop A–B" button, no keyboard point setting (`[` `]` deferred until real users request it); Esc to exit can be an optional shortcut, not the main path.
 
-**循环激活的视觉**：① 激活按钮高亮，自身即状态灯；② 进度条上该段铺半透明色带（复用 `--event-peak` 透明版，不新增 token）＋两端把手＋带中央常显时间码；③ 原设计中的「A」字签与手动设点 UI 删除。
+**Loop-active visuals**: ① the active button is highlighted and serves as its own status light; ② a semi-transparent band is laid over that segment on the progress bar (reusing a transparent version of `--event-peak`, no new token) + handles at both ends + an always-visible timecode in the band's center; ③ the "A" label and manual point-setting UI from the original design are removed.
 
-**倍速联动**：循环激活时按钮组旁浮出 0.25×/0.5×/1× 快捷切换，与全局变速同源（同一 `playbackRate`），不做两套变速逻辑。
+**Speed linkage**: when a loop is active, 0.25×/0.5×/1× quick toggles float out beside the button group, sharing the same source as global speed (the same `playbackRate`); no second speed logic.
 
-**聊天内 @time 链接（职责区分，点点拍板）**：只做时间跳转＋到达暂停，**不触发循环**；打开视频面板的原有功能保留。循环观察的唯一入口是视频底部时间段按钮——「跳去看一眼」与「反复细看」两个意图两个入口。
+**In-chat @time links (separation of responsibilities, signed off by Diandian)**: only time jump + pause on arrival, **no loop triggering**; the existing function of opening the video pane is kept. The only entry for loop observation is the time-segment buttons at the bottom of the video — two intents, "jump to take a look" and "watch closely repeatedly", get two entries.
 
 <details>
-<summary>原 AB 三态设计（已废弃，历史参照）</summary>
+<summary>Original AB three-state design (deprecated, historical reference)</summary>
 
-**一键三态语法**（mpv/Kinovea 惯例）：第一次触发设 A 点（立竖线+A 签）→ 第二次设 B 点并立即开始循环 → 第三次清除。全程零确认弹窗；Esc 随时退出。
+**One-key three-state syntax** (mpv/Kinovea convention): first trigger sets point A (vertical line + A label) → second sets point B and immediately starts looping → third clears. Zero confirmation dialogs throughout; Esc exits at any time.
 
-**DOM 插层**（自下而上，色带插在进度与播放头之间）：
+**DOM layering** (bottom to top, band inserted between progress and playhead):
 
 ```
-timelineTrack → timelineProgress → ★band(新) → ★markers(P1,新) → timelineCursor(z6) → timelineInput(z7)
+timelineTrack → timelineProgress → ★band(new) → ★markers(P1,new) → timelineCursor(z6) → timelineInput(z7)
 ```
 
-定位照抄 progress 惯例（`left:10px` + 百分比）；`起点%=A÷总时长×100`，宽度同理。
+Positioning copies the progress convention (`left:10px` + percentage); `start%=A÷duration×100`, width likewise.
 
-**三状态显示内容**：
+**Content shown in the three states**:
 
-| 状态 | 屏幕出现 |
+| State | What appears on screen |
 |------|----------|
-| 仅 A 点 | 2px 竖线 @A 处 + 12px 小字签「A」 |
-| 循环激活 | ① 半透明带体（`--event-peak` 约 22% 透明度版，略高于轨道）；② 两端 2px 实线把手常亮；③ 带中央常显时间码 `00:48.2 – 00:53.9`（0.1 秒精度，始终可见）；④ 来源小字如「甩枪窗口 · analysis:12」 |
-| 清除 | 整组 DOM 移除 |
+| Point A only | 2px vertical line @A + 12px small label "A" |
+| Loop active | ① semi-transparent band body (`--event-peak` at ~22% opacity, slightly taller than the track); ② 2px solid handles at both ends always lit; ③ always-visible timecode in the band's center `00:48.2 – 00:53.9` (0.1 second precision, always visible); ④ small source label such as "Flick window · analysis:12" |
+| Cleared | Entire DOM group removed |
 
-**配套元素**：播放条右侧 pill 按钮 `↻ 循环 A–B · Esc退出`——状态灯 / 撤销入口 / 快捷键教学三合一，点击即清。
+**Supporting elements**: a pill button on the right of the play bar `↻ Loop A–B · Esc to exit` — status light / undo entry / shortcut teaching in one; click to clear.
 
-**行为细则**：`onTimeUpdate` 内 `t>=B → seek(A)` 且保持当前 playbackRate；进入循环不代按播放键；Esc 全局监听但输入框聚焦时不劫持；paused 进入则 paused 循环；从证据 chip 直达时沿用 `initialTimeMs` 传参惯例扩展可选区间参数（一次传入归内部管理）。
+**Behavior details**: inside `onTimeUpdate`, `t>=B → seek(A)` while keeping the current playbackRate; entering a loop does not press play on the user's behalf; Esc is listened to globally but not hijacked when an input box is focused; entering while paused means a paused loop; when reached directly from an evidence chip, extend the `initialTimeMs` parameter convention with an optional range parameter (passed in once, then managed internally).
 
 </details>
 
-## 三、决策点（2026-08-27 点点已全部拍板）
+## 3. Decision Points (all signed off by Diandian on 2026-08-27)
 
-| # | 决策 | 拍板结果 |
+| # | Decision | Sign-off result |
 |---|------|----------|
-| D1 | @time 跳转是否自动暂停 | **是**（"带你去看证据"语义）；手动拖拽不受影响；聊天链接只跳转不循环 |
-| D2 | 循环入口形态 | **视频底部时间段按钮（唯一循环入口）**；聊天 @time 链接纯跳转；键盘设点不做；原"三路并存"废弃 |
-| D3 | 聚合与缩略图预览 | **先不做**，实机用出痛感再排期 |
-| D4 | 色带配色 | **复用 `--event-peak` 透明版**，不新增 token |
-| D5（新） | 退出循环的操作集 | 再按同一按钮；拖进度条；暂停/播放；点其他段＝切换目标；**变速不退出** |
-| D6（新） | 倍速与循环关系 | 循环激活时按钮旁浮出 0.25×/0.5×/1× 快捷切换，与全局变速同源 |
-| D7（新） | @time 显示格式 | 渲染层格式化为时间码（单点→`00:51.5`，区间→`00:38–00:43`），保留既有语义色，历史零迁移 |
+| D1 | Whether @time jumps auto-pause | **Yes** ("take you to see the evidence" semantics); manual dragging unaffected; chat links only jump, never loop |
+| D2 | Loop entry form | **Time-segment buttons at the bottom of the video (the only loop entry)**; chat @time links jump only; no keyboard point setting; the original "three paths coexisting" is deprecated |
+| D3 | Aggregation and thumbnail preview | **Not for now**; schedule once real-machine use reveals pain |
+| D4 | Band color | **Reuse a transparent version of `--event-peak`**, no new token |
+| D5 (new) | Set of actions that exit a loop | Press the same button again; drag the progress bar; pause/play; click another segment = switch target; **changing speed does not exit** |
+| D6 (new) | Relationship between speed and loop | When a loop is active, 0.25×/0.5×/1× quick toggles float out beside the buttons, sharing the same source as global speed |
+| D7 (new) | @time display format | Render layer formats as timecode (single point→`00:51.5`, range→`00:38–00:43`), keeps the existing semantic color, zero historical migration |
 
-## 四、实施前核查项
+## 4. Pre-Implementation Checks
 
-1. `AnalysisWorkspacePresentation` 是否携带事件清单及字段名（type/label/timeMs 齐备度）；缺什么走 read-model 补投影，不改底层合同。
-2. 「信号窗口」证据的现存数据形状（起止毫秒、关联分析 id）与 band 初始化映射核对。
-3. 实施前先跑 design-system-contract / task6-source 基线，确认样式扫描范围（hex 禁令、grid-template-rows 禁令生效文件清单）后再动手，避免踩合同测试。
-4. 尺寸细节（±10px 轨道内边距下极端百分比的对齐偏差）顺手修正时不得破坏拖动输入层的命中区。
+1. Whether `AnalysisWorkspacePresentation` carries an event list and its field names (completeness of type/label/timeMs); anything missing is filled via a read-model projection, without changing the underlying contract.
+2. Verify the existing data shape of "signal window" evidence (start/end milliseconds, associated analysis id) against the band initialization mapping.
+3. Before implementation, first run the design-system-contract / task6-source baselines and confirm the style-scan scope (the list of files where the hex ban and grid-template-rows ban apply) before making changes, to avoid tripping contract tests.
+4. When fixing sizing details along the way (alignment drift at extreme percentages under the ±10px track padding), the hit area of the drag input layer must not be broken.
 
-## 五、验收标准草案（细化种子）
+## 5. Draft Acceptance Criteria (seeds for refinement)
 
-- [ ] `,/.` 逐帧、Shift 粗调可用；按钮同步呈现
-- [ ] 三档变速循环且循环中切档立即生效并保持到退出
-- [ ] 聊天 @time 显示为时间码（`00:51.5` / `00:38–00:43`），语义色保留；点击 → 视频 pane 打开并暂停在目标帧，播放头有一次性反馈；连续点击不同时间码正确更新；**不触发循环**
-- [ ] 时间轴显示全部类型标记；hover 有标签；点击暂停在标记处
-- [ ] 视频底部时间段按钮：按下循环、再按退出、拖进度条/暂停播放退出、点其他段切换目标、循环中变速不退出；循环时进度条色带＋时间码可见
-- [ ] 循环激活时 0.25×/0.5×/1× 快捷切换可用且与全局变速同源
-- [ ] prefers-reduced-motion 下所有新增动画关闭且状态仍可辨识（至少靠形状/文字）
-- [ ] 上述各条的源码断言测试入 tests/ 相应文件
+- [ ] `,/.` frame-by-frame stepping and Shift coarse adjustment work; buttons are presented in sync
+- [ ] The three speed tiers cycle, and switching tiers during a loop takes effect immediately and persists until exiting
+- [ ] Chat @time renders as a timecode (`00:51.5` / `00:38–00:43`) with semantic color preserved; click → the video pane opens and pauses on the target frame, with one-time feedback on the playhead; consecutive clicks on different timecodes update correctly; **does not trigger looping**
+- [ ] The timeline shows markers of all types; hover shows a label; clicking pauses at the marker
+- [ ] Time-range buttons at the bottom of the video: press to loop, press again to exit, dragging the progress bar/pausing or playing exits, clicking another range switches the target, changing speed during a loop does not exit; while looping, the progress-bar color band + timecode are visible
+- [ ] When a loop is active, the 0.25×/0.5×/1× quick switches work and share the same source as the global speed control
+- [ ] Under prefers-reduced-motion, all newly added animations are disabled and states remain distinguishable (at least via shape/text)
+- [ ] Source-assertion tests for each of the items above go into the corresponding files under tests/
 
-## 六、参照出处（节选）
+## 6. Reference Sources (excerpt)
 
-Frame.io 评论钉/区间评论（seek-and-pause、区间把手）；Loom 双向联动与来源高亮教训；YouTube 章节缝隙法（密集标记防重叠思路）；videojs-markers `{time,duration,class,label}` + prev/next 数据契约；Vidstack TimeSlider 的 keyStep/shiftKeyMultiplier 倍率公式；mpv `[` `]`/`,` `.` 及 ab-loop 三态；Kinovea 工作区边界+慢放档位布局惯例；NVIDIA/OBS replay 的"单热键即时回看"心智。
+Frame.io comment pins/range comments (seek-and-pause, range handles); Loom's bidirectional linking and lessons on source highlighting; YouTube's chapter-gap method (an approach for preventing overlap of dense markers); videojs-markers `{time,duration,class,label}` + prev/next data contract; Vidstack TimeSlider's keyStep/shiftKeyMultiplier multiplier formula; mpv `[` `]`/`,` `.` and the three-state ab-loop; Kinovea's workspace boundary + slow-motion tier layout conventions; the "single-hotkey instant replay" mental model of NVIDIA/OBS replay.

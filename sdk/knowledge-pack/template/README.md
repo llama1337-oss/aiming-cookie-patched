@@ -1,37 +1,37 @@
-# 我的瞄准知识库（SDK 模板包）
+# My Aim Knowledge Base (SDK Template Pack)
 
-这是一个**能直接通过 Aiming Cookie 导入校验的最小合法知识库包**。复制本目录，把占位内容换成你自己的知识，就得到一个可分发的包。
+This is a **minimal valid knowledge base pack that passes Aiming Cookie's import validation as-is**. Copy this directory and replace the placeholder content with your own knowledge to get a distributable pack.
 
-## 这个包里有什么
+## What's in this pack
 
-| 文件 | 作用 | 你要不要改 |
+| File | Purpose | Do you need to change it? |
 |---|---|---|
-| `manifest.json` | 包身份：ID、名字、作者、版本、兼容性声明 | **必改**（至少改 `pack_id` 和 `author`） |
-| `knowledge/registry.json` | 知识层：解释、机制、cue、剂量、复测、停练规则等长正文 | **必改**（替换 3 条示例条目为你的内容） |
-| `mapping.json` | 映射层（可选）："什么数值算什么信号"的规则 | 可选：不想动规则就删掉本文件（并同步删掉 manifest 里 `ac_compat.mapping_schema`） |
-| `README.md` | 本文件：给拿到包的人看的说明 | 建议改 |
+| `manifest.json` | Pack identity: ID, name, author, version, compatibility declaration | **Must change** (at least `pack_id` and `author`) |
+| `knowledge/registry.json` | Knowledge layer: long-form body text such as explanations, mechanisms, cues, doses, retests, stop-training rules | **Must change** (replace the 3 example entries with your content) |
+| `mapping.json` | Mapping layer (optional): rules for "which values count as which signal" | Optional: if you don't want to touch the rules, delete this file (and also delete `ac_compat.mapping_schema` from the manifest) |
+| `README.md` | This file: instructions for whoever receives the pack | Recommended to change |
 
-## 最少要做的四步
+## The four minimum steps
 
-1. **改 `pack_id`**（`manifest.json`）：把 `com.example.my-kb` 换成你自己的反向域名风格 ID（小写字母、数字、点、连字符），例如 `com.coachwang.static-kb`。**ID 一旦发布就不要再改**——它是用户的安装键。
-2. **改版本联动**：`knowledge/registry.json` 里 `registry_version` 必须严格等于 `<pack_id>@<pack_version>`。改了 `pack_version` 就要同步改它，否则校验不通过。
-3. **替换示例条目**：`knowledge/registry.json` 里有三条示例（纯解释 / 可实验 / 处方），照着它们的字段结构写你的条目。条目里的 `signals`（如 `sparc low`）和 `metric_refs`（如 `sparc`）**只能从官方词汇表里取**，词汇表见 `knowledge/mapping/vocabulary.v1.json`；自创同义词请放进 `signal_aliases`。
-4. **本地校验**：在 Aiming Cookie 仓库根目录运行
+1. **Change `pack_id`** (`manifest.json`): replace `com.example.my-kb` with your own reverse-domain-style ID (lowercase letters, digits, dots, hyphens), e.g. `com.coachwang.static-kb`. **Never change the ID once published** — it is the user's install key.
+2. **Keep versions in sync**: `registry_version` in `knowledge/registry.json` must be strictly equal to `<pack_id>@<pack_version>`. If you change `pack_version`, you must update it accordingly, otherwise validation fails.
+3. **Replace the example entries**: `knowledge/registry.json` contains three examples (explanation-only / experimental / prescription); write your entries following their field structure. The `signals` (e.g. `sparc low`) and `metric_refs` (e.g. `sparc`) in entries **may only be taken from the official vocabulary**, see `knowledge/mapping/vocabulary.v1.json`; put any self-made synonyms in `signal_aliases`.
+4. **Validate locally**: in the Aiming Cookie repository root, run
 
    ```
-   python -m kovaak_tracker.coach.knowledge_pack validate <你的包目录>
+   python -m kovaak_tracker.coach.knowledge_pack validate <your-pack-directory>
    ```
 
-   输出 `OK ...` 即合法；报错会给出错误码和原因，对照 `../SPEC.md` 第 13 节速查修复。
+   Output of `OK ...` means it is valid; errors give an error code and reason — fix them using the quick reference in Section 13 of `../SPEC.md`.
 
-## 三条示例条目分别演示什么
+## What each of the three example entries demonstrates
 
-- `kb.my-kb.explanation.sparc` —— `explanation_only`：最浅档，只提供解释，不参与诊断，不能带 cue/剂量等训练字段。
-- `kb.my-kb.experiment.sparc` —— `candidate_experiment`：可参与诊断和实验建议，因此必须带 `observation_refs`、`quality_prerequisites` 和 `cue`/`dose_guardrail`/`matched_retest`/`stop_adjust_rule`。
-- `prescription.sparc.smoothness` —— `prescription.*` 处方条目（最高档）：额外带 `near_transfer_retest` 和 `scenario_prescription`。**注意**：`scenario_profile_ref` 只能引用官方已审核场景（本例引用 `scenario:static.1wall_6targets_small@1`），不能自造场景档案。
+- `kb.my-kb.explanation.sparc` — `explanation_only`: the shallowest tier; provides explanation only, does not participate in diagnosis, and cannot carry training fields such as cue/dose.
+- `kb.my-kb.experiment.sparc` — `candidate_experiment`: can participate in diagnosis and experiment suggestions, so it must carry `observation_refs`, `quality_prerequisites` and `cue`/`dose_guardrail`/`matched_retest`/`stop_adjust_rule`.
+- `prescription.sparc.smoothness` — a `prescription.*` prescription entry (highest tier): additionally carries `near_transfer_retest` and `scenario_prescription`. **Note**: `scenario_profile_ref` may only reference officially reviewed scenarios (this example references `scenario:static.1wall_6targets_small@1`); you cannot invent your own scenario profiles.
 
-## 下一步阅读
+## Further reading
 
-- `../SPEC.md` —— 完整格式规范：字段表、6 条收窄规则、mapping 规则参考、激活与回退语义。
-- `../docs/data-reference.md` —— 数据说明：每类数据从哪来、反映什么、分析管线怎么用。
-- `knowledge/mapping/official.v1.json`（仓库内）—— 官方包是最好的参照物，23 条规则全部可以对照模仿。
+- `../SPEC.md` — full format specification: field tables, the 6 narrowing rules, mapping rule reference, activation and rollback semantics.
+- `../docs/data-reference.md` — data reference: where each type of data comes from, what it reflects, and how the analysis pipeline uses it.
+- `knowledge/mapping/official.v1.json` (in the repository) — the official pack is the best reference; all 23 rules can be compared against and imitated.

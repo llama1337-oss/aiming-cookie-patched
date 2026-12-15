@@ -1,22 +1,22 @@
 # Coach Problem-Hypothesis Diagnosis v1 Implementation Plan
 
-> **Status: active for Tasks 1-5.** 点点于 2026-08-06 明确授权自行连续推进这一功能直到完成，并要求完成后提供模拟对话。
+> **Status: active for Tasks 1-5.** On 2026-08-06, Diandian explicitly authorized continuously advancing this feature independently until completion, and requested a simulated conversation once complete.
 
-> **Implementation closeout (2026-08-06):** Tasks 1-5 的代码与自动化验证已完成。真实 Provider 的 Static/Dynamic/Tracking/Switching 合成 TeachingTurn 均在当前端点返回 `HTTP 502`，subprocess fallback 对 Static 复现相同结果；因此本 plan 保持 active，仅等待真实 Provider 连续问诊 field Gate，不把自动化通过伪装成该 Gate 已关闭。
+> **Implementation closeout (2026-08-06):** Code and automated verification for Tasks 1-5 are complete. Real-Provider synthetic TeachingTurns for Static/Dynamic/Tracking/Switching all returned `HTTP 502` at the current endpoint, and the subprocess fallback reproduced the same result for Static; therefore this plan remains active, waiting only on the real-Provider continuous-diagnosis field Gate, and automated passes are not disguised as that Gate being closed.
 
-**Goal:** 复用现有 Coach 闭环，把一个或多个 grounded 数据观察编译成一个可解释、可追问、可实验和可修订的用户问题，并在首次完成 Analysis 后软启动 Coach。
+**Goal:** Reuse the existing Coach loop to compile one or more grounded data observations into a single user problem that is explainable, open to follow-up questions, testable by experiment and revisable, and soft-start Coach after the first completed Analysis.
 
-**Architecture:** 新增一个无持久化的确定性 problem compiler；扩展既有 TeachingTurn 的表达能力；升级现有 Registry；soft start 继续使用 context、agent run、message 和 TeachingSession。Analysis/Data UI 不展示原因假设。
+**Architecture:** Add a new non-persistent deterministic problem compiler; extend the expressiveness of the existing TeachingTurn; upgrade the existing Registry; soft start continues to use context, agent run, message and TeachingSession. The Analysis/Data UI does not display cause hypotheses.
 
-**Tech stack:** Python/FastAPI/SQLite、TypeScript/Node Coach runtime、Next.js/React、JSON Knowledge Registry。
+**Tech stack:** Python/FastAPI/SQLite, TypeScript/Node Coach runtime, Next.js/React, JSON Knowledge Registry.
 
 ## Frozen Decisions
 
-- 不新增第二套 Registry、Session、Plan、消息、画像或诊断 store。
-- 一次只处理一个主问题；不同 family 不合成总分。
-- 身体、reading、反应与设备只能是可修订候选，不是从轨迹直接推出的事实。
-- soft start 不写 user message，同一 Analysis 幂等一次，用户回答前不推进 TeachingSession。
-- 外设排查先免费、可逆、单变量，不主动推荐购买或具体型号。
+- Do not add a second Registry, Session, Plan, message, profile or diagnosis store.
+- Handle only one main problem at a time; do not combine different families into a total score.
+- Body, reading, reaction and equipment can only be revisable candidates, not facts inferred directly from the trace.
+- Soft start does not write a user message, is idempotent once per Analysis, and does not advance the TeachingSession before the user answers.
+- Peripheral troubleshooting is free, reversible and single-variable first; do not proactively recommend purchases or specific models.
 
 ## Task 1 - Active Contracts And Problem Compiler
 
@@ -32,10 +32,10 @@
 
 ### Tests first
 
-1. 每个已支持 family 的多个 issue 可归到正确功能问题；跨 family 不合并。
-2. 显式 issue 仍优先；否则重复支持、可教学场景和 priority 的排序确定且稳定。
-3. 输出一个主问题、bounded evidence、反例状态、最多三个候选和一个区分问题/实验。
-4. 无 grounded issue、质量不足或只有未注册自由文本时返回 `None`。
+1. Multiple issues within each supported family can be grouped into the correct functional problem; do not merge across families.
+2. Explicit issues still take precedence; otherwise, ordering by repeated support, teachable scenario and priority is deterministic and stable.
+3. Output one main problem, bounded evidence, counterexample status, at most three candidates and one discriminating question/experiment.
+4. Return `None` when there is no grounded issue, quality is insufficient, or there is only unregistered free text.
 
 ## Task 2 - TeachingTurn Integration
 
@@ -55,9 +55,9 @@
 
 ### Tests first
 
-1. TeachingTurn 严格包含问题、证据强度、支持证据、反例状态、候选原因和一个区分问题。
-2. Provider 不能新增证据、升级证据强度、把候选写成原因或一次问多个问题。
-3. 现有 phase、command、confirmation、prepared item、fallback 和 retest 行为保持不变。
+1. TeachingTurn strictly contains the problem, evidence strength, supporting evidence, counterexample status, candidate causes and one discriminating question.
+2. The Provider must not add evidence, upgrade evidence strength, write candidates as causes, or ask multiple questions at once.
+3. Existing phase, command, confirmation, prepared item, fallback and retest behavior remain unchanged.
 
 ## Task 3 - Knowledge Registry v5 Peripheral Differential
 
@@ -73,9 +73,9 @@
 
 ### Tests first
 
-1. v1-v4 历史引用继续可读，默认 Registry 变为 v5，Python/Node parity 通过。
-2. 设备适配条目要求用户报告、系统延迟排查、单变量实验和 matched retest。
-3. 条目明确禁止从轨迹推出握法、舒适度、最佳鼠标、购买需要或具体型号。
+1. v1-v4 historical references remain readable, the default Registry becomes v5, and Python/Node parity passes.
+2. Equipment-fit entries require a user report, system latency troubleshooting, a single-variable experiment and a matched retest.
+3. Entries explicitly forbid inferring grip, comfort, best mouse, purchase need or specific models from the trace.
 
 ## Task 4 - Idempotent Analysis Soft Start
 
@@ -92,10 +92,10 @@
 
 ### Tests first
 
-1. v23 migration 为 run 增加显式 `initiator` 和 `trigger_ref`，并以 owner + trigger 对 system run 幂等。
-2. soft start 原子附加 owned done Analysis；并发请求只返回同一个 run。
-3. system run 写零条 user message、至多一条 assistant message，不发工具、不推进 TeachingSession。
-4. Provider 不可用由调用方 gate；Analysis 不可用、无问题或 busy 状态 fail closed。
+1. The v23 migration adds explicit `initiator` and `trigger_ref` to runs, and system runs are idempotent by owner + trigger.
+2. Soft start atomically attaches an owned done Analysis; concurrent requests return only the same run.
+3. A system run writes zero user messages and at most one assistant message, issues no tools, and does not advance the TeachingSession.
+4. Provider unavailability is gated by the caller; Analysis unavailable, no problem, or busy state fail closed.
 
 ## Task 5 - Frontend Trigger And End-To-End Verification
 
@@ -115,9 +115,9 @@
 
 ### Tests first
 
-1. `ready + done Analysis` 展开 Coach 并调用一次 soft start；刷新由后端幂等，不依赖 localStorage 作为事实源。
-2. 非 ready、非 done、普通页面和无效 Analysis id 不调用；失败只保留可恢复 Coach，不影响 Analysis。
-3. CoachPanel 能接住 soft-start run 并轮询/刷新同一消息流，不自动发送用户文案。
+1. `ready + done Analysis` expands Coach and calls soft start once; refreshes are made idempotent by the backend, without relying on localStorage as the source of truth.
+2. Non-ready, non-done, ordinary pages and invalid Analysis ids do not trigger the call; failure only leaves a recoverable Coach and does not affect Analysis.
+3. CoachPanel can pick up the soft-start run and poll/refresh the same message stream, without automatically sending user text.
 
 ## Verification
 
@@ -139,8 +139,8 @@ cd ..\..
 git diff --check
 ```
 
-真实 Provider 至少跑一条 Static/Dynamic/Tracking/Switching 可用样本，检查主动首轮、追问、否定候选、单变量实验和复测改口。真实 Tauri/KovaaK/hardware 与 distribution 保持独立 Gate。
+Run at least one usable Static/Dynamic/Tracking/Switching sample against the real Provider, checking the proactive first turn, follow-up questions, rejected candidates, single-variable experiments and revised conclusions after retest. Real Tauri/KovaaK/hardware and distribution remain separate Gates.
 
 ## Stop Rule
 
-若必须从原始 trace、模型自由文本或跨 family 总分生成问题；若 soft start 需要伪造 user message；若 Provider 可写入原因事实或绕过确认；若设备方向无法保持可逆且非购买优先；或实现需要第二套 store/registry/session/plan，立即停止并回到本合同审查。
+If a problem must be generated from the raw trace, model free text or a cross-family total score; if soft start requires fabricating a user message; if the Provider can write cause facts or bypass confirmation; if the equipment direction cannot stay reversible and non-purchase-first; or if the implementation requires a second store/registry/session/plan, stop immediately and return to review of this contract.

@@ -1,55 +1,55 @@
-# 高手基准 CV 冒烟验证方案
+# Pro Benchmark CV Smoke Test Verification Plan
 
-> **历史方案。** 文中的 CV 管线与 `scripts/pro_smoke.py` 已退役。 2026-08-27 与点点对齐后落库的验证方案。目的：在立项"高手基准离线提取工具"之前，用真实高手录像量化现有免校准 CV 管线的精度边界。本文档不是产品合同。
+> **Historical plan.** The CV pipeline and `scripts/pro_smoke.py` described here have been retired. This is the verification plan committed to the repository after alignment with Diandian on 2026-08-27. Purpose: before kicking off the "pro benchmark offline extraction tool" project, use real pro recordings to quantify the accuracy limits of the existing calibration-free CV pipeline. This document is not a product contract.
 
-## 一、背景与两条线（点点 2026-08-27 拍板）
+## 1. Background and the Two Tracks (signed off by Diandian on 2026-08-27)
 
-1. **内化路线（本方案服务它）**：我们离线用高手录像做高精度分析（慢速多 pass＋人工校验），把"顶尖高手按场景×指标的基准数值"内化进 `knowledge/` 体系，Coach 讲评时引用（补上"方向性知识有、数值锚没有"的缺口）；
-2. **运行时对比（保留探索）**：客户端"对比你和高手"作为**标注实验性**的功能继续想办法，精度不足时可降级为仅轨迹/结构指标。本冒烟的数据同时为它标定现实基线。
+1. **Internalization track (this plan serves it)**: we perform high-precision offline analysis on pro recordings (slow multi-pass + manual verification) and internalize "top pros' benchmark values by scenario × metric" into the `knowledge/` system, to be cited by Coach in reviews (filling the gap of "we have directional knowledge but no numeric anchors");
+2. **Runtime comparison (kept as exploration)**: the client-side "compare yourself with pros" feature continues to be pursued as an **experimental-labeled** feature; when accuracy is insufficient it can degrade to trajectory/structural metrics only. The data from this smoke test also calibrates a realistic baseline for it.
 
-## 二、样本收集清单（5 个，维度尽量散）
+## 2. Sample Collection Checklist (5 videos, dimensions as varied as possible)
 
-| # | 维度 | 要求 |
+| # | Dimension | Requirement |
 |---|------|------|
-| 1 | 场景类型 | clicking 类（如 1w6ts）×2、tracking 类 ×1、target switching 类 ×1、任选 ×1 |
-| 2 | 来源 | YouTube ≥2、B 站 ≥2（不同 UP） |
-| 3 | 画质 | ≥1080p60 ×2、720p30 ×1（测压缩鲁棒性） |
-| 4 | 画面干扰 | 带 overlay/水印/摄像头画中画 ≥1、干净画面 ≥3 |
+| 1 | Scenario type | clicking type (e.g. 1w6ts) ×2, tracking type ×1, target switching type ×1, any ×1 |
+| 2 | Source | YouTube ≥2, Bilibili ≥2 (different uploaders) |
+| 3 | Video quality | ≥1080p60 ×2, 720p30 ×1 (to test compression robustness) |
+| 4 | On-screen interference | with overlay/watermark/webcam picture-in-picture ≥1, clean footage ≥3 |
 
-下载尽量取原画（video-only 最高码率即可）。每个视频记录：场景名、高手名、来源 URL、时长。
+Download the original quality where possible (highest-bitrate video-only is sufficient). For each video, record: scenario name, pro's name, source URL, duration.
 
-## 三、跑法
+## 3. How to Run
 
-环境：能跑本仓库 Python 侧的环境（需要 opencv-python、numpy，客户端开发环境已具备）。仓库根目录执行：
+Environment: any environment that can run this repository's Python side (requires opencv-python and numpy, already present in the client development environment). Run from the repository root:
 
 ```
-python scripts/pro_smoke.py <视频路径> [--sample-every 10] [--max-frames 3000]
+python scripts/pro_smoke.py <video path> [--sample-every 10] [--max-frames 3000]
 ```
 
-建议两轮：第一轮 `--sample-every 10` 快速摸底（约几十秒/视频）；有希望的再全帧跑（数分钟可接受）。脚本只读视频、只打统计，不写仓库文件。输出 JSON 直接复制回填下表。
+Two rounds are recommended: first round with `--sample-every 10` for a quick survey (roughly tens of seconds per video); for promising ones, run again on all frames (a few minutes is acceptable). The script only reads videos and only prints statistics; it does not write repository files. Copy the output JSON directly back into the table below.
 
-## 四、要记录的数字（脚本输出字段）
+## 4. Numbers to Record (script output fields)
 
-| 字段 | 含义 | 关注什么 |
+| Field | Meaning | What to watch for |
 |------|------|----------|
-| `fail_closed` | 颜色假设选择是否失败 | 若 true＝该视频免校准管线直接放弃，记画面特征 |
-| `frame_coverage_pct` | 检出≥1 目标的帧占比 | **主指标**：clicking 场景应 ≥90% |
-| `targets_per_frame` | 每帧目标数 min/p50/p90/max | 与场景应有目标数比对（1w6ts 应 1–6 浮动）；max 异常大＝把 HUD/背景误当目标 |
-| `shape_distribution` | 球/胶囊/人形分布 | 与场景目标形状常识比对 |
-| `zero_detection_runs` | 连续 0 检出段的条数与最长长度 | 长段（>1 秒帧数）＝可疑漏检区，回看视频确认 |
-| `wall_seconds` | 总耗时 | 为慢速多 pass 模式定时间预算基线 |
+| `fail_closed` | Whether color hypothesis selection failed | If true = the calibration-free pipeline gives up on this video outright; record the footage characteristics |
+| `frame_coverage_pct` | Share of frames with ≥1 target detected | **Primary metric**: clicking scenarios should be ≥90% |
+| `targets_per_frame` | Targets per frame min/p50/p90/max | Compare against the expected target count for the scenario (1w6ts should fluctuate 1–6); abnormally large max = HUD/background misidentified as targets |
+| `shape_distribution` | Distribution of sphere/capsule/humanoid | Compare against common knowledge of the scenario's target shapes |
+| `zero_detection_runs` | Count and longest length of consecutive zero-detection segments | Long segments (> 1 second's worth of frames) = suspected missed-detection zones; review the video to confirm |
+| `wall_seconds` | Total elapsed time | Baseline for the time budget of the slow multi-pass mode |
 
-人工对照（脚本之外）：视频里可见的计分板击杀数，与"目标数下降事件"肉眼比对的误差，记个大概。
+Manual cross-check (outside the script): compare the kill count visible on the scoreboard in the video against "target count drop events" by eye, and note the rough error.
 
-## 五、判读标准（跑完回来定夺）
+## 5. Evaluation Criteria (decide after running)
 
-- **立项离线提取工具**：clicking 样本 coverage ≥90% 且计数合理、fail-closed ≤1/5；
-- **记录失败模式再评估**：coverage 70–90% 或干扰样本全挂——失败模式集中在哪（颜色假设/形状判定/overlay 遮挡）决定工具要补哪块；
-- **仅 tracking 可用**：clicking 不行但 tracking 轨迹可用——先内化 tracking 类基准，clicking 类另想办法。
+- **Kick off the offline extraction tool project**: clicking samples coverage ≥90% with reasonable counts, and fail-closed ≤1/5;
+- **Record failure modes and re-evaluate**: coverage 70–90% or all interference samples fail — where the failure modes concentrate (color hypothesis/shape classification/overlay occlusion) determines which part the tool needs to shore up;
+- **Only tracking usable**: clicking doesn't work but tracking trajectories are usable — internalize tracking-type benchmarks first, and find another approach for clicking types.
 
-## 六、结果回填表
+## 6. Results Table
 
-| 视频 | 场景 | 来源 | 分辨率@fps | fail_closed | coverage% | p50/p90 目标数 | 最长 0 检出段 | 耗时 | 人工对照误差 | 备注 |
+| Video | Scenario | Source | Resolution@fps | fail_closed | coverage% | p50/p90 target count | Longest zero-detection segment | Elapsed time | Manual cross-check error | Notes |
 |------|------|------|-----------|-------------|-----------|----------------|----------------|------|--------------|------|
 | 1 | | | | | | | | | | |
 | 2 | | | | | | | | | | |
@@ -57,8 +57,8 @@ python scripts/pro_smoke.py <视频路径> [--sample-every 10] [--max-frames 300
 | 4 | | | | | | | | | | |
 | 5 | | | | | | | | | | |
 
-## 七、已知边界
+## 7. Known Limitations
 
-- `scripts/pro_smoke.py` 写于 2026-08-27，**未经实跑验证**（仓库机器无样本视频）；调的是当时 `generic_visual_detection` 的公开函数（`select_color_hypothesis` / `detect_generic_targets`），接口若已变动，报错原样带回仓库修；
-- 脚本只测"目标检测"这一层；轨迹（pan_tracker）与击杀事件精度在本冒烟之后、立项时再验；
-- 时间轴完整性按点点判断可信（高手录像基本无剪辑变速），不做专门校验。
+- `scripts/pro_smoke.py` was written on 2026-08-27 and **has not been verified by an actual run** (no sample videos on the repository machine); it calls the then-public functions of `generic_visual_detection` (`select_color_hypothesis` / `detect_generic_targets`); if the interfaces have changed, bring the errors back verbatim to fix in the repository;
+- The script only tests the "target detection" layer; trajectory (pan_tracker) and kill-event accuracy will be verified after this smoke test, at project kickoff;
+- Timeline integrity is considered trustworthy per Diandian's judgment (pro recordings are essentially free of edits and speed changes), so no dedicated verification is done.

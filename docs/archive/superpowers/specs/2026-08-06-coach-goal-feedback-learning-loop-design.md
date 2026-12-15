@@ -1,68 +1,68 @@
 # Coach Goal And Feedback Learning Loop Design
 
-> **Status: active.** 点点于 2026-08-06 确认本合同并授权实施。
+> **Status: active.** Diandian confirmed this contract and authorized implementation on 2026-08-06.
 
 ## 1. Purpose
 
-Coach 必须先理解用户这次想改善什么，再决定现有 Analysis 里的哪个问题最值得处理。训练后的用户感受、执行情况和复测结果必须回到同一条 TeachingSession 与 Training Plan 链路，形成可追溯的调整依据。
+Coach must first understand what the user wants to improve this time, and only then decide which issue in the existing Analysis is most worth addressing. The user's post-training feelings, execution status and retest results must flow back into the same TeachingSession and Training Plan chain, forming a traceable basis for adjustments.
 
-本合同只补充现有 `Problem compiler -> TeachingSession -> Training Plan -> execution -> retest`。不新增第二套 session、feedback、plan、Registry 或鼠标目录，也不修改 Analysis 的计算、DTO、历史结果或页面显化。
+This contract only supplements the existing `Problem compiler -> TeachingSession -> Training Plan -> execution -> retest`. It adds no second set of session, feedback, plan, Registry or mouse catalog, and does not modify Analysis computation, DTOs, historical results or page presentation.
 
 ## 2. Learner Context
 
-`TeachingSession` 保存可选的 `learner_context`：
+`TeachingSession` stores an optional `learner_context`:
 
-- `player_problem`：用户用自己的话描述的问题；
-- `desired_outcome`：用户希望看到的可观察结果；
-- `practice_intent`：`warm_up | practice | benchmark | main_game_transfer | unspecified`；
-- `constraints`：时间、身体不适、设备或其它用户明确说明的限制。
+- `player_problem`: the problem as described by the user in their own words;
+- `desired_outcome`: the observable result the user hopes to see;
+- `practice_intent`: `warm_up | practice | benchmark | main_game_transfer | unspecified`;
+- `constraints`: time, physical discomfort, equipment or other limitations explicitly stated by the user.
 
-这些字段只能来自用户明确表达或用户确认，不能从 Analysis、轨迹、Registry 或 Provider 自行推断。旧 session 缺少字段时归一化为空上下文，继续可读可写。
+These fields may only come from explicit user statements or user confirmation; they must never be inferred on their own from Analysis, traces, Registry or the Provider. When an old session lacks the fields, it is normalized to an empty context and remains readable and writable.
 
-用户目标只改变 Coach 的问题优先级、解释和复测选择，不改变 Analysis issue、metric、evidence 或历史数据。同一 Analysis 在不同目标下可以有不同 Coach 优先级；没有目标时保持现有确定性排序。
+The user's goal only changes Coach's issue prioritization, explanations and retest selection; it does not change Analysis issues, metrics, evidence or historical data. The same Analysis may have different Coach priorities under different goals; with no goal, the existing deterministic ordering is kept.
 
 ## 3. Typed Evidence
 
-Coach 内部证据区分 `measured`、`self_reported`、`observed`、`inferred` 与 `external`。每条证据保留面向用户的短文本和 bounded refs。类型只约束 Coach 如何表述，不升级来源强度。Registry 经验不得冒充对该用户的测量；Analysis projection 不消费这些新增字段。
+Coach's internal evidence distinguishes `measured`, `self_reported`, `observed`, `inferred` and `external`. Each piece of evidence retains user-facing short text and bounded refs. The type only constrains how Coach phrases things; it does not upgrade the strength of the source. Registry experience must never pose as a measurement of this user; the Analysis projection does not consume these new fields.
 
 ## 4. Learner Response
 
-一次执行后的结构化 `learner_response` 复用现有 execution `user_feedback` 事实，不建新表。它至少能表达 cue 是否容易理解、动作是否更容易控制、是否更僵/更难做/不舒服、是否疲劳或疼痛、是否愿意继续，以及用户补充说明。
+The structured `learner_response` after an execution reuses the existing execution `user_feedback` facts; no new table is created. At minimum it can express whether the cue was easy to understand, whether the movement was easier to control, whether it felt stiffer/harder to do/uncomfortable, whether there was fatigue or pain, whether the user is willing to continue, and any supplementary notes from the user.
 
-用户可见问题使用自然语言，例如：“照这个练时，动作是更容易控制，还是手更僵、更难做或不舒服？”不得显示内部字段名或“cue 会不会让你更紧”之类表达。
+User-visible questions use natural language, for example: "When practicing this way, was the movement easier to control, or did your hand feel stiffer, harder to do, or uncomfortable?" Internal field names or phrasing like "will the cue make you tenser" must never be shown.
 
-旧自由文本 `user_feedback` 继续是合法输入。结构化信息只能来自用户明确反馈；疼痛、麻木、无力或持续不适进入现有停止路径。
+Legacy free-text `user_feedback` remains valid input. Structured information may only come from explicit user feedback; pain, numbness, weakness or persistent discomfort enter the existing stop path.
 
 ## 5. Living Plan Adjustment
 
-计划调整必须复用现有 `training_plan.adjust`、版本历史、owner scope、confirmation、evidence refs 和 verification targets。不得直接覆盖已保存 plan，也不得根据单次低分或模糊感受自动换计划。
+Plan adjustments must reuse the existing `training_plan.adjust`, version history, owner scope, confirmation, evidence refs and verification targets. A saved plan must never be overwritten directly, and the plan must never be switched automatically based on a single low score or a vague feeling.
 
-只有存在 active/saved plan、用户明确接受调整方向、反馈或可比复测给出具体理由、新版本包含证据与验证目标、且产品确认通过时，Coach 才能调整。matched retest、near-transfer 和 main-game transfer 分开记录；aim trainer 改善不得写成“已经迁移到所有 FPS”。
+Coach may adjust only when there is an active/saved plan, the user explicitly accepts the adjustment direction, feedback or a comparable retest provides a concrete reason, the new version includes evidence and verification targets, and product confirmation passes. Matched retest, near-transfer and main-game transfer are recorded separately; aim trainer improvement must never be written as "already transferred to all FPS games".
 
 ## 6. Viscose Community Knowledge
 
-Registry 新版本保留作者、来源、日期、适用范围和反例，吸收以下社区经验：
+The new Registry version retains author, source, date, scope of applicability and counterexamples, and absorbs the following community experience:
 
-- 效率框架：必要动作量、动作连续性、现实可控速度三者平衡；不是绝对评分，linear clicking 等情境存在例外；
-- tension budget：爆发后释放、手臂/手腕/指尖分担负荷；这是社区教学模型，只能用于解释、用户自述候选和可逆实验；
-- 练习意图：热身、长期练习和 benchmark/test 不是一回事；避免无目的 autopilot，围绕已观察弱点选任务并复测；
-- 难度：简单任务用于减少干扰和打磨动作，困难任务用于压力测试；短期掉分不自动等于练法失败。
+- Efficiency framework: balance among the necessary amount of movement, movement continuity and realistically controllable speed; it is not an absolute score, and exceptions exist in contexts such as linear clicking;
+- Tension budget: release after bursts, with arm/wrist/fingertips sharing the load; this is a community teaching model and may only be used for explanations, user self-report candidates and reversible experiments;
+- Practice intent: warm-up, long-term practice and benchmark/test are not the same thing; avoid aimless autopilot, choose tasks around observed weaknesses and retest;
+- Difficulty: easy tasks are for reducing interference and polishing movement, hard tasks are for stress testing; a short-term score drop does not automatically mean the practice method failed.
 
-“欠冲优于过冲”等经验保留其适用条件，不提升为所有任务的产品规则。外设只保留舒适度、摩擦、延迟、输入一致性等特征经验；具体型号不进入 Registry。现有鼠标数据与后置外设入口继续复用，Coach 未收到用户主动外设意图时不得推荐购买。
+Experience such as "undershoot is better than overshoot" retains its applicable conditions and is not promoted to a product rule for all tasks. For peripherals, only characteristic experience such as comfort, friction, latency and input consistency is retained; specific models do not enter the Registry. Existing mouse data and the deferred peripheral entry point continue to be reused; Coach must never recommend purchases unless it has received the user's own peripheral intent.
 
 ## 7. Compatibility And Presentation
 
-- `analysis_result.v2`、Analysis Workspace、Analysis Data/family DTO、History 与 `current_training.v1` 字段保持不变；
-- 旧 TeachingSession、旧 TeachingTurn、旧 execution row 和 Registry v1-v5 继续可读；
-- 用户主诉、社区经验和外设候选只出现在 Coach，不显示为 Analysis 的确定性结论；
-- 缺少旧目标或主游戏证据时显示证据缺口，不回填或重解释历史 Analysis；
-- Provider 不能新增用户目标、身体事实、证据或计划调整理由。
+- `analysis_result.v2`, Analysis Workspace, Analysis Data/family DTO, History and `current_training.v1` fields remain unchanged;
+- Old TeachingSession, old TeachingTurn, old execution rows and Registry v1-v5 remain readable;
+- User complaints, community experience and peripheral candidates appear only in Coach and are not shown as deterministic Analysis conclusions;
+- When old goals or main-game evidence are missing, an evidence gap is shown; historical Analysis is not backfilled or reinterpreted;
+- The Provider cannot add user goals, physical facts, evidence or plan adjustment reasons.
 
 ## 8. Verification
 
-- Python/TypeScript 对新旧 TeachingSession 与 TeachingTurn 兼容；
-- 没有 learner context 时 problem compiler 排序与当前实现一致；有明确目标时只改变 Coach 优先级或复测说明；
-- 旧自由文本反馈、skipped、不适停止、不可比复测路径保持；
-- `training_plan.adjust` 仍需确认并只生成不可变新版本；
-- Registry v6 Python/Node parity、v5 历史读取、来源与 claim ceiling 通过；
-- Analysis/History/Analysis Data/current training 固定 DTO 回归不变。
+- Python/TypeScript are compatible with both new and old TeachingSession and TeachingTurn;
+- Without learner context, problem compiler ordering matches the current implementation; with an explicit goal, only Coach priority or retest explanations change;
+- Legacy free-text feedback, skipped, discomfort stop and non-comparable retest paths are preserved;
+- `training_plan.adjust` still requires confirmation and only produces immutable new versions;
+- Registry v6 Python/Node parity, v5 history reading, sources and claim ceiling pass;
+- Analysis/History/Analysis Data/current training fixed DTO regressions are unchanged.

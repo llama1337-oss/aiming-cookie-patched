@@ -10,7 +10,7 @@
 
 The frozen direction—**take over the complete Pi source tree as the default baseline and maximize reuse of the mature `Agent` runtime; do not reimplement the agent loop**—has sufficient isolated evidence to proceed to a *new, separately approved formal takeover implementation plan*. It is **not** a production GO and is not approval to vendor source now.
 
-### 已证明
+### Proven
 
 - Pinned Pi `packages/agent` and `packages/ai` can be driven directly from source through the real `Agent` loop, injected `streamFn`, tool registry, tool progress, abort path, assistant event stream, JSONL session storage, and `Session`; upstream Agent Core baseline is 180/180 passing.
 - A read-only domain-shaped tool can execute a fixture-only Python stdio adapter, surface progress through Pi events, and return stable summary/error envelopes without rewriting the agent loop.
@@ -18,12 +18,12 @@ The frozen direction—**take over the complete Pi source tree as the default ba
 - Pi JSONL can reopen completed user/assistant/tool-result transcript entries and classify a final stale `running` run marker as `interrupted` without tool replay.
 - The Spike event mapper can safely allowlist token, assistant completion, tool start/progress/end, run lifecycle, and one stable error path while excluding raw provider events and thinking.
 
-### 推断（需在正式计划中复核）
+### Inferred (to be re-verified in the formal plan)
 
 - A full-source takeover rooted at one vendored Pi source snapshot can preserve `packages/ai` + `packages/agent` as the runtime core while treating coding-agent surfaces as removable/productized rather than as a second agent loop.
 - A thin Aiming Cookie proxy bridge plus approved domain-tool IPC is likely the minimal integration seam; that inference is based on the fixture chain, not a production cloud protocol.
 
-### 未证明 / blockers
+### Unproven / blockers
 
 1. Production canonical Coach data ownership, schema compatibility migration, delete semantics, owner authorization, retention, and cross-device sync are unproven and require explicit product/architecture decisions.
 2. Production LLM auth, secret handling, billing/usage authority, retry ownership, timeout, rate limiting, observability, provider selection, and cloud error contracts are unproven.
@@ -31,7 +31,7 @@ The frozen direction—**take over the complete Pi source tree as the default ba
 4. A safe Desktop/internal-preview workspace, sandbox/container, extension, project-trust, host filesystem, and subprocess policy is unproven. A coding-agent sandbox example is not core Agent proof.
 5. Legal review plus a direct-and-transitive third-party dependency/notice inventory remains required before source distribution or product vendoring.
 
-### 点点 / 架构负责人必须批准的下一步
+### Next steps that Diandian / the architecture owner must approve
 
 Approve or reject a new formal takeover plan only after it freezes the source layout/provenance policy, module removal list, process and trust ownership, persistent Coach state/delete contracts, LLM proxy responsibilities, product event contract, and explicit preview gates. Until then, the final stop gate in section N applies.
 
@@ -56,44 +56,44 @@ The future plan must freeze: source import digest/commit, upstream URL, local pa
 
 ## C. Module disposition table
 
-`保留`/`改造`/`禁用`/`删除` are the only affirmative dispositions. `阻塞` means evidence is insufficient and no safe disposition has been selected.
+`Retain`/`Adapt`/`Disable`/`Delete` are the only affirmative dispositions. `Blocked` means evidence is insufficient and no safe disposition has been selected.
 
 | Module/capability | Real source entry | Disposition | Evidence | Required product change | Blocker |
 |---|---|---|---|---|---|
-| Agent loop | `packages/agent/src/agent.ts`; `packages/agent/src/agent-loop.ts` | 保留 | Real Agent completed fixture tool + final text turn; 180 core tests. | Invoke through product sidecar and approved tools; do not reimplement loop. | Product lifecycle/concurrency policy not frozen. |
-| Tool registry / execute / updates | `packages/agent/src/types.ts`; `agent.ts`; `agent-loop.ts:390-787` | 保留 | Real `initialState.tools`, execute and `onUpdate` used by Spike. | Register only versioned Aiming Cookie domain tools. | Tool authorization/confirmation policy unproven. |
-| Assistant event stream | `packages/ai/src/index.ts`; `packages/ai/src/types.ts`; `packages/agent/src/types.ts` | 改造 | Real assistant stream and Agent events mapped in 21 passing tests. | Freeze future product event version, reconnect/backpressure/error semantics. | Confirmation/result-intent/reconnect gaps. |
-| Session / compaction / recovery | `packages/agent/src/harness/session/jsonl-storage.ts`; `session.ts`; `harness/compaction/` | 改造 | JSONL reopen + stale marker classification proven; compaction only source-inventoried. | Separate runtime transcript from canonical Coach store; define compaction ownership. | Canonical schema, delete/retention, locking and mid-run recovery unproven. |
-| Harness | `packages/agent/src/harness/agent-harness.ts` | 改造 | Source inventory only; not exercised in Spike. | Evaluate only if later sidecar needs harness behavior. | Need formal lifecycle/system-prompt decision. |
-| Extensions | `packages/coding-agent/src/core/extensions/loader.ts:521-698` | 禁用 | Source inventory identifies arbitrary local/global loading; no Coach need proven. | Do not load extensions by default. | Any approved extensibility model must be specified first. |
-| RPC/process boundary | `packages/coding-agent/src/rpc-entry.ts`; `modes/rpc/rpc-types.ts`; `packages/orchestrator/src/*` | 删除 | Not required by Spike; generic coding/process surfaces were not tested. | Use a later approved Node/Python product IPC contract instead. | IPC auth/framing/owner policy not frozen. |
-| Workspace / sandbox / container | `packages/coding-agent/examples/extensions/sandbox/index.ts`; no core Agent container entry found | 阻塞 | Example-only sandbox evidence; no Coach deployment validation. | None until Desktop/internal preview policy is designed and tested. | Safe sandbox/container/workspace model is unproven. |
-| Shell/file/coding tools | `packages/coding-agent/src/core/tools/{read,bash,edit,write,find,grep,ls}.ts` | 删除 | Explicitly coding-oriented and unused by isolated Coach Spike. | Omit entirely from Coach runtime. | None for default removal. |
-| TUI / CLI | `packages/coding-agent/src/main.ts`; `packages/coding-agent/src/modes/*`; `packages/tui/src/*` | 删除 | Not used by Spike or Desktop product path. | Omit runtime entrypoints. | None for default removal. |
-| Project trust | `packages/coding-agent/src/core/project-trust.ts`; `trust-manager.ts`; `cli/project-trust.ts` | 禁用 | Coding-project trust, not Coach ownership proof. | Do not map it to account/session authorization. | Product owner authorization still needs design. |
-| Coding system prompt | `packages/coding-agent/src/core/system-prompt.ts` | 删除 | Coding prompt is not Coach behavior and was not used. | Replace later with approved Coach prompt policy, if needed. | Coach prompt/content safety policy not frozen. |
-| Provider/auth configuration | `packages/ai` provider clients; coding-agent configuration surfaces | 改造 | Real `streamFn` injection proved; production provider/auth was deliberately not used. | Route through Aiming Cookie cloud proxy/secret boundary. | Auth, provider, telemetry, retry, billing policies unproven. |
-| Aiming Cookie LLM proxy adapter | Spike `src/proxy-stream.ts`; Pi `StreamFn` in `packages/agent/src/types.ts` | 改造 | NDJSON/usage/abort/error/zero-retry fixture tests pass. | Freeze real cloud contract without duplicating model agent loop. | Fake wire is not production protocol; timeout/rate-limit/observability absent. |
-| Python analysis adapter | Spike `python/analysis_adapter.py`; `src/python-analysis-client.ts`; Pi tool APIs | 改造 | Fixture stdio request/progress/result/error/abort passed. | Bind only approved analysis/domain IPC and ownership checks. | Real analysis access, filesystem/artifact and cancellation semantics unproven. |
-| Source provenance / dependency obligations | Root `LICENSE`; candidate manifests; Spike inventory/license notes | 改造 | MIT fact and direct dependency inventory recorded. | Vendor license/NOTICE, source provenance, SBOM, patch/update records. | Legal review and transitive inventory required. |
+| Agent loop | `packages/agent/src/agent.ts`; `packages/agent/src/agent-loop.ts` | Retain | Real Agent completed fixture tool + final text turn; 180 core tests. | Invoke through product sidecar and approved tools; do not reimplement loop. | Product lifecycle/concurrency policy not frozen. |
+| Tool registry / execute / updates | `packages/agent/src/types.ts`; `agent.ts`; `agent-loop.ts:390-787` | Retain | Real `initialState.tools`, execute and `onUpdate` used by Spike. | Register only versioned Aiming Cookie domain tools. | Tool authorization/confirmation policy unproven. |
+| Assistant event stream | `packages/ai/src/index.ts`; `packages/ai/src/types.ts`; `packages/agent/src/types.ts` | Adapt | Real assistant stream and Agent events mapped in 21 passing tests. | Freeze future product event version, reconnect/backpressure/error semantics. | Confirmation/result-intent/reconnect gaps. |
+| Session / compaction / recovery | `packages/agent/src/harness/session/jsonl-storage.ts`; `session.ts`; `harness/compaction/` | Adapt | JSONL reopen + stale marker classification proven; compaction only source-inventoried. | Separate runtime transcript from canonical Coach store; define compaction ownership. | Canonical schema, delete/retention, locking and mid-run recovery unproven. |
+| Harness | `packages/agent/src/harness/agent-harness.ts` | Adapt | Source inventory only; not exercised in Spike. | Evaluate only if later sidecar needs harness behavior. | Need formal lifecycle/system-prompt decision. |
+| Extensions | `packages/coding-agent/src/core/extensions/loader.ts:521-698` | Disable | Source inventory identifies arbitrary local/global loading; no Coach need proven. | Do not load extensions by default. | Any approved extensibility model must be specified first. |
+| RPC/process boundary | `packages/coding-agent/src/rpc-entry.ts`; `modes/rpc/rpc-types.ts`; `packages/orchestrator/src/*` | Delete | Not required by Spike; generic coding/process surfaces were not tested. | Use a later approved Node/Python product IPC contract instead. | IPC auth/framing/owner policy not frozen. |
+| Workspace / sandbox / container | `packages/coding-agent/examples/extensions/sandbox/index.ts`; no core Agent container entry found | Blocked | Example-only sandbox evidence; no Coach deployment validation. | None until Desktop/internal preview policy is designed and tested. | Safe sandbox/container/workspace model is unproven. |
+| Shell/file/coding tools | `packages/coding-agent/src/core/tools/{read,bash,edit,write,find,grep,ls}.ts` | Delete | Explicitly coding-oriented and unused by isolated Coach Spike. | Omit entirely from Coach runtime. | None for default removal. |
+| TUI / CLI | `packages/coding-agent/src/main.ts`; `packages/coding-agent/src/modes/*`; `packages/tui/src/*` | Delete | Not used by Spike or Desktop product path. | Omit runtime entrypoints. | None for default removal. |
+| Project trust | `packages/coding-agent/src/core/project-trust.ts`; `trust-manager.ts`; `cli/project-trust.ts` | Disable | Coding-project trust, not Coach ownership proof. | Do not map it to account/session authorization. | Product owner authorization still needs design. |
+| Coding system prompt | `packages/coding-agent/src/core/system-prompt.ts` | Delete | Coding prompt is not Coach behavior and was not used. | Replace later with approved Coach prompt policy, if needed. | Coach prompt/content safety policy not frozen. |
+| Provider/auth configuration | `packages/ai` provider clients; coding-agent configuration surfaces | Adapt | Real `streamFn` injection proved; production provider/auth was deliberately not used. | Route through Aiming Cookie cloud proxy/secret boundary. | Auth, provider, telemetry, retry, billing policies unproven. |
+| Aiming Cookie LLM proxy adapter | Spike `src/proxy-stream.ts`; Pi `StreamFn` in `packages/agent/src/types.ts` | Adapt | NDJSON/usage/abort/error/zero-retry fixture tests pass. | Freeze real cloud contract without duplicating model agent loop. | Fake wire is not production protocol; timeout/rate-limit/observability absent. |
+| Python analysis adapter | Spike `python/analysis_adapter.py`; `src/python-analysis-client.ts`; Pi tool APIs | Adapt | Fixture stdio request/progress/result/error/abort passed. | Bind only approved analysis/domain IPC and ownership checks. | Real analysis access, filesystem/artifact and cancellation semantics unproven. |
+| Source provenance / dependency obligations | Root `LICENSE`; candidate manifests; Spike inventory/license notes | Adapt | MIT fact and direct dependency inventory recorded. | Vendor license/NOTICE, source provenance, SBOM, patch/update records. | Legal review and transitive inventory required. |
 
 ## D. Coding surface removal matrix
 
 | Surface | Default formal disposition | Evidence / reason |
 |---|---|---|
-| `read` | 删除 | `packages/coding-agent/src/core/tools/read.ts` is coding workspace capability; no Coach requirement. |
-| `bash` | 删除 | `packages/coding-agent/src/core/tools/bash.ts` would create arbitrary command execution; no Spike evidence or approved product policy. |
-| `edit` | 删除 | Coding source-edit capability; not a Coach tool. |
-| `write` | 删除 | Coding filesystem write capability; not a Coach tool. |
-| `find` | 删除 | Coding workspace traversal; not a Coach tool. |
-| `grep` | 删除 | Coding workspace search; not a Coach tool. |
-| `ls` | 删除 | Coding workspace listing; not a Coach tool. |
-| Extension arbitrary loading | 禁用 | Loader source is coding-agent-specific; no allowlist, signing, or Coach extension policy is proven. |
-| Project trust | 禁用 | Coding project trust must not be treated as account/analysis authorization. |
-| Coding system prompt | 删除 | Coding-agent prompt conflicts with Coach product role. |
-| CLI/TUI | 删除 | `packages/coding-agent` modes and `packages/tui` are not the target Web/Desktop UI integration. |
-| RPC | 删除 | Coding RPC/orchestrator is unneeded evidence-only surface; later product IPC must be explicit. |
-| Telemetry/update/provider attribution | 改造 | No production observability/update/provider policy was exercised; preserve only what formal plan explicitly owns. |
+| `read` | Delete | `packages/coding-agent/src/core/tools/read.ts` is coding workspace capability; no Coach requirement. |
+| `bash` | Delete | `packages/coding-agent/src/core/tools/bash.ts` would create arbitrary command execution; no Spike evidence or approved product policy. |
+| `edit` | Delete | Coding source-edit capability; not a Coach tool. |
+| `write` | Delete | Coding filesystem write capability; not a Coach tool. |
+| `find` | Delete | Coding workspace traversal; not a Coach tool. |
+| `grep` | Delete | Coding workspace search; not a Coach tool. |
+| `ls` | Delete | Coding workspace listing; not a Coach tool. |
+| Extension arbitrary loading | Disable | Loader source is coding-agent-specific; no allowlist, signing, or Coach extension policy is proven. |
+| Project trust | Disable | Coding project trust must not be treated as account/analysis authorization. |
+| Coding system prompt | Delete | Coding-agent prompt conflicts with Coach product role. |
+| CLI/TUI | Delete | `packages/coding-agent` modes and `packages/tui` are not the target Web/Desktop UI integration. |
+| RPC | Delete | Coding RPC/orchestrator is unneeded evidence-only surface; later product IPC must be explicit. |
+| Telemetry/update/provider attribution | Adapt | No production observability/update/provider policy was exercised; preserve only what formal plan explicitly owns. |
 
 ## E. Process and trust boundaries
 
@@ -188,27 +188,27 @@ This is a **technical inventory, pending legal review**, not a legal conclusion.
 
 ## L. Proposed formal takeover file/package list
 
-### 建议纳入且尽量保持不动
+### Recommended for inclusion, kept as unchanged as possible
 
 - Full pinned source tree under proposed `third_party/pi/`, with provenance files and root license retained.
 - `third_party/pi/packages/ai/src/index.ts` and the assistant-stream/types implementation it exports.
 - `third_party/pi/packages/agent/src/agent.ts`, `agent-loop.ts`, `types.ts`, `index.ts`.
 - `third_party/pi/packages/agent/src/harness/session/jsonl-storage.ts`, `harness/session/session.ts`, and `harness/env/nodejs.ts`, subject to product runtime path/retention policy.
 
-### 建议纳入并产品化改造
+### Recommended for inclusion with productization changes
 
 - `third_party/pi/packages/agent/src/harness/agent-harness.ts` and `harness/compaction/*` only after a formal lifecycle/context policy review.
 - Pi build/package manifests and selected `packages/ai` provider-adjacent configuration only as needed to support the product-owned `StreamFn` proxy seam.
 - A new product-owned LLM proxy adapter, domain-tool registry, Node/Python IPC boundary, event bridge, and persistent Coach integration—these are new product layers, not a replacement agent loop.
 - Provenance/license/dependency material: `LICENSE`, any required notices, source manifest, patch ledger, dependency/SBOM output.
 
-### 仅证据参考、不纳入 runtime
+### Evidence reference only, not included in runtime
 
 - `third_party/pi/packages/coding-agent/src/core/agent-session-runtime.ts` and `core/agent-session.ts` until a future plan demonstrates a Coach need.
 - `third_party/pi/packages/coding-agent/examples/extensions/sandbox/*` as example-only reference, not a production sandbox.
 - `third_party/pi/packages/orchestrator/src/*` as process/RPC reference only.
 
-### 禁用 / 删除
+### Disable / delete
 
 - `third_party/pi/packages/coding-agent/src/core/tools/{read,bash,edit,write,find,grep,ls}.ts`.
 - `third_party/pi/packages/coding-agent/src/core/extensions/loader.ts` arbitrary loading path.
@@ -216,7 +216,7 @@ This is a **technical inventory, pending legal review**, not a legal conclusion.
 - `third_party/pi/packages/coding-agent/src/core/system-prompt.ts` from the Coach path.
 - `third_party/pi/packages/coding-agent/src/{main.ts,modes/*,rpc-entry.ts}`; `third_party/pi/packages/tui/src/*`; `third_party/pi/packages/orchestrator/src/*` from the Coach runtime product path.
 
-### 尚阻塞
+### Still blocked
 
 - Any source selection or modification claiming a safe product workspace/container/sandbox.
 - Any canonical Coach persistence, migration, delete/retention, authentication/owner check, billing, timeout/retry, confirmation, or cloud proxy policy.
@@ -239,4 +239,4 @@ The replacement plan must freeze contracts and task boundaries before implementa
 
 ## N. Final stop gate
 
-**不得** vendor source, modify formal schema/migration/API/UI/routes, unfreeze the retired plan, or start formal Coach migration until 点点 and the architecture owner approve a new formal implementation plan that resolves the listed blockers. The Spike stays isolated; no `coach_runtime_event.v0`, fake proxy protocol, or fixture stdio protocol is automatically a product v1 contract.
+**Must not** vendor source, modify formal schema/migration/API/UI/routes, unfreeze the retired plan, or start formal Coach migration until Diandian and the architecture owner approve a new formal implementation plan that resolves the listed blockers. The Spike stays isolated; no `coach_runtime_event.v0`, fake proxy protocol, or fixture stdio protocol is automatically a product v1 contract.

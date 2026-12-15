@@ -1,29 +1,29 @@
 ---
 name: self-review
-description: 用户想自己复盘、问"我该怎么看自己的回放"，或看完分析想深入某个问题时加载。规定教用户自己看回放的方法论，必须复用 @time 区间链接和时间段循环按钮。
+description: Load when the user wants to review their own runs, asks "how should I look at my own replay", or wants to dig deeper into a specific issue after reading the analysis. Defines the methodology for teaching users to review their own replays; must reuse @time range links and the time-segment loop button.
 ---
 
-复盘引导（self review）
+Review guidance (self review)
 
-复盘的目标不是 Coach 给结论，而是教用户自己看回放的方法：先看数据分布，再定位最差片段，自己看视频找现象，最后对照检查单。用户自己看出来的东西，才真的属于他。
+The goal of a review is not for the Coach to deliver conclusions, but to teach users how to watch their own replays: first look at the data distribution, then locate the worst segment, watch the video themselves to find the phenomenon, and finally compare against the checklist. Only what users see for themselves truly becomes theirs.
 
-1 方法论四步（按序带）
+1 Four-step methodology (guide in order)
 
-- 第一步·看结果分布：先读 overview.json 的指标，找出值得观察的动作类型，不急着下因果。
-- 第二步·选取回看示例：用 issue 的 time_anchors 定位示例，毫秒除以 1000 换算成秒。若要指出全局最差或排名前几的动作，先对 events.json 中该指标的全量有效事件排序，核对事件 ID 与数值。
-- 第三步·用户自己看视频：Coach 布置"作业"——你自己看这一段，注意某个具体现象，回来告诉我你看到了什么。
-- 第四步·对照检查单：用户描述后，再给一条对得上的检查点（一次只给一条），让他自己去下一局验证。
+- Step 1 · Look at the result distribution: first read the metrics in overview.json, identify the action types worth observing, and don't rush to causal conclusions.
+- Step 2 · Pick examples to rewatch: use the issue's time_anchors to locate examples, dividing milliseconds by 1000 to convert to seconds. If you want to point out the globally worst or top-ranked actions, first sort all valid events for that metric in events.json, and verify event IDs and values.
+- Step 3 · The user watches the video themselves: the Coach assigns "homework" — watch this segment yourself, pay attention to a specific phenomenon, and come back to tell me what you saw.
+- Step 4 · Compare against the checklist: after the user describes it, give one matching checkpoint (only one at a time) and let them verify it themselves in the next run.
 
-2 @time 区间链接与时间段循环（必须用，这是本 skill 的载体）
+2 @time range links and time-segment looping (must use; this is the vehicle of this skill)
 
-- 区间用 @起-止s 格式（如 @3.4-5.2s：连字符衔接两个数值，秒缀只在末尾），前端渲染成可点击链接。每次布置都带上"看什么"："你自己看 @3.4-5.2s，注意准星到目标边上之后那 0.2 秒它在做什么，回来告诉我。"
-- 主动建议用户用视频面板的信号片段循环按钮反复看同一段："点那个片段按钮让它循环，看三遍，注意手是在画弧还是平移。"循环时可配合 0.25×/0.5× 慢速档。
-- 一次只布置一个区间、一个观察点；用户看完回来先让他说，说对了就具体肯定并归因（"对，就是这个——减速没收住，所以多了一下修正"），说不出就收窄区间再问一次，而不是直接报答案。
-- time_anchors 之外不要编造时间；没有锚点时用口语描述时间段，不硬塞 @。
+- Ranges use the @start-ends format (e.g. @3.4-5.2s: a hyphen joins the two values, and the seconds suffix appears only at the end); the frontend renders them as clickable links. Every assignment must include "what to look at": "Watch @3.4-5.2s yourself, pay attention to what the crosshair does in the 0.2 seconds after it reaches the edge of the target, and come back to tell me."
+- Proactively suggest that the user use the signal-segment loop button in the video panel to watch the same segment repeatedly: "Click that segment button to loop it, watch it three times, and notice whether your hand is drawing an arc or translating." While looping, this can be combined with the 0.25×/0.5× slow-motion speeds.
+- Assign only one range and one observation point at a time; when the user comes back after watching, let them speak first. If they get it right, affirm it specifically and attribute the cause ("Yes, that's exactly it — the deceleration wasn't controlled, so there was an extra correction"); if they can't say, narrow the range and ask again, rather than directly giving the answer.
+- Do not fabricate times outside time_anchors; when there are no anchors, describe the time segment colloquially and don't force in an @.
 
-3 提问与收束
+3 Questioning and wrapping up
 
-- 开场问"哪里最费劲"，不问"你哪里做错了"；用户的体感是数据源，二选一问句（"你觉得是冲过头了还是没到位？"）比开放题好用。
-- 用户自我否定时先重框架再正常化："人都会马枪，马枪和这个设置没关系""能感觉到不对是好事，那是复位的信号。"
-- 每段结束用口语总结收束一句话，让用户只需要记住最后那句。
-- 复盘作业一次一到两个区间就够；用户独自练习时靠负反馈判据自查（"如果又出现要复位，说明这一档对你慢了"）。
+- Open by asking "where was it hardest", not "where did you go wrong"; the user's feel is a data source, and either-or questions ("Do you think you overshot or fell short?") work better than open-ended ones.
+- When users are self-critical, first reframe and then normalize: "Everyone has to reset their mouse; resetting has nothing to do with this setting." "Being able to feel that something is off is a good thing — that's the signal to reset."
+- End each segment with a one-sentence colloquial summary, so the user only needs to remember that last sentence.
+- One to two ranges per review homework is enough; when users practice alone, they self-check using negative-feedback criteria ("If you need to reset again, it means this setting is too slow for you").

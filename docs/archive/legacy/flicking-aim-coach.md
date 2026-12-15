@@ -1,172 +1,172 @@
-# Flicking AI 教练：从运动学原理到诊断建议
+# Flicking AI Coach: From Kinematic Principles to Diagnostic Advice
 
-> flicking 分析 + 建议模块的完整介绍：它测什么、为什么这样测、怎么从指标读到训练处方。
-> 理论细节见 `docs/aim-kinematics-research.md`，开发历程与决策见 `docs/PROGRESS.md`。
+> A complete introduction to the flicking analysis + advice module: what it measures, why it measures it this way, and how to go from metrics to training prescriptions.
+> For theoretical details see `docs/aim-kinematics-research.md`; for development history and decisions see `docs/PROGRESS.md`.
 
-## 1. 它是什么
+## 1. What It Is
 
-不是打分器，是**诊断器**。输入一段 KovaaK flicking 录像，输出三件事：
+It is not a scorer; it is a **diagnoser**. Input a KovaaK flicking recording, and it outputs three things:
 
-1. **诊断**：你的 flick 在哪些维度偏离了健康运动学
-2. **归因**：每个问题背后的物理原因（为什么）
-3. **处方**：针对性的训练场景（怎么练）
+1. **Diagnosis**: in which dimensions your flicks deviate from healthy kinematics
+2. **Attribution**: the physical cause behind each problem (why)
+3. **Prescription**: targeted training scenarios (how to practice)
 
-对标一个能看录像、懂运动学、给个性化作业的 aiming 教练。核心价值不在算分，而在「指标 → 诊断信号 → 处方」这条可解释的链路——每个建议都能追到一条运动学理论或社区共识。
+The benchmark is an aiming coach who can watch recordings, understands kinematics, and assigns personalized homework. The core value is not in scoring, but in the explainable chain "metric → diagnostic signal → prescription" — every piece of advice can be traced back to a kinematic theory or a community consensus.
 
-## 2. 三条设计原则
+## 2. Three Design Principles
 
-1. **减速段是成败关键**（Becker 2020）：flick 速度曲线是不对称钟形，减速段比加速段长（命中精度需求），减速段运动学是预测命中的最强信号。所有核心指标都围绕减速段质量。
-2. **公平跨人比较**：诊断指标全部无量纲、与峰值速度/分辨率/灵敏度无关。这是 2026-06-28 方法论修正的核心——旧指标 `decel_smoothness` 因与 peak_speed 强相关（corr=0.76）对高速玩家天然不公平，被弃用。
-3. **双重理论支撑**：每条诊断规则都挂靠运动学黄金标准（学术）+ Voltaic/KovaaK 社区共识（实战）。
+1. **The deceleration phase is the key to success or failure** (Becker 2020): the flick velocity profile is an asymmetric bell curve, with the deceleration phase longer than the acceleration phase (due to hit-accuracy demands), and deceleration-phase kinematics are the strongest signal for predicting a hit. All core metrics revolve around deceleration-phase quality.
+2. **Fair cross-person comparison**: all diagnostic metrics are dimensionless and independent of peak speed/resolution/sensitivity. This is the core of the 2026-06-28 methodology correction — the old metric `decel_smoothness` was deprecated because its strong correlation with peak_speed (corr=0.76) made it inherently unfair to high-speed players.
+3. **Dual theoretical support**: every diagnostic rule is anchored to both the kinematic gold standard (academic) and Voltaic/KovaaK community consensus (practical).
 
-## 3. 数据流（录像 → 处方）
+## 3. Data Flow (Recording → Prescription)
 
 ```
-                        KovaaK flicking 录像
+                        KovaaK flicking recording
                                 │
           ┌─────────────────────┴─────────────────────┐
           ▼                                           ▼
-  [无 CSV] analyze_flicking_reference         [有 CSV] analyze_flicking_video
-   lock_challenge_window                      parse_stats_csv + 锁帧 + 对齐
-   compute_pan_trajectory                     (当前仍走旧切分/旧指标，
-   segment_by_valleys                          公平指标接入是待办，见 §7)
+  [no CSV] analyze_flicking_reference         [with CSV] analyze_flicking_video
+   lock_challenge_window                      parse_stats_csv + frame lock + alignment
+   compute_pan_trajectory                     (currently still uses old segmentation/old metrics,
+   segment_by_valleys                          fair-metric integration is a TODO, see §7)
    compute_fair_metrics
    _summarize_reference  → {metric: {med,p75,p90}}
           │                                           │
           └───────────────────┬───────────────────────┘
                               ▼
-           self_summary  (+ 可选 reference_summary)
+           self_summary  (+ optional reference_summary)
                               │
               ┌───────────────┴────────────────┐
               ▼                                ▼
       advice.advise()                  advice.compare_table()
       → findings[{signal,              → [{metric, self, ref,
-         severity, diagnosis,             verdict}]  对比表
+         severity, diagnosis,             verdict}]  comparison table
          prescriptions}]
 ```
 
-**两个入口**：
-- **无 CSV**（`analyze_flicking_reference`）：给一段录像就能分析，用速度谷切分 + 公平指标。适合下载高手录像做参考对比。
-- **有 CSV**（`analyze_flicking_fair_summary`，主线入口）：录像 + KovaaK stats CSV，能拿到击杀时刻/命中率/灵敏度元数据，已统一走 `segment_by_valleys` + `compute_fair_metrics` 产出公平 summary（PROGRESS [A]，已完成）。原 `analyze_flicking_video`（旧 `run_flicking_analysis` 静止间隙切分 + `decel_smoothness`）是历史入口，不再推荐。
+**Two entry points**:
+- **No CSV** (`analyze_flicking_reference`): analyzes from just a recording, using velocity-valley segmentation + fair metrics. Suitable for downloading expert recordings as a reference for comparison.
+- **With CSV** (`analyze_flicking_fair_summary`, the main entry point): recording + KovaaK stats CSV, which provides kill timestamps/accuracy/sensitivity metadata; it now uniformly uses `segment_by_valleys` + `compute_fair_metrics` to produce a fair summary (PROGRESS [A], completed). The original `analyze_flicking_video` (old `run_flicking_analysis` stationary-gap segmentation + `decel_smoothness`) is a legacy entry point and is no longer recommended.
 
-**建议模块目前对接的是 reference 模式产出的公平 summary**——这是完整跑通的链路。
+**The advice module currently consumes the fair summary produced by reference mode** — this is the fully working pipeline.
 
-## 4. 原理底座
+## 4. Theoretical Foundation
 
-### 4.1 运动学黄金标准
+### 4.1 Kinematic Gold Standard
 
-- **Minimum-jerk**（Flash & Hogan 1985）：点对点运动的速度是对称钟形，峰在中点（50%）。这是「无精度压力」下的数学最优。
-- **Becker 2020**（mouse reach 实测 + 机器学习）：aim 速度是**不对称**钟形，减速段 > 加速段；减速段运动学参数是预测成功/失败的最强信号；减速是自适应的（由峰值速度 + 峰值时刻共同决定）。
+- **Minimum-jerk** (Flash & Hogan 1985): the velocity of point-to-point movement is a symmetric bell curve, peaking at the midpoint (50%). This is the mathematical optimum "without accuracy pressure".
+- **Becker 2020** (mouse reach measurements + machine learning): aim velocity is an **asymmetric** bell curve, with deceleration phase > acceleration phase; deceleration-phase kinematic parameters are the strongest signal for predicting success/failure; deceleration is adaptive (jointly determined by peak velocity + time of peak).
 
-调和：min-jerk 是理想，aim 因命中需求延长减速段。
+Reconciliation: min-jerk is the ideal; aim extends the deceleration phase due to hit demands.
 
-### 4.2 理论谱系
+### 4.2 Theoretical Lineage
 
 ```
 Woodworth 1899 ──→ Flash&Hogan 1985 ──→ Meyer 1988 ──→ Novak 2002 ──→ Becker 2020
-  两阶段模型        min-jerk            optimized       overlapping      减速段=成败
-  (initial+         对称钟形            submovements    =流体/discrete   最强信号
-   corrective)                          +Fitts关联      =两段式
+  two-stage model   min-jerk            optimized       overlapping      decel phase=success
+  (initial+         symmetric bell      submovements    =fluid/discrete  strongest signal
+   corrective)                          +Fitts link     =two-stage
 ```
 
-我们补的三条理论（min-jerk 减速曲线、submovement、Fitts）**全是 Becker 2020 的核心引用**——补的不是外部理论，而是 Becker 谱系里原本就该有、之前漏挂的。
+The three theories we added (min-jerk deceleration curve, submovement, Fitts) **are all core citations of Becker 2020** — what we added is not external theory, but things that belonged in the Becker lineage all along and were previously missing.
 
-### 4.3 指标 → 理论映射
+### 4.3 Metric → Theory Mapping
 
-| 指标 | 度量什么 | 理论锚点 | 健康区间 | 偏离的意义 |
+| Metric | What it measures | Theoretical anchor | Healthy range | Meaning of deviation |
 |---|---|---|---|---|
-| `decel_frac` | 减速段占 flick 时长比 | Becker 不对称钟形 | 0.50–0.65 | >0.7 减速在蹭；<0.4 减速不足/撞墙 |
-| `peak_position_pct` | 峰值速度时刻 % | min-jerk 50% / aim 35–50% | 35–50 | <30 加速过急；>60 加速拖沓 |
-| `linearity` | 减速段速度偏离匀减速直线 | **constant-deceleration**（非 min-jerk，§6.1 of research） | <0.12 | >0.13 制动不匀 |
-| `sparc` | 整段速度的频域弧长 | **SPARC** (Balasubramanian 2012) | >−5 | <−5 减速抖动、张力释放不平滑 |
-| `reverse_ratio` | 减速段反向加速帧占比 | 单调制动 | <0.18 | >0.22 锯齿/反复修正 |
-| `path_efficiency` | 起终点直线/实际路径 | min-jerk 点对点直线 | >0.85 | <0.85 路径绕 |
-| `corrective_count` | corrective submovement 数 | Woodworth/Meyer | 少 | 多 = 反复修正 |
-| `submovement_overlap` | corrective 与 primary 重叠度 | Novak 2002 overlapping | 高=流体 | 低=两段式（Bardpill） |
-| `peak_speed_deg` | 峰值角速度 °/s | 速度-精度权衡（相对参考） | — | <参考×0.7 发力不足 |
-| `throughput` | Fitts TP = log₂(D/W+1)/MT | **Fitts 1954** | — | <参考×0.7 跨距离发力不足 |
+| `decel_frac` | Deceleration phase as fraction of flick duration | Becker asymmetric bell curve | 0.50–0.65 | >0.7 dragging the deceleration; <0.4 insufficient deceleration/slamming into the wall |
+| `peak_position_pct` | Time of peak velocity % | min-jerk 50% / aim 35–50% | 35–50 | <30 acceleration too abrupt; >60 acceleration sluggish |
+| `linearity` | Deviation of deceleration-phase velocity from a uniform-deceleration line | **constant-deceleration** (not min-jerk, §6.1 of research) | <0.12 | >0.13 uneven braking |
+| `sparc` | Frequency-domain arc length of the whole-flick velocity | **SPARC** (Balasubramanian 2012) | >−5 | <−5 deceleration jitter, unsmooth tension release |
+| `reverse_ratio` | Fraction of reverse-acceleration frames in deceleration phase | Monotonic braking | <0.18 | >0.22 sawtooth/repeated correction |
+| `path_efficiency` | Start-to-end straight line / actual path | min-jerk point-to-point straight line | >0.85 | <0.85 path detours |
+| `corrective_count` | Number of corrective submovements | Woodworth/Meyer | Few | Many = repeated correction |
+| `submovement_overlap` | Overlap between corrective and primary | Novak 2002 overlapping | High = fluid | Low = two-stage (Bardpill) |
+| `peak_speed_deg` | Peak angular velocity °/s | Speed-accuracy tradeoff (relative to reference) | — | <reference×0.7 insufficient force |
+| `throughput` | Fitts TP = log₂(D/W+1)/MT | **Fitts 1954** | — | <reference×0.7 insufficient force across distances |
 
-> `linearity` vs `sparc` 的分工是 2026-06-28 理论深化的关键结论：linearity 度量「制动节奏匀不匀」（锚点 constant-deceleration），sparc 才是「减速抖动/张力释放」的理论正解（频域、无量纲）。两者不是同一维度。
+> The division of labor between `linearity` and `sparc` is a key conclusion of the 2026-06-28 theoretical deepening: linearity measures "whether the braking rhythm is even" (anchor: constant-deceleration), while sparc is the theoretically correct answer for "deceleration jitter/tension release" (frequency-domain, dimensionless). The two are not the same dimension.
 
-## 5. 分析模块
+## 5. Analysis Module
 
-代码：`kovaak_tracker/pan_tracker.py` + `kovaak_tracker/flicking.py`。
+Code: `kovaak_tracker/pan_tracker.py` + `kovaak_tracker/flicking.py`.
 
-### 5.1 为什么追「全局平移」而不是单个目标
+### 5.1 Why Track "Global Pan" Instead of a Single Target
 
-CSRT 单目标追踪在快速甩枪段丢目标，forward-fill 在缺口恢复处制造假速度尖峰（单帧 48000 px/s），把所有指标毁掉。这不是阈值问题，是追踪范式问题。
+CSRT single-target tracking loses the target during fast flicking segments, and forward-fill creates fake velocity spikes where tracking recovers from gaps (48000 px/s in a single frame), ruining all metrics. This is not a threshold problem; it is a tracking-paradigm problem.
 
-**核心认知**：1w6ts 这类 clicking 场景里，目标是世界坐标静止的，玩家甩枪 = 视角平移，**flick 速度 = 视角平移量 = 目标的屏幕速度**。所以：
-- `detect_targets`：每帧自适应检测**全部**目标（颜色无关的背景差分）
-- `compute_pan_trajectory`：帧间最近邻匹配，取**中位位移** = 视角平移（丢/刷 1–2 个目标不影响），积分成合成轨迹
+**Core insight**: in clicking scenarios like 1w6ts, targets are stationary in world coordinates, so a player's flick = view pan, and **flick velocity = view pan amount = on-screen target velocity**. Therefore:
+- `detect_targets`: adaptively detects **all** targets per frame (color-agnostic background subtraction)
+- `compute_pan_trajectory`: nearest-neighbor matching between frames, taking the **median displacement** = view pan (losing/spawning 1–2 targets has no effect), integrated into a synthetic trajectory
 
-### 5.2 谷切分（`segment_by_valleys`）
+### 5.2 Valley Segmentation (`segment_by_valleys`)
 
-静止间隙切分对高手失败（连续甩、无静止间隙 → flick 被合并成超长段，flick 数少 2/3）。改为**速度谷切分**：一个 flick = 相邻速度谷之间。对高速连续 flick 鲁棒。
+Stationary-gap segmentation fails for experts (continuous flicking with no stationary gaps → flicks get merged into overly long segments, with 2/3 fewer flicks). Switched to **velocity-valley segmentation**: one flick = the span between adjacent velocity valleys. Robust to high-speed continuous flicks.
 
-### 5.3 公平指标（`compute_fair_metrics`）
+### 5.3 Fair Metrics (`compute_fair_metrics`)
 
-逐指标的设计要点（公平性 = 无量纲 / 跨速度）：
+Per-metric design notes (fairness = dimensionless / cross-speed):
 
-- `linearity`：减速段速度对一次直线（匀减速）拟合的归一化 RMSE，/peak
-- `sparc`：**整段**速度曲线的 SPARC（半钟形会让频谱破碎、数值虚高，必须整段）
-- `reverse_ratio` / `decel_frac` / `endpoint_peak` / `peak_position_pct`：减速段形状无量纲量
-- `corrective_count` / `submovement_overlap`：**主峰后固定窗口**扫 corrective submovement——独立于 valley 切分（two-stage 的急停 micro 会被 valley 切成独立段，但在速度序列里仍紧邻主峰，窗口法能抓到）
-- `path_efficiency` / `path_length_deg` / `direction_deg`：路径几何，角度量用 `deg = px × FOV / width` 跨分辨率可比
-- `throughput`：Fitts TP，需要目标宽度 W（当前 reference 模式无 W → NaN，接线见 §7）
+- `linearity`: normalized RMSE of a linear (uniform-deceleration) fit to deceleration-phase velocity, /peak
+- `sparc`: SPARC of the **whole** velocity curve (a half bell fragments the spectrum and inflates the value, so it must be the whole curve)
+- `reverse_ratio` / `decel_frac` / `endpoint_peak` / `peak_position_pct`: dimensionless deceleration-phase shape quantities
+- `corrective_count` / `submovement_overlap`: scan for corrective submovements in a **fixed window after the main peak** — independent of valley segmentation (two-stage hard-stop micros get split into separate segments by valley segmentation, but in the velocity sequence they still sit right next to the main peak, so the window method catches them)
+- `path_efficiency` / `path_length_deg` / `direction_deg`: path geometry; angular quantities use `deg = px × FOV / width` to be comparable across resolutions
+- `throughput`: Fitts TP, requires target width W (reference mode currently has no W → NaN; for wiring see §7)
 
-## 6. 建议模块
+## 6. Advice Module
 
-代码：`kovaak_tracker/advice.py`。规则引擎，summary 驱动，source-agnostic（喂它 `analyze_flicking_reference` 的 summary 或任何同形状的 summary 都行）。
+Code: `kovaak_tracker/advice.py`. A rule engine, summary-driven and source-agnostic (you can feed it the summary from `analyze_flicking_reference` or any summary of the same shape).
 
-### 6.1 规则引擎 `advise(self_summary, reference_summary?, cm_per_360?)`
+### 6.1 Rule Engine `advise(self_summary, reference_summary?, cm_per_360?)`
 
-输出一组 `Finding`，每条含：
-- **signal**：触发信号（如 `sparc low`）
-- **severity**：`info` / `watch` / `fix`
-- **diagnosis**：人话诊断陈述
-- **prescriptions**：训练场景 + 为什么有效
+Outputs a set of `Finding`s, each containing:
+- **signal**: the triggering signal (e.g. `sparc low`)
+- **severity**: `info` / `watch` / `fix`
+- **diagnosis**: a plain-language diagnostic statement
+- **prescriptions**: training scenarios + why they work
 
-规则表（信号 → 阈值 → 诊断 → 处方）见 `aim-kinematics-research.md §3`，覆盖：decel_frac / linearity / sparc / reverse / two_stage / peak_position / path_efficiency / peak_speed / throughput / sensitivity。每条都挂靠 §4 的理论锚点。
+For the rule table (signal → threshold → diagnosis → prescription) see `aim-kinematics-research.md §3`, covering: decel_frac / linearity / sparc / reverse / two_stage / peak_position / path_efficiency / peak_speed / throughput / sensitivity. Each is anchored to the theoretical anchors in §4.
 
-### 6.2 对比 `compare_table(self_summary, reference_summary)`
+### 6.2 Comparison `compare_table(self_summary, reference_summary)`
 
-逐指标 self vs reference 的 `better/worse/same/info`：
-- 单调指标：`sparc`/`throughput`/`peak_speed` higher-better，`linearity`/`reverse_ratio`/`decel_frac`/`endpoint_peak` lower-better
-- 非单调指标（`peak_position`/`path_length`/`submovement_overlap`/`corrective_count`）标 `info`——流体 vs 两段式是风格，不是绝对优劣，交给 `advise` 的区间诊断
+Per-metric self vs reference `better/worse/same/info`:
+- Monotonic metrics: `sparc`/`throughput`/`peak_speed` are higher-better; `linearity`/`reverse_ratio`/`decel_frac`/`endpoint_peak` are lower-better
+- Non-monotonic metrics (`peak_position`/`path_length`/`submovement_overlap`/`corrective_count`) are marked `info` — fluid vs two-stage is a matter of style, not absolute superiority, so it is left to the range diagnosis in `advise`
 
-> SPARC 是负值（越接近 0 越平滑），higher-better 对负值仍成立（−4 比 −7「高」=更平滑=更好）。
+> SPARC is negative (closer to 0 is smoother); higher-better still holds for negative values (−4 is "higher" than −7 = smoother = better).
 
-### 6.3 处方库（Voltaic 场景）
+### 6.3 Prescription Library (Voltaic Scenarios)
 
-| 场景 | 练什么 | 何时开 |
+| Scenario | What it trains | When to prescribe |
 |---|---|---|
-| 1w4ts Voltaic | 整体 static + 减速 + pathing（benchmark）| 综合诊断 |
-| Pasu | 加速→减速完整度、clean | decel_frac / linearity / sparc 问题 |
-| Multiclick | 落点精度、micro correction | reverse / two-stage 问题 |
-| linetrace | 直线 flick、path efficiency | path_efficiency 低 |
-| Tile Frenzy | 速度、arm 发力 | peak_speed / throughput 低 |
+| 1w4ts Voltaic | Overall static + deceleration + pathing (benchmark) | Comprehensive diagnosis |
+| Pasu | Acceleration→deceleration completeness, clean | decel_frac / linearity / sparc issues |
+| Multiclick | Landing accuracy, micro correction | reverse / two-stage issues |
+| linetrace | Straight-line flicks, path efficiency | Low path_efficiency |
+| Tile Frenzy | Speed, arm force | Low peak_speed / throughput |
 
-核心口诀（Voltaic VDIM）：**Clean lines. Clean movements. Deceleration after a big flick.**
+Core mantra (Voltaic VDIM): **Clean lines. Clean movements. Deceleration after a big flick.**
 
-## 7. 当前状态与后续
+## 7. Current Status and Next Steps
 
-### 已就绪 ✅
-- **`kovaak_tracker.coach.build_report`**：完整单次 coaching 输出（画像 + 三层根因链 + 5 类可视化 + LLM 讲解），消费 `analyze_flicking_fair_summary` 产出的公平 summary（PROGRESS [A]，已完成）。设计见 `docs/superpowers/specs/2026-06-28-ai-aim-coach-design.md`，25 测试全过
-- 无 CSV 参考模式（`analyze_flicking_reference`）：录像 → 公平指标 → summary，完整跑通
-- `advise` / `compare_table`：消费公平 summary 输出诊断 + 对比表
-- 真实验证：你（48 cm/360）vs 高手（80 cm/360）的 1w6ts 对比，产出 4+ findings
+### Ready ✅
+- **`kovaak_tracker.coach.build_report`**: complete single-run coaching output (profile + three-layer root-cause chain + 5 types of visualizations + LLM explanation), consuming the fair summary produced by `analyze_flicking_fair_summary` (PROGRESS [A], completed). Design in `docs/superpowers/specs/2026-06-28-ai-aim-coach-design.md`, all 25 tests pass
+- No-CSV reference mode (`analyze_flicking_reference`): recording → fair metrics → summary, fully working
+- `advise` / `compare_table`: consume the fair summary to output diagnoses + comparison table
+- Real-world validation: 1w6ts comparison of you (48 cm/360) vs an expert (80 cm/360), producing 4+ findings
 
-### 已知缺口（诚实记录）
-1. **有 CSV 模式——已完成**：`analyze_flicking_fair_summary`（在 `pan_tracker.py`）已统一走 `segment_by_valleys` + `compute_fair_metrics`，产出公平 summary；webapp 后端 worker（Phase 1A）已切换到这个入口。原 `analyze_flicking_video`（旧 `run_flicking_analysis` 静止间隙切分 + `decel_smoothness`）仍是历史入口，不再推荐使用。
-2. **throughput 接线**：reference 模式（无 CSV）拿不到目标宽度 W → NaN。完整接线需 `detect_targets` 的目标尺寸 → `compute_fair_metrics(target_width_deg=...)`。
-3. **阈值校准**：`sparc_low` / `two_stage_overlap` 是理论初始值，需真实数据校准（同 linearity / decel_frac 当初的轨迹）。
-4. **目标检测类指标未实现**：overshoot / reaction / target_selection——需要单目标落点追踪，噪声大，属后续二期。
+### Known Gaps (Honest Record)
+1. **With-CSV mode — completed**: `analyze_flicking_fair_summary` (in `pan_tracker.py`) now uniformly uses `segment_by_valleys` + `compute_fair_metrics` to produce a fair summary; the webapp backend worker (Phase 1A) has switched to this entry point. The original `analyze_flicking_video` (old `run_flicking_analysis` stationary-gap segmentation + `decel_smoothness`) remains a legacy entry point and is no longer recommended.
+2. **Throughput wiring**: reference mode (no CSV) cannot obtain target width W → NaN. Full wiring requires the target size from `detect_targets` → `compute_fair_metrics(target_width_deg=...)`.
+3. **Threshold calibration**: `sparc_low` / `two_stage_overlap` are theoretical initial values and need calibration on real data (following the same path as linearity / decel_frac did originally).
+4. **Target-detection metrics not implemented**: overshoot / reaction / target_selection — these require single-target landing-point tracking, are noisy, and belong to a later phase two.
 
-## 8. 理论来源
+## 8. Theoretical Sources
 
-完整引用见 `aim-kinematics-research.md §7`。核心：
-- **运动学**：Flash & Hogan 1985（min-jerk）、Becker et al. 2020（减速段=成败最强信号）、Balasubramanian 2012（SPARC 平滑度金标准）
-- **Submovement**：Woodworth 1899、Meyer et al. 1988（optimized submovements）、Novak et al. 2002（overlapping）、Schwartze/Rouse 2024（initial vs corrective 编码 + 切分标准）
-- **Fitts**：Fitts 1954、MacKenzie/Zhai（effective target width）
-- **社区共识**：r/FPSAimTrainer、Voltaic VDIM guide、aiming.pro（灵敏度）
+For full citations see `aim-kinematics-research.md §7`. Core:
+- **Kinematics**: Flash & Hogan 1985 (min-jerk), Becker et al. 2020 (deceleration phase = strongest signal of success/failure), Balasubramanian 2012 (SPARC, the gold standard for smoothness)
+- **Submovement**: Woodworth 1899, Meyer et al. 1988 (optimized submovements), Novak et al. 2002 (overlapping), Schwartze/Rouse 2024 (initial vs corrective encoding + segmentation criteria)
+- **Fitts**: Fitts 1954, MacKenzie/Zhai (effective target width)
+- **Community consensus**: r/FPSAimTrainer, Voltaic VDIM guide, aiming.pro (sensitivity)

@@ -1,6 +1,6 @@
 # Windows Internal Installer v1 Implementation Plan
 
-> **Status: active for Tasks 1-4.** 点点于 2026-08-08 明确授权开始内测安装包施工；Tasks 必须按顺序执行并逐项验证。
+> **Status: active for Tasks 1-4.** Diandian explicitly authorized starting work on the internal test installer on 2026-08-08; Tasks must be executed in order and verified one by one.
 
 **Goal:** Build an x64 NSIS installer that runs Aiming Cookie without the repository, system Python, or system Node, while leaving trusted Windows signing as an optional certificate-backed step in the same pipeline.
 

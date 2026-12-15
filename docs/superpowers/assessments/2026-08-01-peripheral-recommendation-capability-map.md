@@ -1,149 +1,149 @@
-# 外设推荐能力显化与访谈输入
+# Making Peripheral Recommendation Capability Explicit and Interview Input
 
-> 状态：2026-08-01 assessment / interview input。本文用于把当前项目实际能看到的信号整理成逐轮访谈的起点，不是 PRD、Architecture、active spec 或 implementation plan，也不授权直接实现商品目录或推荐接口。
+> Status: 2026-08-01 assessment / interview input. This document organizes the signals the current project can actually see into a starting point for round-by-round interviews. It is not a PRD, Architecture, active spec or implementation plan, and it does not authorize directly implementing a product catalog or recommendation API.
 
-## 1. 目的
+## 1. Purpose
 
-最终目标是让 Coach 在证据和用户上下文足够时，给出多个有解释的具体外设型号，并在用户明确请求后打开购买链接。
+The end goal is for Coach, when evidence and user context are sufficient, to give multiple specific peripheral models with explanations, and to open purchase links after the user explicitly requests them.
 
-当前先不问型号。第一步是把点点已经掌握的外设判断知识提取成可复用的知识卡：
+For now, do not ask about models. The first step is to extract the peripheral judgment knowledge Diandian already has into reusable knowledge cards:
 
 ```text
-瞄准诊断与训练建议 -> 用户明确外设意图 -> 可能的外设特征需求 -> 用户确认问题 -> 低成本验证 -> 快照规格筛选 -> 已核验型号 -> 购买链接
+Aim diagnosis and training advice -> user's explicit peripheral intent -> possible peripheral feature needs -> user confirms the problem -> low-cost validation -> snapshot spec filtering -> verified models -> purchase links
 ```
 
-其中“可能的外设特征需求”不是因果诊断。只有用户报告、单变量实验和可比复测共同支持时，Coach 才能提高该候选的可信度。
+Here, "possible peripheral feature needs" is not a causal diagnosis. Only when user reports, single-variable experiments and comparable retests jointly support it may Coach raise the credibility of that candidate.
 
-## 2. 当前项目实际可见的事实
+## 2. Facts actually visible in the current project
 
-### 2.1 确定性输入与指标
+### 2.1 Deterministic inputs and metrics
 
-- Windows Raw Input 只在 KovaaK 进程 gate 内记录相对 `dx/dy`、时间戳和鼠标按钮；它描述输入运动学，不描述鼠标型号、重量、形状、摩擦或握法。
-- Stats / Performance 提供场景、挑战时间窗、击杀/命中事件和可用配置；MP4 主要提供视觉回放、问题定位和视觉证据。
-- 当前分析可以暴露速度、修正次数、settle time、`reverse_ratio`、SPARC、tracking error 等运动表现。它们是“动作发生了什么”的证据，不是“哪件硬件造成了它”的证据。
-- 本地校准档案实际保存 `cm_per_360` 和 `fov`。`dpi` 与 `sensitivity` 目前只是输出兼容字段，未形成可用的持久化设备设置事实。
+- Windows Raw Input records relative `dx/dy`, timestamps and mouse buttons only within the KovaaK process gate; it describes input kinematics, not mouse model, weight, shape, friction or grip.
+- Stats / Performance provide the scenario, challenge time window, kill/hit events and available configuration; MP4 mainly provides visual replay, problem localization and visual evidence.
+- Current analysis can expose motor performance such as speed, correction count, settle time, `reverse_ratio`, SPARC and tracking error. These are evidence of "what happened in the movement", not evidence of "which hardware caused it".
+- The local calibration profile actually stores `cm_per_360` and `fov`. `dpi` and `sensitivity` are currently only output compatibility fields and do not form usable persisted device-setting facts.
 
-### 2.2 用户必须补充的事实
+### 2.2 Facts the user must supply
 
-当前系统无法从 Raw Input 或轨迹可靠得到以下信息，只能由用户报告或后续实验提供：
+The current system cannot reliably obtain the following information from Raw Input or traces; it can only be provided by user reports or later experiments:
 
-- 当前鼠标、鼠标垫、脚贴和设置；
-- 手长/手宽、实际握法、手指和手腕的空间是否受限；
-- 用户觉得“哪里不顺手”、是否有摩擦或控制感变化；
-- 疲劳、疼痛、麻木、无力等安全相关反馈；
-- 预算、地区、重量偏好、无线/有线取舍和购买渠道。
+- Current mouse, mousepad, mouse feet and settings;
+- Hand length/width, actual grip, and whether finger and wrist space is constrained;
+- Where the user feels "something is off", and whether there are changes in friction or sense of control;
+- Safety-related feedback such as fatigue, pain, numbness or weakness;
+- Budget, region, weight preference, wireless/wired trade-off and purchase channel.
 
-### 2.3 可用的验证方式
+### 2.3 Available validation methods
 
-- 保持场景、灵敏度和其他条件不变，只改变一个外设特征或设置；
-- 先做即时同条件复测，再做延迟同条件复测；
-- 把近迁移和主游戏迁移单独记录，不能把训练器分数提升直接当成购买有效；
-- 用户报告不适时先停止相关实验，不把它自动解释为某个硬件或身体原因。
+- Keep the scenario, sensitivity and other conditions unchanged, and change only one peripheral feature or setting;
+- First do an immediate same-condition retest, then a delayed same-condition retest;
+- Record near transfer and main-game transfer separately; never treat a trainer score improvement directly as proof the purchase worked;
+- When the user reports discomfort, stop the related experiment first, and do not automatically interpret it as a particular hardware or physical cause.
 
-## 3. 当前外设知识的实际边界
+## 3. Actual boundaries of current peripheral knowledge
 
-Knowledge Registry v4 已经有外设相关的来源和边界，但它们不是商品目录：
+Knowledge Registry v4 already has peripheral-related sources and boundaries, but they are not a product catalog:
 
-| 知识条目 | 当前允许的用途 | 明确不能做什么 |
+| Knowledge entry | Currently allowed use | What it explicitly cannot do |
 |---|---|---|
-| `community.friction-and-surface` | 解释摩擦、鼠标垫/脚贴差异；用户主动提出后做单变量实验 | 不能从 Raw Input 推断垫子或脚贴问题；不能把购买当训练前提；没有摩擦系数测量 |
-| `community.task-specific-sensitivity` | 解释任务相关的灵敏度取舍；做用户选择的设置实验 | 不能声称存在一套完美灵敏度；不能从 `cm/360` 推断肌肉使用 |
-| `community.adaptive-mouse-grip` | 解释握法和舒适度话题 | 只能解释，不能从轨迹推断握法、姿态、施力或医疗状态 |
-| `community.mouse-acceleration-context` | 解释加速映射；在用户确认后做可逆设置实验 | 不能自动修改设置，也没有读取并验证实际加速曲线 |
-| `hypothesis.tension-management` | 只有用户报告后，围绕一个 cue 做实验并匹配复测 | 不能说系统“检测到了张力”或诊断肌肉、关节、握法和疼痛原因 |
+| `community.friction-and-surface` | Explain friction and mousepad/mouse feet differences; run single-variable experiments after the user raises it | Cannot infer pad or feet problems from Raw Input; cannot make a purchase a prerequisite for training; no friction coefficient measurement |
+| `community.task-specific-sensitivity` | Explain task-related sensitivity trade-offs; run user-chosen settings experiments | Cannot claim a perfect sensitivity exists; cannot infer muscle usage from `cm/360` |
+| `community.adaptive-mouse-grip` | Explain grip and comfort topics | Explanation only; cannot infer grip, posture, force application or medical state from traces |
+| `community.mouse-acceleration-context` | Explain acceleration mapping; run reversible settings experiments after user confirmation | Cannot modify settings automatically, and does not read or verify the actual acceleration curve |
+| `hypothesis.tension-management` | Only after a user report, run an experiment around one cue with matched retests | Cannot say the system "detected tension" or diagnose causes in muscles, joints, grip or pain |
 
-## 4. 现有 Coach 行为能走到哪里
+## 4. How far existing Coach behavior can go
 
-- 用户主动问“要不要换鼠标/外设”时，Coach 可以先问用户想解决的具体问题。
-- 没有可重复观察或用户上下文时，当前安全回答是“不足以支持换鼠标”，不会主动塞入商品建议。
-- 有用户报告和合适的 Registry 条目时，可以解释一个可能的特征并建议可逆验证。
-- 现有 `TeachingSession`、确认、执行记录和复测记录可以承载训练实验的事实边界；现有正式 Training Plan 编译链主要绑定已审核的场景处方，尚没有外设商品或外设实验专用的事实合同。
-- 当前业务代码仍没有商品候选排序器、地区价格/库存事实、联盟字段或购买链接 UI；但仓库已有一次性鼠标规格快照，可作为后续知识合同的商品事实输入。
+- When the user proactively asks "should I switch mouse/peripherals", Coach can first ask what specific problem the user wants to solve.
+- Without repeatable observations or user context, the current safe answer is "not enough to support switching mice", and it will not proactively insert product suggestions.
+- With a user report and a suitable Registry entry, it can explain a possible feature and suggest reversible validation.
+- Existing `TeachingSession`, confirmation, execution records and retest records can carry the factual boundary of training experiments; the existing formal Training Plan compilation chain is mainly bound to reviewed scenario prescriptions, and there is not yet a fact contract dedicated to peripheral products or peripheral experiments.
+- Current business code still has no product candidate ranker, regional price/stock facts, affiliate fields or purchase link UI; however, the repository already has a one-time mouse spec snapshot that can serve as the product fact input for a later knowledge contract.
 
-### 4.1 不应主动触发外设推荐的情况
+### 4.1 Situations that should not proactively trigger peripheral recommendations
 
-仅凭以下分析现象，不应主动把鼠标、鼠标垫或脚贴列为解决方案：
+Based solely on the following analysis phenomena, never proactively list a mouse, mousepad or mouse feet as the solution:
 
-- 打到目标后需要多次修正；
-- 落点变慢、修正次数偏多或轨迹不够平滑；
-- `reverse_ratio`、`corrective_count`、settle time 或 SPARC 持续较差；
-- 用户没有主动报告设备问题、舒适度问题或设置变化。
+- Multiple corrections needed after reaching the target;
+- Slower landing, high correction count, or insufficiently smooth trajectory;
+- Persistently poor `reverse_ratio`, `corrective_count`, settle time or SPARC;
+- The user has not proactively reported device problems, comfort problems or settings changes.
 
-这些现象默认属于瞄准手部控制、动作策略或训练问题。它们最多帮助 Coach 选择训练观察和复测，不构成硬件限制证据。
+These phenomena by default belong to aiming hand control, movement strategy or training issues. At most they help Coach choose training observations and retests; they do not constitute evidence of a hardware limitation.
 
-### 4.2 鼠标商品事实层与使用边界
+### 4.2 Mouse product fact layer and usage boundaries
 
-已接入知识合同的鼠标商品事实有两层，均为本地、一次性快照，不是实时库存或自动更新源：
+The mouse product facts already connected to the knowledge contract have two layers, both local one-time snapshots, not live inventory or auto-updating sources:
 
-- `artifacts/eloshapes/snapshots/eloshapes_mouse_catalog_2026-07-31T211736Z.json`：2026-07-31 抓取的 1,617 条唯一鼠标记录、65 个字段。可核对品牌、型号、变体、三围、重量、形状、驼峰、前端 flare、侧曲率、左右手兼容、连接方式、传感器、开关和编码器等静态规格；每次使用都要保留快照日期和来源。
-- `artifacts/eloshapes/marketplace-mapping/marketplace-mapping.json`：171 条 JD `identity_verified_candidate`。每条同时核对 EloShapes ID、品牌、型号、变体、数字 SKU、规范商品 URL、商品标题、证据 URL 与核验时间，才可进入购买候选。它不证明此刻有货，也不是联盟链接。
+- `artifacts/eloshapes/snapshots/eloshapes_mouse_catalog_2026-07-31T211736Z.json`: 1,617 unique mouse records with 65 fields, scraped on 2026-07-31. It can be used to check static specs such as brand, model, variant, dimensions, weight, shape, hump, front flare, side curvature, left/right-hand compatibility, connectivity, sensor, switches and encoder; every use must retain the snapshot date and source.
+- `artifacts/eloshapes/marketplace-mapping/marketplace-mapping.json`: 171 JD `identity_verified_candidate` entries. Each must have EloShapes ID, brand, model, variant, numeric SKU, canonical product URL, product title, evidence URL and verification time all checked before it can enter purchase candidates. It does not prove current stock, nor is it an affiliate link.
 
-| 层级 | 可以使用的字段/状态 | Coach 可以说或做什么 | 必须留在层内、不能当作 Coach 推荐事实的内容 |
+| Layer | Usable fields/states | What Coach can say or do | Content that must stay within the layer and cannot be treated as Coach recommendation facts |
 |---|---|---|---|
-| Coach 对话与建议 | 用户报告的当前设备和体验；经精确匹配后的快照规格，如品牌/型号/变体、三围、重量、形状、驼峰、侧曲率、握持兼容和连接方式；同条件复测结果 | 用普通语言说明相对特征，例如“你想要更轻一点的选择”；对比当前设备与候选的静态规格；说明这只是待验证的选择，不把它说成问题成因 | EloShapes ID/handle、搜索别名、SKU、规范 URL、证据 URL、店铺、核验时间、库存或价格断言；未核对当前型号时不能假定它的规格 |
-| 检索与匹配 | EloShapes ID/handle；品牌、型号、变体；`catalog-aliases.json` 中的中文名、缩写、社区称呼；全目录的 pending/research 状态和快照来源 | 将用户报出的设备名称规范到一个精确快照记录，再按已确认的特征筛选候选 | 别名和搜索结果只帮助检索，不能证明商品身份；`jd_unresolved`、`taobao_not_verified` 只能表示审查证据不足，不能说成“不卖”或“找不到” |
-| 运营与购买 | 映射中的 `identity_verified_candidate`、JD `product_id`、`canonical_url`、`listing_title`、`seller/store`、`availability`、`match_confidence`、`evidence_url`、`checked_at`、`reason`；后续联盟转换结果 | 在产品后端重新转换并确认可点击后，向已选型号提供购买入口 | 原始 `canonical_url` 不能直接作为推广链接；历史 `availability` 不能当作实时库存；淘宝 `item_id=0` 必须保持 `not_verified`，绝不能猜测或补造 |
+| Coach conversation and advice | User-reported current device and experience; snapshot specs after exact matching, such as brand/model/variant, dimensions, weight, shape, hump, side curvature, grip compatibility and connectivity; same-condition retest results | Explain relative features in plain language, e.g. "you want a slightly lighter option"; compare static specs of the current device and candidates; state that this is only an option pending validation, without presenting it as the cause of the problem | EloShapes ID/handle, search aliases, SKU, canonical URL, evidence URL, store, verification time, stock or price claims; cannot assume the specs of the current model when it has not been checked |
+| Retrieval and matching | EloShapes ID/handle; brand, model, variant; Chinese names, abbreviations and community nicknames in `catalog-aliases.json`; full-catalog pending/research status and snapshot source | Normalize the device name reported by the user to one exact snapshot record, then filter candidates by confirmed features | Aliases and search results only aid retrieval and cannot prove product identity; `jd_unresolved` and `taobao_not_verified` only indicate insufficient review evidence and must not be described as "not sold" or "not found" |
+| Operations and purchase | `identity_verified_candidate` in the mapping, JD `product_id`, `canonical_url`, `listing_title`, `seller/store`, `availability`, `match_confidence`, `evidence_url`, `checked_at`, `reason`; later affiliate conversion results | After the product backend re-converts the link and confirms it is clickable, provide a purchase entry for the selected model | Raw `canonical_url` cannot be used directly as a promotional link; historical `availability` cannot be treated as live stock; Taobao `item_id=0` must remain `not_verified` and must never be guessed or fabricated |
 
-当前这一批数据只覆盖鼠标。鼠标垫的滑度、脚贴与摩擦力还没有同等的、可用于型号筛选和购买身份核验的事实层；即使用户确认“想更滑/更涩”，目前也只能讨论特征和单变量实验，不能据此给出鼠标垫或脚贴型号、库存或链接。
+This current batch of data covers only mice. Mousepad glide, mouse feet (skates) and friction do not yet have an equivalent fact layer usable for model filtering and purchase identity verification; even if the user confirms they "want something faster/slower", we can currently only discuss characteristics and single-variable experiments, and cannot use that to give mousepad or mouse feet models, stock or links.
 
-### 4.3 从表现到购买入口的准入顺序
+### 4.3 Admission order from performance to purchase entry point
 
-1. **先完成瞄准诊断。** Coach 默认给训练或复测建议，不主动推销外设。只有用户主动问外设，或在诊断结束后明确同意继续，才进入这条路径。
-2. **把表现写成候选方向，而不是硬件结论。** 例如已确认的“启动慢且刹车慢”可以提出“可能想试更轻的鼠标”；还必须保留训练、设置、疲劳等竞争解释。没有用户报告的设备问题时，像多次修正、落点变慢等现象仍停在训练分析。
-3. **收集能改变判断的事实并做复测。** 先问当前鼠标和鼠标垫，以及用户觉得哪里不顺手；随后按需要确认主观感受、手长、握法和支撑感。保持场景、灵敏度和其他条件不变，一次只改一个变量，确认这个特征方向值得继续。
-4. **按相对特征筛选快照。** 当前型号被精确匹配后，才能用其重量、尺寸和形状作为基线；候选先满足已确认的体验/特征，再比对快照规格。当前型号无法精确匹配时，不虚构基线，只继续澄清或停在特征建议。
-5. **型号和购买入口分别过闸。** 只有候选同时存在于鼠标快照、且有品牌/型号/变体完全一致的 JD `identity_verified_candidate` 映射时，才进入具体型号候选。没有精确映射时只谈特征，不给型号或购买链接。即使映射存在，也只能由购买/联盟层把规范 URL 转成当次可用的最终链接；转换失败、商品下架或状态失效时，链接不可点击。
+1. **Complete the aim diagnosis first.** By default Coach gives training or retest suggestions and does not proactively promote peripherals. This path is entered only when the user proactively asks about peripherals, or explicitly agrees to continue after the diagnosis ends.
+2. **Write performance as a candidate direction, not a hardware conclusion.** For example, a confirmed "slow to start and slow to brake" can lead to "you may want to try a lighter mouse"; competing explanations such as training, settings and fatigue must still be kept. When there is no user-reported device problem, phenomena such as repeated corrections or slower landing stay within training analysis.
+3. **Collect the facts that can change the judgment and run a retest.** First ask about the current mouse and mousepad, and what the user feels is off; then confirm subjective feel, hand length, grip style and sense of support as needed. Keep the scenario, sensitivity and other conditions unchanged, change only one variable at a time, and confirm that this characteristic direction is worth pursuing.
+4. **Filter the snapshot by relative characteristics.** Only after the current model is exactly matched can its weight, dimensions and shape be used as the baseline; candidates must first satisfy the confirmed feel/characteristics, then be compared against snapshot specs. When the current model cannot be exactly matched, do not fabricate a baseline; only continue clarifying or stop at characteristic suggestions.
+5. **Model and purchase entry point each pass their own gate.** Only when a candidate both exists in the mouse snapshot and has a JD `identity_verified_candidate` mapping whose brand/model/variant match exactly does it become a specific model candidate. Without an exact mapping, discuss only characteristics and give no model or purchase link. Even when a mapping exists, only the purchase/affiliate layer may convert the canonical URL into a final link usable for that session; if conversion fails, the product is delisted or its status is invalid, the link is not clickable.
 
-3D 外形暂时不进入上述闸门：目前没有已验证、允许再分发的 GLB artifact。它可以是未来的形状查看能力，不能成为当前型号比较或购买推荐的依赖。
+3D shape does not enter the above gates for now: there is currently no verified, redistributable GLB artifact. It may become a future shape-viewing capability, but cannot be a dependency for current model comparison or purchase recommendations.
 
-## 5. 访谈知识卡格式
+## 5. Interview knowledge card format
 
-每次只处理一个外设问题，点点的回答先记录为访谈来源，不直接升级为普遍规则。每张卡包含：
+Handle only one peripheral question at a time; Diandian's answers are first recorded as interview sources and are not directly promoted to general rules. Each card contains:
 
-1. **用户会怎么说**：不用指标名和专业术语；
-2. **需要追问的最少事实**：只问能改变判断的问题；
-3. **可能涉及的外设特征**：例如尺寸、形状、重量、平衡、表面、脚贴或设置；
-4. **竞争解释**：同一表现也可能来自训练、灵敏度、视觉条件或疲劳；
-5. **先做的低成本验证**：一次只改一个变量；
-6. **什么结果才允许进入型号筛选**；
-7. **不适合的型号特征、例外和反例**；
-8. **证据等级和适用范围**：个人经验、社区实践、实验结果或产品事实。
+1. **What the user would say**: without metric names or jargon;
+2. **Minimum facts to follow up on**: ask only questions that can change the judgment;
+3. **Possibly involved peripheral characteristics**: e.g. size, shape, weight, balance, surface, mouse feet or settings;
+4. **Competing explanations**: the same performance may also come from training, sensitivity, visual conditions or fatigue;
+5. **Low-cost validation to do first**: change only one variable at a time;
+6. **What results allow entering model filtering**;
+7. **Unsuitable model characteristics, exceptions and counterexamples**;
+8. **Evidence level and scope of applicability**: personal experience, community practice, experimental results or product facts.
 
-### 5.1 访谈卡：用户主动提出更换鼠标
+### 5.1 Interview card: user proactively asks to switch mice
 
-> 来源：点点外设推荐访谈，2026-08-01。当前是用户经验规则，不是已验证的普遍产品规则。
+> Source: Diandian peripheral recommendation interview, 2026-08-01. This is currently a user-experience rule, not a verified general product rule.
 
-触发条件：用户主动说想换鼠标，但没有提供其它背景。
+Trigger condition: the user proactively says they want to switch mice but provides no other context.
 
-第一轮只收集两件事：
+The first round collects only two things:
 
-1. 当前使用的鼠标和鼠标垫；
-2. 用户觉得当前鼠标主要有什么问题。
+1. The mouse and mousepad currently in use;
+2. What the user feels is the main problem with the current mouse.
 
-推荐的自然问法是：
+The recommended natural phrasing is:
 
-> 你现在用的鼠标和鼠标垫是什么？你觉得当前鼠标主要有什么问题？
+> What mouse and mousepad are you using now? What do you feel is the main problem with your current mouse?
 
-在这两个事实拿到之前，不进入尺寸、重量、握法、表面或具体型号推荐。
+Until these two facts are obtained, do not move on to size, weight, grip style, surface or specific model recommendations.
 
-### 5.2 访谈卡：持续追踪表现与外设候选
+### 5.2 Interview card: sustained tracking performance and peripheral candidates
 
-> 来源：点点外设推荐访谈，2026-08-04。当前是用户经验规则，不是已验证的普遍产品规则。
+> Source: Diandian peripheral recommendation interview, 2026-08-04. This is currently a user-experience rule, not a verified general product rule.
 
-持续追踪可以细分描述为：持续落后或超前、变向后才跟上、速度持续不匹配、偏离次数/时长/重新跟回耗时偏多、来回修正，以及轨迹不够平滑。
+Sustained tracking can be described in finer detail as: consistently lagging or leading, only catching up after direction changes, persistent speed mismatch, excessive off-target count/duration/time to reacquire, back-and-forth correction, and a trajectory that is not smooth enough.
 
-用户可能会说：“鼠标移动时感觉有点卡卡的、顿顿的。”
+The user might say: "The mouse feels a bit sticky and jerky when moving."
 
-- 持续落后/超前、变向跟随、速度匹配、偏离与重新跟回、来回修正：默认仍是瞄准控制、动作策略、训练或设置话题，不因为这些表现把外设列为候选。
-- 轨迹持续不够平滑：可以在用户主动同意讨论外设、且已拿到当前鼠标垫信息后，保留“试试稍快一点的鼠标垫”这一候选方向。
+- Consistently lagging/leading, following direction changes, speed matching, going off-target and reacquiring, back-and-forth correction: by default these remain aim control, movement strategy, training or settings topics, and peripherals are not listed as candidates because of these performances.
+- Trajectory persistently not smooth enough: once the user has proactively agreed to discuss peripherals and the current mousepad information has been obtained, the candidate direction "try a slightly faster mousepad" may be kept.
 
-这不是从平滑度字段直接断言“鼠标垫太涩”。在补齐用户对当前表面的主观感受和同条件单变量复测前，Coach 只能把它说成一个可尝试的方向；鼠标垫商品事实层尚未建立，因此当前不能给出具体型号或链接。
+This is not asserting "the mousepad is too slow" directly from the smoothness field. Until the user's subjective feel of the current surface and a same-condition single-variable retest are filled in, Coach can only present it as a direction to try; the mousepad product fact layer has not yet been built, so no specific model or link can currently be given.
 
-## 6. 访谈规则
+## 6. Interview rules
 
-- 一次只问一个问题，下一题根据上一题回答生成；
-- 先用普通用户语言描述情境，再在必要时给出指标解释；
-- 不把“表现差”改写成“硬件导致”；
-- 不要求用户先理解 `reverse_ratio`、SPARC 等内部名称；
-- 多种可能可以保留为多个候选，但每个候选必须有对应的追问和验证方式；
-- 具体型号和链接放在特征规则稳定之后：型号还需对应快照与精确身份映射，购买链接还需由购买/联盟层当次转换；任一条件不满足时，停在特征与实验层。
+- Ask only one question at a time, generating the next question from the previous answer;
+- First describe the situation in plain user language, then give metric explanations when necessary;
+- Do not rewrite "poor performance" as "caused by hardware";
+- Do not require the user to first understand internal names such as `reverse_ratio` or SPARC;
+- Multiple possibilities may be kept as multiple candidates, but each candidate must have a corresponding follow-up question and validation method;
+- Specific models and links come only after the characteristic rules are stable: models additionally require a corresponding snapshot and exact identity mapping, and purchase links additionally require conversion by the purchase/affiliate layer for that session; if any condition is not met, stop at the characteristic and experiment layer.

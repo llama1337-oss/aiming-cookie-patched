@@ -1,50 +1,50 @@
-# Coach Action、流式事件与 KovaaK 场景启动可行性评估
+# Feasibility Assessment: Coach Actions, Streaming Events, and KovaaK Scenario Launch
 
-> 状态：只读 assessment / proposed ADR input；不是 PRD、Architecture、active spec 或 implementation plan，也不授权施工。
+> Status: read-only assessment / proposed ADR input; this is not a PRD, Architecture, active spec, or implementation plan, and it does not authorize implementation work.
 >
-> 快照日期：2026-07-30。结论来自当前 dirty worktree 的代码与测试静态核对、本机 KovaaK/Steam 安装证据，以及官方平台资料。本轮没有启动 KovaaK、调用真实 Provider、修改产品数据库或做真实端到端验证。
+> Snapshot date: 2026-07-30. Conclusions come from static review of code and tests in the current dirty worktree, evidence from the local KovaaK/Steam installation, and official platform documentation. This round did not launch KovaaK, call a real Provider, modify the product database, or perform real end-to-end validation.
 
-## 1. 本次要回答的问题
+## 1. Questions This Assessment Answers
 
-OpenDesign 负责 Coach 侧栏的视觉与交互方案；本评估只提前冻结它背后的技术边界：
+OpenDesign owns the visual and interaction design of the Coach sidebar; this assessment only freezes the technical boundaries behind it in advance:
 
-1. Coach 当前是否已经具备真流式文本、实时工具工作态、可点击 Evidence/页面跳转；
-2. Coach、Training Plan、Diagnosis、History 是否应共用一种可点击产品动作；
-3. “练习 1w6ts”能否在 KovaaK 已运行时直接切换、未运行时启动并切换；
-4. 哪些能力可直接接现有合同，哪些必须等待真实 Smoke Gate。
+1. Whether Coach currently supports true text streaming, live tool working states, and clickable Evidence/page navigation;
+2. Whether Coach, Training Plan, Diagnosis, and History should share a single kind of clickable product action;
+3. Whether "Practice 1w6ts" can switch directly when KovaaK is already running, and launch then switch when it is not running;
+4. Which capabilities can connect directly to existing contracts, and which must wait for a real Smoke Gate.
 
-产品上游已经明确：Coach 是产品的 Agent 操作层，不是 Report 旁的只读聊天页；最终交互由 agent run、工具事件和产品确认驱动。EvidenceSegment 是本地视频回放锚点，Raw/MP4/路径不得进入 Provider 或普通 Coach 事件。参见 `docs/PRD.md` 与 `docs/ARCHITECTURE.md`。
+The product upstream has already established: Coach is the product's Agent operation layer, not a read-only chat page beside the Report; the final interaction is driven by agent runs, tool events, and product confirmations. EvidenceSegment is a local video playback anchor; Raw/MP4/paths must never enter the Provider or ordinary Coach events. See `docs/PRD.md` and `docs/ARCHITECTURE.md`.
 
-## 2. 结论先行
+## 2. Conclusions First
 
-**当前 Coach 还不具备这些能力的完整可交付闭环。** 已经存在可靠的后端积木，但前端消费、实时传输和原生场景控制尚未闭合。
+**Coach does not yet have a complete, deliverable closed loop for these capabilities.** Reliable backend building blocks already exist, but frontend consumption, live transport, and native scenario control are not yet closed.
 
-| 用户能力 | 当前事实 | 结论 |
+| User capability | Current facts | Conclusion |
 |---|---|---|
-| 回复文字逐步出现 | Run 只有整轮结束、失败或停止后才写入可见 `partial_text`；前端约每 700ms 拉完整 Run | **不是真流式** |
-| “正在调用某工具”实时工作态 | Pi 有原生工具生命周期事件；当前 sidecar/后端在整轮返回后才持久化和显示 | **事件源存在，实时桥未接通** |
-| 点击 Coach 中的证据片段并让左侧视频跳到开头 | 后端已有安全 `ui_event` seam，Analysis 有 owner-scoped EvidenceSegment seek anchor，Video 也能 seek；CoachPanel 尚未消费为统一动作 | **底层可复用，端到端未完成** |
-| 点击文字跳到 Analysis/History/具体位置 | `navigation.open` 已返回白名单 `coach_ui_event.v1`；前端仍主要把工具结果当文字显示 | **后端可表达，统一前端 dispatcher 缺失** |
-| 点击 “1w6ts” 打开训练 | Registry/manifest 能解析 exact scenario；KovaaK 官方公开了 `jump-to-scenario` Steam Deep Link，EVXL 正在使用附带 `mode=challenge` 的形式；仓库尚无 dispatcher/native command，也未跑本机冷/热验证 | **协议已确认，产品能力尚未实现和实测** |
-| 停止、重试、确认、副作用幂等 | 已有 agent run stop/retry、confirmation、command journal 等基础合同 | **应复用，不能在富文本动作里另建一套** |
+| Reply text appears progressively | A Run writes visible `partial_text` only after the whole turn completes, fails, or stops; the frontend fetches the full Run roughly every 700ms | **Not true streaming** |
+| Live "calling tool X" working state | Pi has native tool lifecycle events; the current sidecar/backend persists and displays them only after the whole turn returns | **Event source exists, live bridge not connected** |
+| Click an evidence segment in Coach and have the left-side video jump to its start | The backend already has a safe `ui_event` seam, Analysis has an owner-scoped EvidenceSegment seek anchor, and Video can seek; CoachPanel does not yet consume it as a unified action | **Underlying pieces reusable, end-to-end not done** |
+| Click text to jump to Analysis/History/a specific location | `navigation.open` already returns an allowlisted `coach_ui_event.v1`; the frontend still mainly renders tool results as text | **Backend can express it, unified frontend dispatcher missing** |
+| Click "1w6ts" to open training | Registry/manifest can resolve the exact scenario; KovaaK has officially published the `jump-to-scenario` Steam Deep Link, and EVXL is using a form with `mode=challenge` appended; the repo has no dispatcher/native command yet, and local cold/warm validation has not been run | **Protocol confirmed, product capability not yet implemented or tested** |
+| Stop, retry, confirm, side-effect idempotency | Base contracts already exist for agent run stop/retry, confirmation, command journal, etc. | **Must be reused; do not build a separate set inside rich-text actions** |
 
-因此推荐同时推进两个不依赖 OpenDesign 视觉稿的架构输入：
+We therefore recommend advancing two architecture inputs in parallel that do not depend on the OpenDesign visual drafts:
 
-- 用一套 `ProductActionDescriptor` 服务 Coach、Training Plan、Diagnosis 和 History；
-- 用持久 Run event store 做真相源，以 SSE 做实时 tail，现有快照轮询做降级。
+- Use a single `ProductActionDescriptor` to serve Coach, Training Plan, Diagnosis, and History;
+- Use a persistent Run event store as the source of truth, SSE for the live tail, and the existing snapshot polling as the degraded fallback.
 
-KovaaK 场景动作的后续能力应分两级，二者当前都还不是已实现的产品能力：
+Follow-up capability for KovaaK scenario actions should be split into two levels; neither is currently an implemented product capability:
 
-- 协议级：KovaaK 官方已确认 `steam://run/824270/?action=jump-to-scenario;name=<URL encoded name>`；EVXL 的实际链接额外使用 `mode=challenge`；
-- 产品级：Aiming Cookie 仍需可信 URI 构造/dispatch、状态反馈，并让冷启动与已运行两条路径通过真实 Smoke Gate，才能宣称“已切换到目标 Challenge”。
+- Protocol level: KovaaK has officially confirmed `steam://run/824270/?action=jump-to-scenario;name=<URL encoded name>`; EVXL's actual links additionally use `mode=challenge`;
+- Product level: Aiming Cookie still needs trusted URI construction/dispatch and status feedback, and both the cold-start and already-running paths must pass a real Smoke Gate before it can claim "switched to the target Challenge".
 
-## 3. 决策 A：统一产品动作，不做 Coach 专用链接协议
+## 3. Decision A: Unified Product Actions, No Coach-Specific Link Protocol
 
-### 3.1 目标
+### 3.1 Goal
 
-同一个“去练这个场景”动作可能来自 Coach 回复、Training Plan、Diagnosis 或 History。它不应被实现为聊天 Markdown 的特殊 URL，也不应依赖从自然语言中正则解析项目名。
+The same "go practice this scenario" action may originate from a Coach reply, Training Plan, Diagnosis, or History. It should not be implemented as a special URL in chat Markdown, nor should it rely on regex-parsing item names from natural language.
 
-推荐的最小公开合同：
+Recommended minimal public contract:
 
 ```text
 ProductActionDescriptor v1
@@ -63,7 +63,7 @@ ProductActionDescriptor v1
   source:
     coach | training_plan | diagnosis | history
   action_ref:
-    trusted UI/backend 生成的交互关联 ref；不是授权依据
+    interaction correlation ref generated by trusted UI/backend; not a basis for authorization
 ```
 
 ```text
@@ -80,64 +80,64 @@ ProductActionOutcome v1
     scenario_activated | manual_selection_required
 ```
 
-这里的 `expired` 只建议作为前端根据既有 confirmation `expires_at` 派生的展示状态；当前持久 confirmation 仍使用 `cancelled`，过期后执行仍返回既有 `invalid_confirmation`。除非未来 spec 明确修改 wire contract，否则不新增后端 `expired` 状态。
+The `expired` here is recommended only as a display state derived by the frontend from the existing confirmation `expires_at`; persisted confirmations currently still use `cancelled`, and executing after expiry still returns the existing `invalid_confirmation`. Unless a future spec explicitly changes the wire contract, no backend `expired` status will be added.
 
-`source` 只用于界面归因和产品分析，不能改变权限。只有以下输入能进入 dispatcher：
+`source` is used only for UI attribution and product analytics and must not change permissions. Only the following inputs may enter the dispatcher:
 
-- 可信 product command 返回并经过后端白名单验证的 `ui_event`；
-- Training Plan、Diagnosis、History 从本地 owner-scoped、仍存在的稳定 ref 构建的 descriptor。
+- A `ui_event` returned by a trusted product command and validated against the backend allowlist;
+- A descriptor built by Training Plan, Diagnosis, or History from a local, owner-scoped, still-existing stable ref.
 
-模型生成的普通文本、Markdown href、显示名称、Steam URI、文件路径、UGC ID 或时间戳都不能直接执行。
+Model-generated plain text, Markdown hrefs, display names, Steam URIs, file paths, UGC IDs, or timestamps must never be executed directly.
 
-### 3.2 与现有能力的映射
+### 3.2 Mapping to Existing Capabilities
 
-| 新动作 | 复用点 | 必须补齐的边界 |
+| New action | Reuse point | Boundaries that must be filled in |
 |---|---|---|
-| `analysis.navigate` | `navigation.open` 的 analysis event | 前端统一路由、owner/existence 校验、删除态 |
-| `evidence.play` | `frontend_evidence_segments.v1` + Video seek | 只传 `evidence_ref`；由本地接口解析真实相对 seek anchor |
-| `metric.locate` | Analysis 快照中的 metric refs | target 必须存在后才切 tab/highlight |
-| `diagnosis.locate` | 拟议的 canonical diagnosis identity | 当前前端只有 issue index，尚无正式 diagnosis ref resolver；必须先冻结 ref 格式、owner/existence resolver 和 frontend projection，不能由各入口拼 index |
-| `scenario.open` | `scenario_profile_ref`、Registry、launch manifest、现有 desktop/native control 边界 | 原生 capability、可观察结果、失败态、实机 Gate |
+| `analysis.navigate` | The analysis event of `navigation.open` | Unified frontend routing, owner/existence checks, deleted state |
+| `evidence.play` | `frontend_evidence_segments.v1` + Video seek | Pass only `evidence_ref`; the local interface resolves the real relative seek anchor |
+| `metric.locate` | Metric refs in the Analysis snapshot | The target must exist before switching tab/highlight |
+| `diagnosis.locate` | Proposed canonical diagnosis identity | The frontend currently only has an issue index and no formal diagnosis ref resolver; the ref format, owner/existence resolver, and frontend projection must be frozen first, and entry points must not assemble indexes themselves |
+| `scenario.open` | `scenario_profile_ref`, Registry, launch manifest, existing desktop/native control boundary | Native capability, observable outcomes, failure states, real-machine Gate |
 
-当前 `navigation.open` 的 legacy `video_time` 确实允许模型提供非负 `time_ms`；本评估不把它描述成不存在，也不在没有 active spec 时删除它。它只能证明已有 UI event seam，在统一 Action 中不映射为正式 Evidence 点击。新的 `evidence.play` 必须解析 owner-scoped EvidenceSegment；Analysis/segment 已删除、MP4 不可用或 anchor 缺失时返回明确 unavailable/deleted，不伪造播放成功。未来 spec 还需明确 legacy `video_time` 是仅保留兼容、改为用户明确任意时间跳转，还是退役。
+The current legacy `video_time` in `navigation.open` does allow the model to supply a non-negative `time_ms`; this assessment does not describe it as nonexistent, nor does it remove it without an active spec. It only proves that a UI event seam exists and is not mapped to a formal Evidence click in the unified Action. The new `evidence.play` must resolve an owner-scoped EvidenceSegment; when the Analysis/segment has been deleted, the MP4 is unavailable, or the anchor is missing, it returns an explicit unavailable/deleted and never fakes playback success. A future spec must also decide whether legacy `video_time` is kept for compatibility only, changed into an explicit user-initiated arbitrary-time jump, or retired.
 
-### 3.3 权限与确认
+### 3.3 Permissions and Confirmation
 
-- 用户点击已经渲染的 `scenario.open`、Evidence 或导航动作，是一次明确请求；纯导航/播放不需要 confirmation。
-- Coach 在用户未点击时主动启动应用或执行真实副作用，仍必须走现有 `needs_confirmation`。
-- 写 Training Plan、execution、retest 等事实继续复用既有 confirmation 与 15 分钟 expiry；界面可按 `expires_at` 显示“已过期”，不改变后端 cancelled/invalid_confirmation 语义。
-- 一次点击的 idempotency key 由可信 UI/command boundary 生成，并在重试中复用；模型不得提供。
-- 不新增 Action Store、第二套 command journal、第二套 confirmation 或 Scenario Registry。
+- A user clicking an already rendered `scenario.open`, Evidence, or navigation action is an explicit request; pure navigation/playback needs no confirmation.
+- When Coach proactively launches the app or performs real side effects without a user click, it must still go through the existing `needs_confirmation`.
+- Writing facts such as Training Plan, execution, and retest continues to reuse the existing confirmation and 15-minute expiry; the UI may show "Expired" based on `expires_at`, without changing the backend cancelled/invalid_confirmation semantics.
+- The idempotency key for a click is generated by the trusted UI/command boundary and reused across retries; the model must never provide it.
+- Do not add an Action Store, a second command journal, a second confirmation system, or a second Scenario Registry.
 
-## 4. 决策 B：持久事件为真相源，SSE 只负责实时传输
+## 4. Decision B: Persisted Events Are the Source of Truth, SSE Only Handles Live Transport
 
-### 4.1 方案比较
+### 4.1 Option Comparison
 
-| 方案 | 判断 |
+| Option | Verdict |
 |---|---|
-| WebView 直连 Coach sidecar | 拒绝。绕过 owner 校验、持久恢复、审计、token/path/raw payload 过滤 |
-| 继续只轮询完整 Run | 保留为 fallback；不能提供真实文字和工具生命周期更新 |
-| sidecar 真流式 -> 后端安全投影/持久化 -> 前端 SSE tail | **推荐**。可重放、可恢复、兼容现有快照接口 |
+| WebView connects directly to the Coach sidecar | Rejected. Bypasses owner checks, persistent recovery, auditing, and token/path/raw payload filtering |
+| Keep polling only the full Run | Retained as fallback; cannot provide real text and tool lifecycle updates |
+| sidecar true streaming -> backend safe projection/persistence -> frontend SSE tail | **Recommended**. Replayable, recoverable, compatible with existing snapshot interfaces |
 
-推荐数据流：
+Recommended data flow:
 
 ```text
 Pi Agent.subscribe()
-  -> sidecar 安全投影、文字合并与背压控制
-  -> backend 单 run writer 在同一事务持久化 revision event 与 partial_text
+  -> sidecar safe projection, text coalescing, and backpressure control
+  -> backend single-run writer persists revision event and partial_text in the same transaction
   -> GET /api/coach/agent-runs/{run_ref}/events/stream
   -> frontend fetch ReadableStream
-  -> Coach 文本 revision + 工具工作态
+  -> Coach text revision + tool working state
 
-断线/刷新
-  -> 先读现有 Run snapshot
-  -> 从最大 sequence 继续 SSE
-  -> SSE 不可用时退回现有快照轮询
+Disconnect/refresh
+  -> first read the existing Run snapshot
+  -> resume SSE from the max sequence
+  -> fall back to existing snapshot polling when SSE is unavailable
 ```
 
-### 4.2 建议事件投影
+### 4.2 Proposed Event Projection
 
-Pi 已提供 `message_update`、`tool_execution_start/update/end`。产品层只投影安全、可恢复的事件：
+Pi already provides `message_update` and `tool_execution_start/update/end`. The product layer projects only safe, recoverable events:
 
 ```text
 assistant.text_revision   revision + replace text
@@ -149,93 +149,93 @@ run.failed
 run.stopped
 ```
 
-这些是语义名，不是当前 SQLite `event_type` 的新增枚举。最小实现应映射到现有 `status/phase/tool/text/confirmation/error` event types，并用受白名单约束的 `code` 区分 revision/lifecycle；若未来要新增 DB event type，必须由 migration plan 单独批准。
+These are semantic names, not new enum values for the current SQLite `event_type`. The minimal implementation should map to the existing `status/phase/tool/text/confirmation/error` event types and use an allowlist-constrained `code` to distinguish revision/lifecycle; adding a new DB event type in the future must be separately approved by a migration plan.
 
-文字以累计安全快照表达为 `replace` revision，不把 raw token delta 直接当产品真相。sidecar 只能处理 assistant text update，必须丢弃 thinking、tool-call update 和其它非文本 payload；每个累计 revision 都要等价执行现有 `safePartialReply()` 的脱敏与 grounding 校验，校验成功后才可发送。sidecar 必须合并更新；具体时间/字节阈值应由实现期 benchmark、交互延迟与背压测试决定，不能由本 assessment 预先冻结。grounding repair 修改草稿时发布更高 revision。最终持久 assistant message 仍是权威内容。
+Text is expressed as `replace` revisions of cumulative safe snapshots; raw token deltas are not treated directly as product truth. The sidecar may only process assistant text updates and must discard thinking, tool-call updates, and other non-text payloads; every cumulative revision must undergo redaction and grounding validation equivalent to the existing `safePartialReply()`, and may be sent only after validation succeeds. The sidecar must coalesce updates; concrete time/byte thresholds should be decided by implementation-time benchmarks, interaction latency, and backpressure tests, and must not be frozen in advance by this assessment. When grounding repair modifies the draft, a higher revision is published. The final persisted assistant message remains the authoritative content.
 
-禁止流出：thinking、工具参数、原始工具结果、endpoint、launch token、路径、Raw/MP4/CSV/protobuf、Provider secret、未白名单字段。Pi `tool_execution_end.result` 绝不能直接投影；工具名、显示标签、状态和可选安全摘要必须由可信工具名到固定公开字段的映射生成。若某工具还没有映射，只显示通用 lifecycle，不显示详情。
+Forbidden from streaming out: thinking, tool arguments, raw tool results, endpoints, launch tokens, paths, Raw/MP4/CSV/protobuf, Provider secrets, non-allowlisted fields. Pi `tool_execution_end.result` must never be projected directly; tool names, display labels, statuses, and optional safe summaries must be generated by a mapping from trusted tool names to fixed public fields. If a tool has no mapping yet, show only the generic lifecycle, with no details.
 
-### 4.3 恢复、停止与失败
+### 4.3 Recovery, Stopping, and Failure
 
-- SSE 使用 run-local `sequence` 作为 event id，支持 `Last-Event-ID` 或 `after_sequence` 重放。
-- 前端用 `fetch` 读取流，而不是原生 `EventSource`，因为当前 Web/Tauri 请求需要动态 owner 与 desktop token header。
-- 浏览器订阅断开不停止 Run；刷新后按 cursor 去重继续。
-- Stop 继续使用现有 `stop_requested` 与 sidecar abort；Retry 继续创建 child run，不在同一 run 重放可能有副作用的工具。
-- 每个 Run 只有一个 terminal winner。writer 一旦提交 completed/failed/stopped 之一，就封口并拒绝后到的普通 text/tool event；stop 与 agent completion 并发时按冻结的状态机决定唯一结果。
-- sidecar 首包前连接失败可以走现有 terminal fallback；流开始后中断必须保留已持久 partial 并明确失败，不能静默重新执行。
-- 背压时可以替换尚未发送的文字 snapshot，不能丢工具生命周期或 terminal event；关键队列满应终止为可诊断的 retryable failure。
+- SSE uses the run-local `sequence` as the event id and supports replay via `Last-Event-ID` or `after_sequence`.
+- The frontend reads the stream with `fetch` rather than native `EventSource`, because current Web/Tauri requests need dynamic owner and desktop token headers.
+- Disconnecting the browser subscription does not stop the Run; after refresh, it continues with cursor-based deduplication.
+- Stop continues to use the existing `stop_requested` and sidecar abort; Retry continues to create a child run and never replays potentially side-effecting tools within the same run.
+- Each Run has exactly one terminal winner. Once the writer commits one of completed/failed/stopped, it seals the run and rejects any later ordinary text/tool events; when stop and agent completion race, the frozen state machine determines the single outcome.
+- A sidecar connection failure before the first packet may take the existing terminal fallback; an interruption after the stream has started must keep the already persisted partial and fail explicitly, never silently re-executing.
+- Under backpressure, unsent text snapshots may be replaced, but tool lifecycle or terminal events must never be dropped; a full critical queue should terminate as a diagnosable retryable failure.
 
-### 4.4 必须先修的并发风险
+### 4.4 Concurrency risks that must be fixed first
 
-当前 `_append_event()` 通过 `MAX(sequence) + 1` 分配序号。真流式会让文字、工具、stop、terminal 写入更容易并发碰撞。实施前必须选择并冻结一种最小方案：
+Currently `_append_event()` assigns sequence numbers via `MAX(sequence) + 1`. True streaming makes concurrent collisions between text, tool, stop and terminal writes more likely. Before implementation, one minimal approach must be chosen and frozen:
 
-1. 每个 run 一个单 writer queue；或
-2. 在同一短事务中原子分配并插入。
+1. One single-writer queue per run; or
+2. Atomically allocate and insert within the same short transaction.
 
-无论选择哪种方案，每个 text revision 对应的 event 与 Run `partial_text` 必须在同一事务提交，保证 snapshot 的文本与 replay cursor 一致。现有 `_append_event()` 与 `_set_run()` 分开提交，不能直接复用。也不能直接在 Pi listener 中每 token 写 SQLite，或保留现状后只增加 SSE endpoint。
+Whichever approach is chosen, the event for each text revision and the Run `partial_text` must be committed in the same transaction, guaranteeing that the snapshot text is consistent with the replay cursor. The existing `_append_event()` and `_set_run()` commit separately and cannot be reused directly. It is also not acceptable to write to SQLite per token directly in the Pi listener, or to keep the status quo and only add an SSE endpoint.
 
-## 5. 决策 C：使用官方 Steam Deep Link，产品端仍需冷/热验证
+## 5. Decision C: Use the official Steam Deep Link; the product side still requires cold/warm verification
 
-### 5.1 已验证的协议与本机静态事实（不是当前产品能力）
+### 5.1 Verified protocol and local static facts (not current product capabilities)
 
-| 项目 | 证据 |
+| Item | Evidence |
 |---|---|
 | Steam App ID | `824270` |
-| KovaaK 安装 | `E:\SteamLibrary\steamapps\common\FPSAimTrainer` |
-| 通用启动候选 | Windows 已注册 `steam:` protocol；Steam 文档支持 `steam://run/824270`，但本轮未实际启动验证 |
-| KovaaK 官方场景 Deep Link | `steam://run/824270/?action=jump-to-scenario;name=<URL encoded scenario name>`；官方要求空格编码为 `%20` |
-| EVXL 实际 Challenge 链接 | `steam://run/824270/?action=jump-to-scenario;name=VT%20Controlsphere%20Viscose%20Easier;mode=challenge` |
-| exact Challenge | `1wall 6targets small`，常用别名 `1w6ts` |
-| 产品身份 | `scenario:static.1wall_6targets_small@1` |
-| 当前产品 game hash | `7378a811f430b6072d052a75896afb98` |
+| KovaaK installation | `E:\SteamLibrary\steamapps\common\FPSAimTrainer` |
+| Generic launch candidate | Windows has the `steam:` protocol registered; Steam documentation supports `steam://run/824270`, but no actual launch was verified in this round |
+| KovaaK official scenario Deep Link | `steam://run/824270/?action=jump-to-scenario;name=<URL encoded scenario name>`; officially, spaces must be encoded as `%20` |
+| Actual EVXL Challenge link | `steam://run/824270/?action=jump-to-scenario;name=VT%20Controlsphere%20Viscose%20Easier;mode=challenge` |
+| Exact Challenge | `1wall 6targets small`, common alias `1w6ts` |
+| Product identity | `scenario:static.1wall_6targets_small@1` |
+| Current product game hash | `7378a811f430b6072d052a75896afb98` |
 | Workshop UGC ID | `1337321696` |
-| 本机 `.sce` SHA-256 | `028422E13FDC029C7B32BBC8D28C2B6F34D411FC132D28AB163F9A86ACF064CC` |
-| 文件语义 | `Name=1wall 6targets small`、`IsChallenge=true`、`Timelimit=60.0` |
+| Local `.sce` SHA-256 | `028422E13FDC029C7B32BBC8D28C2B6F34D411FC132D28AB163F9A86ACF064CC` |
+| File semantics | `Name=1wall 6targets small`, `IsChallenge=true`, `Timelimit=60.0` |
 
-game hash 是产品 ScenarioProfile/manifest 的场景身份；文件 SHA-256 只是当前本机副本诊断值，二者不能混用。Workshop 项目目前可能不可用或不兼容，所以“按 UGC ID 自动下载/订阅”不能作为可靠 fallback；只能检查用户本机是否已有已验证场景。
+The game hash is the scenario identity in the product ScenarioProfile/manifest; the file SHA-256 is only a diagnostic value for the current local copy, and the two must not be conflated. The Workshop item may currently be unavailable or incompatible, so "automatically download/subscribe by UGC ID" cannot serve as a reliable fallback; we can only check whether a verified scenario already exists on the user's machine.
 
-官方 Deep Link 应是首选控制路径，让 Steam/KovaaK 负责冷启动或把 launch query 传给已运行实例，不应先手写 UI 自动化或键鼠搜索。现有 native capture 能发现 KovaaK PID 与可见 HWND，可用于等待/超时和诊断；只有 Deep Link dispatch 后仍需要聚焦降级时，才评估 `SetForegroundWindow`，且必须允许 Windows 返回 `focus_blocked`，不得强抢焦点。
+The official Deep Link should be the preferred control path, letting Steam/KovaaK handle the cold start or pass the launch query to an already running instance; we should not start with hand-written UI automation or keyboard/mouse search. The existing native capture can discover the KovaaK PID and visible HWND, which can be used for waiting/timeouts and diagnostics; only if focus degradation is still needed after the Deep Link dispatch should `SetForegroundWindow` be evaluated, and it must allow Windows to return `focus_blocked` and must never forcibly steal focus.
 
-### 5.2 尚未验证的事实
+### 5.2 Facts not yet verified
 
-官方协议解决了“如何表达跳转”这一缺口，但以下产品行为仍未在本机验证：
+The official protocol closes the gap of "how to express the jump", but the following product behaviors have not yet been verified on this machine:
 
-- 当前安装的 KovaaK build 能否通过该 URI 冷启动并直接进入 `1wall 6targets small`；
-- KovaaK 已运行时，Steam 是否会把 query 转发并稳定切换；
-- EVXL 使用的 `mode=challenge` 是否在当前 build 中稳定进入 Challenge，而不是只打开场景页；该参数未出现在找到的 KovaaK 官方示例中；
-- Aiming Cookie 如何可观察地确认场景加载完成、名称匹配，以及是否能核验 game hash。
+- Whether the currently installed KovaaK build can be cold-started via this URI and go directly into `1wall 6targets small`;
+- When KovaaK is already running, whether Steam forwards the query and switches reliably;
+- Whether the `mode=challenge` used by EVXL reliably enters Challenge in the current build, rather than only opening the scenario page; this parameter does not appear in the official KovaaK examples found;
+- How Aiming Cookie can observably confirm that the scenario has finished loading and the name matches, and whether the game hash can be verified.
 
-游戏二进制中的 `NewLaunchQueryParameters`、`GetLaunchQueryParam`、`LoadScenario`、`StartScenarioClass` 等字符串现在只是对官方 Deep Link 的本机静态佐证，不再承担发现参数格式的证明责任。`mode=challenge` 仍以 EVXL 的实际链接为行为证据，必须通过 Smoke 后才能冻结为 Aiming Cookie 合同。
+Strings in the game binary such as `NewLaunchQueryParameters`, `GetLaunchQueryParam`, `LoadScenario` and `StartScenarioClass` are now only local static corroboration of the official Deep Link, and no longer bear the burden of proving the discovered parameter format. `mode=challenge` still relies on EVXL's actual link as behavioral evidence, and must pass the Smoke test before it can be frozen into the Aiming Cookie contract.
 
-### 5.3 建议的可交付降级
+### 5.3 Recommended deliverable degradation
 
-稳定公开动作仍叫 `scenario.open`，只接收 `scenario_profile_ref`。当前 Registry/manifest 在可信本地边界解析 display name 与 expected game hash；模型和 Markdown 不提供 URI、scenario name 或执行参数。native adapter 必须从固定 scheme、固定 App ID、固定 action、Registry display name 的标准 URL 编码，以及通过 Smoke 后才允许的固定 `mode=challenge` 构造 URI，不能拼接任意用户文本。UGC ID 不参与这条官方 Deep Link。
+The stable public action is still called `scenario.open` and only accepts `scenario_profile_ref`. The current Registry/manifest resolves the display name and expected game hash within the trusted local boundary; the model and Markdown do not provide the URI, scenario name or execution parameters. The native adapter must construct the URI from a fixed scheme, fixed App ID, fixed action, standard URL encoding of the Registry display name, and a fixed `mode=challenge` that is only allowed after passing the Smoke test; it must never concatenate arbitrary user text. The UGC ID does not participate in this official Deep Link.
 
-对 1w6ts 的候选 URI 是：
+The candidate URI for 1w6ts is:
 
 ```text
 steam://run/824270/?action=jump-to-scenario;name=1wall%206targets%20small;mode=challenge
 ```
 
 ```text
-用户点击 scenario.open
-  -> 校验 active Registry + active launch manifest + 本地场景可用性
-  -> 从可信 Registry display name 构造固定 KovaaK Steam Deep Link
-  -> 通过 native OS protocol adapter dispatch，等待进程/HWND 与加载结果
-  -> dispatch 或加载无法确认：
-       返回 manual_selection_required 或明确失败态
-       UI 显示/复制精确名称 "1wall 6targets small"
-  -> 只有 adapter 观察到目标确实加载后：
-       返回 scenario_activated
+User clicks scenario.open
+  -> Validate active Registry + active launch manifest + local scenario availability
+  -> Build the fixed KovaaK Steam Deep Link from the trusted Registry display name
+  -> Dispatch via the native OS protocol adapter, wait for process/HWND and load result
+  -> If dispatch or load cannot be confirmed:
+       Return manual_selection_required or an explicit failure state
+       UI shows/copies the exact name "1wall 6targets small"
+  -> Only after the adapter observes that the target has actually loaded:
+       Return scenario_activated
 ```
 
-因此产品文案必须按实际结果区分：
+Therefore, product copy must distinguish according to the actual result:
 
-- “已打开 KovaaK，请选择 1wall 6targets small”；
-- “已聚焦 KovaaK，请选择 1wall 6targets small”；
-- “已切换到 1wall 6targets small”仅在验证成功后出现。
+- "KovaaK opened, please select 1wall 6targets small";
+- "KovaaK focused, please select 1wall 6targets small";
+- "Switched to 1wall 6targets small" appears only after successful verification.
 
-最小安全失败状态：
+Minimal safe failure states:
 
 ```text
 desktop_unavailable
@@ -255,73 +255,73 @@ switch_failed
 cancelled
 ```
 
-Web、非 Windows、目标 ref 不存在、场景不在本机或 hash 不匹配时必须 fail closed，不降级为拼 shell、打开任意 URL 或宣称成功。
+On Web, non-Windows, nonexistent target ref, scenario not on the local machine, or hash mismatch, it must fail closed, and must not degrade into building a shell command, opening an arbitrary URL, or claiming success.
 
-### 5.4 需明确授权的真实集成 Gate
+### 5.4 Real integration Gate requiring explicit authorization
 
-启动 Steam/KovaaK 会改变外部应用运行状态、缓存或最近运行记录，不属于只读检查。需要点点另行明确许可，并按两阶段执行：
+Launching Steam/KovaaK changes the external application's running state, caches or recently-run records, and is not a read-only check. It requires separate explicit permission from Diandian, and is executed in two phases:
 
-1. **协议 Smoke**：记录被测 KovaaK build、安装状态与目标 ScenarioProfile；使用上述固定 1w6ts URI 分别验证冷启动与已运行实例，观察 `mode=challenge` 是否直接进入 Challenge。
-2. **结果核验**：从真实 UI/运行状态核验 exact scenario name；研究 `session.sav` 或其它只读本地状态能否可靠确认加载完成与 game hash。参数被忽略、停在菜单或目标不匹配都判失败。
-3. **adapter 后产品 E2E Gate**：新的 native adapter 经 active plan 批准并实现后，再验证 dispatch、进程/HWND 等待、窗口丢失、冷启动、超时、降级和错误映射。
-4. 只有冷、热两条都重复通过，才可把 scenario activation 冻结为正式 native adapter 合同。
+1. **Protocol Smoke**: record the KovaaK build under test, installation state and target ScenarioProfile; use the fixed 1w6ts URI above to verify cold start and an already-running instance separately, observing whether `mode=challenge` enters Challenge directly.
+2. **Result verification**: verify the exact scenario name from the real UI/runtime state; investigate whether `session.sav` or other read-only local state can reliably confirm load completion and the game hash. A parameter being ignored, stopping at a menu, or a target mismatch all count as failure.
+3. **Post-adapter product E2E Gate**: after the new native adapter is approved by an active plan and implemented, verify dispatch, process/HWND waiting, window loss, cold start, timeout, degradation and error mapping.
+4. Only when both cold and warm paths pass repeatedly may scenario activation be frozen into a formal native adapter contract.
 
-## 6. OpenDesign 需要遵守的技术输入
+## 6. Technical inputs OpenDesign must follow
 
-OpenDesign 可以自由决定视觉层级、排版、动效和 Coach 侧栏密度，但交互稿至少应覆盖这些真实状态：
+OpenDesign may freely decide visual hierarchy, layout, motion and Coach sidebar density, but the interaction mockups must cover at least these real states:
 
-- 流式草稿可被 revision 替换，不能假设只有 append；
-- 工具工作态至少有 queued/running/succeeded/failed/stopped，且不展示原始参数；
-- 文本中的 action 由结构化 descriptor 渲染，不是任意 Markdown URL；
-- Evidence action 有可用、已删除、无视频、播放失败状态；
-- Scenario action 有启动中、聚焦成功、焦点被阻止、需手动选择、已切换、不可用状态；
-- action 必须可键盘聚焦，执行中不能重复触发，状态变化不能造成侧栏布局跳动；
-- 同一种 Scenario/Evidence action 在 Coach、Training Plan、Diagnosis、History 中使用同一语义和反馈，不做 Coach 专属变体。
+- Streaming drafts can be replaced by a revision; do not assume append-only;
+- Tool working states include at least queued/running/succeeded/failed/stopped, and raw parameters are not displayed;
+- Actions in text are rendered from structured descriptors, not arbitrary Markdown URLs;
+- Evidence actions have available, deleted, no-video and playback-failed states;
+- Scenario actions have launching, focus succeeded, focus blocked, manual selection required, switched and unavailable states;
+- Actions must be keyboard-focusable, cannot be re-triggered while executing, and state changes must not cause sidebar layout shifts;
+- The same kind of Scenario/Evidence action uses the same semantics and feedback in Coach, Training Plan, Diagnosis and History, with no Coach-specific variants.
 
-视觉稿不能新增后端执行参数、授权语义、场景身份或“已切换成功”的判定规则。若视觉方案需要合同外状态，应先回到产品/Architecture 审核，而不是由前端临时推断。
+Visual mockups must not add backend execution parameters, authorization semantics, scenario identity, or rules for judging "switched successfully". If a visual solution needs states outside the contract, it should first go back to product/Architecture review, rather than being inferred ad hoc by the frontend.
 
-## 7. 建议实施顺序（不是 active plan）
+## 7. Recommended implementation order (not an active plan)
 
-1. **统一动作基础**：前端 dispatcher + `analysis.navigate` / `evidence.play` / metric/diagnosis locate；验证 owner、删除态和精确 seek。
-2. **真流式事件**：sidecar 安全投影、单 writer、SSE replay、前端 revision/工具态、轮询降级。
-3. **KovaaK 启动/聚焦**：复用现有 native capture control family 及其独立的 per-start `AIMING_COOKIE_NATIVE_CAPTURE_CONTROL_SECRET` 边界，不把本地 API launch token 当成 native control secret，也不新建平行 IPC。
-4. **场景 activation 实验**：取得许可后实机 Smoke；失败则长期保留 manual selection 降级。
-5. **合并 OpenDesign**：点点审阅视觉稿后，再由新的 active spec/plan 冻结组件、Allowed files、测试与任务拆分。
+1. **Unified action foundation**: frontend dispatcher + `analysis.navigate` / `evidence.play` / metric/diagnosis locate; verify owner, deleted state and precise seek.
+2. **True streaming events**: sidecar safe projection, single writer, SSE replay, frontend revision/tool states, polling fallback.
+3. **KovaaK launch/focus**: reuse the existing native capture control family and its independent per-start `AIMING_COOKIE_NATIVE_CAPTURE_CONTROL_SECRET` boundary; do not treat the local API launch token as the native control secret, and do not create a parallel IPC.
+4. **Scenario activation experiment**: real-machine Smoke after obtaining permission; if it fails, keep the manual selection degradation long-term.
+5. **Merge OpenDesign**: after Diandian reviews the visual mockups, a new active spec/plan freezes the components, Allowed files, tests and task breakdown.
 
-OpenDesign 返回前，不需要等待即可审阅第 1-4 节的合同方向；但没有点点批准的新 active plan，不进入实现。
+The contract direction in sections 1-4 can be reviewed without waiting for OpenDesign to return; but without a new active plan approved by Diandian, implementation does not begin.
 
-## 8. 验证 Gate
+## 8. Verification Gate
 
 ### Product Action
 
-- 后端：每种 target 的 owner/existence/extra-field/invalid-ref/deleted/unavailable；模型不能向新的 Product Action 注入 source、路径、token、任意时间或伪造 outcome；legacy `video_time` 在迁移决策前单独保持现状并做回归。
-- 前端：Evidence 点击后切到正确 tab 并 seek/highlight；Metric/Diagnosis 精确定位；失败不改变当前目标；重复点击遵守幂等。
-- 跨入口：Coach、Training Plan、Diagnosis、History 对同一 descriptor 呈现一致结果。
+- Backend: owner/existence/extra-field/invalid-ref/deleted/unavailable for each target; the model cannot inject source, paths, tokens, arbitrary times or forged outcomes into the new Product Action; legacy `video_time` stays as-is separately and is regression-tested until the migration decision.
+- Frontend: clicking Evidence switches to the correct tab and seeks/highlights; Metric/Diagnosis locate precisely; failure does not change the current target; repeated clicks honor idempotency.
+- Cross-entry: Coach, Training Plan, Diagnosis and History render consistent results for the same descriptor.
 
 ### Streaming
 
-- Pi fake stream：文字 revision、工具开始/完成/失败、grounding replace、stop 和 terminal。
-- sidecar：事件顺序、合并、背压、abort；token/path/raw payload 永不出现。
-- backend：revision event + `partial_text` 同事务、原子 sequence、并发 stop、唯一 terminal winner、封口后拒绝普通事件、cursor replay、重复/乱序、owner 隔离和 terminal close。
-- frontend：snapshot + SSE 去重、重连无丢字/重字、SSE 失败回 polling、刷新保留 partial、stop/retry。
+- Pi fake stream: text revision, tool start/complete/fail, grounding replace, stop and terminal.
+- sidecar: event ordering, merging, backpressure, abort; token/path/raw payload never appear.
+- backend: revision event + `partial_text` in the same transaction, atomic sequence, concurrent stop, unique terminal winner, rejection of ordinary events after sealing, cursor replay, duplicate/out-of-order, owner isolation and terminal close.
+- frontend: snapshot + SSE dedup, reconnect without dropped/duplicated characters, fall back to polling on SSE failure, refresh preserves partial, stop/retry.
 
 ### KovaaK
 
-- 单元/合同：strict native request schema、active profile/manifest/hash resolver、超时/失败映射、Web/non-Windows fail closed。
-- Windows 实机：已运行聚焦、冷启动、窗口丢失、焦点拒绝、场景缺失、目标不匹配。
-- 冷/热 scenario activation Smoke 未通过前，任何测试数字都不能支持“已自动切换 Challenge”的产品宣称。
+- Unit/contract: strict native request schema, active profile/manifest/hash resolver, timeout/failure mapping, Web/non-Windows fail closed.
+- Windows real machine: focus while running, cold start, window loss, focus denied, missing scenario, target mismatch.
+- Until the cold/warm scenario activation Smoke passes, no test numbers may support the product claim "automatically switched to Challenge".
 
-## 9. 关键代码证据
+## 9. Key code evidence
 
-- Coach 产品命令与 UI event：`webapp/backend/coach_commands.py`、`webapp/backend/coach_runtime.py`、`webapp/coach-runtime/src/product-command-tools.ts`
-- Agent Run 与事件序号：`webapp/backend/coach_agent_runs.py`、`webapp/backend/db.py`
-- 当前 Coach UI：`webapp/frontend/components/task6/CoachPanel.tsx`
-- Evidence 播放：`webapp/frontend/components/task5/VideoView.tsx`、`docs/ARCHITECTURE.md` 的 backend-to-frontend handoff
-- Scenario 身份：`knowledge/scenarios/registry.v1.json`、`knowledge/scenarios/launch-manifest.v1.json`、`kovaak_tracker/scenario_profiles.py`
-- Desktop/native 边界：`webapp/frontend/src-tauri/src/capture_coordinator.rs`、`webapp/frontend/src-tauri/src/lib.rs`、`webapp/backend/native_capture_client.py`
-- Pi 流事件：`third_party/pi/packages/agent/src/agent.ts`、`third_party/pi/packages/agent/src/types.ts`
+- Coach product commands and UI events: `webapp/backend/coach_commands.py`, `webapp/backend/coach_runtime.py`, `webapp/coach-runtime/src/product-command-tools.ts`
+- Agent Run and event sequence numbers: `webapp/backend/coach_agent_runs.py`, `webapp/backend/db.py`
+- Current Coach UI: `webapp/frontend/components/task6/CoachPanel.tsx`
+- Evidence playback: `webapp/frontend/components/task5/VideoView.tsx`, the backend-to-frontend handoff in `docs/ARCHITECTURE.md`
+- Scenario identity: `knowledge/scenarios/registry.v1.json`, `knowledge/scenarios/launch-manifest.v1.json`, `kovaak_tracker/scenario_profiles.py`
+- Desktop/native boundary: `webapp/frontend/src-tauri/src/capture_coordinator.rs`, `webapp/frontend/src-tauri/src/lib.rs`, `webapp/backend/native_capture_client.py`
+- Pi stream events: `third_party/pi/packages/agent/src/agent.ts`, `third_party/pi/packages/agent/src/types.ts`
 
-外部边界资料：
+External boundary references:
 
 - [KovaaK FAQ](https://kovaaks.com/kovaaks/faq)
 - [KovaaK Scenarios](https://kovaaks.com/kovaaks/scenarios)
@@ -332,9 +332,9 @@ OpenDesign 返回前，不需要等待即可审阅第 1-4 节的合同方向；�
 
 ## 10. Stop rule
 
-本评估到此停止。未经点点明确批准：
+This assessment stops here. Without explicit approval from Diandian:
 
-- 不把 proposed descriptor/SSE/native adapter 写入 PRD 或 Architecture；
-- 不创建 implementation plan、schema、migration、route、Tauri command 或 UI 组件；
-- 不启动 KovaaK 做真实 Smoke；
-- 不把“官方 URI 已 dispatch”或 PE 字符串当成目标 Challenge 已加载的本机产品证据；必须通过冷/热 Smoke 与可观察结果核验。
+- Do not write the proposed descriptor/SSE/native adapter into the PRD or Architecture;
+- Do not create an implementation plan, schema, migration, route, Tauri command or UI component;
+- Do not launch KovaaK for a real Smoke test;
+- Do not treat "official URI dispatched" or PE strings as local product evidence that the target Challenge has loaded; it must be verified through cold/warm Smoke tests and observable results.

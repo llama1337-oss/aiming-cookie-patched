@@ -1,25 +1,25 @@
-# Persistent Coach Data Ownership — 可执行施工图（线 A）
+# Persistent Coach Data Ownership — Executable Construction Plan (Line A)
 
-> **状态：active。点点 2026-07-11 授权尽快开工。**  
-> **范围**：canonical Coach 数据归属 + 删除语义 + 最小 `/coach` 入口 + 旧 chat 迁移。  
-> **不在范围**：Pi `third_party` vendor、Node sidecar、新 agent loop、cloud auth、billing、tracking、Desktop。  
-> **上游**：`docs/PRD.md`、`docs/ARCHITECTURE.md`、`docs/superpowers/specs/2026-07-10-persistent-coach-design.md`、`docs/superpowers/assessments/2026-07-11-pi-assessment-decision.md`。  
-> **明确不执行**：`docs/archive/retired/plans/2026-07-10-persistent-coach-migration.md`。
+> **Status: active. Diandian authorized starting work ASAP on 2026-07-11.**  
+> **Scope**: canonical Coach data ownership + deletion semantics + minimal `/coach` entry point + legacy chat migration.  
+> **Out of scope**: Pi `third_party` vendor, Node sidecar, new agent loop, cloud auth, billing, tracking, Desktop.  
+> **Upstream**: `docs/PRD.md`, `docs/ARCHITECTURE.md`, `docs/superpowers/specs/2026-07-10-persistent-coach-design.md`, `docs/superpowers/assessments/2026-07-11-pi-assessment-decision.md`.  
+> **Explicitly not executed**: `docs/archive/retired/plans/2026-07-10-persistent-coach-migration.md`.
 
-## 0. Executor 开工口令
+## 0. Executor Start Command
 
-收到点点给出的 **一个 Task 编号** 后，先原样回显：
+After receiving **a single Task number** from Diandian, first echo back verbatim:
 
 ```text
-Task: <编号 + 标题>
-Depends on: <已完成 Task>
-Allowed files: <逐项列出>
-Tests first: <精确测试>
-Frozen decisions: 见 §2；不得重选 schema/default/删除语义
-Stop rule: 源码/测试不符、需扩大范围或新架构决策 → 立即停止
+Task: <number + title>
+Depends on: <completed Task>
+Allowed files: <list each one>
+Tests first: <exact tests>
+Frozen decisions: see §2; must not re-choose schema/default/deletion semantics
+Stop rule: source/tests don't match, scope expansion needed, or new architecture decision → stop immediately
 ```
 
-每次只做一个 Task；完成后停止，不自动进下一 Task，不 commit/push 除非点点要求。
+Do only one Task at a time; stop after completion, do not automatically proceed to the next Task, do not commit/push unless Diandian requests it.
 
 ---
 
@@ -27,22 +27,22 @@ Stop rule: 源码/测试不符、需扩大范围或新架构决策 → 立即停
 
 ```text
 user
-  └─ coach_threads (primary, 每 user 一条)
-       ├─ coach_messages (对话权威源)
-       └─ coach_analysis_refs (0..N；可 deleted)
+  └─ coach_threads (primary, one per user)
+       ├─ coach_messages (authoritative source for conversation)
+       └─ coach_analysis_refs (0..N; can be deleted)
 ```
 
-成功后：删除 `done/failed` analysis **不再** `DELETE FROM chat_messages`；Coach 消息与关系保留；引用显示已删除；用户可从 `/coach` 继续聊（有/无分析上下文均可）。
+After success: deleting a `done/failed` analysis **no longer** runs `DELETE FROM chat_messages`; Coach messages and relationships are retained; references display as deleted; the user can continue chatting from `/coach` (with or without analysis context).
 
-## 2. Frozen decisions（全 Task 生效）
+## 2. Frozen decisions (apply to all Tasks)
 
-### 2.1 Schema：`PRAGMA user_version` 1 → 2
+### 2.1 Schema: `PRAGMA user_version` 1 → 2
 
 ```sql
 CREATE TABLE IF NOT EXISTS coach_threads (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id TEXT NOT NULL,
-    kind TEXT NOT NULL DEFAULT 'primary',  -- 本阶段仅 'primary'
+    kind TEXT NOT NULL DEFAULT 'primary',  -- only 'primary' in this phase
     created_at TEXT DEFAULT CURRENT_TIMESTAMP,
     updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
     UNIQUE(user_id, kind)
@@ -55,7 +55,7 @@ CREATE TABLE IF NOT EXISTS coach_messages (
     content TEXT NOT NULL,
     created_at TEXT DEFAULT CURRENT_TIMESTAMP,
     trace_json TEXT,
-    legacy_session_id INTEGER,             -- 迁移来源；可为 NULL
+    legacy_session_id INTEGER,             -- migration source; may be NULL
     FOREIGN KEY (thread_id) REFERENCES coach_threads(id)
 );
 CREATE INDEX IF NOT EXISTS idx_coach_messages_thread
@@ -64,7 +64,7 @@ CREATE INDEX IF NOT EXISTS idx_coach_messages_thread
 CREATE TABLE IF NOT EXISTS coach_analysis_refs (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     thread_id INTEGER NOT NULL,
-    analysis_session_id INTEGER,           -- sessions.id；删除后仍可保留 id 痕迹
+    analysis_session_id INTEGER,           -- sessions.id; id trace can be retained after deletion
     status TEXT NOT NULL DEFAULT 'active', -- active | deleted
     attached_at TEXT DEFAULT CURRENT_TIMESTAMP,
     deleted_at TEXT,
@@ -77,55 +77,55 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_coach_refs_thread_session_active
     WHERE status = 'active' AND analysis_session_id IS NOT NULL;
 ```
 
-- 拒绝 `user_version > 2` 静默降级（沿用现有模式）。
-- **不**在本 plan 加 run/event/tool 表。
-- 旧表 `chat_messages` 保留；迁移后只读兼容，新权威写入走 `coach_messages`。
+- Reject silent downgrade from `user_version > 2` (follow existing pattern).
+- Do **not** add run/event/tool tables in this plan.
+- Legacy table `chat_messages` is retained; after migration it is read-only for compatibility, and new authoritative writes go to `coach_messages`.
 
-### 2.2 删除语义
+### 2.2 Deletion semantics
 
-`delete_session(session_id, user_id)`：
+`delete_session(session_id, user_id)`:
 
-1. 校验 owner；`queued/running` → 不可删（现有行为）。
-2. **禁止** `DELETE FROM chat_messages WHERE session_id=?`。
-3. 将所有 `coach_analysis_refs` 中 `analysis_session_id = session_id` 且 `status='active'` 标为 `deleted`，写 `deleted_at`。
-4. 删除 session 行与 video/csv 等输入文件（现有文件清理逻辑保留/收紧，不扩大 TTL 范围）。
-5. **不**删除 `coach_messages` / `coach_threads`。
-6. 若仍存在仅挂在旧 `chat_messages` 且尚未迁移的行：迁移 Task 保证先迁后删路径；delete 时若发现未迁移 legacy 消息，先迁入 primary thread 再删 session（防数据丢）。
+1. Verify owner; `queued/running` → cannot be deleted (existing behavior).
+2. `DELETE FROM chat_messages WHERE session_id=?` is **forbidden**.
+3. Mark all `coach_analysis_refs` with `analysis_session_id = session_id` and `status='active'` as `deleted`, writing `deleted_at`.
+4. Delete the session row and input files such as video/csv (existing file cleanup logic retained/tightened, do not expand TTL scope).
+5. Do **not** delete `coach_messages` / `coach_threads`.
+6. If rows still exist only in legacy `chat_messages` and have not been migrated: the migration Task guarantees a migrate-then-delete path; on delete, if unmigrated legacy messages are found, first migrate them into the primary thread and then delete the session (to prevent data loss).
 
-### 2.3 API（最小）
+### 2.3 API (minimal)
 
-| Method | Path | 行为 |
+| Method | Path | Behavior |
 |---|---|---|
-| GET | `/api/coach/primary` | 返回/惰性创建 primary thread + messages + refs（含 deleted 摘要） |
-| POST | `/api/coach/primary/messages` | body: `{ content, analysis_session_id? }`；无分析也可聊 |
-| POST | `/api/coach/primary/attach` | body: `{ analysis_session_id }`；幂等 attach done 分析 |
-| GET/POST | `/api/sessions/{id}/chat` 与 coach | 兼容：映射到 primary + 可选 attach 该 session |
+| GET | `/api/coach/primary` | Return/lazily create primary thread + messages + refs (including deleted summaries) |
+| POST | `/api/coach/primary/messages` | body: `{ content, analysis_session_id? }`; chatting works even without an analysis |
+| POST | `/api/coach/primary/attach` | body: `{ analysis_session_id }`; idempotently attach a done analysis |
+| GET/POST | `/api/sessions/{id}/chat` and coach | Compatibility: map to primary + optionally attach that session |
 
-Owner：继续用现有 `X-User-Id` 预览边界（可信身份是另一 plan，本 plan 不升级 auth）。
+Owner: continue using the existing `X-User-Id` preview boundary (trusted identity is a separate plan; this plan does not upgrade auth).
 
 ### 2.4 Runtime
 
-- 仍调用 `kovaak_tracker.coach.agent.chat_with_coach`。
-- 有 active ref 且 session 仍存在且 `done`：注入该 analysis 的 deterministic diagnosis（现有逻辑）。
-- 无可用分析：明确无指标上下文，不得编造。
-- 已删除 ref：不得再注入该分析的 result/路径/视频。
+- Still call `kovaak_tracker.coach.agent.chat_with_coach`.
+- With an active ref whose session still exists and is `done`: inject that analysis's deterministic diagnosis (existing logic).
+- No usable analysis: state explicitly that there is no metric context; must not fabricate.
+- Deleted ref: must no longer inject that analysis's result/paths/video.
 
-### 2.5 前端最小
+### 2.5 Minimal frontend
 
-- 新增 `/coach` 页：消息列表 + 输入 + refs 芯片（active / 已删除）。
-- Report「跟教练深聊」→ `/coach?analysis=<id>`（attach 后打开）。
-- 旧 `/sessions/[id]/coach` 可 redirect 或 thin wrapper 到 `/coach?analysis=<id>`。
-- **不做** 多 thread、趋势、IA 大改、新视觉体系。
+- Add a `/coach` page: message list + input + refs chips (active / deleted).
+- Report "Deep dive with Coach" → `/coach?analysis=<id>` (opened after attach).
+- Legacy `/sessions/[id]/coach` may redirect or be a thin wrapper to `/coach?analysis=<id>`.
+- **Do not build** multiple threads, trends, major IA changes, or a new visual system.
 
-### 2.6 迁移
+### 2.6 Migration
 
-启动或显式 `migrate_legacy_chat_messages()`（在 `init_schema` v2 后调用一次逻辑，幂等）：
+On startup or explicitly via `migrate_legacy_chat_messages()` (logic invoked once after `init_schema` v2, idempotent):
 
-1. 对每个在 `chat_messages` 出现过的 `session_id`，解析 `sessions.user_id`。
-2. 确保该 user 有 primary thread。
-3. 按 `chat_messages.id` 顺序插入 `coach_messages`（`legacy_session_id` 填充）；已存在相同 legacy 映射则跳过。
-4. 为该 session 建 `coach_analysis_refs`（session 仍在 → active；若 session 已不存在 → deleted）。
-5. **不**在本 plan 物理 DROP `chat_messages`。
+1. For each `session_id` that appears in `chat_messages`, resolve `sessions.user_id`.
+2. Ensure that user has a primary thread.
+3. Insert into `coach_messages` in `chat_messages.id` order (populating `legacy_session_id`); skip if the same legacy mapping already exists.
+4. Create `coach_analysis_refs` for that session (session still exists → active; if session no longer exists → deleted).
+5. Do **not** physically DROP `chat_messages` in this plan.
 
 ## 3. Tasks
 
@@ -133,33 +133,33 @@ Owner：继续用现有 `X-User-Id` 预览边界（可信身份是另一 plan，
 
 ## Goal
 
-`user_version` 1→2；三表；get-or-create primary thread；消息 append/load；ref attach/mark-deleted；legacy 迁移函数骨架（可测）。
+`user_version` 1→2; three tables; get-or-create primary thread; message append/load; ref attach/mark-deleted; legacy migration function skeleton (testable).
 
 ## Depends on
 
-无。
+None.
 
 ## Allowed files
 
 - `webapp/backend/db.py`
 - `webapp/tests/test_db.py`
-- 仅当需导出 helper：`webapp/backend/coach_store.py`（新建）
+- Only if a helper needs to be exported: `webapp/backend/coach_store.py` (new)
 
 ## Tests first
 
-在 `webapp/tests/test_db.py`（或同目录新测）先写并失败：
+In `webapp/tests/test_db.py` (or a new test in the same directory), write these first and have them fail:
 
-1. `init_schema` 从 v1 → v2，三表存在，`user_version=2`。
-2. v2 再 init 幂等。
-3. `user_version=3` 拒绝。
-4. `get_or_create_primary_thread(user)` 唯一。
-5. append + load messages 按 id 序。
-6. attach ref 幂等；mark deleted 后 status/deleted_at。
-7. legacy 迁移：旧 `chat_messages` → `coach_messages`，重复调用不复制。
+1. `init_schema` from v1 → v2, three tables exist, `user_version=2`.
+2. Re-init on v2 is idempotent.
+3. `user_version=3` is rejected.
+4. `get_or_create_primary_thread(user)` is unique.
+5. append + load messages in id order.
+6. attach ref is idempotent; status/deleted_at after mark deleted.
+7. Legacy migration: old `chat_messages` → `coach_messages`; repeated calls do not duplicate.
 
 ## Implementation
 
-按 §2.1–2.6 实现；删除语义的 queue 改动留给 Task 2。
+Implement per §2.1–2.6; the queue changes for deletion semantics are left to Task 2.
 
 ## Verification
 
@@ -170,39 +170,39 @@ python -m pytest webapp/tests/test_db.py -q
 
 ## Acceptance
 
-- [ ] 上述测试全绿
-- [ ] 仅改 Allowed files
-- [ ] 报告 `git status --short` 后停止
+- [ ] All the above tests green
+- [ ] Only Allowed files changed
+- [ ] Report `git status --short` and then stop
 
 ## Stop
 
-扩大到 routes/queue/frontend；或改表结构与 §2.1 不符。
+Expanding into routes/queue/frontend; or table structure changes that don't match §2.1.
 
 ---
 
-# Task 2 — delete_session 新语义
+# Task 2 — New delete_session semantics
 
 ## Goal
 
-删除分析不删 Coach 消息；refs → deleted；未迁移 legacy 先迁。
+Deleting an analysis does not delete Coach messages; refs → deleted; unmigrated legacy is migrated first.
 
 ## Depends on
 
-Task 1。
+Task 1.
 
 ## Allowed files
 
 - `webapp/backend/queue.py`
 - `webapp/tests/test_queue.py`
-- `webapp/tests/test_history.py`（若覆盖删除）
-- Task 1 已有 store 文件（仅调用，不改 schema）
+- `webapp/tests/test_history.py` (if it covers deletion)
+- Store files already created in Task 1 (call only, do not change schema)
 
 ## Tests first
 
-1. 有 coach_messages + active ref 时 delete done session → session 没了、messages 仍在、ref deleted。
-2. queued/running 仍不可删。
-3. 仅有 legacy `chat_messages` 时 delete → 消息出现在 coach_messages，session 删除。
-4. 跨 user forbidden。
+1. With coach_messages + active ref, delete done session → session gone, messages still present, ref deleted.
+2. queued/running still cannot be deleted.
+3. With only legacy `chat_messages`, delete → messages appear in coach_messages, session deleted.
+4. Cross-user forbidden.
 
 ## Verification
 
@@ -216,11 +216,11 @@ python -m pytest webapp/tests/test_queue.py webapp/tests/test_history.py -q
 
 ## Goal
 
-`/api/coach/primary`、messages、attach；session chat/coach 兼容映射。
+`/api/coach/primary`, messages, attach; session chat/coach compatibility mapping.
 
 ## Depends on
 
-Task 2。
+Task 2.
 
 ## Allowed files
 
@@ -228,15 +228,15 @@ Task 2。
 - `webapp/backend/schemas.py`
 - `webapp/tests/test_routes_coach.py`
 - `webapp/tests/test_routes_chat.py`
-- store 文件（调用）
+- store files (call)
 
 ## Tests first
 
-1. GET primary 惰性创建。
-2. POST message 无 analysis。
-3. POST message + analysis（done，owner 匹配）。
-4. attach 幂等；deleted 分析不可当 active 上下文。
-5. 旧 session chat 写入进入 primary thread。
+1. GET primary lazily creates.
+2. POST message without analysis.
+3. POST message + analysis (done, owner matches).
+4. attach is idempotent; a deleted analysis cannot serve as active context.
+5. Legacy session chat writes go into the primary thread.
 
 ## Verification
 
@@ -246,24 +246,24 @@ python -m pytest webapp/tests/test_routes_coach.py webapp/tests/test_routes_chat
 
 ---
 
-# Task 4 — 前端 `/coach` + Report 入口
+# Task 4 — Frontend `/coach` + Report entry point
 
 ## Goal
 
-最小 `/coach` UI；Report 深聊跳转；旧 session coach 兼容。
+Minimal `/coach` UI; Report deep-dive navigation; legacy session coach compatibility.
 
 ## Depends on
 
-Task 3。
+Task 3.
 
 ## Allowed files
 
-- `webapp/frontend/app/coach/**`（新建）
+- `webapp/frontend/app/coach/**` (new)
 - `webapp/frontend/lib/api.ts`
 - `webapp/frontend/lib/types.ts`
 - `webapp/frontend/app/sessions/[id]/report/ReportView.tsx`
-- `webapp/frontend/app/sessions/[id]/coach/**`（redirect/wrapper 最小改）
-- `webapp/frontend/app/history/**`（若需链到 coach，最小）
+- `webapp/frontend/app/sessions/[id]/coach/**` (minimal redirect/wrapper change)
+- `webapp/frontend/app/history/**` (if linking to coach is needed, minimal)
 
 ## Tests first
 
@@ -271,7 +271,7 @@ Task 3。
 cd webapp/frontend && npx tsc --noEmit
 ```
 
-手工验收清单写入 PR 说明：打开 `/coach`、发无分析消息、从 report attach。
+Write a manual acceptance checklist into the PR description: open `/coach`, send a message without analysis, attach from report.
 
 ## Verification
 
@@ -281,22 +281,22 @@ cd webapp/frontend && npx tsc --noEmit && npm run build
 
 ---
 
-# Task 5 — 全仓回归 + 文档收口
+# Task 5 — Full-repo regression + documentation wrap-up
 
 ## Goal
 
-全仓 pytest；更新 PROGRESS/ROADMAP 勾选数据归属；确认线 B 仍待 plan。
+Full-repo pytest; update PROGRESS/ROADMAP to check off data ownership; confirm Line B is still awaiting a plan.
 
 ## Depends on
 
-Task 4。
+Task 4.
 
 ## Allowed files
 
 - `docs/PROGRESS.md`
-- `docs/ROADMAP.md`（仅状态勾选，不改优先级定义）
+- `docs/ROADMAP.md` (status checkboxes only, do not change priority definitions)
 - `docs/superpowers/plans/README.md`
-- 测试修复若回归失败：仅失败相关文件，扩大前停止上报
+- Test fixes if regression fails: only files related to the failure; stop and report before expanding
 
 ## Verification
 
@@ -307,18 +307,18 @@ cd webapp/frontend && npx tsc --noEmit
 
 ---
 
-## 4. 明确不做
+## 4. Explicitly not doing
 
-- Pi vendor / sidecar / 新 event 协议
-- 可信 SSO 替换 `X-User-Id`
-- 文件 TTL/quota 完整生命周期
+- Pi vendor / sidecar / new event protocol
+- Trusted SSO replacing `X-User-Id`
+- Full file TTL/quota lifecycle
 - browser E2E gate
-- tracking、支付、Desktop
+- tracking, payments, Desktop
 
-## 5. 成功标准（线 A 完成）
+## 5. Success criteria (Line A complete)
 
-1. 删 done 分析后 primary thread 消息仍在，ref 为 deleted。
-2. `/coach` 可无分析聊天；可 attach 未删分析。
-3. 旧 chat 不丢。
-4. 全仓 pytest 绿；frontend build 过。
-5. 线 B 仍有独立入口，不假装 runtime 已接管 Pi。
+1. After deleting a done analysis, primary thread messages remain and the ref is deleted.
+2. `/coach` can chat without an analysis; can attach undeleted analyses.
+3. Legacy chat is not lost.
+4. Full-repo pytest green; frontend build passes.
+5. Line B still has its own separate entry point; do not pretend the runtime has already been taken over by Pi.

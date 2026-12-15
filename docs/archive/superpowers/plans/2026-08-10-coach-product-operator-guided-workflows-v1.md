@@ -2,7 +2,7 @@
 
 > **For Claude:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
 
-**Status:** active; no Task is authorized until 点点 explicitly names it.
+**Status:** active; no Task is authorized until Diandian explicitly names it.
 
 **Goal:** Let the existing Pi Coach execute every eligible registered product operation from an explicit natural-language instruction and guide user-only steps through bounded, state-verified frontend intents.
 

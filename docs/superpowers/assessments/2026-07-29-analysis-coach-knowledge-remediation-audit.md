@@ -1,90 +1,90 @@
-# Analysis / Coach 知识语义修复审计台账
+# Analysis / Coach Knowledge Semantics Remediation Audit Ledger
 
-> 状态：只读审计完成，实施入口已建立
-> 目标：在修改实现前，确认旧 Analysis narration、Analysis 语义、稳定 observation 引用、Knowledge Registry、Provider Coach 表达、本地化与复测决策的完整影响面。
-> 边界：本文只保存审计证据和恢复状态，不是产品合同或实施授权。
+> Status: read-only audit complete, implementation entry point established
+> Goal: before modifying the implementation, confirm the full impact surface of legacy Analysis narration, Analysis semantics, stable observation references, Knowledge Registry, Provider Coach expression, localization and retest decisions.
+> Boundary: this document only preserves audit evidence and recovery state; it is not a product contract or implementation authorization.
 
-## 用户目标
+## User Goals
 
-- 修复当前知识体系的结构问题，不把新文章默认升级为诊断规则。
-- 无 Provider 时只有本地确定性 Analysis，不伪造“无 Provider Coach”。
-- Provider Coach 共享已审核事实和知识边界，但保留自然表达、暂定综合判断与教学组织自由。
-- 保留旧 Analysis / History 读取兼容，不破坏 TeachingSession、Training Plan、confirmation、owner/privacy 和 exact-scenario 边界。
-- 复用现有 Registry、resolver、contract、store 和 validator，不建第二套知识或状态系统。
+- Fix structural problems in the current knowledge system without promoting new articles to diagnosis rules by default.
+- Without a Provider, there is only local deterministic Analysis; do not fake a "Provider-less Coach".
+- Provider Coach shares reviewed facts and knowledge boundaries, but retains freedom of natural expression, tentative synthesized judgment and teaching organization.
+- Preserve read compatibility for legacy Analysis / History, without breaking TeachingSession, Training Plan, confirmation, owner/privacy and exact-scenario boundaries.
+- Reuse the existing Registry, resolver, contract, store and validator; do not build a second knowledge or state system.
 
-## 审计分工
+## Audit Division of Work
 
-| 路线 | 范围 | 状态 |
+| Track | Scope | Status |
 |---|---|---|
-| A | 旧 Analysis narration 生产调用、Provider 副作用、wire/history 兼容、文档和测试 | 完成 |
-| B | advice/analyzer -> Diagnosis -> frontend 语义、稳定 observation ref、Registry 双正文源 | 完成 |
-| C | Registry supported uses、Provider 自然表达、本地化、TeachingSession/plan/retest 边界 | 完成 |
-| Root | PRD / Architecture / active plan 冲突、方案选择、去重、实施分批与最终验证 | 完成 |
+| A | Legacy Analysis narration production calls, Provider side effects, wire/history compatibility, docs and tests | Done |
+| B | advice/analyzer -> Diagnosis -> frontend semantics, stable observation ref, Registry dual body sources | Done |
+| C | Registry supported uses, Provider natural expression, localization, TeachingSession/plan/retest boundaries | Done |
+| Root | PRD / Architecture / active plan conflicts, approach selection, deduplication, implementation batching and final verification | Done |
 
-## 不可破坏条件
+## Non-Breakable Conditions
 
-1. Analysis 完成不得依赖 Provider，Provider 不得改写测量事实。
-2. 新结果停止产生已废弃 narration，但旧持久化结果必须继续可读。
-3. Provider 的自然改写不能回退为逐字脚本；数值、单位、claim ceiling、cue/dose/retest 和写入仍受确定性边界限制。
-4. Analysis observation 是候选观察，不将未测的 physical mechanism 宣称为已知根因。
-5. 新知识先按现有 `supported_uses` 约束消费者；不为九篇文章新建平行 Registry。
-6. 不覆盖当前 dirty worktree 中的用户改动，不提交、不推送、不清理无关文件。
+1. Analysis completion must not depend on the Provider, and the Provider must not rewrite measured facts.
+2. New results stop producing the deprecated narration, but legacy persisted results must remain readable.
+3. The Provider's natural rewriting must not regress into a verbatim script; numbers, units, claim ceiling, cue/dose/retest and writes remain constrained by deterministic boundaries.
+4. An Analysis observation is a candidate observation; do not claim an unmeasured physical mechanism as a known root cause.
+5. New knowledge constrains consumers via the existing `supported_uses` first; do not create a parallel Registry for the nine articles.
+6. Do not overwrite user changes in the current dirty worktree; do not commit, push, or clean up unrelated files.
 
-## 已确认的生产者 / 消费者矩阵
+## Confirmed Producer / Consumer Matrix
 
-| 关注点 | 当前生产者 | 当前消费者 | 修复边界 |
+| Concern | Current producer | Current consumer | Remediation boundary |
 |---|---|---|---|
-| Analysis `narration` | `webapp/backend/worker.py` 的 video fallback 在本地 report 完成后额外加载 owner selected Provider 并调用 `run_report()` | 正式前端不展示；旧 adapter、wire/history fixture 仍允许读取 | 只停止新 v2 结果生成和 Provider 请求；保留 v1/unversioned/history 读取兼容，不删除 `report.py` 或旧 Python Coach runtime |
-| Static/flicking issue 正文 | `kovaak_tracker/advice.py` 与 `kovaak_tracker/coach/diagnosis.py` 从 `profiles.ROOT_CAUSES` 生成 symptom/physical/training 与 prescription | Analysis UI、Coach context | Analysis 只保留确定性 observation/candidate projection；完整教学正文归 Registry；旧字段继续可读 |
-| 新 family issue refs | dynamic/tracking/switching advice 已发 `knowledge_registry_version` 与 `knowledge_entry_refs` | `webapp/backend/coach_context.py` 当前忽略稳定 refs，按 `signal + metric_refs` 重新查找 | producer 增加稳定 `observation_ref`；resolver exact-ref first；文本 fallback 只用于旧历史展示 |
-| Registry v3 | `knowledge/coach/registry.v3.json`；Python / TypeScript validator 与 JSON Schema | Coach context、TeachingTurn、prepared Training Plan item、registry events | v3 已有真实 trace，必须精确保留；新 capability 进入 versioned v4，不原地改 v3 语义 |
-| Provider Coach 表达 | 已完成的 `2026-07-29-real-coach-semantic-remediation-v1.md` | 普通 Coach、TeachingSession、计划确认 | 不重做；Provider 可以自然改写，确定性 validator 只锁事实、claim ceiling、剂量、问题数、状态和写入边界 |
-| Analysis UI 根因/处方标签 | `frontend/lib/contracts.ts` 与 Analysis 展示组件，设计文档也使用“三层根因”“处方” | Analysis Data 页面 | 新结果显示“重点观察 / 候选解释 / 规则化练习建议”；legacy adapter 保留旧数据展示，不改持久化字段 |
-| Retest decision | `webapp/backend/coach_retest_decision.py` 复用 `history_trends.compare_analysis_results()`，但非零 delta 均 fail closed | TeachingSession 后续动作与计划调整 | meaningful-change policy 必须来自 Analysis/history metric 层；不得在 Coach 层发明通用百分比阈值 |
+| Analysis `narration` | The video fallback in `webapp/backend/worker.py` additionally loads the owner-selected Provider and calls `run_report()` after the local report completes | Not shown in the official frontend; legacy adapter and wire/history fixtures still allowed to read it | Only stop generation and Provider requests for new v2 results; keep v1/unversioned/history read compatibility; do not delete `report.py` or the legacy Python Coach runtime |
+| Static/flicking issue body text | `kovaak_tracker/advice.py` and `kovaak_tracker/coach/diagnosis.py` generate symptom/physical/training and prescription from `profiles.ROOT_CAUSES` | Analysis UI, Coach context | Analysis keeps only the deterministic observation/candidate projection; full teaching body text belongs to the Registry; legacy fields remain readable |
+| New family issue refs | dynamic/tracking/switching advice already emits `knowledge_registry_version` and `knowledge_entry_refs` | `webapp/backend/coach_context.py` currently ignores stable refs and re-looks up by `signal + metric_refs` | Producer adds a stable `observation_ref`; resolver is exact-ref first; text fallback is used only for legacy history display |
+| Registry v3 | `knowledge/coach/registry.v3.json`; Python / TypeScript validators and JSON Schema | Coach context, TeachingTurn, prepared Training Plan item, registry events | v3 already has real traces and must be preserved exactly; new capabilities go into versioned v4, do not change v3 semantics in place |
+| Provider Coach expression | The completed `2026-07-29-real-coach-semantic-remediation-v1.md` | Regular Coach, TeachingSession, plan confirmation | Do not redo; the Provider may rewrite naturally, the deterministic validator only locks facts, claim ceiling, dose, question count, state and write boundaries |
+| Analysis UI root cause/prescription labels | `frontend/lib/contracts.ts` and Analysis display components; design docs also use "three-layer root cause" and "prescription" | Analysis Data page | New results display "Key observations / Candidate explanations / Rule-based practice suggestions"; legacy adapter keeps displaying old data, persisted fields unchanged |
+| Retest decision | `webapp/backend/coach_retest_decision.py` reuses `history_trends.compare_analysis_results()`, but all non-zero deltas fail closed | TeachingSession follow-up actions and plan adjustments | The meaningful-change policy must come from the Analysis/history metric layer; never invent a generic percentage threshold in the Coach layer |
 
-## 已有能力与本次去重
+## Existing Capabilities and Deduplication for This Work
 
-- `TeachingSession`、Training Plan、confirmation、idempotency、owner/privacy、prepared-item exact equality 和 retain/reject 状态机已经存在，本次不新建 store、route 或平行状态机。
-- Provider 自然表达与普通问答/带练分流已经由 `2026-07-29-real-coach-semantic-remediation-v1.md` 完成并 field verified，本次不把 Coach 改成逐字朗读器。
-- Registry v3 已有 exact scenario、candidate hypothesis、cue/dose/retest 和单变量实验；本次只补 capability 表达、稳定引用与社区知识，不复制 Registry。
-- `history_trends` 和 `aiming_profile_store` 已有可比性、metric direction 与 profile trend；复测只在这些事实源中补有证据的 policy，不在 Coach 层复制算法。
+- `TeachingSession`, Training Plan, confirmation, idempotency, owner/privacy, prepared-item exact equality and the retain/reject state machine already exist; this work does not create a new store, route or parallel state machine.
+- Provider natural expression and the split between regular Q&A and guided practice were already completed and field verified by `2026-07-29-real-coach-semantic-remediation-v1.md`; this work does not turn Coach into a verbatim reader.
+- Registry v3 already has exact scenario, candidate hypothesis, cue/dose/retest and single-variable experiments; this work only adds capability expression, stable references and community knowledge, without duplicating the Registry.
+- `history_trends` and `aiming_profile_store` already have comparability, metric direction and profile trend; retest only adds evidence-backed policy within these sources of truth, without duplicating the algorithm in the Coach layer.
 
-## 九篇社区文章的准入结论
+## Admission Conclusions for the Nine Community Articles
 
-| 主题 / 作者 | v4 允许用途 | 明确禁止 |
+| Topic / Author | v4 allowed uses | Explicitly forbidden |
 |---|---|---|
-| Friction / immie | explanation、可逆单变量实验 | 自动身体归因、exact scenario 处方 |
-| Perfect Sensitivity / Keeah | explanation、灵敏度实验 | 宣称唯一完美灵敏度 |
-| TacFPS / linear clicking / MattyOW | explanation | 自动 diagnosis rule |
-| Flick strategy / pinguefy、Viscose | explanation、用户反馈实验 | 未测因果、通用确定性 cue |
-| Mouse grip / Viscose | explanation、安全澄清问题 | 从瞄准数据推断握法或伤病 |
-| Score Farming / MattyOW | goal/context explanation | 将刷分策略当作技能机制 |
-| Top 10 transfer / Viscose | goal/context explanation | 把社区列表当作本地 exact scenario |
-| Muscle memory / Viscose | explanation、变化实验 | 把“肌肉记忆”当作单一已证机制 |
-| Mouse acceleration / Viscose | explanation、可逆设置实验 | 自动修改设置或宣称普遍优劣 |
+| Friction / immie | explanation, reversible single-variable experiment | Automatic physical attribution, exact scenario prescription |
+| Perfect Sensitivity / Keeah | explanation, sensitivity experiment | Claiming a single perfect sensitivity |
+| TacFPS / linear clicking / MattyOW | explanation | Automatic diagnosis rule |
+| Flick strategy / pinguefy, Viscose | explanation, user-feedback experiment | Unmeasured causation, generic deterministic cue |
+| Mouse grip / Viscose | explanation, safety clarifying questions | Inferring grip or injury from aim data |
+| Score Farming / MattyOW | goal/context explanation | Treating score-farming strategy as a skill mechanism |
+| Top 10 transfer / Viscose | goal/context explanation | Treating the community list as local exact scenarios |
+| Muscle memory / Viscose | explanation, variation experiment | Treating "muscle memory" as a single proven mechanism |
+| Mouse acceleration / Viscose | explanation, reversible settings experiment | Automatically changing settings or claiming universal superiority/inferiority |
 
-## 方案比较
+## Approach Comparison
 
-1. **硬切 schema 并删除旧字段**：实现表面最直接，但会破坏 v3 field trace、旧 Analysis/History 和未提交工作，不采用。
-2. **versioned Registry v4 + staged consumers**：保留 v1/v2/v3 精确解析，新结果使用稳定 refs 和 capability，消费者逐步切换；历史兼容和 Provider 表达边界最清晰，采用。
-3. **只改 UI 文案**：能降低表面归因，却保留双正文源、fragile signal lookup 和不真实的 supported use，不采用。
+1. **Hard-cut the schema and delete legacy fields**: most direct to implement, but would break v3 field traces, legacy Analysis/History and uncommitted work; not adopted.
+2. **Versioned Registry v4 + staged consumers**: preserves exact parsing of v1/v2/v3, new results use stable refs and capability, consumers switch over incrementally; clearest history compatibility and Provider expression boundaries; adopted.
+3. **Only change UI copy**: reduces surface-level attribution, but keeps the dual body sources, fragile signal lookup and inaccurate supported uses; not adopted.
 
-## 实施与验证矩阵
+## Implementation and Verification Matrix
 
-| Task | Tests first | 核心验证 |
+| Task | Tests first | Core verification |
 |---|---|---|
-| 1. 退役活跃 narration | worker provider-call negative test、v1/v2 history compatibility | focused pytest；确认新 v2 无 `narration` 且不加载 Provider |
-| 2. Registry v4 | Python / TypeScript / JSON Schema parity、v3 exact compatibility、九篇准入负例 | migration audit；完整 Registry suites；registry event version |
-| 3. 稳定 refs 与单一 projection | 各 family producer refs、exact resolver、legacy fallback/write denial | Python Coach/context、Node summary tool、frontend contract tests |
-| 4. Analysis UI 语义 | contract/source/component/E2E tests | Browser E2E、accessibility、`1280x820` 与 `960x640` 截图 |
-| 5. metric change policy | version/direction/comparability/no-policy fail-closed tests | history/profile/retest suites；无依据阈值则按 Stop rule 保留 blocker |
+| 1. Retire active narration | worker provider-call negative test, v1/v2 history compatibility | focused pytest; confirm new v2 has no `narration` and does not load the Provider |
+| 2. Registry v4 | Python / TypeScript / JSON Schema parity, v3 exact compatibility, negative admission cases for the nine articles | migration audit; full Registry suites; registry event version |
+| 3. Stable refs and single projection | per-family producer refs, exact resolver, legacy fallback/write denial | Python Coach/context, Node summary tool, frontend contract tests |
+| 4. Analysis UI semantics | contract/source/component/E2E tests | Browser E2E, accessibility, `1280x820` and `960x640` screenshots |
+| 5. metric change policy | version/direction/comparability/no-policy fail-closed tests | history/profile/retest suites; if there is no evidence-based threshold, keep the blocker per the Stop rule |
 
-正式 Task 合同见 [`2026-07-29-analysis-coach-knowledge-boundary-remediation-v1.md`](../../archive/completed/plans/2026-07-29-analysis-coach-knowledge-boundary-remediation-v1.md)。
+The formal Task contract is in [`2026-07-29-analysis-coach-knowledge-boundary-remediation-v1.md`](../../archive/completed/plans/2026-07-29-analysis-coach-knowledge-boundary-remediation-v1.md).
 
-## 审计结论
+## Audit Conclusions
 
-- [x] 生产者 / 消费者 / 兼容路径文件矩阵。
-- [x] 现有 active plan 已完成内容与本次未完成内容的去重。
-- [x] 三种修复方案与推荐理由。
-- [x] 分 Task 的 Allowed files、Tests first、冻结决策和 Stop rule。
-- [x] 自动化、历史 fixture、前端语义与真实 Provider 需要的验证矩阵。
+- [x] Producer / consumer / compatibility path file matrix.
+- [x] Deduplication between what the existing active plan has completed and what remains incomplete in this work.
+- [x] Three remediation approaches and the rationale for the recommendation.
+- [x] Per-Task Allowed files, Tests first, frozen decisions and Stop rule.
+- [x] Verification matrix required for automation, history fixtures, frontend semantics and the real Provider.

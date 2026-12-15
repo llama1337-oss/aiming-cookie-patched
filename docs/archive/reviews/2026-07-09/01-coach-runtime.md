@@ -1,98 +1,98 @@
-# 2026-07-09 Review — coach 运行时
+# 2026-07-09 Review — Coach runtime
 
-## 健康度 B+ | C: 0  H: 0  M: 3  L: 4
+## Health B+ | C: 0  H: 0  M: 3  L: 4
 
-**健康度判定**: 扎实。昨天发现的 H1（ROOT_CAUSES 缺 `decel_frac low`）已在 07-08 修复并验证。本次聚焦 agent loop/tool-use 运行时，发现 3 个 Medium + 4 个 Low，无 Critical/High。主要短板是：终端分支 `last_text` 泄漏（昨天 M1 未修）、缺少累积 token 上限保护、重试范围过宽。
+**Health verdict**: Solid. Yesterday's H1 (ROOT_CAUSES missing `decel_frac low`) was fixed and verified on 07-08. This review focuses on the agent loop/tool-use runtime and found 3 Medium + 4 Low, with no Critical/High. The main weaknesses are: `last_text` leak in the terminal branch (yesterday's M1, unfixed), missing cumulative token cap protection, and overly broad retry scope.
 
-## 昨天修复/残留验证
+## Verification of yesterday's fixes/residuals
 
-| 修复项 | 验证结果 | 证据 |
+| Fix item | Verification result | Evidence |
 |--------|---------|------|
-| H1: ROOT_CAUSES 补 `decel_frac low` | ✅ **已修复** | `profiles.py:79` 现有完整三元组：`("减速段占比过低，撞墙式制动", "减速不足 / 制动粗暴", "练匀减速，把减速段当独立动作")` |
-| M1: agent loop 终端分支 last_text 泄漏 | ❌ **残留未修** | `agent.py:229` 仍为 `last_text = resp.content_text or last_text`；终端分支（:240）仍用 `last_text or None` —— 与 max_turns 路径（:247-252 已返回 None）处理不一致 |
-| KB 索引名一致性（SPARC 阈值、信号名） | ✅ 完整 | `advice.py` 发出的 12 个信号（`decel_frac high/low`/`sparc low`/`reverse_ratio high` 等）在 `ROOT_CAUSES` + `KNOWLEDGE` 中全部有对应条目；SPARC 阈值 -5.0 三处一致 |
+| H1: add `decel_frac low` to ROOT_CAUSES | ✅ **Fixed** | `profiles.py:79` now has the full triple: `("Deceleration phase ratio too low, wall-slam braking", "Insufficient deceleration / harsh braking", "Practice uniform deceleration; treat the deceleration phase as a separate motion")` |
+| M1: agent loop terminal branch last_text leak | ❌ **Residual, unfixed** | `agent.py:229` is still `last_text = resp.content_text or last_text`; the terminal branch (:240) still uses `last_text or None` — inconsistent with the max_turns path (:247-252 already returns None) |
+| KB index name consistency (SPARC threshold, signal names) | ✅ Complete | All 12 signals emitted by `advice.py` (`decel_frac high/low`/`sparc low`/`reverse_ratio high`, etc.) have matching entries in `ROOT_CAUSES` + `KNOWLEDGE`; SPARC threshold -5.0 consistent in all three places |
 
-**残留结论**: M1 是唯一未修复项，属 Medium（罕见但一旦触发用户看到半截前导词）。其他 6 项昨修全部验证通过。
+**Residual conclusion**: M1 is the only unfixed item, rated Medium (rare, but once triggered the user sees a half-finished preamble). The other 6 fixes from yesterday all verified.
 
 ---
 
-## 新发现（昨天没报的）
+## New findings (not reported yesterday)
 
 ### 🔴 Critical (0)
 
-无。
+None.
 
 ### 🟡 High (0)
 
-无。昨天 H1 已修复，本次无新 High。
+None. Yesterday's H1 is fixed; no new High this time.
 
 ### 🟢 Medium (3)
 
-#### M1. agent loop 终端分支 `last_text` 泄漏（残留）
+#### M1. Agent loop terminal branch `last_text` leak (residual)
 
-**文件**: `kovaak_tracker/coach/agent.py:225,229,240`
+**File**: `kovaak_tracker/coach/agent.py:225,229,240`
 
-**问题**: 昨天报告未修复。`last_text` 在 tool-call 分支被赋值为 `resp.content_text or last_text`（:225），在终端分支也是 `resp.content_text or last_text`（:229）。如果：
+**Issue**: Reported yesterday, not fixed. `last_text` is assigned `resp.content_text or last_text` in the tool-call branch (:225), and also `resp.content_text or last_text` in the terminal branch (:229). If:
 
-1. Turn 0：模型调 tool + 产 preamble "让我查一下..." → `last_text = "让我查一下..."`
-2. Turn 1：模型不调 tool、`content_text=""`、`stop_reason="end_turn"` → `last_text = "" or "让我查一下..."` = `"让我查一下..."`
-3. 返回 `narration = last_text or None` = `"让我查一下..."`
+1. Turn 0: the model calls a tool + produces the preamble "Let me check..." → `last_text = "Let me check..."`
+2. Turn 1: the model calls no tool, `content_text=""`, `stop_reason="end_turn"` → `last_text = "" or "Let me check..."` = `"Let me check..."`
+3. Returns `narration = last_text or None` = `"Let me check..."`
 
-这把前导词当最终讲解返回——与 max_turns_exceeded 路径（:247-252 已返回 None）处理不一致。
+This returns the preamble as the final narration — inconsistent with the max_turns_exceeded path (:247-252 already returns None).
 
-**影响**: 罕见（多数 backend 终端响应总有内容），但一旦触发，用户看到半截前导词当最终讲解。
+**Impact**: Rare (most backends' terminal responses always have content), but once triggered, the user sees a half-finished preamble as the final narration.
 
-**建议**: 终端分支不用 `last_text`，直接用 `resp.content_text or None`：
+**Recommendation**: The terminal branch should not use `last_text`; use `resp.content_text or None` directly:
 ```python
 # line 229
-last_text = resp.content_text or last_text  # 删或改逻辑
+last_text = resp.content_text or last_text  # delete or change logic
 # line 240
 return {
-    "narration": resp.content_text or None,  # 不用 last_text
+    "narration": resp.content_text or None,  # do not use last_text
     ...
 }
 ```
 
 ---
 
-#### M2. 缺少累积输入 token 上限保护（防失控烧钱）
+#### M2. Missing cumulative input token cap protection (prevent runaway spending)
 
-**文件**: `kovaak_tracker/coach/agent.py:149-260`
+**File**: `kovaak_tracker/coach/agent.py:149-260`
 
-**问题**: `run_agent_loop` 只控制每轮 `max_tokens`（输出上限）和 `max_turns`（轮数上限），**没有累计输入 token 计数**。如果：
+**Issue**: `run_agent_loop` only controls per-turn `max_tokens` (output cap) and `max_turns` (turn cap), **with no cumulative input token count**. If:
 
-- 用户上传超长 CSV/视频元数据进 `diagnosis.meta`
-- LLM 反复调 tool，每轮的 messages 越来越长（历史累积）
-- 单轮 max_tokens=2048，但 12 轮累积输入可达 50k+ tokens
+- The user uploads extremely long CSV/video metadata into `diagnosis.meta`
+- The LLM repeatedly calls tools, and each turn's messages grow longer (history accumulation)
+- Per-turn max_tokens=2048, but cumulative input over 12 turns can reach 50k+ tokens
 
-DeepSeek/OpenAI 按 **输入+输出** 计费，失控 loop 可能单次烧掉 ¥10+（按 DeepSeek ¥1/M input 算）。
+DeepSeek/OpenAI bill on **input + output**; a runaway loop could burn ¥10+ in a single run (at DeepSeek ¥1/M input).
 
-**证据**: 
-- `run_agent_loop` 无 `input_tokens` 计数器
-- `MAX_TURNS_HARD_CAP=12` 但没限制单轮输入大小
-- 无测试覆盖超长 payload 的 token 耗尽
+**Evidence**:
+- `run_agent_loop` has no `input_tokens` counter
+- `MAX_TURNS_HARD_CAP=12` but per-turn input size is not limited
+- No test covers token exhaustion from extremely long payloads
 
-**对比**: `max_turns` 硬核兜底（:41, :175）存在，但没算输入侧。
+**Comparison**: The `max_turns` hard fallback (:41, :175) exists, but does not account for the input side.
 
-**建议**: 
-- 短期：文档化警告（超长 CSV/视频谨慎分析）
-- 中期：后端层（`providers.py`）暴露 `usage.input_tokens`，agent loop 累计，超阈值提前 `max_turns_exceeded`
-- 长期：用户自带 key（云代理层）+ 前端预算显示
+**Recommendation**:
+- Short term: document a warning (be careful analyzing extremely long CSV/video)
+- Mid term: the backend layer (`providers.py`) exposes `usage.input_tokens`; the agent loop accumulates it and triggers `max_turns_exceeded` early when over threshold
+- Long term: user-supplied key (cloud proxy layer) + frontend budget display
 
 ---
 
-#### M3. 异常重试范围过宽，认证失败也重试
+#### M3. Exception retry scope too broad; authentication failures are also retried
 
-**文件**: `kovaak_tracker/coach/providers.py:236-251`
+**File**: `kovaak_tracker/coach/providers.py:236-251`
 
-**问题**: `_call_with_retry` 只排除 4xx（`status_code` 在 400-499），其他所有异常都重试。但：
+**Issue**: `_call_with_retry` only excludes 4xx (`status_code` in 400-499); all other exceptions are retried. However:
 
-- 认证错误（`openai.AuthenticationError` / `anthropic.AuthenticationError`）是 **5xx** 或 SDK 自定义异常
-- SDK 序列化错误（`ValidationError`）也是不可恢复
+- Authentication errors (`openai.AuthenticationError` / `anthropic.AuthenticationError`) are **5xx** or SDK custom exceptions
+- SDK serialization errors (`ValidationError`) are also unrecoverable
 
-这些错误重试 3 次 + ~4.5s 无意义，浪费用户时间。
+Retrying these errors 3 times + ~4.5s is pointless and wastes the user's time.
 
-**证据**: 
+**Evidence**:
 ```python
 except Exception as exc:
     status = getattr(exc, "status_code", None)
@@ -101,15 +101,15 @@ except Exception as exc:
         raise
 ```
 
-`AuthenticationError` 的 `status_code` 通常是 401（已被排除）或 None（SDK 特定），后者会进入重试。
+`AuthenticationError`'s `status_code` is usually 401 (already excluded) or None (SDK-specific); the latter enters retry.
 
-**建议**: 扩展排除列表：
+**Recommendation**: Extend the exclusion list:
 ```python
-# 不可恢复异常类型
+# Unrecoverable exception types
 UNRECOVERABLE_TYPES = (
     openai.AuthenticationError,
     anthropic.AuthenticationError,
-    # ... 其他认证/权限类异常
+    # ... other authentication/permission exceptions
 )
 if isinstance(exc, UNRECOVERABLE_TYPES) or is_4xx:
     raise
@@ -119,151 +119,151 @@ if isinstance(exc, UNRECOVERABLE_TYPES) or is_4xx:
 
 ### 🔵 Low (4)
 
-#### L1. `_serialize_diagnosis` 缺 `default=str` — 序列化脆弱性
+#### L1. `_serialize_diagnosis` missing `default=str` — serialization fragility
 
-**文件**: `kovaak_tracker/coach/agent.py:295`
+**File**: `kovaak_tracker/coach/agent.py:295`
 
-**问题**: `_serialize_diagnosis` 用 `json.dumps(payload, ensure_ascii=False)`（无 default），而 `_serialize_progress`（:303）和 `_serialize_plan`（:320）都有 `default=str`。如果 `meta` 含非 JSON 原生类型（numpy float / datetime），diagnosis 序列化会抛异常被 agent loop 的 `except Exception` 吞掉 → narration=None。
+**Issue**: `_serialize_diagnosis` uses `json.dumps(payload, ensure_ascii=False)` (no default), while `_serialize_progress` (:303) and `_serialize_plan` (:320) both have `default=str`. If `meta` contains non-JSON-native types (numpy float / datetime), diagnosis serialization throws an exception that is swallowed by the agent loop's `except Exception` → narration=None.
 
-**证据**: 
-- `diagnosis.meta` 来源是 `report.py`，可能含 `float("nan")` / numpy 类型
-- progress/plan 路径有 `default=str` 保护
+**Evidence**:
+- `diagnosis.meta` comes from `report.py` and may contain `float("nan")` / numpy types
+- The progress/plan paths have `default=str` protection
 
-**建议**: 统一加 `default=str`：
+**Recommendation**: Add `default=str` uniformly:
 ```python
 return json.dumps(payload, ensure_ascii=False, default=str)
 ```
 
 ---
 
-#### L2. `chat_with_coach` 用户消息无输入验证 — prompt injection 风险
+#### L2. `chat_with_coach` has no input validation on user messages — prompt injection risk
 
-**文件**: `kovaak_tracker/coach/agent.py:395-413`
+**File**: `kovaak_tracker/coach/agent.py:395-413`
 
-**问题**: `chat_with_coach` 把用户消息直接拼进 `seed_messages`（:402-405），**无任何 sanitization**。恶意用户可注入：
+**Issue**: `chat_with_coach` concatenates user messages directly into `seed_messages` (:402-405), **with no sanitization at all**. A malicious user could inject:
 
-- 系统提示覆盖（某些后端支持 `system` role 在 messages 里）
-- 特殊 token / control sequences（JSON 注入）
+- System prompt overrides (some backends support a `system` role inside messages)
+- Special tokens / control sequences (JSON injection)
 
-**证据**:
+**Evidence**:
 ```python
 seed = [
     {"role": m.role, "content": m.content}
     for m in messages
-    if m.content  # 只过滤空消息，不验证内容
+    if m.content  # only filters empty messages, does not validate content
 ]
 ```
 
-**风险**: 当前通过 webapp 调用（前端可控），但若暴露 CLI/API 入口，攻击者可注入。
+**Risk**: Currently called via the webapp (frontend-controlled), but if a CLI/API entry is exposed, an attacker could inject.
 
-**建议**: 
-- 短期：文档化警告（`ChatMessage.content` 应为普通文本）
-- 中期：长度限制 + 特殊字符过滤
+**Recommendation**:
+- Short term: document a warning (`ChatMessage.content` should be plain text)
+- Mid term: length limit + special character filtering
 
 ---
 
-#### L3. tool dispatch 异常处理暴露内部 schema
+#### L3. Tool dispatch exception handling exposes internal schema
 
-**文件**: `kovaak_tracker/coach/agent_tools.py:368-377`
+**File**: `kovaak_tracker/coach/agent_tools.py:368-377`
 
-**问题**: `ToolBundle.dispatch` 的 `TypeError` exception handler 返回：
+**Issue**: The `TypeError` exception handler of `ToolBundle.dispatch` returns:
 ```python
 {"error": "bad arguments", "detail": str(e),
  "schema": schema["function"]["parameters"]}
 ```
 
-`detail: str(e)` 可能暴露内部实现细节（如 `missing required field 'signal'`），`schema` 返回完整参数结构——虽不泄露密钥，但对调试过度友好。
+`detail: str(e)` may expose internal implementation details (e.g. `missing required field 'signal'`), and `schema` returns the full parameter structure — it doesn't leak keys, but is overly debug-friendly.
 
-**建议**: 生产模式降级：只返回 `"error": "bad arguments"` + `valid_tools`，不附 detail/schema。
-
----
-
-#### L4. `providers.json` deepseek base_url 与代码默认值不一致
-
-**文件**: `kovaak_tracker/coach/providers.json:12` vs `providers.py:358`
-
-**问题**: 
-- `providers.json`: `"base_url": "https://api.deepseek.com"`（无 `/v1`）
-- `DeepSeekBackend.__init__` 默认 + `load_backend` fallback: `"https://api.deepseek.com/v1"`（有 `/v1`）
-
-DeepSeek 两个路径都支持（已验证），功能不受影响，但配置和代码默认值不一致容易混淆。
-
-**建议**: 统一（推荐 providers.json 加 `/v1`，与 openai entry 对齐）。
+**Recommendation**: Degrade in production mode: return only `"error": "bad arguments"` + `valid_tools`, without detail/schema.
 
 ---
 
-## 决策项复查
+#### L4. `providers.json` deepseek base_url inconsistent with code default
 
-| 决策项 | 昨天结论 | 今天验证 | 备注 |
+**File**: `kovaak_tracker/coach/providers.json:12` vs `providers.py:358`
+
+**Issue**:
+- `providers.json`: `"base_url": "https://api.deepseek.com"` (no `/v1`)
+- `DeepSeekBackend.__init__` default + `load_backend` fallback: `"https://api.deepseek.com/v1"` (with `/v1`)
+
+DeepSeek supports both paths (verified), so functionality is unaffected, but the inconsistency between config and code default is confusing.
+
+**Recommendation**: Unify (recommend adding `/v1` to providers.json, aligning with the openai entry).
+
+---
+
+## Decision item re-check
+
+| Decision item | Yesterday's conclusion | Today's verification | Notes |
 |--------|---------|---------|------|
-| agent loop tool_calls 单条件 | ✅ 正确 | ✅ 无变化 | `agent.py:196` 仅检查 `resp.tool_calls`，不依赖 `stop_reason`——DeepSeek 长上下文路径正确 |
-| max_turns preamble 丢弃 | ✅ 正确 | ✅ 无变化 | max_turns 路径（:247-252）返回 None；测试 `test_max_turns_exhaustion_with_partial_text` 覆盖 |
-| 三后端 messages_create 路径 | ✅ 正确 | ✅ 无变化 | Anthropic/DeepSeek/OpenAICompat 三者齐备 |
+| agent loop tool_calls single condition | ✅ Correct | ✅ No change | `agent.py:196` only checks `resp.tool_calls`, not relying on `stop_reason` — DeepSeek long-context path is correct |
+| max_turns preamble discarded | ✅ Correct | ✅ No change | max_turns path (:247-252) returns None; covered by test `test_max_turns_exhaustion_with_partial_text` |
+| Three-backend messages_create path | ✅ Correct | ✅ No change | Anthropic/DeepSeek/OpenAICompat all in place |
 
 ---
 
-## 跨域 pattern 提示
+## Cross-domain pattern notes
 
-1. **序列化一致性**: `_serialize_*` 函数在 agent.py 中有 3 个（diagnosis/progress/plan），但只有 progress/plan 有 `default=str`——应统一。
-2. **异常分类 granularity**: `_call_with_retry` 按 `status_code` 粗分 4xx vs 其他，但 SDK 自定义异常（认证/序列化）未细分——应扩展为白名单机制（只重试网络/超时/5xx）。
-3. **token 计费盲区**: agent loop 只限输出（`max_tokens`），不限输入累积计费——与 webapp budget 机制（只计输出）同构，但桌面 hybrid 阶段（本地 agent + 云 LLM）用户自付成本，需更透明的预算提醒。
+1. **Serialization consistency**: There are 3 `_serialize_*` functions in agent.py (diagnosis/progress/plan), but only progress/plan have `default=str` — should be unified.
+2. **Exception classification granularity**: `_call_with_retry` coarsely splits by `status_code` into 4xx vs. other, but SDK custom exceptions (authentication/serialization) are not distinguished — should be extended to an allowlist mechanism (retry only network/timeout/5xx).
+3. **Token billing blind spot**: The agent loop only limits output (`max_tokens`), not cumulative input billing — isomorphic to the webapp budget mechanism (counts output only), but in the desktop hybrid phase (local agent + cloud LLM) users pay their own costs and need more transparent budget reminders.
 
 ---
 
-## vs 昨天（H 数变化、是否回归）
+## vs yesterday (H count change, any regression)
 
-| 维度 | 昨天（07-08） | 今天（07-09） | 变化 |
+| Dimension | Yesterday (07-08) | Today (07-09) | Change |
 |------|--------------|--------------|------|
 | Critical | 0 | 0 | — |
-| High | 1 | 0 | **-1**（H1 已修） |
-| Medium | 4 | 3 | **-1**（M1 残留计为 1 项；M2/M3 为新发现） |
-| Low | 6 | 4 | **-2**（L1/L2/L3/L4 为新发现；部分昨日 Low 可能已处理或降级） |
+| High | 1 | 0 | **-1** (H1 fixed) |
+| Medium | 4 | 3 | **-1** (M1 residual counted as 1 item; M2/M3 are new findings) |
+| Low | 6 | 4 | **-2** (L1/L2/L3/L4 are new findings; some of yesterday's Lows may have been addressed or downgraded) |
 
-**无回归**: 昨天修复的 7 项全部验证通过；昨天报告的 H1 确认已修复。
+**No regression**: All 7 of yesterday's fixes verified; yesterday's reported H1 confirmed fixed.
 
-**遗留风险**: 
-- M1（终端分支 last_text 泄漏）残留，应与 H1 同优先级修复（~5 行改动）
-- M2（累积 token 上限）是成本控制盲区，桌面 hybrid 阶段用户自付成本，更敏感
+**Remaining risks**:
+- M1 (terminal branch last_text leak) remains, and should be fixed at the same priority as H1 (~5-line change)
+- M2 (cumulative token cap) is a cost-control blind spot; more sensitive in the desktop hybrid phase where users pay their own costs
 
 ---
 
-## Top 3 最该修
+## Top 3 to fix
 
-| 优先级 | finding | 工作量 | 理由 |
+| Priority | finding | Effort | Rationale |
 |--------|---------|--------|------|
-| 1 | **M1**: agent loop 终端分支 last_text 泄漏 | ~5 行 | 昨天遗留，与 max_turns 路径处理不一致；罕见但用户可见 |
-| 2 | **M2**: 累积输入 token 上限保护 | ~20 行 | 防失控烧钱（单次可能 ¥10+）；桌面 hybrid 阶段成本敏感 |
-| 3 | **M3**: 异常重试范围过宽 | ~10 行 | 认证失败重试浪费 ~4.5s；用户体验差 |
+| 1 | **M1**: agent loop terminal branch last_text leak | ~5 lines | Left over from yesterday, inconsistent with the max_turns path; rare but user-visible |
+| 2 | **M2**: cumulative input token cap protection | ~20 lines | Prevents runaway spending (possibly ¥10+ per run); cost-sensitive in the desktop hybrid phase |
+| 3 | **M3**: exception retry scope too broad | ~10 lines | Retrying auth failures wastes ~4.5s; poor user experience |
 
 ---
 
-## 测试覆盖验证
+## Test coverage verification
 
-运行 `tests/coach/test_agent.py` + `test_agent_chat.py`：**19 passed**（0.14s）。
+Ran `tests/coach/test_agent.py` + `test_agent_chat.py`: **19 passed** (0.14s).
 
-覆盖情况：
-- ✅ tool call → result → end_turn 完整流程
-- ✅ max_turns 耗尽返回 None
-- ✅ max_tokens 截断返回 None
-- ✅ 未知 tool/signal/topic 返回 valid_* 提示
-- ✅ backend 异常返回 None
-- ✅ chat 多轮 history 传递
-- ✅ 空消息跳过
+Coverage:
+- ✅ Full tool call → result → end_turn flow
+- ✅ max_turns exhaustion returns None
+- ✅ max_tokens truncation returns None
+- ✅ Unknown tool/signal/topic returns valid_* hints
+- ✅ Backend exception returns None
+- ✅ Chat multi-turn history passing
+- ✅ Empty messages skipped
 
-**未覆盖**：
-- ❌ 终端分支 last_text 泄漏（需新增 test）
-- ❌ 超长 payload 累积 token（需 mock backend.usage.input_tokens）
-- ❌ 认证异常重试（需 mock 抛 AuthenticationError）
+**Not covered**:
+- ❌ Terminal branch last_text leak (new test needed)
+- ❌ Cumulative tokens with extremely long payloads (need to mock backend.usage.input_tokens)
+- ❌ Authentication exception retry (need to mock raising AuthenticationError)
 
 ---
 
-## 执行摘要
+## Executive summary
 
-**健康度**: B+（扎实，昨修 H1 无残留，本次 3M+4L）
+**Health**: B+ (solid, yesterday's H1 fix has no residual, 3M+4L this time)
 
-**一句话**: agent loop/tool-use 运行时核心逻辑正确，测试覆盖充分（19/19 passed），但遗留 1 个 Medium（终端分支 last_text 泄漏）+ 发现 2 个新 Medium（累积 token 上限 + 异常重试过宽）+ 4 个 Low（序列化/prompt injection/schema 暴露/配置不一致）。
+**In one sentence**: The agent loop/tool-use runtime core logic is correct and test coverage is sufficient (19/19 passed), but 1 Medium remains (terminal branch last_text leak) + 2 new Medium found (cumulative token cap + overly broad exception retry) + 4 Low (serialization/prompt injection/schema exposure/config inconsistency).
 
-**建议动作**:
-1. 修 M1（终端分支 last_text），与 max_turns 路径对齐
-2. 补 M2 的测试用例（超长 payload），文档化警告
-3. 扩展 M3 的异常白名单（认证/序列化不重试）
+**Recommended actions**:
+1. Fix M1 (terminal branch last_text), aligning with the max_turns path
+2. Add M2 test cases (extremely long payload) and document a warning
+3. Extend the M3 exception allowlist (no retry for authentication/serialization)

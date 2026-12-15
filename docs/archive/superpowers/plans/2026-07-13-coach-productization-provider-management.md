@@ -1,44 +1,44 @@
 # Coach Productization and Provider Management — Implementation Plan
 
-> 状态：active（点点已在 2026-07-13 当前会话明确授权按本计划建议顺序推进，并确认 Task 1 可按审计建议扩展到真实 tracking 与 Python fallback 生产分支；执行时仍须一次只做一个 Task，并遵守 Allowed files、Tests first 与 Stop rule）。
-> 依赖 spec：[`../specs/2026-07-13-coach-product-commands-explanations-provider-design.md`](../specs/2026-07-13-coach-product-commands-explanations-provider-design.md)
-> 相关 spec：[`../specs/2026-07-13-analysis-evidence-coach-context-design.md`](../specs/2026-07-13-analysis-evidence-coach-context-design.md)、[`../specs/2026-07-13-frontend-product-reconstruction-design.md`](../specs/2026-07-13-frontend-product-reconstruction-design.md)
+> Status: active (Diandian explicitly authorized in the current 2026-07-13 session to proceed in the order recommended by this plan, and confirmed that Task 1 may be extended per the audit recommendation to the real tracking and Python fallback production branches; execution must still do only one Task at a time and comply with Allowed files, Tests first and Stop rule).
+> Depends on spec: [`../specs/2026-07-13-coach-product-commands-explanations-provider-design.md`](../specs/2026-07-13-coach-product-commands-explanations-provider-design.md)
+> Related specs: [`../specs/2026-07-13-analysis-evidence-coach-context-design.md`](../specs/2026-07-13-analysis-evidence-coach-context-design.md), [`../specs/2026-07-13-frontend-product-reconstruction-design.md`](../specs/2026-07-13-frontend-product-reconstruction-design.md)
 
-## 目标
+## Goal
 
-把当前“单一 analysis summary tool + 环境变量 provider”推进为：
+Advance the current "single analysis summary tool + environment-variable provider" into:
 
 ```text
-确定性 input-native 指标 / History
-  → 可追溯解释与训练处方
+Deterministic input-native metrics / History
+  → Traceable explanations and training prescriptions
   → Pi knowledge + product command tools
-  → 用户可配置 Provider/model/auth
-  → 首次 Provider onboarding
-  → 正式 Coach sidebar / Settings
+  → User-configurable Provider/model/auth
+  → First-run Provider onboarding
+  → Formal Coach sidebar / Settings
 ```
 
-MP4 在 input-native 路径中主要承担直观回放、问题定位和视觉 evidence；现有 video-fallback 保留兼容回归，不作为本计划新增算法重点。
+In the input-native path, MP4 mainly serves intuitive replay, problem localization and visual evidence; the existing video-fallback is retained for compatibility regression and is not a focus for new algorithms in this plan.
 
-## 冻结决策
+## Frozen decisions
 
-1. Coach 产品命令与 UI 共用领域 handler，capability 与当前本地 profile 对齐，不是只读工具集合。
-2. 用户本轮明确要求的普通可恢复动作可以直接执行；高后果、credential、外部状态和 Coach 自主推断的副作用动作需要确认。
-3. Coach 不自行把指标解释成身体原因；claim level、evidence refs、limitations 和 source level 必须可审计。
-4. 未校准指标可以用于值、分布和个体历史变化，不得硬写通用健康阈值。
-5. 产品不提供账号、登录、session/JWT、entitlement 或鉴权服务器；首次启动以 Provider onboarding 为主路径，但可明确跳过进入本地分析。Provider 未配置或失败只影响 Coach，不影响确定性 Analysis、History 和报告。
-6. pinned Pi built-in provider/model catalog 是完整产品 catalog，不另设 Aiming Cookie allow-list；所有 Pi 支持的 built-in 都要暴露并可用。
-7. 自定义 OpenAI-compatible profile 必须包含 provider name、base URL、API key 和 model ID；当前 owner/profile 的 selected provider/model 是本地 canonical state。
-8. API key 可以明文保存在 app-owned 本地 SQLite/config，secure store 不是 Gate；secret 仍不得进入 AnalysisResult、Coach context/message、普通日志、diagnostics 或 export。
-9. `LLM_PROVIDER/providers.json` 只保留 compatibility，不是事实源；不得把 obsolete `deepseek-chat` 静默迁移为其它 model。
-10. 只采纳 Pi provider/runtime capability，不把 Pi coding-agent 工具、filesystem/shell 权限自动带入产品。
+1. Coach product commands and the UI share domain handlers; capabilities align with the current local profile and are not merely a collection of read-only tools.
+2. Ordinary recoverable actions explicitly requested by the user in the current turn may be executed directly; high-consequence, credential, external-state and Coach-self-inferred side-effect actions require confirmation.
+3. Coach does not on its own interpret metrics as bodily causes; claim level, evidence refs, limitations and source level must be auditable.
+4. Uncalibrated metrics may be used for values, distributions and individual historical changes; generic health thresholds must never be hard-coded.
+5. The product provides no accounts, login, session/JWT, entitlement or auth server; first launch uses Provider onboarding as the main path but it can be explicitly skipped to go into local analysis. An unconfigured or failing Provider affects only Coach, not deterministic Analysis, History or reports.
+6. The pinned Pi built-in provider/model catalog is the complete product catalog; no separate Aiming Cookie allow-list is set up; every Pi-supported built-in must be exposed and usable.
+7. A custom OpenAI-compatible profile must include provider name, base URL, API key and model ID; the selected provider/model of the current owner/profile is the local canonical state.
+8. API keys may be stored in plaintext in app-owned local SQLite/config; a secure store is not a Gate; secrets still must never enter AnalysisResult, Coach context/message, ordinary logs, diagnostics or export.
+9. `LLM_PROVIDER/providers.json` is kept only for compatibility and is not the source of truth; the obsolete `deepseek-chat` must never be silently migrated to another model.
+10. Adopt only Pi provider/runtime capabilities; do not automatically bring Pi coding-agent tools or filesystem/shell permissions into the product.
 
 ## Task 1 — Explanation / claim / prescription contract
 
-> 实施状态：completed（2026-07-13）。Flicking 与 Tracking 真实 producer、canonical Coach projection、Pi 可消费 context 以及 Python fallback sink 均已覆盖；未校准规则 fail-closed 为 `experimental/info`，并通过 raw/path/secret sentinel 回归。
+> Implementation status: completed (2026-07-13). Real Flicking and Tracking producers, canonical Coach projection, Pi-consumable context and the Python fallback sink are all covered; uncalibrated rules fail closed to `experimental/info`, and pass raw/path/secret sentinel regression.
 
-### 目的
+### Purpose
 
-让 deterministic diagnosis 输出完整的“观察、解释、证据、claim level、训练、预期变化和复测”结构，并修正旧规则中过强的张力/身体/健康阈值措辞。
+Make deterministic diagnosis output a complete "observation, explanation, evidence, claim level, training, expected change and retest" structure, and correct the overly strong tension/body/health-threshold wording in old rules.
 
 ### Allowed files
 
@@ -58,27 +58,27 @@ MP4 在 input-native 路径中主要承担直观回放、问题定位和视觉 e
 
 ### Tests first
 
-- issue explanation 包含 metric/event refs、plain-language meaning、claim level、limitations；
-- prescription 包含 cue、purpose、target metric、expected direction 和 verification；
-- `community_consensus` / `experimental` 不能序列化为 `measured`；
-- SPARC/reverse 等运动学现象不得直接输出“已测得张力问题”；
-- 未校准阈值不产生正式“健康/异常”或 severity；
-- canonical Coach projection 保留安全解释字段，不泄漏 raw/path/secret。
+- issue explanation includes metric/event refs, plain-language meaning, claim level, limitations;
+- prescription includes cue, purpose, target metric, expected direction and verification;
+- `community_consensus` / `experimental` must not be serialized as `measured`;
+- kinematic phenomena such as SPARC/reverse must never directly output "tension problem measured";
+- uncalibrated thresholds do not produce formal "healthy/abnormal" or severity;
+- canonical Coach projection keeps safe explanation fields and does not leak raw/path/secret.
 
 ### Stop rule
 
-- 需要发明新的健康阈值、诊断因果或训练剂量；
-- 需要修改本轮用户已有未提交研究文档；
-- 需要把 experimental 结果升级为 deterministic；
-- 需要改变 Analysis/Run ownership。
+- New health thresholds, diagnostic causality or training doses would need to be invented;
+- The user's existing uncommitted research documents from this round would need to be modified;
+- experimental results would need to be upgraded to deterministic;
+- Analysis/Run ownership would need to change.
 
 ## Task 2 — Input-native flick segmentation and core metrics
 
-> 实施状态：completed（2026-07-13）。分段以 Raw Input 左键 rising edge 为可审计锚点；真实毫秒 timing、raw-count geometry、修正/反向离散事实、SPARC 重采样、分布与 descriptive outlier refs 已进入 AnalysisResult v2 和 deterministic diagnosis。仍保留 Windows 实机、高 polling-rate 实物、SPARC 跨 polling 可比性、噪声地板和 target-relative facts 的发布限制。
+> Implementation status: completed (2026-07-13). Segmentation uses the Raw Input left-button rising edge as an auditable anchor; real millisecond timing, raw-count geometry, discrete correction/reversal facts, SPARC resampling, distributions and descriptive outlier refs have entered AnalysisResult v2 and deterministic diagnosis. Release limitations remain for Windows real-machine, real high polling-rate hardware, SPARC cross-polling comparability, noise floor and target-relative facts.
 
-### 目的
+### Purpose
 
-按 evidence-first 顺序实现 Flick event 和用户已确认的核心运动学指标，使解释层有真实数据可用。
+Implement Flick events and the user-confirmed core kinematic metrics in evidence-first order, so the explanation layer has real data to use.
 
 ### Allowed files
 
@@ -92,29 +92,29 @@ MP4 在 input-native 路径中主要承担直观回放、问题定位和视觉 e
 
 ### Tests first
 
-- flick start/peak/end、movement/accel/decel/settle timing；
-- peak speed、time-to-peak、decel fraction；
-- corrective/reverse/submovement counts and overlap；
-- SPARC/smoothness；
-- path length/efficiency/straightness；
-- per-flick distribution、outlier refs、coverage/quality/limitations；
-- high polling-rate、same-ms、nonuniform sampling correctness；
-- 无 target/video facts 时不生成 target-relative error 或 overshoot。
+- flick start/peak/end, movement/accel/decel/settle timing;
+- peak speed, time-to-peak, decel fraction;
+- corrective/reverse/submovement counts and overlap;
+- SPARC/smoothness;
+- path length/efficiency/straightness;
+- per-flick distribution, outlier refs, coverage/quality/limitations;
+- high polling-rate, same-ms, nonuniform sampling correctness;
+- Without target/video facts, no target-relative error or overshoot is generated.
 
 ### Stop rule
 
-- 需要采用未验证的分段阈值或绝对健康区间；
-- fixture 无法区分算法正确性与经验调参；
-- 需要 Windows 实机才能决定但没有可复现 capture fixture；
-- 需要让 MP4 成为 input-native 成功前置。
+- Unvalidated segmentation thresholds or absolute health ranges would need to be adopted;
+- Fixtures cannot distinguish algorithm correctness from empirical tuning;
+- A decision would require a Windows real machine but there is no reproducible capture fixture;
+- MP4 would need to become a prerequisite for input-native success.
 
 ## Task 3 — Full Pi catalog, local provider profiles, and selected turn routing
 
-> 实施状态：completed（2026-07-13）。完整 pinned Pi catalog、owner-scoped local profile、custom OpenAI-compatible profile、本地明文 API key persistence、selected `coach_runtime_turn.v1`、sidecar catalog/status/test、Provider failure isolation 与 SQLite v9 migration 已接通；Python `423 passed, 3 skipped`，Pi runtime `24 passed`，TypeScript 检查与 `git diff --check` 通过。OAuth/device-code 与正式 Provider UI 留给后续 Task。2026-07-15 correctness correction：Coach 与 video-fallback narration 不再经过固定 DeepSeek backend/CNY budget；只使用 owner selected profile，未建立 provider-specific usage/currency contract 时 legacy cost 保持 0。
+> Implementation status: completed (2026-07-13). The complete pinned Pi catalog, owner-scoped local profile, custom OpenAI-compatible profile, local plaintext API key persistence, selected `coach_runtime_turn.v1`, sidecar catalog/status/test, Provider failure isolation and SQLite v9 migration are wired up; Python `423 passed, 3 skipped`, Pi runtime `24 passed`, TypeScript checks and `git diff --check` pass. OAuth/device-code and the formal Provider UI are left for subsequent Tasks. 2026-07-15 correctness correction: Coach and video-fallback narration no longer go through the fixed DeepSeek backend/CNY budget; they use only the owner's selected profile, and legacy cost stays 0 until a provider-specific usage/currency contract is established.
 
-### 目的
+### Purpose
 
-把 pinned Pi provider/model catalog 直接作为动态产品 catalog，移除 Aiming Cookie allow-list；实现 custom OpenAI-compatible profile（provider name、base URL、API key、model ID）、本地明文 credential persistence 与 owner/profile selected provider/model。将选择状态贯通 Python service/engine、turn payload、Pi sidecar 和 readiness，并把 `LLM_PROVIDER/providers.json` 降为显式、幂等且不做 silent model substitution 的 compatibility migration。
+Use the pinned Pi provider/model catalog directly as the dynamic product catalog and remove the Aiming Cookie allow-list; implement the custom OpenAI-compatible profile (provider name, base URL, API key, model ID), local plaintext credential persistence and owner/profile selected provider/model. Thread the selection state through the Python service/engine, turn payload, Pi sidecar and readiness, and demote `LLM_PROVIDER/providers.json` to an explicit, idempotent compatibility migration with no silent model substitution.
 
 ### Allowed files
 
@@ -146,42 +146,42 @@ MP4 在 input-native 路径中主要承担直观回放、问题定位和视觉 e
 
 ### Tests first
 
-- built-in provider/model catalog matches the repository-pinned Pi catalog without an Aiming Cookie allow-list; every Pi built-in is listable/selectable and routed through its Pi provider path；
-- custom OpenAI-compatible profile requires provider name、base URL、API key、model ID and validates URL/model identity without returning the API key；
-- profile、credential configured state and selected provider/model persist per owner/local profile across restart; plaintext local SQLite/config persistence is accepted, while API/ordinary logs/diagnostics/export/context/message sentinel scans remain clean；
-- provider command set/replace/delete/select/test enforces owner/profile and never returns secret；
-- Coach service/engine builds each turn from the selected provider/model; sidecar and subprocess receive the same versioned turn contract and no fixed DeepSeek default；
-- sidecar `/healthz` and backend Coach status distinguish process liveness from provider/model/credential readiness; Coach not-ready does not fail app `/readyz` or deterministic product readiness；
-- `LLM_PROVIDER/providers.json` compatibility migration is explicit and idempotent; unknown or obsolete `deepseek-chat` remains unavailable/needs-selection rather than being silently remapped；
-- provider/model/credential/sidecar failure does not block Analysis、History、deterministic report/prescription；
-- Pi coding-agent、shell、filesystem tools are absent from the product tool registry。
+- built-in provider/model catalog matches the repository-pinned Pi catalog without an Aiming Cookie allow-list; every Pi built-in is listable/selectable and routed through its Pi provider path;
+- custom OpenAI-compatible profile requires provider name, base URL, API key, model ID and validates URL/model identity without returning the API key;
+- profile, credential configured state and selected provider/model persist per owner/local profile across restart; plaintext local SQLite/config persistence is accepted, while API/ordinary logs/diagnostics/export/context/message sentinel scans remain clean;
+- provider command set/replace/delete/select/test enforces owner/profile and never returns secret;
+- Coach service/engine builds each turn from the selected provider/model; sidecar and subprocess receive the same versioned turn contract and no fixed DeepSeek default;
+- sidecar `/healthz` and backend Coach status distinguish process liveness from provider/model/credential readiness; Coach not-ready does not fail app `/readyz` or deterministic product readiness;
+- `LLM_PROVIDER/providers.json` compatibility migration is explicit and idempotent; unknown or obsolete `deepseek-chat` remains unavailable/needs-selection rather than being silently remapped;
+- provider/model/credential/sidecar failure does not block Analysis, History, deterministic report/prescription;
+- Pi coding-agent, shell, filesystem tools are absent from the product tool registry.
 
 ### Stop rule
 
-- 需要重新引入 Aiming Cookie provider/model allow-list、云端 catalog、产品账号、用户 session/JWT、entitlement、云端计费或鉴权服务器；
-- 需要把 obsolete/unknown provider or model 静默替换为其它选择；
-- 无法维持 owner/profile isolation、turn/sidecar contract 一致性或 secret redaction；
-- 需要自动暴露 Pi coding-agent、shell、filesystem 权限；
-- 需要在本 Task 实现 provider-specific OAuth/device-code 流程，而不是留给 Task 4。
+- An Aiming Cookie provider/model allow-list, cloud catalog, product accounts, user session/JWT, entitlement, cloud billing or auth server would need to be reintroduced;
+- An obsolete/unknown provider or model would need to be silently replaced with another selection;
+- owner/profile isolation, turn/sidecar contract consistency or secret redaction cannot be maintained;
+- Pi coding-agent, shell, filesystem permissions would need to be automatically exposed;
+- The provider-specific OAuth/device-code flow would need to be implemented in this Task instead of being left for Task 4.
 
 ## Task 4 — Pi auth/OAuth/device-code and optional credential UX
 
-> 实施状态：completed（2026-07-14）。认证能力直接从 pinned Pi `Provider.auth` 动态投影；API-key/ambient、OAuth/device-code callbacks、refresh、cancel/timeout、owner/profile credential persistence、local-only revoke、readiness isolation 与 secret redaction 已接通。完成 credential 持久化到 SQLite v10；进行中的 auth operation 按冻结设计仅在内存中，重启后明确 interrupted。2026-07-15 correctness correction：pinned Pi `ModelsError("auth"|"oauth")` 在 profile status 中稳定映射为 `needs_reauth`，保留无 secret 的 profile/model 投影，不再误报 `unconfigured`；custom OpenAI-compatible `base_url` 在 canonical store 拒绝 URL userinfo，避免嵌入式凭据进入公开 profile/API；refresh 失败只可按 operation 捕获的 credential revision 标记 `needs_reauth`，旧 operation 不得污染后写入的新 credential。正式 onboarding/Settings UI 仍由 frontend reconstruction Task 3/6 接入。
+> Implementation status: completed (2026-07-14). Auth capabilities are dynamically projected directly from the pinned Pi `Provider.auth`; API-key/ambient, OAuth/device-code callbacks, refresh, cancel/timeout, owner/profile credential persistence, local-only revoke, readiness isolation and secret redaction are wired up. Completed credentials persist to SQLite v10; in-progress auth operations are kept only in memory per the frozen design and are explicitly interrupted after restart. 2026-07-15 correctness correction: pinned Pi `ModelsError("auth"|"oauth")` is stably mapped to `needs_reauth` in profile status, keeping the secret-free profile/model projection, and is no longer misreported as `unconfigured`; the canonical store rejects URL userinfo in custom OpenAI-compatible `base_url`, preventing embedded credentials from entering the public profile/API; a refresh failure may only mark `needs_reauth` according to the credential revision captured by the operation, and an old operation must never pollute a newer credential written later. The formal onboarding/Settings UI is still to be wired in by frontend reconstruction Task 3/6.
 
-### 目的
+### Purpose
 
-在 Task 3 的完整 Pi catalog、local profile 和 credential persistence 之上，接通 Pi 支持的 API key/ambient auth、OAuth 与 device-code 流程，并提供可选的 credential 管理 UX。secure store 可作为后续 hardening，但不是本 Task Gate；任何认证方式都不得要求 Aiming Cookie 账号、中心 broker 或产品 session。
+On top of Task 3's complete Pi catalog, local profile and credential persistence, wire up Pi-supported API key/ambient auth, OAuth and device-code flows, and provide optional credential management UX. A secure store may serve as later hardening but is not a Gate for this Task; no auth method may require an Aiming Cookie account, central broker or product session.
 
-### 冻结实现边界
+### Frozen implementation boundaries
 
-- Pi `Provider.auth`、`AuthLoginCallbacks`、`CredentialStore` 与 OAuth refresh 是认证行为事实源；Aiming Cookie 不维护 provider/auth allow-list，也不按 provider ID 重写 OAuth/device-code 流程；
-- Python backend 继续拥有 owner/profile 与完成后的 credential canonical persistence；TypeScript sidecar 只运行 Pi auth operation，并使用 request/operation-scoped credential store，不直接写 SQLite；
-- 完成后的 API key/OAuth credential 按 owner/profile 明文保存在本地 SQLite；进行中的 login operation 仅保存在本地 sidecar/backend 内存，重启后明确变为 `interrupted` 并允许重试，不实现 OAuth PKCE/device-code 中间状态恢复；
-- `device_code` 是 Pi login 期间动态发出的 interaction event，不是 Aiming Cookie 静态 provider allow-list 或独立 credential 类型；
-- `revoke` 在本 Task 明确定义为删除 Aiming Cookie 本地 credential/logout，返回 `remote_revoked=false`；不声称已撤销 Provider 服务端 token；
-- custom OpenAI-compatible profile 继续要求 API key；`local` / `auth_modes=none` 不在本 Task 静默扩展，只有 pinned Pi runtime 实际支持的 built-in no-auth/ambient 状态才能动态呈现；
-- product timeout：interactive authorize 最长 15 分钟（Pi 返回更早 expiry 时采用更早值），refresh 与 connection test 最长 30 秒；terminal auth operation 在 sidecar 内保留 5 分钟供 backend 读取结果；
-- status 只做 profile/model/credential/ambient readiness 解析，不发送 LLM completion；只有显式 connection test 才允许产生 Provider 请求和费用。
+- Pi `Provider.auth`, `AuthLoginCallbacks`, `CredentialStore` and OAuth refresh are the source of truth for auth behavior; Aiming Cookie maintains no provider/auth allow-list and does not rewrite OAuth/device-code flows per provider ID;
+- The Python backend continues to own owner/profile and canonical persistence of completed credentials; the TypeScript sidecar only runs Pi auth operations, uses a request/operation-scoped credential store, and does not write SQLite directly;
+- Completed API key/OAuth credentials are stored in plaintext in local SQLite per owner/profile; in-progress login operations are kept only in local sidecar/backend memory, explicitly become `interrupted` after restart and allow retry; recovery of OAuth PKCE/device-code intermediate state is not implemented;
+- `device_code` is an interaction event dynamically emitted during Pi login, not an Aiming Cookie static provider allow-list or a separate credential type;
+- `revoke` is explicitly defined in this Task as deleting the Aiming Cookie local credential/logout, returning `remote_revoked=false`; it does not claim to have revoked the Provider's server-side token;
+- custom OpenAI-compatible profiles continue to require an API key; `local` / `auth_modes=none` is not silently extended in this Task; only built-in no-auth/ambient states actually supported by the pinned Pi runtime may be presented dynamically;
+- product timeout: interactive authorize at most 15 minutes (if Pi returns an earlier expiry, the earlier value is used), refresh and connection test at most 30 seconds; terminal auth operations are retained in the sidecar for 5 minutes for the backend to read results;
+- status only resolves profile/model/credential/ambient readiness and sends no LLM completion; only an explicit connection test may generate Provider requests and costs.
 
 ### Allowed files
 
@@ -208,30 +208,30 @@ MP4 在 input-native 路径中主要承担直观回放、问题定位和视觉 e
 
 ### Tests first
 
-- Pi API key/ambient auth resolution and provider-scoped isolation；
-- OAuth browser/device-code authorization success、cancel、15-minute timeout、state mismatch、refresh、needs re-auth、local-only revoke；
-- optional API key set/replace/delete/status UX never reads back secret and works with Task 3 local persistence；
-- completed credential state persists per owner/profile；in-flight operation restart is explicit `interrupted` rather than pretending to resume provider-specific state；concurrent authorize/refresh/revoke/delete is serialized；
-- auth/credential events、ordinary logs、diagnostics、Coach context/message and export contain no secret；
-- no flow creates or requires Aiming Cookie account、session/JWT、central credential broker or cloud LLM proxy；
-- auth unavailable/expired only changes Coach readiness and recovery action, not Analysis、History or deterministic report readiness；
-- Provider status performs no completion request；explicit connection test uses a 30-second maximum；Pi catalog/auth capability projection contains no product allow-list or provider-specific branch。
+- Pi API key/ambient auth resolution and provider-scoped isolation;
+- OAuth browser/device-code authorization success, cancel, 15-minute timeout, state mismatch, refresh, needs re-auth, local-only revoke;
+- optional API key set/replace/delete/status UX never reads back secret and works with Task 3 local persistence;
+- completed credential state persists per owner/profile; in-flight operation restart is explicit `interrupted` rather than pretending to resume provider-specific state; concurrent authorize/refresh/revoke/delete is serialized;
+- auth/credential events, ordinary logs, diagnostics, Coach context/message and export contain no secret;
+- no flow creates or requires Aiming Cookie account, session/JWT, central credential broker or cloud LLM proxy;
+- auth unavailable/expired only changes Coach readiness and recovery action, not Analysis, History or deterministic report readiness;
+- Provider status performs no completion request; explicit connection test uses a 30-second maximum; Pi catalog/auth capability projection contains no product allow-list or provider-specific branch.
 
 ### Stop rule
 
-- Provider auth requires an Aiming Cookie product account、central credential broker、user auth server、paid entitlement or cloud LLM proxy；
-- 实现要求把 OS secure store 变成 prerequisite，或禁止 Task 3 已确认的本地 SQLite/config credential persistence；
-- Pi pinned source does not support the claimed provider auth flow and no explicit local adapter contract exists；
-- credential UX cannot preserve owner/profile isolation、explicit consent、cancellation or secret redaction；
-- 认证失败会阻塞 deterministic product paths or global app readiness。
+- Provider auth requires an Aiming Cookie product account, central credential broker, user auth server, paid entitlement or cloud LLM proxy;
+- the implementation requires making the OS secure store a prerequisite, or forbids the local SQLite/config credential persistence already confirmed in Task 3;
+- Pi pinned source does not support the claimed provider auth flow and no explicit local adapter contract exists;
+- credential UX cannot preserve owner/profile isolation, explicit consent, cancellation or secret redaction;
+- authentication failure would block deterministic product paths or global app readiness.
 
 ## Task 5 — Pi knowledge tools and user-level product commands
 
-**状态：完成（2026-07-14）。** 已实现按 topic 渐进 knowledge 种子能力、Pi 三工具 registry、owner-scoped 共享产品命令、Training Plan SQLite lifecycle/version、typed navigation/evidence locator、turn-scoped loopback bridge、confirmation、append-only audit 与独立 idempotency replay；验证见 [`../../PROGRESS.md`](../../PROGRESS.md)。2026-07-15 correctness correction：所有 app-owned SQLite connection 现在显式开启 foreign-key enforcement，使 Provider profile/credential 与 Training Plan/版本/转换的 DDL 关系实际生效，并新增 orphan child 写入失败回归；v11/v12 multi-statement schema helper 改为逐 statement 在调用方 transaction 内执行，不再由 `executescript()` 隐式提交并破坏 rollback；Training Plan diagnostic/context 与版本 evidence refs 现在强制匹配冻结的 ref kind；command journal 的 SQLite 写入现在原子拒绝同 key 不同 digest，同 digest 的后到 reservation claimant 只 replay 已有记录，confirmed reservation 冲突会回滚 confirmation 消费；Pi product-command bridge 与 Python command boundary 现在都对整段字符串检测嵌入式绝对路径/URL，模型参数 dispatch 与 backend result 入模均 fail-closed。Versioned Knowledge Registry 与 product-command bridge 解耦已由独立 completed plan 完成并归档；Task 5 当前消费 canonical Registry，稳定合同见 active Registry spec，当前验证状态见 [`../../PROGRESS.md`](../../PROGRESS.md)。Task 6 未开始。
+**Status: complete (2026-07-14).** Implemented topic-progressive knowledge seed capability, the Pi three-tool registry, owner-scoped shared product commands, Training Plan SQLite lifecycle/version, typed navigation/evidence locator, turn-scoped loopback bridge, confirmation, append-only audit and independent idempotency replay; for verification see [`../../PROGRESS.md`](../../PROGRESS.md). 2026-07-15 correctness correction: all app-owned SQLite connections now explicitly enable foreign-key enforcement, so the DDL relationships of Provider profile/credential and Training Plan/version/transition actually take effect, and an orphan child write-failure regression was added; the v11/v12 multi-statement schema helper now executes statement by statement inside the caller's transaction, instead of `executescript()` implicitly committing and breaking rollback; Training Plan diagnostic/context and version evidence refs are now forced to match the frozen ref kind; the command journal's SQLite writes now atomically reject the same key with a different digest, a later-arriving reservation claimant with the same digest only replays the existing record, and a confirmed reservation conflict rolls back the confirmation consumption; the Pi product-command bridge and the Python command boundary now both detect embedded absolute paths/URLs across the entire string, and both model-argument dispatch and backend results entering the model are fail-closed. Decoupling of the Versioned Knowledge Registry from the product-command bridge has been completed and archived by an independent completed plan; Task 5 currently consumes the canonical Registry, the stable contract is in the active Registry spec, and the current verification status is in [`../../PROGRESS.md`](../../PROGRESS.md). Task 6 not started.
 
-### 目的
+### Purpose
 
-把现有 diagnosis/progress/planning knowledge capability 迁入当前 Pi Coach，并接入用户级产品命令。
+Migrate the existing diagnosis/progress/planning knowledge capability into the current Pi Coach, and wire in user-level product commands.
 
 ### Allowed files
 
@@ -251,71 +251,71 @@ MP4 在 input-native 路径中主要承担直观回放、问题定位和视觉 e
 - `webapp/backend/routes.py`, `schemas.py`, `db.py`, `history_trends.py`, `kovaak_run_store.py`, `queue.py` only for shared command handlers and stable read/write models
 - focused Coach/History/Analysis/plan tests
 
-### Frozen decisions（点点于 2026-07-14 确认）
+### Frozen decisions (confirmed by Diandian on 2026-07-14)
 
-- 本地采集器可扫描产品已知或用户配置的工作区外游戏数据目录；Coach 只操作采集器/UI 已登记的 Run、Analysis 和 artifact ref，不获得任意路径、shell 或 filesystem tool。
-- Training Plan lifecycle 固定为 `draft -> saved -> active <-> paused`；每 owner 最多一个 active plan；替换 active plan 必须确认；adjust 创建递增版本并保存理由、证据 refs 和 verification targets；review 只读；本 Task 不新增 completed/archive/delete/retention。
-- 用户明确要求的普通可恢复动作直接执行；Coach 自主推断写操作与 destructive/credential/external 动作返回 `needs_confirmation`。
-- 手动 retry 可覆盖 `retryable=false`，但必须保留受管输入；已有其它 queued/running Analysis 时返回 `unavailable`；write command 按 owner + command + idempotency key replay 或 conflict。
-- `ui_event` 是 allow-listed semantic target，不接受模型提供的 URL/path；Task 5 生成事件，Task 6 前端消费。
-- MP4 是可选视觉回放/evidence locator；input-native、Performance 和 Stats 是计算与诊断主事实源。
-- Training Plan 版本、状态转换、理由和引用使用 SQLite 稳定记录，不以临时文件或 Coach 文本作为事实源。
+- The local collector may scan out-of-workspace game data directories that are known to the product or configured by the user; Coach only operates on Run, Analysis and artifact refs already registered by the collector/UI, and gets no arbitrary path, shell or filesystem tool.
+- Training Plan lifecycle is fixed as `draft -> saved -> active <-> paused`; at most one active plan per owner; replacing the active plan must be confirmed; adjust creates an incremented version and saves the rationale, evidence refs and verification targets; review is read-only; this Task adds no completed/archive/delete/retention.
+- Ordinary recoverable actions explicitly requested by the user are executed directly; write operations autonomously inferred by Coach and destructive/credential/external actions return `needs_confirmation`.
+- Manual retry can override `retryable=false`, but must preserve managed inputs; when another queued/running Analysis already exists, return `unavailable`; write commands replay or conflict by owner + command + idempotency key.
+- `ui_event` is an allow-listed semantic target and does not accept model-provided URLs/paths; Task 5 generates events, Task 6 frontend consumes them.
+- MP4 is an optional visual replay/evidence locator; input-native, Performance and Stats are the primary sources of truth for computation and diagnosis.
+- Training Plan versions, state transitions, rationales and references use stable SQLite records; temporary files or Coach text are not used as the source of truth.
 
 ### Tests first
 
-- 按当前 issue/topic 渐进检索 knowledge，不全量预载；
-- source_ref/source_level/claim discipline 进入最终回答约束；
-- History/query/navigation 与 UI 共用 handler；
-- explicit user request 创建 Analysis 不重复确认；
-- destructive/credential/external/Coach-inferred write 返回 `needs_confirmation`；
-- save/activate/pause/adjust Training Plan 与 verification targets；
-- Training Plan diagnostic context 各 typed ref 字段拒绝错 kind，版本 evidence 只接受 Analysis/metric/knowledge refs；
-- command idempotency、owner、audit、unavailable/deleted refs；
-- 工具白名单不含 bash/read/write/edit/coding-agent。
+- Retrieve knowledge progressively by the current issue/topic, without fully preloading;
+- source_ref/source_level/claim discipline enters the final answer constraints;
+- History/query/navigation share handlers with the UI;
+- an explicit user request to create an Analysis is not confirmed again;
+- destructive/credential/external/Coach-inferred writes return `needs_confirmation`;
+- save/activate/pause/adjust Training Plan and verification targets;
+- each typed ref field of the Training Plan diagnostic context rejects the wrong kind, and version evidence only accepts Analysis/metric/knowledge refs;
+- command idempotency, owner, audit, unavailable/deleted refs;
+- the tool allow-list does not include bash/read/write/edit/coding-agent.
 
 ### Stop rule
 
-- 需要新增未冻结的删除/retention 或 Training Plan lifecycle；
-- 需要 Coach 直接写数据库或调用 shell；
-- 需要把 KB 社区内容当 deterministic ground truth；
-- 需要跳过 owner/confirmation/audit。
+- requires adding unfrozen delete/retention or Training Plan lifecycle;
+- requires Coach to write the database directly or call a shell;
+- requires treating KB community content as deterministic ground truth;
+- requires skipping owner/confirmation/audit.
 
 ## Task 6 — Provider Settings and Coach sidebar wiring
 
-**状态：后置。** 点点于 2026-07-14 明确裁决正式前端最后处理；先完成 Roadmap 中的版本化 Knowledge Registry、Coach/Analysis/data 后端真实 E2E 与 Desktop/runtime Gate。前置未闭合且未重新授权前，不执行本 Task。
+**Status: deferred.** Diandian explicitly ruled on 2026-07-14 that the formal frontend is handled last; first complete the versioned Knowledge Registry, Coach/Analysis/data backend real E2E and the Desktop/runtime Gate in the Roadmap. While prerequisites are not closed and not re-authorized, do not execute this Task.
 
-### 目的
+### Purpose
 
-在正式前端 Task 3 已建立最小 Provider onboarding 后，接入完整 Provider Settings、Coach 解释引用、产品命令状态和训练计划操作。
+After formal frontend Task 3 has established minimal Provider onboarding, wire in full Provider Settings, Coach explanation references, product command status and training plan operations.
 
 ### Allowed files
 
-使用 active frontend reconstruction plan Task 6 的 Allowed files；本 Task 不单独扩大前端范围。
+Use the Allowed files of Task 6 of the active frontend reconstruction plan; this Task does not separately expand the frontend scope.
 
 ### Tests first
 
-- Provider list/status/add/edit/test/select/API key replace-delete/OAuth/device-code/local provider；
-- secret 永不回显或进入前端持久化；
-- Provider 未配置、needs re-auth、connection failed 可恢复；无需认证的 Provider 不显示认证状态；Settings 与 onboarding 共用状态，第一次 Analysis 完成且 Provider ready 时 Coach 自动展开一次；
-- Coach explanation 展示可点击 evidence、claim level、training target 和 verification；
-- query/navigation/direct action/confirmation/result/error event；
-- provider 故障不影响本地 Analysis/History；
-- wide/medium/narrow、keyboard、focus、reduced motion 和 screenshot Gate。
+- Provider list/status/add/edit/test/select/API key replace-delete/OAuth/device-code/local provider;
+- secrets are never echoed back or persisted in the frontend;
+- Provider not configured, needs re-auth and connection failed are recoverable; Providers that need no authentication do not show auth status; Settings and onboarding share state, and when the first Analysis completes and the Provider is ready, Coach auto-expands once;
+- Coach explanation shows clickable evidence, claim level, training target and verification;
+- query/navigation/direct action/confirmation/result/error event;
+- provider failures do not affect local Analysis/History;
+- wide/medium/narrow, keyboard, focus, reduced motion and screenshot Gate.
 
 ### Stop rule
 
-- frontend reconstruction Task 2–5 前置未完成；
-- Task 3/4/5 capability API 尚未实现；
-- UI 需要伪造 provider/auth/command 成功；
-- 需要恢复旧 CoachClient、Settings 或 session-bound route。
+- frontend reconstruction Task 2–5 prerequisites not completed;
+- Task 3/4/5 capability APIs not yet implemented;
+- the UI would need to fake provider/auth/command success;
+- requires restoring the old CoachClient, Settings or session-bound route.
 
-## 全局验证 Gate
+## Global verification Gate
 
-- Python full suite；
-- Pi coach-runtime tests；
-- frontend type/test/build；
-- Rust fmt/check/clippy/test；
-- secret/path/raw trace sentinel audit；
-- active docs local-link check；
-- Browser + Desktop provider/Coach/Analysis real flow；
-- Windows Raw Input real-machine and high-rate fixture Gate before removing Preview。
+- Python full suite;
+- Pi coach-runtime tests;
+- frontend type/test/build;
+- Rust fmt/check/clippy/test;
+- secret/path/raw trace sentinel audit;
+- active docs local-link check;
+- Browser + Desktop provider/Coach/Analysis real flow;
+- Windows Raw Input real-machine and high-rate fixture Gate before removing Preview.

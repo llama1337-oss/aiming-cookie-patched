@@ -2,7 +2,7 @@
 
 > **For executor:** REQUIRED SUB-SKILL: use `executing-plans` task-by-task and preserve the existing dirty worktree.
 
-> **Status:** completed at the evidence boundary. Tasks 1/4 已实施并验证；Tasks 2/3 按 Stop rule 收口为 assessment-only，未改变 ACRI 或公开状态合同；AMD/Intel 物理验证属于 Roadmap 外部发布 Gate。
+> **Status:** completed at the evidence boundary. Tasks 1/4 have been implemented and verified; Tasks 2/3 were closed out as assessment-only under the Stop rule, without changing ACRI or the public status contract; AMD/Intel physical verification belongs to the Roadmap external release Gate.
 
 **Goal:** Make the Windows capture path resilient across supported Windows hardware and lifecycle edges without changing canonical ACRI v1 evidence semantics or allowing video failures to block Raw Input.
 

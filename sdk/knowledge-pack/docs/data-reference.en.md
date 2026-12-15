@@ -1,6 +1,6 @@
 # Aiming Cookie Data Reference (for knowledge pack authors)
 
-> 中文版：[data-reference.md](data-reference.md)
+> Chinese version: [data-reference.md](data-reference.md)
 > Version: 2026-09-20 · Audience: knowledge pack authors (coaches / content creators / top-ranked players)
 > Purpose: explains, for every kind of data your pack consumes, "where it comes from, how it is captured, what it reflects, and how the analysis pipeline uses it". Once you understand the data, you know whether each rule and each explanation you write can stand.
 > **Data boundary statement (red line)**: this document describes **local machine data only** — all capture, parsing, and analysis happens on the user's own computer. This document contains, and the product has, no network-egress / upload data path at all; the Coach's LLM requests carry only the projection-layer summaries described in section 8, never any raw data itself.

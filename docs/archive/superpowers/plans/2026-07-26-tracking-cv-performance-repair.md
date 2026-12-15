@@ -1,12 +1,12 @@
 # Tracking CV Performance Repair - Implementation Plan
 
-> **状态：Task 1 completed and field-verified；Task 2 未激活（2026-07-27）。** 不提交、不推送。Task 2 只能在量化视觉质量 Gate 通过后激活；当前没有足够 annotation 证据，不进入 production registry。
+> **Status: Task 1 completed and field-verified; Task 2 not activated (2026-07-27).** No commit, no push. Task 2 may only be activated after the quantitative visual quality Gate passes; there is currently insufficient annotation evidence, so it does not enter the production registry.
 
-**Goal:** 在不降低现有 Tracking 分析质量与合同语义的前提下，消除桌面实机 45 分钟级 CV 退化和 API/heartbeat 阻塞，并验证可进一步加速的新 producer 候选。
+**Goal:** Without degrading the existing Tracking analysis quality or contract semantics, eliminate the 45-minute-scale CV degradation and API/heartbeat blocking observed on the real desktop machine, and validate new producer candidates that could deliver further speedups.
 
-**Architecture:** Task 1 将现有、已审核的 `run_visual_preprocessing` 放入一次性、secret-free Python 子进程；父 worker 继续维护 SQLite lease/heartbeat、API 与 retry，子进程只消费冻结 job snapshot 并返回同一 `visual_signal` JSON。Task 2 保留现有 producer 为 reference，用半分辨率逐帧 tracker 加全分辨率小 ROI 中心校正建立新版本；没有 annotation quality 证据时不得进入 production registry。
+**Architecture:** Task 1 moves the existing, reviewed `run_visual_preprocessing` into a one-shot, secret-free Python subprocess; the parent worker continues to maintain the SQLite lease/heartbeat, API and retry, while the subprocess only consumes a frozen job snapshot and returns the same `visual_signal` JSON. Task 2 keeps the existing producer as the reference and builds a new version using a half-resolution per-frame tracker plus full-resolution small-ROI center correction; without annotation quality evidence it must not enter the production registry.
 
-**Tech Stack:** Python 3.11、asyncio subprocess、OpenCV、SQLite queue/lease、pytest、Windows Tauri field harness。
+**Tech Stack:** Python 3.11, asyncio subprocess, OpenCV, SQLite queue/lease, pytest, Windows Tauri field harness.
 
 ---
 

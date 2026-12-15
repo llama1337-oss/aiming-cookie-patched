@@ -1,12 +1,12 @@
 # Web Mock Review, Integration, And Desktop Gates v1 Implementation Plan
 
-> **Status: active.** 点点已确认实施顺序为 Web Mock 审核 -> Web 真实联调 -> Tauri 命令式验收。本计划当前只授权 Task 1；后续阶段必须在真实 DTO、产品操作和 Tauri runtime 边界确定后另行登记 Task。
+> **Status: active.** Diandian has confirmed the implementation order as Web Mock review -> Web real integration -> Tauri command-driven acceptance. This plan currently authorizes only Task 1; later phases must register separate Tasks once the real DTOs, product operations and Tauri runtime boundaries are determined.
 
-**Goal:** 提供一个仅用于前端连续审核的本地 Web Mock 模式，使页面能使用真实 `/api` DTO 形状和可见操作流转，而不依赖正在运行的 FastAPI、worker 或 Tauri。
+**Goal:** Provide a local Web Mock mode used solely for continuous frontend review, so pages can use real `/api` DTO shapes and visible operation flows without depending on a running FastAPI, worker or Tauri.
 
-**Architecture:** 在 `AIMING_COOKIE_API_MODE=mock` 下，Next.js 的 catch-all Route 消费纯 TypeScript review scenario 与框架无关的 request handler。默认模式继续使用现有 FastAPI rewrite。Playwright fixture 复用同一场景和 handler 的适配器，因此 Browser E2E、Mock 审核和后续 Web 联调不会维护三套数据形状。
+**Architecture:** Under `AIMING_COOKIE_API_MODE=mock`, the Next.js catch-all Route consumes a pure TypeScript review scenario and a framework-independent request handler. The default mode continues to use the existing FastAPI rewrite. Playwright fixtures reuse adapters over the same scenario and handler, so Browser E2E, Mock review and later Web integration do not maintain three sets of data shapes.
 
-**Non-goals:** 不 mock 或改写 FastAPI、SQLite、worker、Provider 真实网络请求、KovaaK 本地发现、Tauri command/runtime、owner/confirmation 权限边界；不创建任何开发者后门或产品新页面。
+**Non-goals:** Do not mock or rewrite FastAPI, SQLite, worker, Provider real network requests, KovaaK local discovery, Tauri command/runtime, or owner/confirmation permission boundaries; do not create any developer backdoor or new product pages.
 
 ## Task 1 - Shared Web Mock review mode
 

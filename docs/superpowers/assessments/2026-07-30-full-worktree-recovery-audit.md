@@ -15,7 +15,7 @@ quarantine, archive, or discard after explicit approval.
 
 ## 2. Frozen Snapshot
 
-- Repository: `C:\Users\袜子\Desktop\Aiming-cookie`
+- Repository: `C:\Users\Wazi\Desktop\Aiming-cookie`
 - Branch: `main`
 - HEAD: `def9e3b1983008826b15aed6581f68273730ee9b`
 - `origin/main`: `d821663b166eadd2982903a0ef58eaa5ed78187e`
@@ -301,7 +301,7 @@ current code before reuse.
 ### UX-01 (P1, confirmed) - Coach locator reports success without a receiver
 
 - Evidence: `webapp/frontend/components/task6/CoachPanel.tsx:143-145`
-  dispatches `aiming-cookie:coach-locate` and immediately displays `已定位`.
+  dispatches `aiming-cookie:coach-locate` and immediately displays `Located`.
   Repository-wide search finds no listener outside the dispatch/source test;
   `webapp/frontend/components/task5/AnalysisWorkspace.tsx:72-76` and
   `:258-292` do not handle the event or an equivalent locator contract.
@@ -313,7 +313,7 @@ current code before reuse.
   and observe only the feedback text change.
 - Test gap: `webapp/frontend/tests/task6-contracts.test.ts:17-35` covers safe
   context projection/deletion but no end-to-end locator receiver or success
-  acknowledgement. A source test merely checks the `已定位` string exists.
+  acknowledgement. A source test merely checks the `Located` string exists.
 - Minimal correction: define a typed workspace locator with an acknowledged
   result; only show success after the destination tab/anchor actually changes.
 - Approval: this crosses frozen Coach/workspace interaction boundaries and
@@ -546,7 +546,7 @@ current code before reuse.
   `video_fallback` without an explicit phase to `computing_kinematics`.
   `webapp/backend/worker.py:4062-4126` explicitly uses the same phase while
   executing the MP4/Stats fallback analyzer, and `:4182-4194` categorizes its
-  exception as `kinematics`. The frontend renders that as `计算运动学` at
+  exception as `kinematics`. The frontend renders that as `Computing kinematics` at
   `webapp/frontend/components/task3/TasksClient.tsx:13-18`.
 - Earlier interpretation (rejected): a video fallback analysis or failure is shown as a movement-input
   computation problem, so recovery guidance and task progress identify the

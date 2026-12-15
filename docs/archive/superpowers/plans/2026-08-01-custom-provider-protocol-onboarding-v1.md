@@ -1,17 +1,17 @@
 # Custom Provider Protocol And Onboarding v1 Implementation Plan
 
-> **Status: active.** 点点于 2026-08-01 明确要求自定义 Provider 同时支持
-> OpenAI-compatible 与 Anthropic-compatible API，并将 Onboarding 固定为
-> Provider/URL -> API key -> discovered models -> manual model-ID fallback 的顺序。
-> 本计划覆盖先前 OpenDesign realization plan 中“不修改 Provider contract”的冻结项；
-> 其余 Provider、分析和 Coach 边界保持不变。
+> **Status: active.** On 2026-08-01, Diandian explicitly required that custom Providers support both
+> OpenAI-compatible and Anthropic-compatible APIs, and that Onboarding be fixed to
+> the order Provider/URL -> API key -> discovered models -> manual model-ID fallback.
+> This plan overrides the "do not modify the Provider contract" freeze item in the earlier OpenDesign realization plan;
+> all other Provider, analysis and Coach boundaries remain unchanged.
 
-**Goal:** 让用户能用任一受支持协议的自定义 URL、安全读取模型列表并完成模型选择。
+**Goal:** Let users use a custom URL for any supported protocol, safely read the model list and complete model selection.
 
-**Architecture:** 保留既有 `builtin` profile 与认证流程。自定义 profile 以两个明确的
-`kind` 记录 OpenAI 或 Anthropic 协议，API key 仅在一次模型读取或本地 profile credential
-路径中使用；Pi runtime 依据 profile kind 选择对应 stream adapter。前端不存储 key，模型
-列表失败时才显示手填 model ID 的恢复入口。
+**Architecture:** Keep the existing `builtin` profile and authentication flow. Custom profiles record the OpenAI or Anthropic protocol with two explicit
+`kind` values; the API key is used only within a single model-list read or the local profile credential
+path; the Pi runtime selects the corresponding stream adapter based on the profile kind. The frontend does not store the key, and the
+recovery entry for manually entering a model ID is shown only when the model list fails.
 
 **Discovery behavior:** custom onboarding probes both model-list protocols after URL and API key entry. A successful probe selects the stored profile kind internally; the protocol control is shown only when both probes fail and a manual model ID fallback is needed.
 

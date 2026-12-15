@@ -12,7 +12,7 @@
 [![Website](https://img.shields.io/badge/website-aimingcookie.com-FF6B2C.svg)](https://aimingcookie.com)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](docs/DEVELOPMENT.md)
 
-[简体中文](README.md) · **English**
+[Simplified Chinese](README.md) · **English**
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="design/opendesign-landing/hero-shot-dark.png">
@@ -35,8 +35,8 @@ No scores, no vibes — every piece of evidence comes from your own machine, and
 
 The Coach's aiming knowledge is no longer limited to the official set. We turned the whole knowledge system into a **replaceable, open format**: if aiming is your expertise — coach, content creator, hardcore player — you can package your knowledge as a **knowledge pack**, import it into Aiming Cookie, and **replace the official library wholesale**. What the Coach teaches and which drills it recommends then follow your system; the official library remains the built-in default — switch back with one click, broken packs roll back automatically, and analysis is never affected.
 
-- Build your own knowledge base: start with the [Knowledge Pack SDK spec](sdk/knowledge-pack/SPEC.en.md) ([中文](sdk/knowledge-pack/SPEC.md)); adapt the [template pack](sdk/knowledge-pack/template/) and it is ready to import
-- Data reference — what AC captures, where it comes from, and what it reflects, documented category by category (the prerequisite for writing "data → symptom" mapping rules): [English](sdk/knowledge-pack/docs/data-reference.en.md) / [中文](sdk/knowledge-pack/docs/data-reference.md)
+- Build your own knowledge base: start with the [Knowledge Pack SDK spec](sdk/knowledge-pack/SPEC.en.md) ([Chinese](sdk/knowledge-pack/SPEC.md)); adapt the [template pack](sdk/knowledge-pack/template/) and it is ready to import
+- Data reference — what AC captures, where it comes from, and what it reflects, documented category by category (the prerequisite for writing "data → symptom" mapping rules): [English](sdk/knowledge-pack/docs/data-reference.en.md) / [Chinese](sdk/knowledge-pack/docs/data-reference.md)
 - The official diagnostic rules ship in the same format (`knowledge/mapping/`) — the best reference sample; a validator CLI is included in the repository
 
 ---

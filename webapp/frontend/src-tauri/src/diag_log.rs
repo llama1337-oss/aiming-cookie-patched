@@ -1,6 +1,7 @@
-//! 桌面排障日志：关键路径日志同时写 stderr 与 app 数据目录下的
-//! `logs/native.log`。安装版 GUI 没有控制台，stderr 会全部丢失，
-//! 落盘文件是内测用户报障时的唯一第一现场；诊断包导出其尾部。
+//! Desktop troubleshooting log: critical-path logs are written both to stderr and to
+//! `logs/native.log` under the app data directory. The installed GUI has no console, so stderr is
+//! lost entirely; the on-disk file is the only first-hand evidence when beta users report issues.
+//! The diagnostics bundle exports its tail.
 
 use std::fs::OpenOptions;
 use std::io::Write;
@@ -11,7 +12,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 const MAX_LOG_BYTES: u64 = 4 * 1024 * 1024;
 const ROTATED_SUFFIX: &str = ".1";
 
-// 初始化失败（目录不可写等）时保持 None，write_line 静默降级为纯 stderr。
+// On init failure (directory not writable, etc.) stays None; write_line silently degrades to stderr
+// only.
 static LOG_PATH: OnceLock<Mutex<Option<PathBuf>>> = OnceLock::new();
 
 pub fn init(log_dir: PathBuf) {
@@ -30,8 +32,9 @@ fn timestamp_ms() -> u128 {
         .unwrap_or(0)
 }
 
-/// 追加一行日志；超限时把当前文件轮转为 `.1`（覆盖旧轮转，封顶 2 份）。
-/// 任何 IO 失败静默跳过——排障日志不允许拖垮采集链路。
+/// Append one log line; when over the limit, rotate the current file to `.1` (overwriting the old
+/// rotation, capped at 2 files). Any IO failure is silently skipped - the troubleshooting log must
+/// never drag down the capture pipeline.
 fn append_line(path: &Path, line: &str) {
     if path
         .metadata()
@@ -60,7 +63,8 @@ pub fn write_line(line: &str) {
     }
 }
 
-/// tee 版 `eprintln!`：开发期照常上控制台，同时落 `logs/native.log`。
+/// Tee version of `eprintln!`: goes to the console as usual during development, and also to
+/// `logs/native.log`.
 #[macro_export]
 macro_rules! dlog {
     ($($arg:tt)*) => {{
@@ -114,7 +118,7 @@ mod tests {
         assert!(log.is_file());
     }
 
-    // 全局单例只允许一个测试触碰，避免并行测试争抢 OnceLock。
+    // Only one test may touch the global singleton, to avoid parallel tests contending for OnceLock.
     #[test]
     fn init_registers_global_sink_and_write_line_persists() {
         let dir = scratch_dir("global");
@@ -122,8 +126,9 @@ mod tests {
         init(dir.clone());
         write_line("via global sink");
         let contents = fs::read_to_string(&log).expect("log file");
-        // 全局 sink 进程内共享：协调器控制连接等测试会并行 dlog，末行可能
-        // 是别的测试写的，这里只断言本行已落盘（contains 而非 ends_with）。
+        // The global sink is shared process-wide: tests such as the coordinator control connection
+        // call dlog in parallel, so the last line may have been written by another test; here we only
+        // assert this line was persisted to disk (contains rather than ends_with).
         assert!(contents.contains(" via global sink\n"), "{contents}");
     }
 

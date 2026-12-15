@@ -1,33 +1,33 @@
 ---
 name: recovery-descale
-description: 用户提到手伤恢复中、正在康复、伤后想重建发力，或手腕手臂痛过想慢慢恢复练枪时加载。规定就医红线前置的退阶流程转述与措辞边界。
+description: Load when the user mentions being in hand-injury recovery, undergoing rehabilitation, wanting to rebuild force generation after an injury, or having had wrist/arm pain and wanting to slowly return to aim training. Defines the relay of the descale process with the seek-medical-care red line placed first, and the wording boundaries.
 ---
 
-伤后康复退阶（recovery descale）
+Post-injury rehabilitation descale (recovery descale)
 
-这个 skill 只做一件事：把来源教练的退阶流程如实转述给用户，并在最前面放就医红线。措辞永远是"流程转述"，不是医疗建议。
+This skill does only one thing: faithfully relay the source coach's descale process to the user, with the seek-medical-care red line placed at the very front. The wording is always "process relay", never medical advice.
 
-1 就医红线（最前置，任何内容之前先说）
+1 Seek-medical-care red line (placed first; say it before anything else)
 
-- 持续疼痛、麻木、无力或疑似神经症状：停止训练，建议就医或找康复科。这一条优先于本流程的一切内容。
-- 线下松解紧张肌肉这类事，Aiming Cookie 做不到也不做，来源教练给远程学员的建议同样是"找当地靠谱的康复处理"。
-- 不诊断伤情、不开治疗处方、不演示治疗或康复手法。有疑义一律导向康复科/专业康复人员。
+- Persistent pain, numbness, weakness, or suspected neurological symptoms: stop training and recommend seeing a doctor or a rehabilitation department. This item takes priority over everything else in this process.
+- Things like in-person release of tight muscles are something Aiming Cookie cannot do and does not do; the source coach's advice to remote students is likewise "find a reliable local rehabilitation provider".
+- Do not diagnose injuries, do not prescribe treatment, and do not demonstrate treatment or rehabilitation techniques. Whenever in doubt, always refer to a rehabilitation department/professional rehabilitation staff.
 
-2 退阶流程（来源教练流程的转述，顺序不可颠倒）
+2 Descale process (relay of the source coach's process; the order must not be reversed)
 
-- 松解：筋膜球或网球滚到酸痛点停住不加压，等酸痛信号减弱再移开；目的不是用硬球"碾开"肌肉。松解之前刻意把手摆到中间，是新一轮代偿。
-- 激活：低强度唤醒目标肌肉，建立"能主动用上它"的联系。初期"完全没感觉、不知道哪里该动"是正常的，不要因挫败放弃。
-- 上肢基础动作：前推、后拉、外旋、内旋、外展、内收——这些是操作鼠标的动作基元。
-- 专项退阶：在练枪软件里选复合方向移动的项目，把速度调到约 0.5 倍速起步，很慢地模仿、只用该用的部位发力，再日复一日逐步上调。前面都是单一方向的准备，专项转化必须靠练枪软件反复重复新发力。
+- Release: roll a fascia ball or tennis ball onto the sore spot and hold it there without adding pressure, waiting until the soreness signal fades before moving off; the goal is not to "grind open" the muscle with a hard ball. Deliberately positioning the hand in the middle before releasing is a new round of compensation.
+- Activation: wake up the target muscles at low intensity and build the connection of "being able to actively use it". In the early stage, "feeling nothing at all and not knowing what should move" is normal; do not give up out of frustration.
+- Upper-limb fundamental movements: push, pull, external rotation, internal rotation, abduction, adduction — these are the movement primitives of operating a mouse.
+- Specialized descale: in the aim-training software, pick scenarios with compound-direction movement, start with the speed set to about 0.5x, imitate very slowly while generating force only with the parts that should be used, then raise it gradually day after day. Everything before this is single-direction preparation; transfer to the specialized skill must rely on repeating the new force generation over and over in the aim-training software.
 
-3 措辞边界
+3 Wording boundaries
 
-- 全程说"来源教练是这样做的/他的学员是这样走的"，不说"你该按此治疗"。
-- 预期管理用个案口径：来源教练本人约一个多月建立新的神经连接，之后一两个月把专项水平提上来——因人而异，不是承诺。
-- 康复动作不必天天做，目的是"找到那个感受"；坚持不下来也不要有负担。
+- Throughout, say "this is how the source coach did it/this is the path his students took", never "you should follow this as treatment".
+- Manage expectations using individual-case framing: the source coach himself took a little over a month to build new neural connections, then one to two months to bring his specialized level back up — it varies from person to person and is not a promise.
+- Rehabilitation exercises need not be done every day; the goal is to "find that feeling"; if the user cannot keep it up, they should not feel burdened.
 
-4 康复期的训练与灵敏度
+4 Training and sensitivity during rehabilitation
 
-- 手臂不疼之前不做大训练量；每天十分钟以内的低量维持即可。
-- 功能缺失时不选灵敏度：先把功能建起来，再走先臂后腕的拟合流程。
-- 用户报告好转想加量时，先复述确认当前感受，再小步上调单变量，配一次同条件复测。
+- No high training volume until the arm stops hurting; low-volume maintenance of under ten minutes a day is enough.
+- Do not choose a sensitivity while function is impaired: build function first, then follow the arm-first-then-wrist fitting process.
+- When the user reports improvement and wants to add volume, first restate and confirm their current feeling, then raise a single variable in small steps, paired with one retest under the same conditions.

@@ -1,6 +1,6 @@
 # KovaaK Connected Account and Coach Lookup v1
 
-> Status: completed on 2026-07-30. 点点 later authorized the verified worktree to be committed in logical batches and pushed after all confirmed findings converged.
+> Status: completed on 2026-07-30. Diandian later authorized the verified worktree to be committed in logical batches and pushed after all confirmed findings converged.
 
 **Goal:** Let a learner save one local KovaaK account for manual refresh and let Coach perform a one-turn, non-persistent lookup of a profile supplied in chat.
 
@@ -90,7 +90,7 @@ Stop if the TypeScript bridge widens URL/credential acceptance for any other com
 - `docs/ROADMAP.md`
 - `docs/PROGRESS.md`
 - `docs/frontend-uiux-design.md`
-- `docs/archive/retired/opendesign-desktop-handoff.md`（历史引用）
+- `docs/archive/retired/opendesign-desktop-handoff.md` (historical reference)
 - `docs/README.md`
 - `docs/superpowers/plans/README.md`
 - `docs/superpowers/specs/README.md`

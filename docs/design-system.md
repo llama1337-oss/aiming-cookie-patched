@@ -1,84 +1,84 @@
 # Aiming Cookie Desktop Design System
 
-> **定位：前端视觉实现合同。** 页面骨架和交互关系看 [`frontend-uiux-design.md`](frontend-uiux-design.md)，视觉意图和语义色板看 [`../DESIGN-cursor.md`](../DESIGN-cursor.md)。本文规定前端如何把这些决策实现成 token、主题和组件。
+> **Positioning: frontend visual implementation contract.** For page skeleton and interaction relationships, see [`frontend-uiux-design.md`](frontend-uiux-design.md); for visual intent and the semantic palette, see [`../DESIGN-cursor.md`](../DESIGN-cursor.md). This document specifies how the frontend implements these decisions as tokens, themes and components.
 
 ## 1. Authority and current state
 
-设计职责顺序：
+Order of design responsibility:
 
-1. `frontend-uiux-design.md`：产品骨架、IA 与交互；
-2. `DESIGN-cursor.md`：视觉方向、语义角色与 palette；
-3. 本文：token/theme/component 的实现规则；
-4. 当前前端代码：实际可执行状态。
+1. `frontend-uiux-design.md`: product skeleton, IA and interaction;
+2. `DESIGN-cursor.md`: visual direction, semantic roles and palette;
+3. This document: implementation rules for token/theme/component;
+4. Current frontend code: the actual executable state.
 
-原 `webapp/frontend/app/globals.css` 与 History / Run / Evidence prototype 已在 frontend reconstruction Task 1 删除。`webapp/frontend/ui/tokens.ts` 是唯一被批准的 executable token 入口；它必须与 `DESIGN-cursor.md` 的 palette 一致，并由主题合同测试和截图验证。不得恢复旧样式作为新的视觉基础。
+The original `webapp/frontend/app/globals.css` and the History / Run / Evidence prototype were deleted in frontend reconstruction Task 1. `webapp/frontend/ui/tokens.ts` is the only approved executable token entry point; it must match the palette in `DESIGN-cursor.md` and be verified by theme contract tests and screenshots. Old styles must not be restored as the new visual foundation.
 
-Mockup、Stitch、根目录 `DESIGN.md`、设计 HTML 和 style pack 都只是参考，不是 token 或组件事实源。
+Mockups, Stitch, the root `DESIGN.md`, design HTML and style packs are references only, not sources of truth for tokens or components.
 
 ## 2. Semantic-token contract
 
-组件只能消费语义角色，不能直接消费 palette 字面值或按页面发明颜色。完整角色和值由 `DESIGN-cursor.md` 维护；实现至少覆盖：
+Components may only consume semantic roles; they must not directly consume palette literals or invent colors per page. The complete roles and values are maintained by `DESIGN-cursor.md`; the implementation must cover at least:
 
-- surfaces/text：background、surface ladder、on-surface、outline；
-- action：primary、secondary 及其 container/on-color；
-- information/status：tertiary、error；
-- analysis events：kill、miss、corrective、peak；
-- inverse/fixed roles（仅在确有组件需求时实现）。
+- surfaces/text: background, surface ladder, on-surface, outline;
+- action: primary, secondary and their container/on-color;
+- information/status: tertiary, error;
+- analysis events: kill, miss, corrective, peak;
+- inverse/fixed roles (implement only when a component genuinely needs them).
 
-规则：
+Rules:
 
-- light/dark 必须提供相同 token 集；
-- 组件不得出现 raw hex/RGB/HSL，也不得用 theme 分支选择组件结构；
-- 新视觉需求先判断是否已有语义角色；确需新增时，先更新 `DESIGN-cursor.md` 的含义和两套值，再更新 executable token；
-- 不为单个组件创建没有复用语义的 token；
-- 图表和视频标注也使用事件语义角色，不能另建页面私有 palette。
+- light/dark must provide the same token set;
+- Components must not contain raw hex/RGB/HSL, and must not use theme branches to select component structure;
+- For a new visual need, first determine whether a semantic role already exists; if a new one is truly needed, first update its meaning and both sets of values in `DESIGN-cursor.md`, then update the executable token;
+- Do not create tokens for a single component that have no reusable semantics;
+- Charts and video annotations also use event semantic roles; no page-private palette may be created.
 
 ## 3. Theme contract
 
-用户设置只允许：`system`、`light`、`dark`。
+User settings allow only: `system`, `light`, `dark`.
 
-- 默认 `system`，跟随 `prefers-color-scheme` 并在系统变化时实时更新；
-- 显式 light/dark 不跟随系统；
-- preference 只保存在本地 UI 存储，不进入 Analysis、Provider auth 或 Coach payload；
-- 首屏在 hydration 前解析主题，避免闪烁；
-- 根级 controller 负责系统同步，设置页只修改 preference；
-- `webapp/frontend/ui/tokens.ts`、`webapp/frontend/ui/theme-core.ts` 和 `webapp/frontend/ui/theme.tsx` 的模块路径、storage key 与 hydration 行为均由主题合同测试冻结；不能从已删除代码默认为长期合同。
+- Default is `system`, following `prefers-color-scheme` and updating in real time when the system changes;
+- Explicit light/dark does not follow the system;
+- The preference is stored only in local UI storage and never enters Analysis, Provider auth or the Coach payload;
+- The first screen resolves the theme before hydration to avoid flicker;
+- A root-level controller handles system sync; the settings page only modifies the preference;
+- The module paths, storage key and hydration behavior of `webapp/frontend/ui/tokens.ts`, `webapp/frontend/ui/theme-core.ts` and `webapp/frontend/ui/theme.tsx` are all frozen by the theme contract tests; deleted code must not be assumed to be a long-term contract.
 
 ## 4. Shared foundations
 
-- **Typography:** UI 使用 Inter + 中文系统 fallback；数据/时间使用 JetBrains Mono；展示字体使用 Outfit + 中文 fallback。可执行字号为 `--text-micro` 到 `--text-display`，另加首页大问候档 `--text-display-xl`（28px，0910 拍板），定义在 `tokens.ts` 的 `SCALE_TOKENS`。
-- **Spacing:** 工作区控制区留出清晰呼吸空间；密集数据只在图表/表格内部压缩。可执行间距为 `--space-1`（4px）到 `--space-6`（32px）；页面布局级大间距（≥40px）不受该阶梯约束。
-- **Geometry:** 柔和统一的圆角层级（0910 拍板由"机械感"整体变软：sm=6 / md=10 / lg=14 / xl=16；建议 chips（首页/对话内）用胶囊 999px、发送键正圆 50%，菜单项遵循嵌套公式 lg−space-1=md；讨论 chips 与建议 chips 均为胶囊 999px（0910 四轮拍板））。可执行圆角为 `--radius-sm` / `--radius-md` / `--radius-lg`；控件高度为 `--control-height`（36px）与 `--control-height-compact`（32px）。页面不得再发明 5px 圆角或 13.5px 字号；1-3px 微形状（圆点、进度条端头）不算违规。
-- **Primary scarcity:** `--primary` 只用于真正的 CTA（发送、新建、继续）和 `:focus-visible`。选中态、hover、badge、工具进行中不得用橙色填充或描边；数据可视化与表单 `accent-color` 不受此限。
-- **Enforcement:** 字号/圆角 token、旧 board 别名层（`--fg`、`--s-high` 等）的废除、transition 动效 token、四级字重与阴影 token 由 `webapp/frontend/tests/design-system-contract.test.ts` 扫描全部 CSS 强制执行。
-- **Depth:** 依赖 surface ladder 与 hairline，不使用装饰性重阴影。浮层（菜单/抽屉/对话框/弹层）使用投影 token：通用 `--shadow-overlay`，菜单专用 `--shadow-menu`，右下悬浮卡（更新公告等）专用黑系下沉影 `--shadow-lifted`（0929：on-surface 色混在深色主题下是浅色辉散，悬浮卡用它四周泛白光）；聚焦光环 `--ring`；1px hairline ring 只用于 focus-within 边框强调。
-- **Motion:** 克制、可中断、尊重 reduced motion。transition 时长使用 `--duration-fast`（150ms，状态/hover）、`--duration-surface`（200ms，开闭/进出）、`--duration-slow`（300ms，面板级开合）与 `--duration-reduced-motion`（120ms，reduced 覆盖），缓动一律 `--ease-out`（大位移抽屉可用 `--ease-drawer`）；裸写 ms/ease/cubic-bezier 禁止。`animation:` 循环（加载/呼吸/光标闪烁）与关键帧时长不受此约束。处理态动画不让动画成为状态的唯一表达。
-- **Status color semantics:** 信息/模式/进行中 = `tertiary-container` 系；预览/降级 = 中性 `surface-container` + `on-surface-variant`；成功 = `event-kill` 文字（透明底+hairline 边）；危险 = `error` 系；`event-*` 只用于数据可视化，不做 chrome 色；身份/选中/hover 一律 surface 阶梯。链接色为中性 `on-surface`。
-- **Button patterns:** 交互按钮统一走 ac-button 形态——高度/圆角/字重用 token；hover：填充变体（primary/danger）`color-mix 90% 暗化`，ghost/默认升一档 surface；active `translateY(1px)`；disabled `opacity: 0.55`；`:focus-visible` 2px primary outline（光环 `--ring`）。
-- **Border semantics:** 分界线与面板边 = 1px `outline-variant`；强调/选中边框 = `outline`；边框不承担 hover 强调（hover 走 surface 阶梯）。
-- **Accessibility:** 正文、状态、图表标注、focus 和 disabled 状态在两种主题下都需可读；颜色不能作为唯一信息载体。
-- **Localization（i18n，2026-09-21 落地）:** UI 文案一律经 `lib/i18n/` 字典（`t()` / `useT()`），组件里不得直接写中文或任何语言的字面量。zh-CN 是源语言与默认 locale，en-US 由 `satisfies Record<MessageKey, string>` 在编译期强制逐键对齐。新键按批次写入 `lib/i18n/dict/<批>.zh.ts` 与 `<批>.en.ts`（双侧同步，只填一侧 tsc 直接红），聚合文件（`zh-CN.ts` / `en-US.ts`）只做机械 spread。**Server Component（layout/metadata 层）必须直连 `@/lib/i18n/core`**，不得走 `@/lib/i18n` barrel——barrel 携带 hooks，会连带进 RSC 编译图导致构建失败。带语言的内容**不得被 `useMemo` 空依赖缓存**（会把挂载时的语言定格；应直调或把 locale 放进依赖）。豁免面：源码注释、LLM 输出、后端透传 message、知识库语料。语言决策：UI 语言跟设置（首次启动按系统语言预选，手动选择后不再跟随）；**教练回复语言跟随用户消息语言**（提示词侧语言指令块恒定注入，不维护多语言提示词）；后端结果语言＝生成时语言（读侧不回翻）。施工手册见 `.zcode/i18n-conventions.md`。
+- **Typography:** UI uses Inter + Chinese system fallback; data/time uses JetBrains Mono; display font uses Outfit + Chinese fallback. Executable font sizes range from `--text-micro` to `--text-display`, plus the large home-page greeting size `--text-display-xl` (28px, signed off 0910), defined in `SCALE_TOKENS` in `tokens.ts`.
+- **Spacing:** Workspace control areas leave clear breathing room; dense data is compressed only inside charts/tables. Executable spacing ranges from `--space-1` (4px) to `--space-6` (32px); page-layout-level large spacing (≥40px) is not bound by this scale.
+- **Geometry:** A soft, unified corner-radius hierarchy (signed off 0910, softened overall from the "mechanical" feel: sm=6 / md=10 / lg=14 / xl=16; suggestion chips (home page/in-conversation) use pill 999px, the send button is a full circle 50%, menu items follow the nesting formula lg−space-1=md; discussion chips and suggestion chips are both pill 999px (signed off in round four, 0910)). Executable radii are `--radius-sm` / `--radius-md` / `--radius-lg`; control heights are `--control-height` (36px) and `--control-height-compact` (32px). Pages must no longer invent 5px radii or 13.5px font sizes; 1-3px micro-shapes (dots, progress bar caps) do not count as violations.
+- **Primary scarcity:** `--primary` is used only for genuine CTAs (send, new, continue) and `:focus-visible`. Selected states, hover, badges and tool-in-progress must not use orange fill or stroke; data visualization and form `accent-color` are exempt.
+- **Enforcement:** Font-size/radius tokens, the abolition of the old board alias layer (`--fg`, `--s-high`, etc.), transition motion tokens, the four font-weight levels and shadow tokens are enforced by `webapp/frontend/tests/design-system-contract.test.ts`, which scans all CSS.
+- **Depth:** Relies on the surface ladder and hairlines; no decorative heavy shadows. Overlays (menus/drawers/dialogs/popovers) use shadow tokens: general `--shadow-overlay`, menu-specific `--shadow-menu`, and for bottom-right floating cards (update announcements, etc.) the dedicated black-based drop shadow `--shadow-lifted` (0929: the on-surface color mix becomes a light glow in the dark theme, making floating cards that use it emit white light around them); focus ring `--ring`; the 1px hairline ring is used only for focus-within border emphasis.
+- **Motion:** Restrained, interruptible, respects reduced motion. Transition durations use `--duration-fast` (150ms, state/hover), `--duration-surface` (200ms, open/close/enter/exit), `--duration-slow` (300ms, panel-level open/close) and `--duration-reduced-motion` (120ms, reduced override); easing is always `--ease-out` (large-displacement drawers may use `--ease-drawer`); bare ms/ease/cubic-bezier values are forbidden. `animation:` loops (loading/breathing/cursor blink) and keyframe durations are not bound by this constraint. Processing-state animations must not make the animation the sole expression of state.
+- **Status color semantics:** Info/mode/in-progress = `tertiary-container` family; preview/degraded = neutral `surface-container` + `on-surface-variant`; success = `event-kill` text (transparent background + hairline border); danger = `error` family; `event-*` is used only for data visualization, never as chrome color; identity/selected/hover always use the surface ladder. Link color is neutral `on-surface`.
+- **Button patterns:** Interactive buttons uniformly follow the ac-button form — height/radius/font weight use tokens; hover: filled variants (primary/danger) `color-mix 90% darkening`, ghost/default rise one surface level; active `translateY(1px)`; disabled `opacity: 0.55`; `:focus-visible` 2px primary outline (ring `--ring`).
+- **Border semantics:** Dividers and panel edges = 1px `outline-variant`; emphasis/selected borders = `outline`; borders do not carry hover emphasis (hover uses the surface ladder).
+- **Accessibility:** Body text, status, chart annotations, focus and disabled states must be readable in both themes; color must not be the sole carrier of information.
+- **Localization (i18n, landed 2026-09-21):** All UI copy must go through the `lib/i18n/` dictionary (`t()` / `useT()`); components must not contain hardcoded Chinese or literals in any language. zh-CN is the source language and default locale; en-US is forced to align key-by-key at compile time via `satisfies Record<MessageKey, string>`. New keys are written in batches to `lib/i18n/dict/<batch>.zh.ts` and `<batch>.en.ts` (both sides in sync; filling only one side turns tsc red immediately); aggregate files (`zh-CN.ts` / `en-US.ts`) only do mechanical spreads. **Server Components (layout/metadata layer) must import `@/lib/i18n/core` directly** and must not go through the `@/lib/i18n` barrel — the barrel carries hooks, which get pulled into the RSC compilation graph and break the build. Language-dependent content **must not be cached by `useMemo` with empty dependencies** (it freezes the language at mount time; call directly or put locale in the dependencies). Exempt surfaces: source code comments, LLM output, backend pass-through messages, knowledge base corpus. Language decisions: UI language follows settings (preselected by system language on first launch, no longer follows after manual selection); **Coach reply language follows the user's message language** (the prompt-side language instruction block is always injected; no multilingual prompts are maintained); backend result language = language at generation time (no back-translation on read). See `.zcode/i18n-conventions.md` for the work manual.
 
 ## 5. Component governance
 
-- 基础 primitives 先于页面视觉拼装建立；
-- 页面只能组合语义组件和 token，不复制私有按钮/卡片样式；
-- Coach 主工作区和系统级导航共享同一视觉语言，但职责和层级由 UI/UX 文档决定；
-- 训练 Run、证据来源、Raw Input 授权/采集状态和 source unavailable 使用统一语义状态组件；状态必须同时有文字或图标，不得只依赖颜色；
-- input-native、multimodal、video-fallback 是 Coach 自动选择的能力/证据等级，不是用户可切换的模式或装饰性标签；组件应使用一致的 badge、notice、warning 和 disabled 语义；
-- 营销页面不自动继承 Desktop app 的信息密度和组件合同；
-- 旧组件、当前 prototype 或截图只能帮助识别 capability 和状态，不能因为“已有实现”就覆盖新合同；
-- 页面只能消费 `webapp/frontend/ui/tokens.ts` 定义的唯一 executable token 入口。
+- Base primitives are established before page-level visual assembly;
+- Pages may only compose semantic components and tokens, and must not copy private button/card styles;
+- The Coach main workspace and system-level navigation share the same visual language, but responsibilities and hierarchy are determined by the UI/UX document;
+- Training Run, evidence source, Raw Input authorization/capture status and source unavailable use unified semantic status components; status must also have text or an icon and must not rely on color alone;
+- input-native, multimodal and video-fallback are capability/evidence levels automatically selected by Coach, not user-switchable modes or decorative labels; components should use consistent badge, notice, warning and disabled semantics;
+- Marketing pages do not automatically inherit the Desktop app's information density and component contract;
+- Old components, the current prototype or screenshots may only help identify capabilities and states; they must not override the new contract just because an "implementation already exists";
+- Pages may only consume the single executable token entry point defined in `webapp/frontend/ui/tokens.ts`.
 
 ## 6. Review gate
 
-每次修改 executable token 层，至少验证：
+Every change to the executable token layer must verify at least:
 
-1. token 集在 light/dark 完整且无 raw color 泄漏；
-2. System 首次启动、系统实时变化、显式 Light/Dark 固定三条路径；
-3. 训练来源选择、Run/分析 History、Coach 主工作区（含视频讲解区）、Settings、Raw Input 设置和主要错误/空状态；
-4. 文本、outline、事件色、primary action、focus/disabled 对比；
-5. 窄窗口 drawer、视频/图表和 reduced-motion；
-6. screenshot review 与相关 frontend tests/build。
+1. The token set is complete in light/dark with no raw color leakage;
+2. The three paths: System first launch, real-time system change, and explicit Light/Dark pinned;
+3. Training source selection, Run/analysis History, Coach main workspace (including the video explanation area), Settings, Raw Input settings and the main error/empty states;
+4. Contrast for text, outline, event colors, primary action, focus/disabled;
+5. Narrow-window drawer, video/charts and reduced-motion;
+6. Screenshot review and related frontend tests/build.
 
-一次验证的具体结果写入 `PROGRESS.md` 或任务报告，不写入本合同。
+Specific results of a given verification are written to `PROGRESS.md` or the task report, not to this contract.

@@ -2,11 +2,11 @@
 
 > **For Claude:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
 
-> **Status:** completed at the supported evidence boundary. Task 1–3、hardware replay backpressure repair、Task 4 normal/timescale/Restart 已通过；short-pause 由后续 fail-closed repair 明确排除，AMD/Intel 物理验证保留为 Roadmap 外部发布 Gate。
+> **Status:** completed at the supported evidence boundary. Task 1–3, hardware replay backpressure repair, and Task 4 normal/timescale/Restart have passed; short-pause is explicitly excluded by the subsequent fail-closed repair, and AMD/Intel physical validation remains an external Roadmap release Gate.
 
 > **Pause contract (2026-07-19):** `Pause Count > 0` is fail closed in v1: no permanent MP4 and no canonical Raw/Performance alignment claim. `Pause Count = 0` normal/timescale-only Challenges remain supported.
 
-> **Implementation status (2026-07-20):** The resolver, Run ingestion forwarding, and legacy native snapshot guard enforce the fail-closed pause branch. No pause wall duration is reconstructed or approximated；后续 Restart 与 automatic product-path rows 已通过，当前计划不得恢复执行。
+> **Implementation status (2026-07-20):** The resolver, Run ingestion forwarding, and legacy native snapshot guard enforce the fail-closed pause branch. No pause wall duration is reconstructed or approximated; the subsequent Restart and automatic product-path rows have passed, and execution of this plan must not be resumed.
 
 **Goal:** Replace the CPU-backed automatic-video prototype with a cross-vendor GPU-resident hardware encoder and a bounded encoded-packet replay buffer that can export one canonical Challenge window without interrupting capture for the next Challenge.
 
@@ -27,7 +27,7 @@
 - Saving one Run must snapshot packet references and mux off the producer thread; it must not stop, clear, or block the replay ring serving a possible next Challenge.
 - Raw Input keeps its existing physical retention and ACRI v1 bytes. Automatic cross-source completeness is claimed only when both sources cover the same canonical window.
 - Exact codec vendor selection remains Media Foundation capability-driven so NVIDIA, AMD, and Intel can use their driver-provided hardware encoder. Do not add a vendor-only runtime dependency in v1.
-- No commit or push is part of any Task unless 点点 separately requests it.
+- No commit or push is part of any Task unless Diandian separately requests it.
 
 ## Task 1: Prove GPU surface to in-memory hardware H.264 packets
 
@@ -106,7 +106,7 @@ Mux an immutable encoded-packet snapshot into a new Run-owned MP4 on an isolated
 
 ## Hardware replay backpressure repair Task
 
-> **Authorization:** 点点 authorized this repair Task on 2026-07-19 after Task 4 field evidence triggered its coverage Stop rule.
+> **Authorization:** Diandian authorized this repair Task on 2026-07-19 after Task 4 field evidence triggered its coverage Stop rule.
 
 **Allowed files:**
 
@@ -162,7 +162,7 @@ Return the reserved 60 Hz encoded PTS from the capture limiter and carry it besi
 
 ## Pause-aware time alignment assessment/repair Task
 
-> **Authorization:** 点点 authorized this assessment/repair Task on 2026-07-19 after the Task 4 short-pause sample contradicted the current event-time assumption.
+> **Authorization:** Diandian authorized this assessment/repair Task on 2026-07-19 after the Task 4 short-pause sample contradicted the current event-time assumption.
 
 **Allowed files:**
 

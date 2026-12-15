@@ -1,16 +1,16 @@
 # Webapp Frontend Review — 2026-07-09
 
 > Reviewer: Claude Code agent (read-only, deep dive)
-> Scope: `webapp/frontend/` 全量（Next.js 16 + React 19 + Tailwind v4，4 路由：upload / processing / report / coach）
-> 依据：PRD §6 核心体验流程 + §8 13 条 UIUX 决策；昨天的 05-webapp-frontend.md review 补位
+> Scope: all of `webapp/frontend/` (Next.js 16 + React 19 + Tailwind v4, 4 routes: upload / processing / report / coach)
+> Basis: PRD §6 core experience flow + §8 13 UIUX decisions; supplements yesterday's 05-webapp-frontend.md review
 
 ---
 
-## 健康度：B+（良好，深挖发现新问题）
+## Health: B+ (good; deep dive found new issues)
 
-代码质量整体扎实——组件拆分清晰、类型严格、a11y 意识强。昨天 review 已验证 07-07 五项修复全部通过。本次深挖补充了 **Critical 决策冲突**（processing 强制跳转 vs PRD）+ **High 功能缺口**（history 页缺失）+ 若干 React 正确性问题。无 Security Critical。
+Code quality is solid overall — clear component decomposition, strict typing, strong a11y awareness. Yesterday's review already verified that all five 07-07 fixes pass. This deep dive adds a **Critical decision conflict** (forced redirect on processing vs PRD) + a **High functional gap** (missing history page) + several React correctness issues. No Security Critical.
 
-| 级别 | 数量 |
+| Severity | Count |
 |------|------|
 | Critical | 1 |
 | High | 1 |
@@ -21,11 +21,11 @@
 
 ## Critical
 
-### C1. Processing 完成强制跳转违反 PRD §6.3"不强制跳转"
+### C1. Forced redirect on Processing completion violates PRD §6.3 "no forced redirect"
 
-**文件**：`app/sessions/[id]/page.tsx:164-168`
+**File**: `app/sessions/[id]/page.tsx:164-168`
 
-**代码**：
+**Code**:
 ```typescript
 useEffect(() => {
   if (state.kind === "ok" && state.data.status === "done") {
@@ -34,118 +34,118 @@ useEffect(() => {
 }, [state, sessionId, router]);
 ```
 
-**问题**：当前实现是分析完成后自动 `router.push` 到报告页。**这与 PRD §6.3 明确冲突**：
-> "完成通知：全局 toast + 顶栏角标（任意页可见，**不强制跳转**）"
+**Problem**: The current implementation automatically does `router.push` to the report page once analysis completes. **This directly conflicts with PRD §6.3**:
+> "Completion notification: global toast + header badge (visible on any page, **no forced redirect**)"
 
-PRD §6.1 核心体验流程也写明：
-> "完成时：全局 toast + 顶栏角标（任意页可见，不强制跳转）"
+PRD §6.1 core experience flow also states:
+> "On completion: global toast + header badge (visible on any page, no forced redirect)"
 
-**影响**：
-1. 用户如果在 processing 页切走（如切换标签页），会被强制拉回 report 页，打断其他工作
-2. 与"processing 可后台"的产品定位矛盾（PRD §8 #3）
-3. 违反"不强制跳转"的明确产品决策
+**Impact**:
+1. If the user navigates away from the processing page (e.g., switches tabs), they get forcibly pulled back to the report page, interrupting other work
+2. Contradicts the "processing can run in the background" product positioning (PRD §8 #3)
+3. Violates the explicit "no forced redirect" product decision
 
-**建议**：
-1. 删除 `router.push` 的强制跳转逻辑
-2. 改为显示 toast/角标通知（设计：toast 内容"分析完成，查看报告"带按钮；角标：header 加红点/badge）
-3. 保留 processing 页的"查看报告"按钮（当前没有，需新增）作为用户主动出口
+**Recommendation**:
+1. Remove the forced `router.push` redirect logic
+2. Replace with a toast/badge notification (design: toast content "Analysis complete, view report" with a button; badge: red dot/badge in the header)
+3. Keep a "View report" button on the processing page (currently missing, needs to be added) as the user's active exit
 
-**状态**：**需立即修复**（违反产品决策）
+**Status**: **Fix immediately** (violates product decision)
 
 ---
 
 ## High
 
-### H1. History 页缺失（最大功能缺口）
+### H1. Missing History page (largest functional gap)
 
-**文件**：整个 `webapp/frontend/app/`
+**File**: all of `webapp/frontend/app/`
 
-**问题**：PRD §6.2 回访旅程的核心：
+**Problem**: The core of the PRD §6.2 return journey:
 ```
-启动（已登录）→ 检测有 history → **history（默认页）**
-  ├ 趋势卡 + 诊断列表 + 对话历史
-  └ 大"新建分析"按钮
+Launch (logged in) → history detected → **history (default page)**
+  ├ Trend card + diagnosis list + conversation history
+  └ Large "New analysis" button
 ```
 
-PRD §8 #1 决策：
-> "默认页动态：无 history → upload，有 → history"
+PRD §8 #1 decision:
+> "Dynamic default page: no history → upload, has history → history"
 
-**现状**：`app/page.tsx` 是 upload 首页（固定），没有 history 路由/组件。以下功能都依赖它：
-- 默认页动态切换（PRD §8 #1）
-- 导出/导入功能（PRD §8 #6）
-- 角标显示（PRD §11 完成通知）
-- 趋势卡（progress.py 趋势数据）
+**Current state**: `app/page.tsx` is the upload home page (fixed); there is no history route/component. The following features all depend on it:
+- Dynamic default-page switching (PRD §8 #1)
+- Export/import (PRD §8 #6)
+- Badge display (PRD §11 completion notification)
+- Trend card (progress.py trend data)
 
-**影响**：
-1. 回访用户每次都进 upload 页，无法看到历史
-2. 默认页动态分支无法实现
-3. 完成通知的角标无处显示
-4. PRD 核心体验流程缺失
+**Impact**:
+1. Returning users always land on the upload page and cannot see their history
+2. The dynamic default-page branch cannot be implemented
+3. The completion-notification badge has nowhere to display
+4. The PRD core experience flow is missing
 
-**建议**：
-1. 新建 `app/history/page.tsx`（或 `app/page.tsx` 改为动态分支，检测 history 有无决定渲染）
-2. history 页布局：
-   - 趋势卡（趋势图 + ④ 训练计划按钮）
-   - 诊断列表（每次的 archetype label + 时间 + 查看报告/继续教练）
-   - 大"新建分析"按钮 → `router.push('/upload')`（新建 upload 路由或保持当前 `/`）
-3. 后端 API：`GET /api/sessions?user_id=X` 返回历史列表（当前后端无此 endpoint，需新增）
+**Recommendation**:
+1. Create `app/history/page.tsx` (or change `app/page.tsx` to a dynamic branch that decides what to render based on whether history exists)
+2. History page layout:
+   - Trend card (trend chart + ④ training plan button)
+   - Diagnosis list (archetype label + time for each entry + View report/Continue Coach)
+   - Large "New analysis" button → `router.push('/upload')` (create an upload route or keep the current `/`)
+3. Backend API: `GET /api/sessions?user_id=X` returns the history list (the backend currently has no such endpoint; needs to be added)
 
-**状态**：**高优先级缺口**（阻塞核心体验）
+**Status**: **High-priority gap** (blocks the core experience)
 
 ---
 
 ## Medium
 
-### M1. useEffect 依赖数组不完整（exhaustive-deps 违规）
+### M1. Incomplete useEffect dependency arrays (exhaustive-deps violation)
 
-**文件**：`app/page.tsx:73-85`（handleVideoSelected）、`app/page.tsx:87-114`（handleCsvChange）
+**File**: `app/page.tsx:73-85` (handleVideoSelected), `app/page.tsx:87-114` (handleCsvChange)
 
-**代码**：
+**Code**:
 ```typescript
 const handleVideoSelected = useCallback(
   (file: File | null | undefined) => {
-    clearError();  // 调用 clearError
+    clearError();  // calls clearError
     // ...
   },
-  [validateVideo],  // ← 依赖数组没有 clearError
+  [validateVideo],  // ← dependency array lacks clearError
 );
 
 const handleCsvChange = useCallback(
   async (e: ChangeEvent<HTMLInputElement>) => {
-    clearError();  // 调用 clearError
+    clearError();  // calls clearError
     // ...
   },
-  [validateCsv],  // ← 依赖数组没有 clearError
+  [validateCsv],  // ← dependency array lacks clearError
 );
 
-const clearError = () => setError(null);  // ← 每次渲染重新创建
+const clearError = () => setError(null);  // ← recreated on every render
 ```
 
-**问题**：`clearError` 是普通函数，每次渲染重新创建，但 `useCallback` 依赖数组没有包含它。虽然 `setError` 是 stable 的（行为正确），但违反 ESLint `react-hooks/exhaustive-deps` 规则。
+**Problem**: `clearError` is a plain function recreated on every render, but the `useCallback` dependency arrays don't include it. Although `setError` is stable (behavior is correct), this violates the ESLint `react-hooks/exhaustive-deps` rule.
 
-**影响**：
-- 无运行时 bug（`setError(null)` 永远做同一件事）
-- ESLint 报警
-- 闭包理论风险（未来如果 `clearError` 变复杂会出问题）
+**Impact**:
+- No runtime bug (`setError(null)` always does the same thing)
+- ESLint warnings
+- Theoretical closure risk (will break if `clearError` becomes more complex in the future)
 
-**建议**：把 `clearError` 包成 `useCallback`：
+**Recommendation**: Wrap `clearError` in `useCallback`:
 ```typescript
 const clearError = useCallback(() => setError(null), []);
 ```
-或者加入依赖数组（不推荐，会导致每次渲染重新创建 callback）。
+Or add it to the dependency array (not recommended; causes the callback to be recreated on every render).
 
 ---
 
-### M2. 轮询 fetch 未接 AbortSignal
+### M2. Polling fetch not wired to an AbortSignal
 
-**文件**：`app/sessions/[id]/page.tsx:123-136`（`poll` 函数）
+**File**: `app/sessions/[id]/page.tsx:123-136` (`poll` function)
 
-**代码**：
+**Code**:
 ```typescript
 const poll = useCallback(async (): Promise<SessionStatus | null> => {
   if (!Number.isFinite(sessionId)) return null;
   try {
-    const data = await getSession(sessionId);  // ← 不传 signal
+    const data = await getSession(sessionId);  // ← no signal passed
     setState({ kind: "ok", data });
     return data;
   } catch (e) {
@@ -154,38 +154,38 @@ const poll = useCallback(async (): Promise<SessionStatus | null> => {
 }, [sessionId]);
 ```
 
-**问题**：虽然 effect 有 `cancelled` flag 阻止二次调度，但底层 fetch 会继续到完成。用户快速从 processing 页跳走时（如改 URL），残留的 fetch 完成后 setState 被 React 19 忽略（no-op），但白白消耗网络请求。
+**Problem**: Although the effect has a `cancelled` flag that prevents rescheduling, the underlying fetch still runs to completion. When the user quickly leaves the processing page (e.g., by changing the URL), the leftover fetch completes and its setState is ignored by React 19 (no-op), but the network request is wasted.
 
-**对比**：`CoachView.tsx` 的 `getTimeline` / `getChatHistory` 都正确使用了 `AbortController`（line 215-223、488-494）。
+**Comparison**: `getTimeline` / `getChatHistory` in `CoachView.tsx` both correctly use `AbortController` (line 215-223, 488-494).
 
-**影响**：轻微网络浪费。不影响行为。
+**Impact**: Minor network waste. Does not affect behavior.
 
-**建议**：
+**Recommendation**:
 ```typescript
 useEffect(() => {
   const ctrl = new AbortController();
   const loop = async () => {
     if (cancelled) return;
-    const data = await poll();  // poll 内部传 ctrl.signal
+    const data = await poll();  // poll passes ctrl.signal internally
     // ...
   };
   loop();
   return () => {
     cancelled = true;
-    ctrl.abort();  // ← 取消进行中的 fetch
+    ctrl.abort();  // ← cancel the in-flight fetch
     clearTimeout(timer);
   };
 }, [poll]);
 ```
-`poll` 函数需接收 `signal` 参数并传给 `getSession`。
+The `poll` function needs to accept a `signal` parameter and pass it to `getSession`.
 
 ---
 
-### M3. ChatPane 收到新消息时无条件滚到底部
+### M3. ChatPane unconditionally scrolls to the bottom on new messages
 
-**文件**：`app/sessions/[id]/coach/CoachView.tsx:497-500`
+**File**: `app/sessions/[id]/coach/CoachView.tsx:497-500`
 
-**代码**：
+**Code**:
 ```typescript
 useEffect(() => {
   const el = scrollRef.current;
@@ -193,11 +193,11 @@ useEffect(() => {
 }, [history]);
 ```
 
-**问题**：每次 `history` 变化都强制滚到底部。如果用户正在向上滚动阅读历史消息，教练回复到达时会被强制拉回底部。
+**Problem**: Every `history` change forces a scroll to the bottom. If the user is scrolling up to read earlier messages, they get pulled back to the bottom when a Coach reply arrives.
 
-**影响**：聊天中阅读旧消息时体验被打断（时间戳联动是核心创新，但回看被打断很烦）。
+**Impact**: The experience of reading old messages in chat is interrupted (timestamp linking is a core innovation, but having review interrupted is very annoying).
 
-**建议**：检测用户是否在底部附近：
+**Recommendation**: Detect whether the user is near the bottom:
 ```typescript
 useEffect(() => {
   const el = scrollRef.current;
@@ -208,15 +208,15 @@ useEffect(() => {
   }
 }, [history]);
 ```
-或用 ref 记存 "用户是否手动滚动了" 状态。
+Or use a ref to store a "has the user manually scrolled" state.
 
 ---
 
-### M4. `pulse-ring` 动画无 `prefers-reduced-motion` 守卫
+### M4. `pulse-ring` animation has no `prefers-reduced-motion` guard
 
-**文件**：`app/globals.css:239-250`
+**File**: `app/globals.css:239-250`
 
-**代码**：
+**Code**:
 ```css
 @keyframes pulse-ring {
   0%, 100% { box-shadow: 0 0 0 0 rgba(245, 78, 0, 0.35); }
@@ -227,11 +227,11 @@ useEffect(() => {
 }
 ```
 
-**问题**：无限循环动画没有 `@media (prefers-reduced-motion: reduce)` 关闭。同样 Tailwind 的 `animate-pulse`（processing 页 line 266、CoachView line 591）也没有 reduced-motion 守卫。
+**Problem**: The infinitely looping animation is not disabled under `@media (prefers-reduced-motion: reduce)`. Likewise, Tailwind's `animate-pulse` (processing page line 266, CoachView line 591) has no reduced-motion guard either.
 
-**影响**：前庭功能障碍用户可能被持续动画引起不适。WCAG 2.3.3 (AAA) 建议。
+**Impact**: Continuous animation may cause discomfort for users with vestibular disorders. Recommended by WCAG 2.3.3 (AAA).
 
-**建议**：
+**Recommendation**:
 ```css
 @media (prefers-reduced-motion: reduce) {
   .pulse-ring, .animate-pulse {
@@ -242,11 +242,11 @@ useEffect(() => {
 
 ---
 
-### M5. NumberField 无 min/max 约束
+### M5. NumberField has no min/max constraints
 
-**文件**：`app/page.tsx:440-449`
+**File**: `app/page.tsx:440-449`
 
-**代码**：
+**Code**:
 ```typescript
 <input
   id={id}
@@ -254,183 +254,183 @@ useEffect(() => {
   inputMode="decimal"
   step="0.01"
   value={value}
-  // ← 没有 min/max
+  // ← no min/max
 />
 ```
 
-**问题**：用户可以输入负数或极端值（如 cm/360 = -100、FOV = 9999）。后端会做校验，但前端没有 guard。
+**Problem**: Users can enter negative or extreme values (e.g., cm/360 = -100, FOV = 9999). The backend validates, but the frontend has no guard.
 
-**影响**：用户输入错误值得等到后端 422 才知道。
+**Impact**: Users entering bad values only find out after a backend 422.
 
-**建议**：加 `min` 属性——FOV `min={1}` `max={180}`；cm/360 `min={0.1}` `max={200}`。或在提交前做客户端校验。
+**Recommendation**: Add `min` attributes — FOV `min={1}` `max={180}`; cm/360 `min={0.1}` `max={200}`. Or do client-side validation before submission.
 
 ---
 
-### M6. Timeline markers 不可访问
+### M6. Timeline markers are inaccessible
 
-**文件**：`app/sessions/[id]/coach/CoachView.tsx:389-411`
+**File**: `app/sessions/[id]/coach/CoachView.tsx:389-411`
 
-**代码**：
+**Code**:
 ```typescript
 <div
   key={`${ev.type}-${i}`}
-  title={ev.label}  // ← 有 title 但无法 hover
+  title={ev.label}  // ← has title but cannot be hovered
   className="absolute pointer-events-none"  // ← pointer-events-none
   style={{ ... }}
 />
 ```
 
-**问题**：marker `<div>` 有 `title={ev.label}` 但 `pointer-events-none` 且无 `tabIndex`，键盘用户无法 hover 看 label。`title` 属性在触摸设备上也不可靠。
+**Problem**: The marker `<div>` has `title={ev.label}` but is `pointer-events-none` with no `tabIndex`, so keyboard users cannot hover to see the label. The `title` attribute is also unreliable on touch devices.
 
-**影响**：marker 信息对键盘/触摸用户不可达。但 marker 是视觉辅助，实际事件数据在 chat 消息中。
+**Impact**: Marker information is unreachable for keyboard/touch users. However, markers are visual aids; the actual event data is in the chat messages.
 
-**建议**：marker 保持纯装饰（`aria-hidden="true"`），或加 `role="img"` + `aria-label`。低优先。
+**Recommendation**: Keep markers purely decorative (`aria-hidden="true"`), or add `role="img"` + `aria-label`. Low priority.
 
 ---
 
 ## Low
 
-### L1. DropZone 的 `onError` prop 实际是 `clearError`（命名误导）
+### L1. DropZone's `onError` prop is actually `clearError` (misleading naming)
 
-**文件**：`app/page.tsx:186`（传 `onError={clearError}`）
+**File**: `app/page.tsx:186` (passes `onError={clearError}`)
 
-**问题**：prop 名叫 `onError` 暗示 "错误发生时的回调"，但实际用途是 "清除错误状态"（用户开始交互时清掉之前的错误）。
+**Problem**: The prop name `onError` implies "callback when an error occurs", but its actual purpose is "clear the error state" (clearing previous errors when the user starts interacting).
 
-**建议**：重命名为 `onClearError` 或 `onInteract`。
-
----
-
-### L2. CSV `FileField` 未重置 `e.target.value`
-
-**文件**：`app/page.tsx:485-491`
-
-**问题**：DropZone 的 `handleChange` 末尾有 `e.target.value = ""`（line 341），但 FileField 的 CSV input 没有。在部分浏览器中，选择同一 CSV 文件第二次不触发 `onChange`。
-
-**建议**：在 `handleCsvChange` 末尾加 `e.target.value = ""`。
+**Recommendation**: Rename to `onClearError` or `onInteract`.
 
 ---
 
-### L3. Processing 页 pipeline `grid-cols-4` 在窄屏可能拥挤
+### L2. CSV `FileField` does not reset `e.target.value`
 
-**文件**：`app/sessions/[id]/page.tsx:286`
+**File**: `app/page.tsx:485-491`
 
-**问题**：4 列固定网格，每列含 48px badge + 英文 label + 中文 sub-label。在 360px 宽度下每列约 90px，中文 sub-label 可能换行。
+**Problem**: DropZone's `handleChange` ends with `e.target.value = ""` (line 341), but FileField's CSV input does not. In some browsers, selecting the same CSV file a second time does not trigger `onChange`.
 
-**建议**：在 `< sm` 断点改成 2×2 网格或水平滚动。低优先。
-
----
-
-### L4. 无 Error Boundary 组件
-
-**文件**：整个 `webapp/frontend/`
-
-**问题**：React 客户端组件渲染错误（如后端返回意外 JSON 结构）会白屏。没有 `app/error.tsx` 或 Error Boundary。
-
-**建议**：加 `app/error.tsx`（Next.js App Router 级别的 error boundary）。
+**Recommendation**: Add `e.target.value = ""` at the end of `handleCsvChange`.
 
 ---
 
-## 正向发现（值得保持）
+### L3. Processing page pipeline `grid-cols-4` may be cramped on narrow screens
 
-### 1. 时间戳联动实现优雅
-**文件**：`app/sessions/[id]/coach/CoachView.tsx`
+**File**: `app/sessions/[id]/page.tsx:286`
 
-**优点**：
-- `parseTimestamps` 正则实现正确（区间贪婪 + 单点非重叠）
-- `videoRef` 提升到父组件避免 `window.dispatchEvent`（昨天已验证修复）
-- A-B 循环通过 `activeSeg` + `onTimeUpdate` 实现（line 243-246），无需额外状态机
+**Problem**: Fixed 4-column grid; each column contains a 48px badge + English label + Chinese sub-label. At 360px width each column is about 90px, so the Chinese sub-label may wrap.
 
-### 2. AbortController 使用正确
-**文件**：`CoachView.tsx:215-223`、`CoachView.tsx:488-494`
-
-**优点**：`getTimeline` 和 `getChatHistory` 都正确使用了 `AbortSignal`，cleanup 里 `ctrl.abort()`。
-
-### 3. 类型定义严格
-**文件**：`lib/types.ts`
-
-**优点**：与后端 `schemas.py` 字段一致（snake_case 直传），无映射层错误。`SessionStatusEnum` 类型安全。
-
-### 4. a11y 意识强
-**优点**：
-- `role="slider"` + `aria-*` 属性齐全（timeline track line 352-357）
-- `aria-label` 在按钮/交互元素上都有
-- `focus-visible:ring-2` 样式（globals.css line 169-172）
-- `sr-only` skip link（layout.tsx line 56-61）
-
-### 5. StrictMode 兼容
-**文件**：`app/sessions/[id]/page.tsx:142-160`（轮询 effect）
-
-**优点**：effect-local `cancelled` flag 防止 StrictMode 双挂载时的双循环（昨天已验证修复）。
+**Recommendation**: Switch to a 2×2 grid or horizontal scrolling at the `< sm` breakpoint. Low priority.
 
 ---
 
-## 类型一致性检查（lib/types.ts vs backend/schemas.py）
+### L4. No Error Boundary component
 
-| 字段 | types.ts | schemas.py | 状态 |
+**File**: all of `webapp/frontend/`
+
+**Problem**: React client component render errors (e.g., the backend returning an unexpected JSON structure) result in a blank screen. There is no `app/error.tsx` or Error Boundary.
+
+**Recommendation**: Add `app/error.tsx` (Next.js App Router-level error boundary).
+
+---
+
+## Positive findings (worth keeping)
+
+### 1. Elegant timestamp-linking implementation
+**File**: `app/sessions/[id]/coach/CoachView.tsx`
+
+**Strengths**:
+- `parseTimestamps` regex is implemented correctly (greedy ranges + non-overlapping single points)
+- `videoRef` lifted to the parent component avoids `window.dispatchEvent` (fix verified yesterday)
+- A-B looping is implemented via `activeSeg` + `onTimeUpdate` (line 243-246), with no extra state machine needed
+
+### 2. Correct AbortController usage
+**File**: `CoachView.tsx:215-223`, `CoachView.tsx:488-494`
+
+**Strengths**: `getTimeline` and `getChatHistory` both correctly use `AbortSignal`, with `ctrl.abort()` in cleanup.
+
+### 3. Strict type definitions
+**File**: `lib/types.ts`
+
+**Strengths**: Fields match backend `schemas.py` (snake_case passed straight through), no mapping-layer errors. `SessionStatusEnum` is type-safe.
+
+### 4. Strong a11y awareness
+**Strengths**:
+- `role="slider"` + complete `aria-*` attributes (timeline track line 352-357)
+- `aria-label` present on buttons/interactive elements
+- `focus-visible:ring-2` styles (globals.css line 169-172)
+- `sr-only` skip link (layout.tsx line 56-61)
+
+### 5. StrictMode compatible
+**File**: `app/sessions/[id]/page.tsx:142-160` (polling effect)
+
+**Strengths**: An effect-local `cancelled` flag prevents double loops on StrictMode double-mount (fix verified yesterday).
+
+---
+
+## Type consistency check (lib/types.ts vs backend/schemas.py)
+
+| Field | types.ts | schemas.py | Status |
 |------|----------|------------|------|
 | `SessionStatus.id` | `number` | `int` | ✓ |
-| `SessionStatus.status` | `SessionStatusEnum` | `str` | ✓（前端更严格） |
+| `SessionStatus.status` | `SessionStatusEnum` | `str` | ✓ (frontend stricter) |
 | `SessionStatus.result` | `CoachReport \| null` | `Optional[dict]` | ✓ |
-| `Timeline.fps` | `number` | `int` | ✓（JS number 涵盖 int） |
-| `TimelineEvent.type` | `"kill" \| "miss" \| "peak" \| "corrective" \| string` | `str` | ✓（前端更严格） |
-| `ChatMessage.role` | `"user" \| "assistant"` | `str` | ✓（前端更严格） |
+| `Timeline.fps` | `number` | `int` | ✓ (JS number covers int) |
+| `TimelineEvent.type` | `"kill" \| "miss" \| "peak" \| "corrective" \| string` | `str` | ✓ (frontend stricter) |
+| `ChatMessage.role` | `"user" \| "assistant"` | `str` | ✓ (frontend stricter) |
 
-**结论**：类型定义一致，前端更严格（字面量类型），这是好实践。
-
----
-
-## 决策项现状总结
-
-### 1. Processing 完成强制跳转
-**现状**：`app/sessions/[id]/page.tsx:164-168` 实现 `router.push` 强制跳转
-**PRD 要求**：不强制跳转（PRD §6.3、§6.1）
-**状态**：**冲突，需修复**
-
-### 2. Upload 文件夹分别记忆
-**现状**：两个 `<input type="file">` 共享 Chromium 同origin 目录记忆（浏览器原生行为，非代码 bug）
-**PRD 要求**：分别记忆（PRD §8 #13）
-**状态**：**PRD 描述需修正**（不是 bug，是浏览器默认行为；修复需 File System Access API，属功能开发）
+**Conclusion**: Type definitions are consistent, and the frontend is stricter (literal types), which is good practice.
 
 ---
 
-## Top 3 建议优先修复
+## Decision items status summary
 
-1. **C1 — Processing 强制跳转**：违反 PRD，影响核心体验流程。删除 `router.push`，改为 toast/角标。
-2. **H1 — History 页缺失**：阻塞默认页动态/导出导入/角标显示。需新建路由 + 后端 API。
-3. **M1 — useEffect 依赖数组**：一行修复（`clearError` 包成 `useCallback`），消除 ESLint 警告。
+### 1. Forced redirect on Processing completion
+**Current state**: `app/sessions/[id]/page.tsx:164-168` implements a forced `router.push` redirect
+**PRD requirement**: No forced redirect (PRD §6.3, §6.1)
+**Status**: **Conflict, needs fixing**
+
+### 2. Separate folder memory for Upload
+**Current state**: The two `<input type="file">` elements share Chromium's same-origin directory memory (native browser behavior, not a code bug)
+**PRD requirement**: Separate memory (PRD §8 #13)
+**Status**: **PRD description needs correction** (not a bug, it's default browser behavior; fixing it requires the File System Access API, which is feature development)
 
 ---
 
-## 07-08 已修复项验证（继承昨天的结论）
+## Top 3 recommended priority fixes
 
-| # | 修复项 | 状态 |
+1. **C1 — Processing forced redirect**: Violates the PRD and affects the core experience flow. Remove `router.push`, replace with toast/badge.
+2. **H1 — Missing History page**: Blocks dynamic default page/export-import/badge display. Requires a new route + backend API.
+3. **M1 — useEffect dependency arrays**: One-line fix (wrap `clearError` in `useCallback`), eliminates ESLint warnings.
+
+---
+
+## Verification of 07-08 fixed items (inherited from yesterday's conclusions)
+
+| # | Fix item | Status |
 |---|--------|------|
-| 1 | no-scrollbar / pulse-ring CSS 补全 | PASS |
-| 2 | videoRef 提升 + seekTo props | PASS |
-| 3 | 轮询闭包 cancelled flag | PASS |
-| 4 | timeline / 倍速 a11y | PASS |
-| 5 | 响应式断点 | PASS |
+| 1 | no-scrollbar / pulse-ring CSS completed | PASS |
+| 2 | videoRef lifting + seekTo props | PASS |
+| 3 | Polling closure cancelled flag | PASS |
+| 4 | timeline / playback speed a11y | PASS |
+| 5 | Responsive breakpoints | PASS |
 
 ---
 
-## 昨天未覆盖的新发现
+## New findings not covered yesterday
 
-| # | 发现 | 昨天覆盖? |
+| # | Finding | Covered yesterday? |
 |---|------|----------|
-| 1 | Processing 强制跳转 vs PRD（Critical） | ✗ |
-| 2 | History 页缺失（High） | ✗ |
-| 3 | useEffect 依赖数组不完整 | ✗ |
-| 4 | ChatPane 无条件滚动 | ✓（昨天 M2） |
-| 5 | Timeline markers 不可访问 | ✗ |
-| 6 | 类型一致性检查 | ✗ |
+| 1 | Processing forced redirect vs PRD (Critical) | ✗ |
+| 2 | Missing History page (High) | ✗ |
+| 3 | Incomplete useEffect dependency arrays | ✗ |
+| 4 | ChatPane unconditional scrolling | ✓ (yesterday's M2) |
+| 5 | Timeline markers inaccessible | ✗ |
+| 6 | Type consistency check | ✗ |
 
 ---
 
-## 结论
+## Conclusion
 
-前端代码质量 B+，React/Next.js 正确性整体良好。本次深挖的主要问题是 **PRD 对齐缺口**（history 页缺失、processing 强制跳转冲突）和 **React 细节**（依赖数组/滚动行为/动画守卫）。无 Security Critical，无类型错误。
+Frontend code quality is B+, and React/Next.js correctness is good overall. The main issues from this deep dive are **PRD alignment gaps** (missing history page, processing forced-redirect conflict) and **React details** (dependency arrays/scroll behavior/animation guards). No Security Critical, no type errors.
 
-**关键路径**：
-1. 修复 C1（processing 跳转）—— 昨天提到"toast/角标落地时改"，今天明确为 Critical
-2. 补齐 H1（history 页）—— 功能缺口最大，阻塞 PRD 核心体验
-3. 处理 M1-M4（React 正确性）—— 低成本高价值
+**Critical path**:
+1. Fix C1 (processing redirect) — yesterday it was noted as "fix when toast/badge lands"; today it is explicitly marked Critical
+2. Complete H1 (history page) — the largest functional gap, blocking the core PRD experience
+3. Address M1-M4 (React correctness) — low cost, high value

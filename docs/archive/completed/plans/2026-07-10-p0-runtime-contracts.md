@@ -1,135 +1,135 @@
-# P0 Runtime Contracts — 可执行施工计划
+# P0 Runtime Contracts — Executable Work Plan
 
-> 状态：已完成（2026-07-11 集成验收通过并归档）。Task 1–5 不得重复执行。  
-> 后续变更：本计划最初冻结的 `max_attempts=1` / 不做 recovery 已被后续批准并完成的 `2026-07-10-p0-worker-recovery.md` 正式替代；当前运行基线以该后续计划为准。  
-> 受众：Composer 2.5 Fast 或同等级执行模型  
-> 上游事实源：`docs/PRD.md`、`docs/ARCHITECTURE.md`、`docs/ROADMAP.md`  
-> 执行规则：**一次只执行一个 Task；完成后停止并提交证据，不得自动进入下一 Task。**
+> Status: completed (integration acceptance passed and archived on 2026-07-11). Tasks 1–5 must not be re-executed.  
+> Subsequent changes: the `max_attempts=1` / no-recovery decisions originally frozen in this plan have been formally superseded by the subsequently approved and completed `2026-07-10-p0-worker-recovery.md`; the current runtime baseline follows that later plan.  
+> Audience: Composer 2.5 Fast or an execution model of equivalent tier  
+> Upstream sources of truth: `docs/PRD.md`, `docs/ARCHITECTURE.md`, `docs/ROADMAP.md`  
+> Execution rule: **Execute only one Task at a time; when done, stop and submit evidence. Never proceed automatically to the next Task.**
 
 ## 1. Goal
 
-在不重构 Domain Core、不拆 `sessions`/`jobs` 表、不实现 History 或完整 worker recovery 的前提下，为当前 Web Runtime 建立第一版可持久化合同：
+Without refactoring the Domain Core, without splitting the `sessions`/`jobs` tables, and without implementing History or full worker recovery, establish the first persistable contracts for the current Web Runtime:
 
-1. `AnalysisResult v1`：版本化、严格 JSON、可读取 legacy result；
-2. `Error v1`：稳定 machine code 与用户安全文案；
-3. `JobState v1 foundation`：补齐 attempts/worker/timestamp 字段和最小状态语义；
-4. `ArtifactManifest v1`：结果中不暴露机器绝对路径；
-5. Python / DB / API / TypeScript / consumer 对同一合同达成一致。
+1. `AnalysisResult v1`: versioned, strict JSON, able to read legacy results;
+2. `Error v1`: stable machine codes and user-safe copy;
+3. `JobState v1 foundation`: add attempts/worker/timestamp fields and minimal state semantics;
+4. `ArtifactManifest v1`: results do not expose absolute machine paths;
+5. Python / DB / API / TypeScript / consumers agree on the same contract.
 
-本计划完成后，后续 History、retry/recovery 和 Desktop sidecar 可以依赖明确合同，而不是继续依赖偶然形成的 `dict` 形状。
+After this plan is complete, subsequent History, retry/recovery and the Desktop sidecar can depend on explicit contracts instead of continuing to rely on an accidentally formed `dict` shape.
 
 ## 2. Why now
 
-当前实际链路是：
+The current actual pipeline is:
 
 ```text
 CoachReport dataclass
 → dataclasses.asdict()
-→ worker 注入 timeline
+→ worker injects timeline
 → queue.mark_done(json.dumps)
 → sessions.result TEXT
 → queue.get_session(json.loads)
 → FastAPI Optional[dict]
-→ TypeScript 手写 CoachReport 镜像
+→ TypeScript hand-written CoachReport mirror
 ```
 
-已核验的风险：
+Verified risks:
 
-- `result` 没有 schema/analysis version；
-- Python `json.dumps` 默认允许 `NaN`/`Infinity`；
-- DB、API 和 TypeScript 的 error 仍是任意字符串；
-- `running` 没有 attempt、worker identity 或 timestamps；
-- 前端和 Coach API 直接读取旧的 `result.diagnosis` / `result.figures`；
-- 文件路径存在 DB/runtime 内部，结果合同没有 artifact manifest；
-- legacy rows 没有明确读取策略。
+- `result` has no schema/analysis version;
+- Python `json.dumps` allows `NaN`/`Infinity` by default;
+- The error in DB, API and TypeScript is still an arbitrary string;
+- `running` has no attempt, worker identity or timestamps;
+- The frontend and the Coach API read the old `result.diagnosis` / `result.figures` directly;
+- File paths live inside DB/runtime, and the result contract has no artifact manifest;
+- Legacy rows have no explicit read strategy.
 
 ## 3. Preconditions
 
-执行任一 Task 前必须：
+Before executing any Task, you must:
 
-1. 阅读 `AGENTS.md`、`CLAUDE.md`、`docs/PRD.md`、`docs/ARCHITECTURE.md`、`docs/ROADMAP.md` 和本文件；
-2. 运行 `git status --short`，记录用户原有改动；
-3. 只执行点点或架构负责人明确指定的单个 Task；
-4. 不修改 `output/`、设计稿、理论文档或本 Task 未列入 Allowed files 的文件；
-5. 不安装依赖，不提交，不推送，不启动下一 Task。
+1. Read `AGENTS.md`, `CLAUDE.md`, `docs/PRD.md`, `docs/ARCHITECTURE.md`, `docs/ROADMAP.md` and this file;
+2. Run `git status --short` and record the user's pre-existing changes;
+3. Execute only the single Task explicitly designated by Diandian or the architecture owner;
+4. Do not modify `output/`, design mockups, theory documents, or any file not listed in this Task's Allowed files;
+5. Do not install dependencies, do not commit, do not push, and do not start the next Task.
 
-### 3.1 Fast 模型开工前回显
+### 3.1 Fast model pre-start echo
 
-执行模型在改文件前，必须先在回复中逐字列出以下信息，然后才可开始该 Task：
+Before modifying any files, the execution model must first list the following information verbatim in its reply, and only then may it start the Task:
 
 ```text
-Task: <精确编号和标题>
-Allowed files: <逐项列出>
-Tests first: <逐项列出精确测试名>
+Task: <exact number and title>
+Allowed files: <list each one>
+Tests first: <list each exact test name>
 Frozen decisions: no architecture/schema/migration/default decisions may be made
 Stop rule: any mismatch or scope expansion stops execution
 ```
 
-若用户指令没有明确指定 Task 编号，或回显内容无法从本文唯一确定，必须停止；不得从 Roadmap 自行选择“下一个任务”。
+If the user's instruction does not explicitly specify a Task number, or the echoed content cannot be uniquely determined from this document, you must stop; never pick the "next task" from the Roadmap on your own.
 
 ## 4. Verified current state
 
 | Area | Current source | Current fact |
 |---|---|---|
-| Domain report | `kovaak_tracker/coach/diagnosis.py::CoachReport` | `diagnosis`、`figures`、`narration`、`notes`，无版本 envelope |
-| Report routing | `kovaak_tracker/coach/report.py::build_report` | tracking 可显式/启发式识别；Web 主线未显式传 `summary_type` |
-| Worker | `webapp/backend/worker.py::process_one` | 主线是 flicking；完成时写旧 report dict 并注入 timeline |
-| Persistence | `webapp/backend/queue.py` | `result`/`error` 用 TEXT；普通 `json.dumps`；legacy string error |
-| DB | `webapp/backend/db.py::SCHEMA` | `sessions` 同时承担 session/job；无 lease/attempt/worker/timestamps |
-| API | `webapp/backend/schemas.py::SessionStatus` | `result: Optional[dict]`，`error: Optional[str]` |
-| Backend consumers | `webapp/backend/routes.py` | chat/timeline 直接读取旧 report shape |
-| Frontend contract | `webapp/frontend/lib/types.ts` | 手写 `CoachReport`；`SessionStatus.result` 直接指向它 |
-| Frontend consumers | report/coach/processing routes | 直接读取旧 result 和 string error |
-| Artifact access | `webapp/backend/routes.py::get_session_video` | 仍从 DB 内部 `video_path` 读取；本计划不改变该接口 |
+| Domain report | `kovaak_tracker/coach/diagnosis.py::CoachReport` | `diagnosis`, `figures`, `narration`, `notes`; no version envelope |
+| Report routing | `kovaak_tracker/coach/report.py::build_report` | tracking can be identified explicitly/heuristically; the Web main line does not explicitly pass `summary_type` |
+| Worker | `webapp/backend/worker.py::process_one` | Main line is flicking; on completion writes the old report dict and injects timeline |
+| Persistence | `webapp/backend/queue.py` | `result`/`error` use TEXT; plain `json.dumps`; legacy string error |
+| DB | `webapp/backend/db.py::SCHEMA` | `sessions` serves as both session and job; no lease/attempt/worker/timestamps |
+| API | `webapp/backend/schemas.py::SessionStatus` | `result: Optional[dict]`, `error: Optional[str]` |
+| Backend consumers | `webapp/backend/routes.py` | chat/timeline read the old report shape directly |
+| Frontend contract | `webapp/frontend/lib/types.ts` | Hand-written `CoachReport`; `SessionStatus.result` points directly to it |
+| Frontend consumers | report/coach/processing routes | Read the old result and string error directly |
+| Artifact access | `webapp/backend/routes.py::get_session_video` | Still reads from the DB-internal `video_path`; this plan does not change that endpoint |
 
-如执行时任一事实已变化，**停止并报告差异**，不得自行改写本计划来适配。
+If any of these facts has changed at execution time, **stop and report the discrepancy**; never rewrite this plan on your own to fit.
 
-## 5. Architecture decisions — 已裁决，不得重新选择
+## 5. Architecture decisions — already decided, must not be re-chosen
 
-### 5.1 Domain Core 保持不变
+### 5.1 Domain Core stays unchanged
 
-本计划不得修改：
+This plan must not modify:
 
-- `CoachReport` / `CoachDiagnosis` dataclass；
-- `build_report()` 的指标、诊断、处方或 narration 算法；
-- flicking/tracking 理论和产品开放范围。
+- the `CoachReport` / `CoachDiagnosis` dataclasses;
+- the metrics, diagnosis, prescription or narration algorithms of `build_report()`;
+- flicking/tracking theory and the product's open scope.
 
-版本化发生在 **Local Analysis Runtime 边界**，不是 Domain Core 内部。
+Versioning happens at the **Local Analysis Runtime boundary**, not inside the Domain Core.
 
-### 5.2 新合同模块位置
+### 5.2 New contract module locations
 
-新增：
+Add:
 
 ```text
 webapp/backend/contracts.py
 webapp/frontend/lib/contracts.ts
 ```
 
-- Python 模块负责 model、normalization、legacy adapter、序列化；
-- TypeScript 模块只负责 wire type 对应和 envelope → 现有 `CoachReport` view model 的确定性转换；
-- 不引入 schema generator 或新依赖；生成式工具链后置。
+- The Python module is responsible for models, normalization, the legacy adapter and serialization;
+- The TypeScript module is only responsible for wire type mapping and the deterministic conversion from envelope → the existing `CoachReport` view model;
+- Do not introduce a schema generator or new dependencies; generative toolchains are deferred.
 
-### 5.3 API 永远返回 v1 envelope
+### 5.3 The API always returns a v1 envelope
 
-`GET /api/sessions/{id}` 的 `result`：
+The `result` of `GET /api/sessions/{id}`:
 
-- 新 row：返回原生 `AnalysisResult v1`；
-- legacy row：读取时包装为 `AnalysisResult v1`，不回写 DB；
-- 不允许 API 有时返回 legacy、有时返回 v1；
-- 前端不保留双 shape 分支。
+- New row: returns a native `AnalysisResult v1`;
+- Legacy row: wrapped as `AnalysisResult v1` at read time, without writing back to the DB;
+- The API must not sometimes return legacy and sometimes return v1;
+- The frontend keeps no dual-shape branches.
 
-### 5.4 DB 兼容策略
+### 5.4 DB compatibility strategy
 
-- `sessions.result TEXT` 继续保存 JSON，不新增 `result_json`；
-- 新写入必须是 `AnalysisResult v1`；
-- legacy result 只做 read-time adapter，不做批量回写；
-- `sessions.error TEXT` 继续复用：新失败保存 Error v1 JSON，旧的非 JSON string 由 read-time adapter 包装；**不得新增 `error_json`**；
-- SQLite schema 使用 `PRAGMA user_version` 管理；本计划建立版本 `1`，不引入外部 migration framework；
-- 本计划不拆 `jobs` 表。
+- `sessions.result TEXT` continues to store JSON; do not add `result_json`;
+- New writes must be `AnalysisResult v1`;
+- Legacy results only get a read-time adapter, with no bulk write-back;
+- `sessions.error TEXT` continues to be reused: new failures store Error v1 JSON, and old non-JSON strings are wrapped by the read-time adapter; **never add `error_json`**;
+- The SQLite schema is managed with `PRAGMA user_version`; this plan establishes version `1` and does not introduce an external migration framework;
+- This plan does not split out a `jobs` table.
 
-### 5.5 版本常量
+### 5.5 Version constants
 
-必须使用以下精确值：
+The following exact values must be used:
 
 ```text
 analysis result schema_version = "analysis_result.v1"
@@ -141,26 +141,26 @@ error schema_version = "error.v1"
 SQLite PRAGMA user_version = 1
 ```
 
-这些字符串分别标识不同合同，不得统一改成 `"1.0"`，也不得改成数字、日期、camelCase 或其他枚举。JobState foundation 是 SQLite state-machine contract，由 `PRAGMA user_version` 管理；本计划**不新增** JobState JSON envelope 或 `job_state_schema_version` API 字段。
+These strings each identify a different contract; never unify them into `"1.0"`, and never change them to numbers, dates, camelCase or other enums. The JobState foundation is a SQLite state-machine contract managed by `PRAGMA user_version`; this plan **does not add** a JobState JSON envelope or a `job_state_schema_version` API field.
 
-### 5.6 时间格式
+### 5.6 Time format
 
-Wire contract 中所有非空时间：
+All non-null times in the wire contract:
 
 ```text
 YYYY-MM-DDTHH:MM:SSZ
 ```
 
-- 统一 UTC；
-- SQLite `CURRENT_TIMESTAMP` 的 `YYYY-MM-DD HH:MM:SS` 按 UTC 转为上述格式；
-- 新生成时间使用 UTC，秒精度即可；
-- legacy 缺失时间使用 `null`，不得伪造当前时间。
+- Always UTC;
+- SQLite `CURRENT_TIMESTAMP` values in `YYYY-MM-DD HH:MM:SS` are treated as UTC and converted to the format above;
+- Newly generated times use UTC; second precision is sufficient;
+- Missing legacy times use `null`; never fabricate the current time.
 
 ## 6. Exact contracts
 
 ### 6.1 AnalysisResult v1
 
-所有 key 使用 snake_case。完整 wire shape：
+All keys use snake_case. Full wire shape:
 
 ```json
 {
@@ -195,36 +195,36 @@ YYYY-MM-DDTHH:MM:SSZ
 }
 ```
 
-字段规则：
+Field rules:
 
 | Field | Required | Rule |
 |---|---:|---|
-| `schema_version` | yes | 仅接受 `"analysis_result.v1"` |
-| `analysis_version` | yes | 新结果固定 `"flicking_fair_summary.v1"`；legacy 固定 `"legacy_unversioned"` |
-| `summary_type` | yes | 本 Web 主线固定 `"flicking"` |
-| `created_at` | yes | `string | null`；新结果必须非空，legacy 可为 null |
-| `completed_at` | yes | `string | null`；done 新结果必须非空，legacy 可为 null |
+| `schema_version` | yes | Only `"analysis_result.v1"` is accepted |
+| `analysis_version` | yes | New results are fixed to `"flicking_fair_summary.v1"`; legacy is fixed to `"legacy_unversioned"` |
+| `summary_type` | yes | Fixed to `"flicking"` for this Web main line |
+| `created_at` | yes | `string | null`; must be non-null for new results, may be null for legacy |
+| `completed_at` | yes | `string | null`; must be non-null for done new results, may be null for legacy |
 | `input.cm_per_360` | yes | `number | null` |
 | `input.fov` | yes | `number | null` |
-| `deterministic.diagnosis` | yes | 现有 `CoachDiagnosis` 序列化 dict |
-| `deterministic.figures` | yes | 现有 Plotly `to_dict()` 结果 |
-| `deterministic.timeline` | yes | 现有 timeline event array |
+| `deterministic.diagnosis` | yes | Serialized dict of the existing `CoachDiagnosis` |
+| `deterministic.figures` | yes | Existing Plotly `to_dict()` output |
+| `deterministic.timeline` | yes | Existing timeline event array |
 | `narration.status` | yes | `available | unavailable | not_requested` |
-| `narration.text` | yes | `string | null`；仅 `available` 时必须为非空 string |
-| provider/model/usage | yes | 当前没有可信 metadata，必须写 `null`；不得猜测或重构 provider 层 |
-| `artifact_manifest` | yes | 精确结构见 §6.4，不允许退化为裸数组 |
-| `notes` | yes | `string[]`，来自现有 `CoachReport.notes` |
-| `normalization_issues` | yes | 非有限数被替换时记录；无问题为空数组 |
+| `narration.text` | yes | `string | null`; must be a non-empty string only when `available` |
+| provider/model/usage | yes | No trustworthy metadata exists currently, so must be written as `null`; never guess or refactor the provider layer |
+| `artifact_manifest` | yes | Exact structure in §6.4; must not degrade into a bare array |
+| `notes` | yes | `string[]`, from the existing `CoachReport.notes` |
+| `normalization_issues` | yes | Recorded when non-finite numbers are replaced; empty array when there are no issues |
 
 ### 6.2 Strict JSON normalization
 
-递归处理 dict/list/tuple 和标量：
+Recursively process dict/list/tuple and scalars:
 
-- 正常有限 `int` / `float` 保留；
-- `NaN` → `null`；
-- `+Infinity` → `null`；
-- `-Infinity` → `null`；
-- 每次替换追加一个 issue：
+- Normal finite `int` / `float` are kept;
+- `NaN` → `null`;
+- `+Infinity` → `null`;
+- `-Infinity` → `null`;
+- Each replacement appends one issue:
 
 ```json
 {
@@ -234,15 +234,15 @@ YYYY-MM-DDTHH:MM:SSZ
 }
 ```
 
-`original` 仅允许：`"nan" | "+infinity" | "-infinity"`。
+`original` only allows: `"nan" | "+infinity" | "-infinity"`.
 
-最终持久化必须调用：
+Final persistence must call:
 
 ```python
 json.dumps(value, ensure_ascii=False, allow_nan=False)
 ```
 
-如果 normalization 后仍不可序列化，抛出明确异常，不能回退为 `str(value)`。
+If the value is still not serializable after normalization, raise an explicit exception; never fall back to `str(value)`.
 
 ### 6.3 Narration metadata v1
 
@@ -256,17 +256,17 @@ json.dumps(value, ensure_ascii=False, allow_nan=False)
 }
 ```
 
-状态判定必须由 worker 显式传入，不能由 adapter 猜测：
+The status must be passed in explicitly by the worker and must not be guessed by the adapter:
 
-- `available`：backend 非空且最终 narration 是非空 string；
-- `unavailable`：产品路径希望生成 narration，但 backend 加载失败、provider 失败或最终未产出文本；
-- `not_requested`：预算检查明确跳过 LLM，或 legacy result 无法证明曾请求 LLM；
-- `available` 时 `text` 必须非空；其他状态 `text` 必须为 null；
-- provider/model/usage 在本计划中固定为 null；LLM 成本仍由现有 `llm_cost_cny` 字段承担，不重写 usage 采集。
+- `available`: the backend is non-null and the final narration is a non-empty string;
+- `unavailable`: the product path wanted to generate narration, but the backend failed to load, the provider failed, or no text was ultimately produced;
+- `not_requested`: the budget check explicitly skipped the LLM, or a legacy result cannot prove the LLM was ever requested;
+- When `available`, `text` must be non-empty; in other states `text` must be null;
+- provider/model/usage are fixed to null in this plan; LLM cost is still carried by the existing `llm_cost_cny` field, and usage capture is not rewritten.
 
 ### 6.4 ArtifactManifest v1
 
-完整 manifest：
+Full manifest:
 
 ```json
 {
@@ -286,23 +286,23 @@ json.dumps(value, ensure_ascii=False, allow_nan=False)
 }
 ```
 
-Entry 精确规则：
+Exact entry rules:
 
-- `id`: input 仅允许 `"input-video"` 或 `"input-stats-csv"`；
-- `kind`: input 仅允许 `"input_video"` 或 `"input_stats_csv"`；
-- `media_type`: video 用 `"video/mp4"`，CSV 用 `"text/csv"`；
-- `size_bytes`: 文件存在且可读时 `os.path.getsize`，否则 `null`；
-- `checksum_sha256`: 本计划固定 `null`，不得为此读取整段大视频；
-- `status`: `available | missing | deleted`；本计划新建时只会写 `available` 或 `missing`，不得猜测 retention policy；
-- `created_at`: session 创建时间，允许 null 的规则与 AnalysisResult `created_at` 相同；
-- **禁止出现** `path`、`video_path`、`csv_path` 或任何绝对路径字段。
+- `id`: inputs only allow `"input-video"` or `"input-stats-csv"`;
+- `kind`: inputs only allow `"input_video"` or `"input_stats_csv"`;
+- `media_type`: video uses `"video/mp4"`, CSV uses `"text/csv"`;
+- `size_bytes`: `os.path.getsize` when the file exists and is readable, otherwise `null`;
+- `checksum_sha256`: fixed to `null` in this plan; never read an entire large video for this;
+- `status`: `available | missing | deleted`; on creation this plan only writes `available` or `missing`; never guess a retention policy;
+- `created_at`: session creation time; the rules for allowing null are the same as AnalysisResult `created_at`;
+- **Forbidden**: `path`, `video_path`, `csv_path`, or any absolute-path field.
 
-构建规则：
+Construction rules:
 
-- source path 非空时必须创建对应 input entry；文件存在且可读为 `available`，否则为 `missing`；
-- source path 为空时不创建该 entry；
-- 当前 timeline/figures 是 AnalysisResult 内嵌数据，不是独立可寻址文件，因此 `outputs` 固定为空数组；
-- `/video` 端点继续使用 DB 内部 `video_path`，不改为按 manifest 查找。
+- When a source path is non-empty, the corresponding input entry must be created; `available` if the file exists and is readable, otherwise `missing`;
+- When a source path is empty, that entry is not created;
+- The current timeline/figures are embedded data within AnalysisResult, not independently addressable files, so `outputs` is fixed to an empty array;
+- The `/video` endpoint continues to use the DB-internal `video_path` and is not changed to look up via the manifest.
 
 ### 6.5 Error v1
 
@@ -311,41 +311,41 @@ Entry 精确规则：
   "schema_version": "error.v1",
   "category": "internal_unknown",
   "code": "analysis_failed",
-  "message": "分析失败，请重试；若持续失败请联系维护者。",
+  "message": "Analysis failed, please retry; if it keeps failing, please contact the maintainer.",
   "retryable": false,
   "trace_id": "uuid-string",
   "details": null
 }
 ```
 
-规则：
+Rules:
 
-- category enum：`input_validation | local_cv_runtime | llm_provider | network_cloud | storage_disk | internal_unknown`；
-- 本计划仅改 worker 顶层未知异常：`category="internal_unknown"`、`code="analysis_failed"`、`retryable=false`；
-- 新 Error v1 的 `trace_id` 使用 UUID4 string；worker log 必须包含同一 trace id 和完整 exception/traceback；
-- `details` 当前固定 `null`；
-- exception string 和 traceback 不进入 API message/details；
-- 新失败严格 JSON 序列化后写入现有 `sessions.error TEXT`；不得新增平行 error 列；
-- legacy `sessions.error` 非 JSON string 读取时包装为：
+- category enum: `input_validation | local_cv_runtime | llm_provider | network_cloud | storage_disk | internal_unknown`;
+- This plan only changes the worker's top-level unknown exception: `category="internal_unknown"`, `code="analysis_failed"`, `retryable=false`;
+- The `trace_id` of a new Error v1 uses a UUID4 string; the worker log must include the same trace id and the full exception/traceback;
+- `details` is currently fixed to `null`;
+- The exception string and traceback never go into the API message/details;
+- New failures are strictly JSON-serialized and written into the existing `sessions.error TEXT`; never add a parallel error column;
+- A legacy non-JSON string in `sessions.error` is wrapped at read time as:
   - schema_version `error.v1`
   - category `internal_unknown`
   - code `legacy_error`
-  - message 固定为 `"分析失败，请重试；若持续失败请联系维护者。"`，不得把旧 exception string 暴露给客户端
+  - message fixed to `"Analysis failed, please retry; if it keeps failing, please contact the maintainer."`; never expose the old exception string to the client
   - retryable `false`
   - trace_id `null`
   - details `null`
-- 若 `sessions.error` 可解析为 object 且带未知 `schema_version`，必须明确拒绝；普通非 JSON string 才走 legacy adapter；
-- HTTP validation/404/409/429 error 不纳入本计划，不要统一 FastAPI 全局 error shape。
+- If `sessions.error` parses as an object with an unknown `schema_version`, it must be explicitly rejected; only plain non-JSON strings go through the legacy adapter;
+- HTTP validation/404/409/429 errors are out of scope for this plan; do not unify FastAPI's global error shape.
 
 ### 6.6 JobState v1 foundation
 
-状态枚举仍为：
+The status enum remains:
 
 ```text
 queued | running | done | failed
 ```
 
-`sessions` 新增：
+Add to `sessions`:
 
 ```text
 attempts INTEGER NOT NULL DEFAULT 0
@@ -357,18 +357,18 @@ started_at TEXT
 finished_at TEXT
 ```
 
-精确语义：
+Exact semantics:
 
-- enqueue：`attempts=0`、`max_attempts=1`；默认 `1` 用于保持当前“没有自动 retry”的真实行为，不得预填尚未实现的 3 次重试；
-- claim：只选择 `status='queued' AND attempts < max_attempts` 的最旧 row；同一原子事务中 `queued → running`，`attempts = attempts + 1`，写 `worker_id`，首次写 `started_at=CURRENT_TIMESTAMP`；
-- mark done/failed：写 `finished_at=CURRENT_TIMESTAMP`；
-- 本计划中 `lease_expires_at` 和 `heartbeat_at` 保持 null；
-- 不允许在本计划实现 stale recovery、heartbeat loop、自动 retry 或显式 retry endpoint；
-- worker id 使用进程内常量 `f"{socket.gethostname()}:{os.getpid()}"`；
-- legacy row migration defaults：attempts `0`、max_attempts `1`，其他新列 null；不得猜测历史 attempt/timestamps；
-- migration 必须通过 `PRAGMA user_version` 从 `0 → 1`：在一个事务中补齐 `cm_per_360`、`fov` 和本节新增列，全部成功后才执行 `PRAGMA user_version = 1` 并 commit；版本高于 `1` 时安全失败，不得静默降级。
+- enqueue: `attempts=0`, `max_attempts=1`; the default `1` preserves the current real behavior of "no automatic retry"; never pre-fill the not-yet-implemented 3 retries;
+- claim: only select the oldest row with `status='queued' AND attempts < max_attempts`; within the same atomic transaction, `queued → running`, `attempts = attempts + 1`, write `worker_id`, and on first claim write `started_at=CURRENT_TIMESTAMP`;
+- mark done/failed: write `finished_at=CURRENT_TIMESTAMP`;
+- In this plan, `lease_expires_at` and `heartbeat_at` stay null;
+- Implementing stale recovery, a heartbeat loop, automatic retry or an explicit retry endpoint is not allowed in this plan;
+- The worker id uses the in-process constant `f"{socket.gethostname()}:{os.getpid()}"`;
+- Legacy row migration defaults: attempts `0`, max_attempts `1`, other new columns null; never guess historical attempts/timestamps;
+- Migration must go `0 → 1` via `PRAGMA user_version`: in one transaction, add `cm_per_360`, `fov` and the columns added in this section, and only after all succeed execute `PRAGMA user_version = 1` and commit; when the version is higher than `1`, fail safely and never silently downgrade.
 
-API `SessionStatus` 保持顶层 `status`，并新增且始终返回以下字段；不要自行改成嵌套 JobState envelope：
+The API `SessionStatus` keeps the top-level `status`, and adds and always returns the following fields; do not change them into a nested JobState envelope on your own:
 
 ```text
 created_at: string
@@ -379,20 +379,20 @@ started_at: string | null
 finished_at: string | null
 ```
 
-`lease_expires_at` / `heartbeat_at` 暂不暴露给前端，留给 worker recovery plan。
+`lease_expires_at` / `heartbeat_at` are not exposed to the frontend for now; they are left for the worker recovery plan.
 
 ## 7. Compatibility matrix
 
 | Stored row | DB read | API result/error | DB rewrite |
 |---|---|---|---|
 | v1 result + Error v1 JSON in `sessions.error` | validate named versions | v1 | no |
-| legacy report dict | wrap为 AnalysisResult v1 | v1 | no |
+| legacy report dict | wrap as AnalysisResult v1 | v1 | no |
 | unknown `schema_version` | raise `UnsupportedContractVersion` | request fails clearly; log version | no |
-| legacy string error | wrap为 Error v1 | Error v1 | no |
-| null result/error | 保持 null | null | no |
-| malformed JSON text | 保持现有安全降级为 null，并记录 warning log | null | no |
+| legacy string error | wrap as Error v1 | Error v1 | no |
+| null result/error | keep null | null | no |
+| malformed JSON text | keep the existing safe degradation to null, and record a warning log | null | no |
 
-Legacy report shape：
+Legacy report shape:
 
 ```json
 {
@@ -404,29 +404,29 @@ Legacy report shape：
 }
 ```
 
-Legacy adapter：
+Legacy adapter:
 
-- diagnosis/figures/timeline 进入 `deterministic`；
-- narration 非空 string 时进入 `narration.text` 且 status=`available`；否则 text=null、status=`not_requested`，不得猜测历史 provider 失败；
-- notes 保留；
-- `artifact_manifest` 使用 `artifact_manifest.v1` + 空 inputs/outputs（legacy 不从绝对路径反推长期合同）；
-- input 参数从 session row 的 `cm_per_360` / `fov` 读取；
-- created/completed 从 row 的 `created_at` / `updated_at` 转换，缺失则 null；
-- `schema_version="analysis_result.v1"`；
-- `analysis_version="legacy_unversioned"`；
-- `summary_type="flicking"`。
+- diagnosis/figures/timeline go into `deterministic`;
+- When narration is a non-empty string it goes into `narration.text` with status=`available`; otherwise text=null, status=`not_requested`; never guess historical provider failures;
+- notes are kept;
+- `artifact_manifest` uses `artifact_manifest.v1` + empty inputs/outputs (legacy does not reverse-derive a long-term contract from absolute paths);
+- Input parameters are read from the session row's `cm_per_360` / `fov`;
+- created/completed are converted from the row's `created_at` / `updated_at`; null if missing;
+- `schema_version="analysis_result.v1"`;
+- `analysis_version="legacy_unversioned"`;
+- `summary_type="flicking"`.
 
-## 8. Consumer adapter — 不允许每个页面自行理解 envelope
+## 8. Consumer adapter — pages are not allowed to interpret the envelope on their own
 
 ### Python
 
-`webapp/backend/contracts.py` 提供单一 helper：
+`webapp/backend/contracts.py` provides a single helper:
 
 ```python
 analysis_result_to_coach_report(result_v1) -> dict
 ```
 
-返回现有内部 shape：
+Returns the existing internal shape:
 
 ```json
 {
@@ -438,45 +438,45 @@ analysis_result_to_coach_report(result_v1) -> dict
 }
 ```
 
-`routes.py` 的 chat/timeline 先调用该 helper，再沿用现有内部逻辑。
+The chat/timeline in `routes.py` first call this helper, then continue with the existing internal logic.
 
 ### TypeScript
 
-`webapp/frontend/lib/contracts.ts` 提供：
+`webapp/frontend/lib/contracts.ts` provides:
 
 ```ts
 analysisResultToCoachReport(result: AnalysisResultV1): CoachReport
 ```
 
-- diagnosis/figures 来自 `deterministic`；
-- narration 来自 `narration.text`；
-- notes 来自顶层；
-- 页面不得复制这段 mapping。
+- diagnosis/figures come from `deterministic`;
+- narration comes from `narration.text`;
+- notes come from the top level;
+- pages must not duplicate this mapping.
 
-## 9. Out of scope — 禁止顺手实现
+## 9. Out of scope — implementing these along the way is forbidden
 
-- 完整 lease / heartbeat / stale recovery / retry；
-- `jobs` 与 `sessions` 分表；
-- History 列表、详情、趋势、删除；
-- JSONL → SQLite 全量导入；
-- `sessions/<id>/` workspace 文件迁移；
-- retention 默认天数、orphan scan、quota、低磁盘保护；
-- auth、JWT、SSO、VPN、可信代理；
-- Desktop shell/sidecar、cloud sync；
-- provider/model/usage 真实采集；
-- schema-generated TypeScript 工具链；
-- Domain Core 指标、diagnosis、profile、处方重构；
-- tracking 产品开放；
-- `/video` 的 manifest 化；
-- HTTP 全局错误协议；
-- 新第三方依赖；
-- UI 视觉重设计。
+- Full lease / heartbeat / stale recovery / retry;
+- Splitting `jobs` and `sessions` into separate tables;
+- History list, details, trends, deletion;
+- Full JSONL → SQLite import;
+- `sessions/<id>/` workspace file migration;
+- Retention default days, orphan scan, quota, low-disk protection;
+- auth, JWT, SSO, VPN, trusted proxies;
+- Desktop shell/sidecar, cloud sync;
+- Real capture of provider/model/usage;
+- Schema-generated TypeScript toolchain;
+- Domain Core metrics, diagnosis, profile, prescription refactoring;
+- Opening up tracking in the product;
+- Manifest-ification of `/video`;
+- Global HTTP error protocol;
+- New third-party dependencies;
+- UI visual redesign.
 
 ## 10. Task 1 — Python contract module + contract tests
 
 ### Goal
 
-先建立纯合同和 adapter，不接 worker/DB/API。
+First establish the pure contract and adapter, without wiring up worker/DB/API.
 
 ### Allowed files
 
@@ -485,7 +485,7 @@ analysisResultToCoachReport(result: AnalysisResultV1): CoachReport
 
 ### Tests first
 
-必须先创建以下精确测试名并确认至少一个因实现缺失而失败：
+You must first create the following exact test names and confirm that at least one fails due to the missing implementation:
 
 ```text
 test_build_analysis_result_v1_exact_shape
@@ -502,7 +502,7 @@ test_legacy_error_is_wrapped_as_safe_error_v1
 
 ### Required public API
 
-`contracts.py` 必须导出以下常量和 public API；不得用一个含糊的 `SCHEMA_VERSION` 代替多个具名版本：
+`contracts.py` must export the following constants and public API; a single ambiguous `SCHEMA_VERSION` must not be used in place of multiple named versions:
 
 ```python
 ANALYSIS_RESULT_SCHEMA_VERSION = "analysis_result.v1"
@@ -543,7 +543,7 @@ def build_error_v1(
 def coerce_error_v1(stored_error: str | dict | None) -> dict | None: ...
 ```
 
-允许增加仅供模块内部使用的 private helper；public 参数和返回语义不得自行改变。Python 版本若不支持上述 annotation syntax，停止并报告，不得悄悄改合同。
+Private helpers used only within the module may be added; public parameters and return semantics must not be changed unilaterally. If the Python version does not support the above annotation syntax, stop and report; do not silently change the contract.
 
 ### Verification
 
@@ -553,28 +553,28 @@ def coerce_error_v1(stored_error: str | dict | None) -> dict | None: ...
 
 ### Acceptance checklist
 
-- [ ] exact shape 与 §6 完全一致；
-- [ ] NaN/Infinity 全部转 null 且记录精确 path；
-- [ ] `allow_nan=False`；
-- [ ] legacy adapter 不写 DB；
-- [ ] unknown version 明确拒绝；
-- [ ] artifact 无 path；
-- [ ] 仅改 Allowed files。
+- [ ] exact shape fully matches §6;
+- [ ] all NaN/Infinity are converted to null with the exact path recorded;
+- [ ] `allow_nan=False`;
+- [ ] legacy adapter does not write to the DB;
+- [ ] unknown version is explicitly rejected;
+- [ ] artifacts have no path;
+- [ ] only Allowed files are modified.
 
 ### Stop conditions
 
-- 项目 Pydantic/stdlib 能力不足且需要新增依赖；
-- 发现当前 stored result 不是 §7 的 legacy shape；
-- 无法在不修改 Domain Core 的情况下实现；
-- 测试要求与当前 Python 版本冲突。
+- The project's Pydantic/stdlib capabilities are insufficient and a new dependency is required;
+- The current stored result is found not to be the §7 legacy shape;
+- It cannot be implemented without modifying Domain Core;
+- Test requirements conflict with the current Python version.
 
-发生任一情况：停止并报告，不扩大文件范围。
+If any of these occurs: stop and report; do not expand the file scope.
 
-## 11. Task 2 — Worker 写入 AnalysisResult v1
+## 11. Task 2 — Worker writes AnalysisResult v1
 
 ### Depends on
 
-Task 1 已通过并经 review 批准。
+Task 1 has passed and been approved in review.
 
 ### Allowed files
 
@@ -585,7 +585,7 @@ Task 1 已通过并经 review 批准。
 
 ### Tests first
 
-新增/更新测试，精确覆盖：
+Add/update tests, precisely covering:
 
 ```text
 test_process_one_happy_path_writes_analysis_result_v1
@@ -596,14 +596,14 @@ test_mark_done_uses_strict_json_serialization
 
 ### Implementation steps
 
-1. `run_report()` 仍返回旧内部 CoachReport dict，不修改 Domain Core；
-2. `process_one()` 构建 timeline 后，调用 Task 1 helper 创建 v1 envelope；
-3. `summary_type` 明确固定 `flicking`，不得依赖 `build_report` heuristic；
-4. created_at/input/path 从 claimed session row 取；completed_at 在完成时生成；
-5. worker 按 §6.3 显式计算 narration status：预算跳过=`not_requested`，backend 加载/生成失败=`unavailable`，有非空文本=`available`；
-6. artifact manifest 按 §6.4 构建；
-7. `queue.mark_done()` 用 `dump_contract_json()` 或等价 strict path；
-8. 不改变预算行为、LLM 降级行为或成功后文件保留行为。
+1. `run_report()` still returns the old internal CoachReport dict; Domain Core is not modified;
+2. After `process_one()` builds the timeline, it calls the Task 1 helper to create the v1 envelope;
+3. `summary_type` is explicitly fixed to `flicking` and must not rely on the `build_report` heuristic;
+4. created_at/input/path are taken from the claimed session row; completed_at is generated upon completion;
+5. The worker explicitly computes narration status per §6.3: budget skipped = `not_requested`, backend load/generation failure = `unavailable`, non-empty text = `available`;
+6. The artifact manifest is built per §6.4;
+7. `queue.mark_done()` uses `dump_contract_json()` or an equivalent strict path;
+8. Do not change budget behavior, LLM degradation behavior, or post-success file retention behavior.
 
 ### Verification
 
@@ -613,25 +613,25 @@ test_mark_done_uses_strict_json_serialization
 
 ### Acceptance checklist
 
-- [ ] 新写入 result 永远是 v1；
-- [ ] narration status 与预算/backend/text 路径一致，provider/model/usage 未猜测；
-- [ ] timeline 位于 deterministic 下；
-- [ ] DB JSON 无 NaN/Infinity token；
-- [ ] 两个 input artifacts 不含 path；
-- [ ] 仅改 Allowed files。
+- [ ] newly written results are always v1;
+- [ ] narration status is consistent with the budget/backend/text paths, and provider/model/usage are not guessed;
+- [ ] timeline is located under deterministic;
+- [ ] DB JSON contains no NaN/Infinity tokens;
+- [ ] the two input artifacts contain no path;
+- [ ] only Allowed files are modified.
 
 ### Stop conditions
 
-- 需要修改 `kovaak_tracker/`；
-- 需要改变报告字段或分析算法；
-- 需要为 artifacts 读取完整视频做 checksum；
-- 需要实现文件移动/删除策略。
+- Modifying `kovaak_tracker/` is required;
+- Changing report fields or analysis algorithms is required;
+- Reading the full video to compute a checksum for artifacts is required;
+- Implementing a file move/delete policy is required.
 
 ## 12. Task 3 — DB JobState foundation + Error v1
 
 ### Depends on
 
-Task 1、Task 2 已通过并经 review 批准。不得与 Task 2 并行修改 `queue.py` / `worker.py`。
+Task 1 and Task 2 have passed and been approved in review. Must not modify `queue.py` / `worker.py` in parallel with Task 2.
 
 ### Allowed files
 
@@ -657,15 +657,15 @@ test_get_session_wraps_legacy_string_error
 
 ### Implementation steps
 
-1. 在 fresh schema 中加入 §6.6 列；
-2. 把现有 additive helper 收进明确的 `0 → 1` migration：同一事务补齐 `cm_per_360`、`fov` 和 §6.6 列，全部成功后才设置 `PRAGMA user_version = 1`；不得引入外部 framework；
-3. `PRAGMA user_version > 1` 时抛出明确错误；重复 `init_schema()` 不再重复迁移；
-4. `claim_next(worker_id)` 在现有 `BEGIN IMMEDIATE` 事务内更新 attempt/worker/start，并跳过 exhausted row；
-5. worker 定义单个进程级 `WORKER_ID` 并传入；
-6. worker 顶层 exception 生成 Error v1；log 使用同一 trace id 记录完整异常；
-7. `mark_failed()` 用 strict JSON 写现有 `sessions.error`；不得新增 `error_json`；
-8. `get_session()` 对 Error v1 JSON / legacy string 做 read-time coerce；
-9. 不实现 lease、heartbeat 或 retry。
+1. Add the §6.6 columns to the fresh schema;
+2. Fold the existing additive helpers into an explicit `0 → 1` migration: in the same transaction, backfill `cm_per_360`, `fov` and the §6.6 columns, and only set `PRAGMA user_version = 1` after all succeed; do not introduce an external framework;
+3. When `PRAGMA user_version > 1`, raise an explicit error; repeated `init_schema()` calls no longer re-run the migration;
+4. `claim_next(worker_id)` updates attempt/worker/start within the existing `BEGIN IMMEDIATE` transaction and skips exhausted rows;
+5. The worker defines a single process-level `WORKER_ID` and passes it in;
+6. The worker's top-level exception produces an Error v1; the log records the full exception using the same trace id;
+7. `mark_failed()` writes the existing `sessions.error` using strict JSON; do not add `error_json`;
+8. `get_session()` performs read-time coerce on Error v1 JSON / legacy strings;
+9. Do not implement lease, heartbeat or retry.
 
 ### Verification
 
@@ -675,27 +675,27 @@ test_get_session_wraps_legacy_string_error
 
 ### Acceptance checklist
 
-- [ ] migration `0 → 1` 事务化、可重复 init，且拒绝未来版本；
-- [ ] claim 保持 oldest queued + atomic；
-- [ ] attempt 仅 claim 时递增；
-- [ ] worker id 格式固定；
-- [ ] API 安全文案不含原 exception；
-- [ ] legacy error 可读；
-- [ ] lease/heartbeat 仍为空；
-- [ ] 仅改 Allowed files。
+- [ ] migration `0 → 1` is transactional, init is repeatable, and future versions are rejected;
+- [ ] claim remains oldest queued + atomic;
+- [ ] attempt is incremented only on claim;
+- [ ] worker id format is fixed;
+- [ ] API-safe message does not contain the original exception;
+- [ ] legacy errors are readable;
+- [ ] lease/heartbeat remain empty;
+- [ ] only Allowed files are modified.
 
 ### Stop conditions
 
-- 现有 DB 中出现本计划未覆盖的同名列/不同语义；
-- SQLite migration 需要破坏性重建表；
-- 原子 claim 无法在现有事务内保持；
-- 测试必须实现 retry/recovery 才能通过。
+- The existing DB contains same-named columns/different semantics not covered by this plan;
+- The SQLite migration requires destructively rebuilding tables;
+- Atomic claim cannot be preserved within the existing transaction;
+- Tests can only pass if retry/recovery is implemented.
 
-## 13. Task 4 — API、backend consumers 与 legacy read path
+## 13. Task 4 — API, backend consumers and legacy read path
 
 ### Depends on
 
-Task 1–3 已通过并经 review 批准。
+Tasks 1–3 have passed and been approved in review.
 
 ### Allowed files
 
@@ -720,12 +720,12 @@ test_session_status_exposes_job_state_foundation_fields
 
 ### Implementation steps
 
-1. Pydantic schema 明确描述 AnalysisResult/Error，不再用裸 `dict`/`str`；
-2. `queue.get_session()` 将 parsed row 交给 contract coerce；
-3. `/sessions/{id}` 始终返回 v1 result/error；
-4. chat 和 timeline 调用唯一 Python adapter 获取旧内部 view；
-5. 不修改 chat agent、timeline event schema 或 video endpoint；
-6. legacy row 测试必须通过直接插入 legacy JSON 验证，不允许只 mock adapter。
+1. Pydantic schemas explicitly describe AnalysisResult/Error, no longer using bare `dict`/`str`;
+2. `queue.get_session()` hands the parsed row to contract coerce;
+3. `/sessions/{id}` always returns v1 result/error;
+4. chat and timeline call the single Python adapter to obtain the old internal view;
+5. Do not modify the chat agent, timeline event schema or video endpoint;
+6. Legacy row tests must verify by directly inserting legacy JSON; mocking only the adapter is not allowed.
 
 ### Verification
 
@@ -735,26 +735,26 @@ test_session_status_exposes_job_state_foundation_fields
 
 ### Acceptance checklist
 
-- [ ] API 不返回双 shape；
-- [ ] legacy DB row 无需回写即可用；
-- [ ] chat/timeline 不直接解析 v1 字段；
-- [ ] unknown schema version 清晰失败并被 log；
-- [ ] `created_at`、attempt/worker/start/finish 字段始终存在且时间已转为 wire UTC 格式；
-- [ ] video endpoint 行为不变；
-- [ ] 仅改 Allowed files。
+- [ ] API does not return dual shapes;
+- [ ] legacy DB rows are usable without write-back;
+- [ ] chat/timeline do not parse v1 fields directly;
+- [ ] unknown schema version fails clearly and is logged;
+- [ ] `created_at` and attempt/worker/start/finish fields are always present, with times converted to wire UTC format;
+- [ ] video endpoint behavior is unchanged;
+- [ ] only Allowed files are modified.
 
 ### Stop conditions
 
-- API consumer 还存在未列出的 result 直读；
-- 需要修改 chat/domain 算法；
-- 需要批量迁移用户数据；
-- Pydantic response validation 与 exact contract 冲突且无法在 Allowed files 内解决。
+- There are still unlisted direct reads of result by API consumers;
+- Modifying chat/domain algorithms is required;
+- Bulk migration of user data is required;
+- Pydantic response validation conflicts with the exact contract and cannot be resolved within Allowed files.
 
 ## 14. Task 5 — TypeScript contract + frontend consumers
 
 ### Depends on
 
-Task 4 API shape 已固定并通过测试。
+The Task 4 API shape has been fixed and passed tests.
 
 ### Allowed files
 
@@ -765,11 +765,11 @@ Task 4 API shape 已固定并通过测试。
 - Modify: `webapp/frontend/app/sessions/[id]/coach/page.tsx`
 - Modify: `webapp/frontend/app/sessions/[id]/page.tsx`
 
-如果仓库在执行前已经具备前端测试基线，可在获得架构负责人批准后新增对应 `lib/contracts.test.ts`；没有批准不得安装依赖或修改 `package.json`。
+If the repo already has a frontend test baseline before execution, a corresponding `lib/contracts.test.ts` may be added with approval from the architecture owner; without approval, do not install dependencies or modify `package.json`.
 
 ### Exact TypeScript types
 
-必须新增：
+Must add:
 
 ```ts
 export type AnalysisSchemaVersion = "analysis_result.v1";
@@ -788,9 +788,9 @@ export type NarrationStatus = "available" | "unavailable" | "not_requested";
 export type ArtifactStatus = "available" | "missing" | "deleted";
 ```
 
-并为 §6 的全部对象定义以下具名 interface：`NarrationMetadataV1`、`ArtifactEntryV1`、`ArtifactManifestV1`、`NormalizationIssueV1`、`AnalysisResultV1`、`ErrorV1`。不得把 `artifact_manifest` 改回 array。
+And define the following named interfaces for all objects in §6: `NarrationMetadataV1`, `ArtifactEntryV1`, `ArtifactManifestV1`, `NormalizationIssueV1`, `AnalysisResultV1`, `ErrorV1`. Do not change `artifact_manifest` back to an array.
 
-`SessionStatus` 保持现有 `id/status/llm_cost_cny`，并精确改为：
+`SessionStatus` keeps the existing `id/status/llm_cost_cny`, and is changed exactly to:
 
 ```ts
 result: AnalysisResultV1 | null;
@@ -805,13 +805,13 @@ finished_at: string | null;
 
 ### Implementation steps
 
-1. 保留现有 `CoachReport` 作为 UI view model，不伪装成 wire model；
-2. 在唯一 adapter 中把 AnalysisResult v1 转成 CoachReport；
-3. report/coach 页面只调用 adapter；
-4. processing/report error UI 显示 `status.error?.message`；
-5. 更新 `lib/api.ts` 的旧 CoachReport 注释，使其明确 `result` 是 AnalysisResult v1；不要改 FastAPI 非 2xx 的 `apiError()` 行为；
-6. 不修改视觉层级、文案之外的交互或导航；
-7. 不为 legacy shape 添加 TypeScript union；legacy 已由 API 统一。
+1. Keep the existing `CoachReport` as the UI view model, not disguised as the wire model;
+2. Convert AnalysisResult v1 to CoachReport in the single adapter;
+3. The report/coach pages only call the adapter;
+4. The processing/report error UI displays `status.error?.message`;
+5. Update the old CoachReport comment in `lib/api.ts` to make clear that `result` is AnalysisResult v1; do not change the `apiError()` behavior for FastAPI non-2xx responses;
+6. Do not modify the visual hierarchy, or interactions or navigation beyond copy;
+7. Do not add a TypeScript union for the legacy shape; legacy is already unified by the API.
 
 ### Verification
 
@@ -819,33 +819,33 @@ finished_at: string | null;
 cd webapp/frontend && npm run build
 ```
 
-若仓库已有且不需安装依赖的 test script，再运行对应 test；否则报告“未运行前端单测：当前 Task 禁止新增测试依赖”。
+If the repo already has a test script that requires no dependency installation, also run the corresponding tests; otherwise report "Frontend unit tests not run: the current Task forbids adding test dependencies".
 
 ### Acceptance checklist
 
-- [ ] wire model 与 UI model 明确分离；
-- [ ] 页面不复制 mapping；
-- [ ] error 读取 `.message`；
-- [ ] 无 legacy union/any fallback；
-- [ ] build 通过；
-- [ ] 仅改 Allowed files。
+- [ ] wire model and UI model are clearly separated;
+- [ ] pages do not duplicate the mapping;
+- [ ] error reads `.message`;
+- [ ] no legacy union/any fallback;
+- [ ] build passes;
+- [ ] only Allowed files are modified.
 
 ### Stop conditions
 
-- 当前 API 实际返回与 Task 4 不一致；
-- 需要修改 `package.json` 或安装依赖；
-- 发现更多前端 result/error consumer；
-- 需要视觉重构才能适配。
+- The current API's actual response is inconsistent with Task 4;
+- Modifying `package.json` or installing dependencies is required;
+- More frontend result/error consumers are discovered;
+- A visual refactor is required to adapt.
 
 ## 15. Task 6 — Contract integration gate
 
 ### Depends on
 
-Task 1–5 全部完成并分别 review。
+Tasks 1–5 are all complete and each reviewed.
 
 ### Allowed files
 
-默认不修改业务代码。只允许修复由本计划合同迁移直接造成、且经架构负责人明确批准的遗漏。
+By default, do not modify business code. Only fixes for omissions directly caused by this plan's contract migration, and explicitly approved by the architecture owner, are allowed.
 
 ### Required checks
 
@@ -855,7 +855,7 @@ Task 1–5 全部完成并分别 review。
 cd webapp/frontend && npm run build
 ```
 
-然后运行静态搜索：
+Then run static searches:
 
 ```bash
 rg -n 'result\.diagnosis|result\.figures|result\.narration|result\.timeline' webapp/backend webapp/frontend
@@ -864,36 +864,36 @@ rg -n 'json\.dumps\(' webapp/backend/queue.py webapp/backend/contracts.py
 rg -n 'error_json|schema_version = "1.0"|max_attempts.*DEFAULT 3' webapp docs/superpowers/plans/2026-07-10-p0-runtime-contracts.md
 ```
 
-预期：
+Expected:
 
-- 第一条不得发现绕过 adapter 的旧 wire-shape 读取；
-- 第二条不得发现旧 SessionStatus string error；
-- 第三条所有 result/error contract 持久化路径可证明 `allow_nan=False`；
-- 第四条不得发现本计划已禁止的平行 error 列、通用版本字符串或虚假 3 次 retry 默认值。
+- The first must not find any old wire-shape reads that bypass the adapter;
+- The second must not find the old SessionStatus string error;
+- For the third, all result/error contract persistence paths can be proven to use `allow_nan=False`;
+- The fourth must not find the parallel error column, generic version string or fake 3-retry default that this plan has forbidden.
 
 ### Acceptance checklist
 
-- [x] backend tests 全绿：102 passed, 1 skipped；
-- [x] core tests 全绿：116 passed；
-- [x] frontend build 全绿；
-- [x] legacy result/error integration tests 存在并通过；
-- [x] 本次验收未修改 `output/`；工作区已有 tracked output 改动被保留；
-- [x] `git diff --check -- CLAUDE.md docs` 通过；全工作区检查仅命中验收前已存在的 `webapp/tests/test_queue.py:377` 末尾空行，本次未越界修改。
+- [x] backend tests all green: 102 passed, 1 skipped;
+- [x] core tests all green: 116 passed;
+- [x] frontend build all green;
+- [x] legacy result/error integration tests exist and pass;
+- [x] this acceptance did not modify `output/`; pre-existing tracked output changes in the working tree were preserved;
+- [x] `git diff --check -- CLAUDE.md docs` passes; the full working-tree check only hits the trailing blank line at `webapp/tests/test_queue.py:377` that existed before acceptance; no out-of-scope modifications were made this time.
 
-> 验收说明：旧 wire-shape 读取只命中唯一前端 adapter；strict JSON 写入使用 `allow_nan=False`。静态搜索命中的 `max_attempts DEFAULT 3` 来自之后已批准并完成的 worker recovery 计划，不是本合同迁移遗漏。
+> Acceptance note: legacy wire-shape reads hit only the single frontend adapter; strict JSON writes use `allow_nan=False`. The `max_attempts DEFAULT 3` hit by static search comes from the worker recovery plan that was approved and completed afterward, and is not an omission of this contract migration.
 
 ## 16. Rollback
 
-本计划不做批量 DB 回写，因此 rollback 原则：
+This plan does no bulk DB write-back, so the rollback principles are:
 
-- 代码回退后，旧代码不能理解 v1 result；所以任何部署 rollback 前必须保留支持 v1 的 read adapter，或明确丢弃仅开发环境新 row；
-- 不得通过手工 SQL 把 v1 envelope 拍平成 legacy report；
-- 新增列可留在 SQLite 中，旧代码会忽略；不做 DROP COLUMN；
-- 若 Task 尚未合并，只回退该 Task 自己的改动，不覆盖用户已有修改。
+- After a code rollback, the old code cannot understand v1 results; therefore, before any deployment rollback, a read adapter supporting v1 must be retained, or new rows that exist only in the development environment must be explicitly discarded;
+- Never flatten a v1 envelope into a legacy report via manual SQL;
+- Newly added columns may remain in SQLite, and old code will ignore them; do not DROP COLUMN;
+- If a Task has not yet been merged, roll back only that Task's own changes, and do not overwrite the user's existing modifications.
 
 ## 17. Required completion report for every Task
 
-执行模型完成单个 Task 后必须停止，并按以下格式返回：
+After completing a single Task, the executing model must stop and return a report in the following format:
 
 ```markdown
 ## Task completed
@@ -917,20 +917,20 @@ rg -n 'error_json|schema_version = "1.0"|max_attempts.*DEFAULT 3' webapp docs/su
 - `git status --short`: <paste relevant output>
 ```
 
-禁止以“顺便完成了下一 Task”“做了一些改进”“基本可用”作为完成报告。
+It is forbidden to use "also finished the next Task along the way", "made some improvements", or "mostly works" as a completion report.
 
 ## 18. Global stop conditions
 
-出现以下任一情况必须停止并请求强模型裁决：
+If any of the following occurs, you must stop and request a ruling from a stronger model:
 
-- 本文件与当前代码事实不一致；
-- 需要修改 Allowed files 之外的文件；
-- 需要选择新的 schema 字段、枚举、默认值或 migration 语义；
-- 需要兼容第三种 stored result/error shape；
-- 需要删除、重命名或批量迁移现有数据；
-- 测试通过需要扩大产品范围或改变 Domain Core；
-- 发现安全、隐私或数据丢失风险；
-- 用户工作区改动与 Task 发生冲突；
-- 指定验证命令不可运行。
+- This document is inconsistent with the facts of the current code;
+- Files outside Allowed files need to be modified;
+- New schema fields, enums, default values, or migration semantics need to be chosen;
+- A third stored result/error shape needs to be supported;
+- Existing data needs to be deleted, renamed, or bulk-migrated;
+- Getting tests to pass requires expanding product scope or changing the Domain Core;
+- A security, privacy, or data-loss risk is discovered;
+- Changes in the user's workspace conflict with the Task;
+- A specified verification command cannot be run.
 
-停止时只报告：事实差异、受影响 Task、两种以内可选方案及代价。不得自行选择。
+When stopping, report only: the factual discrepancy, the affected Task, and at most two alternative options with their costs. Never make the choice yourself.

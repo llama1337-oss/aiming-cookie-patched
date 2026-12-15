@@ -1,52 +1,52 @@
-# P0 Min History — 可执行施工计划
+# P0 Min History — Executable Work Plan
 
-> 状态：已完成（Task 1–2 由 subagent 施工；主代理 review + 集成验证通过）  
-> 上游：`docs/PRD.md`、`docs/ARCHITECTURE.md`、`docs/ROADMAP.md`  
-> 执行规则：一次一个 Task；主代理 review；禁止顺手做趋势/export/auth
+> Status: Completed (Tasks 1–2 implemented by subagents; main agent review + integration verification passed)  
+> Upstream: `docs/PRD.md`, `docs/ARCHITECTURE.md`, `docs/ROADMAP.md`  
+> Execution rules: one Task at a time; main agent reviews; never do trends/export/auth on the side
 >
-> **2026-07-11 裁决**：本计划交付即为内部预览 P0 的最小 History 范围；趋势/对比后移 P1。常驻 Coach 数据归属迁移已提升为预览 P0，但必须走 Pi assessment/Spike 后的新 implementation plan，本文件不得继续修改 chat/schema。
+> **2026-07-11 ruling**: The delivery of this plan is the minimal History scope for internal preview P0; trends/comparison are moved to P1. The persistent Coach data ownership migration has been promoted to preview P0, but it must go through a new implementation plan after the Pi assessment/Spike; this file must not continue to modify chat/schema.
 >
-> ## 0. 2026-07-10 PRD 覆盖说明（保留历史事实，不可继续照此施工）
+> ## 0. 2026-07-10 PRD Override Notes (historical facts retained; do not continue implementing from this)
 >
-> Task 1–2 的完成记录仍描述当时的最小 History 交付；它**不是**新 PRD 下的终局删除或 Coach 合同。新 PRD 已覆盖以下旧决策：
+> The completion records for Tasks 1–2 still describe the minimal History delivery at that time; it is **not** the final deletion or Coach contract under the new PRD. The new PRD overrides the following old decisions:
 >
-> | 原 plan 中的历史决策 | 当前有效合同 | 后续处理 |
+> | Historical decision in the original plan | Currently valid contract | Follow-up handling |
 > |---|---|---|
-> | 删除 session 时 `DELETE chat_messages WHERE session_id` | 删除分析不得级联删除 Coach 对话/长期记忆 | **内部预览 P0**：由 Pi adoption assessment/Spike 后的替代 Coach migration plan 消除 session-bound chat 依赖；旧 persistent plan 已冻结。 |
-> | queued/running 也可删除 | queued/running 不可删除；仅 done/failed 可删 | 当前实现与新增回归测试已按新 PRD 收紧；本计划第 2 节仅保留历史记录。 |
-> | session 是 chat 的父级 | Coach 关系可引用 0～N 次分析，分析不是会话父级 | 由 Pi adoption assessment 后的替代 Coach migration plan 重做；不得执行旧 Task。 |
+> | On session deletion, `DELETE chat_messages WHERE session_id` | Deleting an analysis must not cascade-delete Coach conversations/long-term memory | **Internal preview P0**: the replacement Coach migration plan written after the Pi adoption assessment/Spike eliminates the session-bound chat dependency; the old persistent plan is frozen. |
+> | queued/running can also be deleted | queued/running cannot be deleted; only done/failed can be deleted | The current implementation and newly added regression tests have been tightened per the new PRD; Section 2 of this plan is kept only as a historical record. |
+> | session is the parent of chat | A Coach relationship may reference 0~N analyses; an analysis is not the parent of a session | To be redone by the replacement Coach migration plan after the Pi adoption assessment; the old Tasks must not be executed. |
 >
-> 因此不得从本文件的旧「Frozen decisions」或 Task 1 实现要点复制删除/chat 逻辑。新的实施事实源是 PRD、持久 Coach 产品迁移边界，以及 Pi assessment 后尚待编写的替代 implementation plan。
+> Therefore, never copy deletion/chat logic from this file's old "Frozen decisions" or Task 1 implementation notes. The new sources of truth for implementation are the PRD, the persistent Coach product migration boundary, and the replacement implementation plan yet to be written after the Pi assessment.
 
-## 1. Goal（产品）
+## 1. Goal (Product)
 
-> 本节保留最小 History 的交付目标，但删除语义以 2026-07-11 裁决为准；原实现中的 chat 级联删除不是当前有效合同。
+> This section retains the delivery goal of the minimal History, but deletion semantics follow the 2026-07-11 ruling; the chat cascade deletion in the original implementation is not the currently valid contract.
 
-用户能：
+Users can:
 
-1. 看到自己的分析列表（含状态：done / failed / running / queued）；
-2. 点开 done 项进入已有 report 页；
-3. 仅删除 done/failed analysis 及其输入/artifacts；Coach 消息和长期档案保留，相关 analysis reference 变为已删除/不可用。
+1. See their own analysis list (with status: done / failed / running / queued);
+2. Click a done item to enter the existing report page;
+3. Delete only done/failed analyses and their inputs/artifacts; Coach messages and the long-term profile are retained, and related analysis references become deleted/unavailable.
 
-**已有、不重做**：`done` 已写入 SQLite `sessions`；`GET /sessions/{id}` + report/coach 页已存在。当前 chat 仍为 session-bound，需由预览 P0 的替代 Coach migration plan 修复；不得在本计划继续施工。
+**Already exists, not redone**: `done` is already written to SQLite `sessions`; `GET /sessions/{id}` + report/coach pages already exist. Chat is currently still session-bound and must be fixed by the replacement Coach migration plan for preview P0; do not continue implementing it in this plan.
 
-**本刀不做**：趋势对比、export/import、自动清理 TTL、登录、视觉大改、JSONL 双写。
+**Out of scope for this cut**: trend comparison, export/import, automatic TTL cleanup, login, major visual overhaul, JSONL dual-write.
 
 ## 2. Frozen decisions
 
-| 项 | 值 |
+| Item | Value |
 |---|---|
-| Canonical store | 现有 SQLite `sessions`（不新建 history 表） |
-| 列表范围 | 当前 `X-User-Id` 下全部 session，**新→旧** `created_at DESC, id DESC` |
-| 列表字段 | `id, status, created_at, finished_at, attempts, max_attempts, llm_cost_cny` + 可选摘要 `summary_label` |
-| `summary_label` | done 时从 result 取 `deterministic.diagnosis.profile.label`（若有），否则 null；列表 API **不**返回完整 result |
-| 删除语义 | 硬删 session 行；`DELETE chat_messages WHERE session_id`；best-effort 删 `video_path`/`csv_path` 文件；文件已不存在不算失败 |
-| 删除权限 | 仅 owner；跨用户 403；不存在 404 |
-| 不可删 | 无 — queued/running/failed/done 均可删（自用；删 running 即放弃任务） |
-| 打开报告 | 前端链到既有 `/sessions/{id}/report`（done）；failed → `/sessions/{id}` 处理页；running/queued → `/sessions/{id}` |
-| 趋势 | **不做** |
-| user_version | 保持 1，无 migration |
-| 视觉 | 复用 `globals.css` token；极简列表，不新开设计体系 |
+| Canonical store | Existing SQLite `sessions` (no new history table) |
+| List scope | All sessions under the current `X-User-Id`, **newest→oldest** `created_at DESC, id DESC` |
+| List fields | `id, status, created_at, finished_at, attempts, max_attempts, llm_cost_cny` + optional summary `summary_label` |
+| `summary_label` | When done, taken from result `deterministic.diagnosis.profile.label` (if present), otherwise null; the list API does **not** return the full result |
+| Deletion semantics | Hard-delete the session row; `DELETE chat_messages WHERE session_id`; best-effort delete of `video_path`/`csv_path` files; a file that no longer exists does not count as a failure |
+| Deletion permission | Owner only; cross-user 403; nonexistent 404 |
+| Non-deletable | None — queued/running/failed/done can all be deleted (personal use; deleting running abandons the task) |
+| Open report | Frontend links to the existing `/sessions/{id}/report` (done); failed → `/sessions/{id}` processing page; running/queued → `/sessions/{id}` |
+| Trends | **Not done** |
+| user_version | Stays at 1, no migration |
+| Visuals | Reuse `globals.css` tokens; minimal list, no new design system |
 
 ## 3. API
 
@@ -69,11 +69,11 @@ DELETE /api/sessions/{id}
   "attempts": 1,
   "max_attempts": 3,
   "llm_cost_cny": 0.0,
-  "summary_label": "减速不足型" 
+  "summary_label": "Insufficient deceleration type"
 }
 ```
 
-时间 wire 格式与现有 SessionStatus 一致（`…Z`）。
+Time wire format is consistent with the existing SessionStatus (`...Z`).
 
 ## 4. Tasks
 
@@ -81,12 +81,12 @@ DELETE /api/sessions/{id}
 
 **Allowed files**
 
-- `webapp/backend/queue.py` 或 `webapp/backend/db.py`（二选一放 list/delete 数据访问；推荐 `queue.py` 与 session 同模块）
+- `webapp/backend/queue.py` or `webapp/backend/db.py` (pick one for list/delete data access; `queue.py` recommended, same module as session)
 - `webapp/backend/routes.py`
 - `webapp/backend/schemas.py`
-- `webapp/tests/test_queue.py` 和/或 `webapp/tests/test_routes.py`（允许新建 `webapp/tests/test_history.py`）
+- `webapp/tests/test_queue.py` and/or `webapp/tests/test_routes.py` (creating `webapp/tests/test_history.py` is allowed)
 
-**Tests first（精确名）**
+**Tests first (exact names)**
 
 ```text
 test_list_sessions_empty
@@ -99,13 +99,13 @@ test_delete_session_forbidden_other_user
 test_delete_running_session_allowed
 ```
 
-**实现要点**
+**Implementation notes**
 
 - `list_sessions(user_id) -> list[dict]`
-- `delete_session(session_id, user_id) -> dict`（校验 owner）
-- 删文件用 `os.remove` best-effort（与现有 regenerable temp 策略一致）；记录 `files_removed`
-- chat 先删再删 session（FK）
-- 列表 SQL 不 `SELECT result` 全文更佳；若需 label，可 `SELECT result` 但响应不回传 result 字段
+- `delete_session(session_id, user_id) -> dict` (verifies owner)
+- Delete files with `os.remove` best-effort (consistent with the existing regenerable temp policy); record `files_removed`
+- Delete chat first, then the session (FK)
+- Preferably the list SQL does not `SELECT result` in full; if the label is needed, `SELECT result` is allowed but the response must not return the result field
 
 ### Task 2 — Frontend History page + API client
 
@@ -113,25 +113,25 @@ test_delete_running_session_allowed
 
 - `webapp/frontend/lib/api.ts`
 - `webapp/frontend/lib/types.ts`
-- `webapp/frontend/app/history/page.tsx`（新建）
-- `webapp/frontend/app/page.tsx`（仅加「历史」入口链接，最小改动）
-- `webapp/frontend/app/sessions/[id]/page.tsx`（可选：失败/完成区链到历史，最小）
-- `webapp/frontend/app/sessions/[id]/report/page.tsx`（可选：返回历史链接）
+- `webapp/frontend/app/history/page.tsx` (new)
+- `webapp/frontend/app/page.tsx` (only add a "History" entry link, minimal change)
+- `webapp/frontend/app/sessions/[id]/page.tsx` (optional: link to history from the failed/done area, minimal)
+- `webapp/frontend/app/sessions/[id]/report/page.tsx` (optional: back-to-history link)
 
-**要求**
+**Requirements**
 
-- `/history` 列表：状态、时间、summary_label、点进 report/processing、删除按钮（确认可用 `window.confirm`）
-- 删除后刷新列表
-- 空状态：「还没有分析记录」+ 链到上传 `/`
-- 使用 design tokens；不装新依赖；`npm run build` 通过
+- `/history` list: status, time, summary_label, click through to report/processing, delete button (confirmation may use `window.confirm`)
+- Refresh the list after deletion
+- Empty state: "No analysis records yet" + link to upload `/`
+- Use design tokens; no new dependencies; `npm run build` passes
 
 ### Task 3 — Integration gate
 
 **Allowed**
 
-- 仅修本 plan 引入的遗漏（经主代理批准）
+- Only fix omissions introduced by this plan (with main agent approval)
 
-**验证**
+**Verification**
 
 ```bash
 .venv/bin/python -m pytest webapp/tests -q
@@ -141,11 +141,11 @@ cd webapp/frontend && npm run build
 
 ## 5. Stop conditions
 
-- 需要新建并行 history 表或改 Domain Core
-- 需要做趋势/export
-- 需要升 `user_version` 或破坏性 migration
-- 测试要求改 Allowed 外文件且无法在范围内解决
+- Requires creating a parallel history table or changing Domain Core
+- Requires doing trends/export
+- Requires bumping `user_version` or a destructive migration
+- Tests require changing files outside Allowed and this cannot be resolved within scope
 
 ## 6. Completion
 
-每 Task 按 §17 风格报告：changed files、验证、偏差、git status 相关行。主代理 review 后才下一 Task。
+Each Task reports in §17 style: changed files, verification, deviations, relevant git status lines. Proceed to the next Task only after main agent review.

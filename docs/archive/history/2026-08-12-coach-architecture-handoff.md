@@ -1,22 +1,22 @@
-# Coach 架构简化 — 交接
+# Coach Architecture Simplification — Handoff
 
-> **给 Codex 的上下文摘要，让下一轮对话能直接进入前端/后端的 E2E 工作。**
+> **Context summary for Codex, so the next conversation can go straight into frontend/backend E2E work.**
 
-## 授权声明
+## Authorization Statement
 
-以下所有改动由仓库所有者点点明确授意：
-- 删除 Python → Node 的 HTTP tool bridge（安全围栏、bearer token、cursor 系统）
-- 所有产品命令搬到 Node 直连 SQLite + 文件系统
-- 前端 Coach 请求直连 Node sidecar（不再绕 Python）
-- 删除 FORBIDDEN_KEYS / containsForbidden / redact_secrets 等安全演戏层
+All of the following changes were explicitly authorized by the repository owner, Diandian:
+- Delete the Python → Node HTTP tool bridge (security fence, bearer token, cursor system)
+- Move all product commands to Node with direct SQLite + filesystem access
+- Frontend Coach requests connect directly to the Node sidecar (no longer routed through Python)
+- Delete the security-theater layers such as FORBIDDEN_KEYS / containsForbidden / redact_secrets
 
-不要回退。有疑问问点点。
+Do not roll back. If in doubt, ask Diandian.
 
 ---
 
-## 做了什么
+## What Was Done
 
-### 总览（8 个 commit，21 文件，+8745 -159 行）
+### Overview (8 commits, 21 files, +8745 -159 lines)
 
 ```
 4c7e085  fix: review-found bugs — schema, column names, timestamps, fallback paths
@@ -29,84 +29,84 @@ ceb1c51  feat: native write commands with idempotency and audit
 6edce90  feat: add SQLite direct access infrastructure
 ```
 
-### 架构变化
+### Architecture Changes
 
 ```
 
-之前：Frontend → Python → Node sidecar → Provider
+Before: Frontend → Python → Node sidecar → Provider
                          ← HTTP bridge ← tool calls
 
-现在：Frontend → Node sidecar → Provider
+Now: Frontend → Node sidecar → Provider
                 │
                 ▼ direct SQLite + filesystem
 ```
 
-**Node sidecar 现在**：直接打开 SQLite（WAL mode, read-write），直接读文件系统，直接调外部 API。Python bridge 只作 browser/dev fallback——桌面模式下不被调用。
+**The Node sidecar now**: opens SQLite directly (WAL mode, read-write), reads the filesystem directly, and calls external APIs directly. The Python bridge serves only as a browser/dev fallback — it is not called in desktop mode.
 
-### 新建文件（coach-runtime/src/ 下）
+### New Files (under coach-runtime/src/)
 
-| 文件 | 职责 |
+| File | Responsibility |
 |---|---|
-| `db.ts` | better-sqlite3 单例，WAL mode，nullable fallback |
-| `product-commands-native.ts` | 13 个读命令 native 实现 |
-| `product-commands-write.ts` | 19 个写命令 native 实现 + 幂等性 + 审计 |
-| `evidence-native.ts` | 13 个证据命令 native 实现 + 字段目录端口 |
+| `db.ts` | better-sqlite3 singleton, WAL mode, nullable fallback |
+| `product-commands-native.ts` | Native implementations of 13 read commands |
+| `product-commands-write.ts` | Native implementations of 19 write commands + idempotency + auditing |
+| `evidence-native.ts` | Native implementations of 13 evidence commands + field catalog port |
 | `evidence-catalogs.ts` | processed event table builder + EvidenceKeyRegistry |
-| `eloshapes-native.ts` | EloShape 查询（读 artifact JSON） |
-| `kovaak-scores-native.ts` | KovaaK API 调用 |
-| `task-manager.ts` | 后台异步任务管理（AbortController） |
-| `agent-runs.ts` | Agent run 生命周期（create/stop/retry/poll/confirm） |
-| `sidecar-coach-data.ts` | Sidecar HTTP 端点数据层（sessions, primary, contexts） |
+| `eloshapes-native.ts` | EloShape queries (reads artifact JSON) |
+| `kovaak-scores-native.ts` | KovaaK API calls |
+| `task-manager.ts` | Background async task management (AbortController) |
+| `agent-runs.ts` | Agent run lifecycle (create/stop/retry/poll/confirm) |
+| `sidecar-coach-data.ts` | Sidecar HTTP endpoint data layer (sessions, primary, contexts) |
 
-### 改动文件（前端 + Rust）
+### Modified Files (Frontend + Rust)
 
-| 文件 | 改动 |
+| File | Change |
 |---|---|
-| `src-tauri/runtime.rs` | `RuntimeConnection` 加了 `sidecar_url` 字段；`start_coach_sidecar` 收到 `DATABASE_URL` + `DATA_ROOT` |
-| `lib/desktop.ts` | `DesktopRuntimeConnection` 加了 `sidecarUrl` |
-| `lib/api.ts` | 新增 `apiFetchSidecar()`；Coach 端点路由到 sidecar |
-| `sidecar-server.ts` | 新增 `/v1/agent-runs`、`/v1/sessions`、`/v1/context` 等 ~10 个端点 |
+| `src-tauri/runtime.rs` | Added `sidecar_url` field to `RuntimeConnection`; `start_coach_sidecar` receives `DATABASE_URL` + `DATA_ROOT` |
+| `lib/desktop.ts` | Added `sidecarUrl` to `DesktopRuntimeConnection` |
+| `lib/api.ts` | Added `apiFetchSidecar()`; Coach endpoints routed to the sidecar |
+| `sidecar-server.ts` | Added ~10 endpoints such as `/v1/agent-runs`, `/v1/sessions`, `/v1/context` |
 
-### 安全代码删除
+### Security Code Removed
 
-| 文件 | 删除内容 |
+| File | Removed |
 |---|---|
-| `product-command-tools.ts` | `FORBIDDEN_KEYS` / `containsForbidden` / `containsUnsafeResult` / `PATH_OR_URL_TEXT` (~60 行) |
+| `product-command-tools.ts` | `FORBIDDEN_KEYS` / `containsForbidden` / `containsUnsafeResult` / `PATH_OR_URL_TEXT` (~60 lines) |
 | `turn.ts` | `ToolComplianceError` / `restrictTurnTools` / `scoreIntentExclusions` / `attachedAnalysisRefs` |
-| `turn.ts` | `MANDATORY_POLICY` 里的安全条款（bridge tokens, paths, URLs, credentials） |
-| `evidence-native.ts` | 4 处 `next_cursor: null` 死字段 |
+| `turn.ts` | Security clauses in `MANDATORY_POLICY` (bridge tokens, paths, URLs, credentials) |
+| `evidence-native.ts` | 4 dead `next_cursor: null` fields |
 
-### Python 后端未动的
+### Python Backend Left Untouched
 
-- 分析管线（`kovaak_tracker/`、`queue.py`、`evidence_store.py`）——零改动
-- Browser/dev fallback 路径全部保留——没有被删除
+- Analysis pipeline (`kovaak_tracker/`, `queue.py`, `evidence_store.py`) — zero changes
+- All browser/dev fallback paths retained — nothing deleted
 
 ---
 
-## 测试状态
+## Test Status
 
-| 测试 | 结果 |
+| Test | Result |
 |---|---|
-| coach-runtime TS（168 项）| 165 pass, 1 env fail (PI_SOURCE_DIR), 2 skip |
-| Python Coach 相关（324+ 项）| 全绿，0 回归 |
-| 真实 Provider 对话 | 通过（opencode-go / deepseek-v4-flash） |
-| Evidence 命令 | 代码路径正确，优雅降级正确 |
+| coach-runtime TS (168 items) | 165 pass, 1 env fail (PI_SOURCE_DIR), 2 skip |
+| Python Coach-related (324+ items) | All green, 0 regressions |
+| Real Provider conversation | Passed (opencode-go / deepseek-v4-flash) |
+| Evidence commands | Code paths correct, graceful degradation correct |
 
 ---
 
-## E2E 测试的关键信息
+## Key Information for E2E Testing
 
-### Provider 配置
+### Provider Configuration
 
-本节原来记录了某次本机开发 DB 的具体 Provider/credential 状态。该状态属于易变化的本机字段证据，不是架构合同，也不应作为自动 E2E 的隐式输入。真实 Provider 验证必须通过产品 UI 配置当前隔离 profile，并在当前运行中单独报告。
+This section originally recorded the specific Provider/credential state of a local dev DB at one point in time. That state is volatile local-field evidence, not an architecture contract, and must not serve as an implicit input to automated E2E. Real Provider verification must configure the current isolated profile through the product UI and be reported separately in the current run.
 
-### Evidence artifact 缺失
+### Missing Evidence Artifacts
 
-当前 `desktop-local` 唯一的完成分析（id=223）是 video_fallback 模式，没有关联 KovaaK run，**没有 evidence artifact**。其他用户（owner-evidence-commands 等 57 条）有 artifact 记录在 DB 里但 artifact 文件在临时 DATA_ROOT 中被清除了。
+The only completed analysis for `desktop-local` (id=223) is in video_fallback mode, has no associated KovaaK run, and **has no evidence artifact**. Other users (57 records such as owner-evidence-commands) have artifact records in the DB, but the artifact files were wiped from the temporary DATA_ROOT.
 
-**要对 evidence 命令做完整 E2E 测试需要**：启动 Python 分析管线对一条四源（Stats + Performance + Raw Input + MP4）KovaaK run 跑分析，生成 evidence artifact。分析管线未动过，正常工作。
+**Full E2E testing of evidence commands requires**: starting the Python analysis pipeline to analyze a four-source (Stats + Performance + Raw Input + MP4) KovaaK run and generate an evidence artifact. The analysis pipeline has not been touched and works normally.
 
-### Sidecar 启动方式
+### How to Start the Sidecar
 
 ```bash
 set DATABASE_URL=sqlite+aiosqlite:///<repo>/aiming_cookie_dev.db
@@ -114,11 +114,11 @@ set DATA_ROOT=<repo>
 cd webapp/coach-runtime && npx tsx src/start-sidecar.ts
 ```
 
-端口通过 `COACH_SIDECAR_PORT` 设置（默认 8765），或设 `0` 用随机端口。就绪信号打印到 stderr：`coach sidecar listening on http://127.0.0.1:{port}`。
+The port is set via `COACH_SIDECAR_PORT` (default 8765), or set it to `0` for a random port. The ready signal is printed to stderr: `coach sidecar listening on http://127.0.0.1:{port}`.
 
-### 前端 key functions（api.ts）
+### Frontend Key Functions (api.ts)
 
-| 函数 | 路由方式 | 目标 |
+| Function | Routing | Target |
 |---|---|---|
 | `getCoachAgentRun` | `apiFetchSidecar` | Sidecar `/v1/agent-runs/{ref}` |
 | `create/stop/retryCoachAgentRun` | `apiFetchSidecar` | Sidecar |
@@ -130,31 +130,31 @@ cd webapp/coach-runtime && npx tsx src/start-sidecar.ts
 | `getCoachRuntimeStatus` | `apiFetch` | Python |
 | `attachCoachPrimaryAnalysis` | `apiFetch` | Python |
 
-`startCoachAnalysisSoftStart` 后续确认没有产品调用者，已从前端 adapter 删除；Python route 仅保留兼容性。桌面 Coach 的会话、上下文与 Agent Run adapter 直连 Node，Python 继续拥有普通 Analysis API、ingestion 和 worker。
+`startCoachAnalysisSoftStart` was later confirmed to have no product callers and has been removed from the frontend adapter; the Python route is kept only for compatibility. The desktop Coach's session, context and Agent Run adapters connect directly to Node; Python continues to own the regular Analysis API, ingestion and worker.
 
 ### Browser/dev fallback
 
-`apiFetchSidecar()` 在非 Tauri 桌面模式下自动降级：`path.replace(/^\/v1\//, "/api/coach/")`，走 Python 路由。所以 browser 模式下仍走 Python → Node 旧路径。
+`apiFetchSidecar()` automatically degrades outside Tauri desktop mode: `path.replace(/^\/v1\//, "/api/coach/")`, going through Python routes. So browser mode still uses the old Python → Node path.
 
-### E2E 验证清单
+### E2E Verification Checklist
 
-- [ ] 前端能不能正常加载（Next.js 或 Tauri）
-- [ ] Settings 页能不能看到已配置的 Provider（opencode-go/deepseek-v4-flash）
-- [ ] Coach 能正常对话（"你好，帮我看看最近的训练"）
-- [ ] 对话中能否看到工具调用事件（tool_events 出现在 agent-run response 中）
-- [ ] 能创建/切换 Coach 会话
-- [ ] 能查看分析历史
-- [ ] 能导航到 Settings / History
-- [ ] 删除确认流工作正常（创建分析 → 对话中删除 → 确认卡出现 → 确认后真正删除）
-- [ ] Evidence 命令可用（需要先跑分析生成 artifact）
-- [ ] 视频播放和证据跳转正常
+- [ ] Does the frontend load normally (Next.js or Tauri)
+- [ ] Can the Settings page show the configured Provider (opencode-go/deepseek-v4-flash)
+- [ ] Coach can converse normally ("Hi, take a look at my recent training")
+- [ ] Can tool call events be seen in the conversation (tool_events appear in the agent-run response)
+- [ ] Can create/switch Coach sessions
+- [ ] Can view analysis history
+- [ ] Can navigate to Settings / History
+- [ ] Delete confirmation flow works (create analysis → delete in conversation → confirmation card appears → actually deleted after confirming)
+- [ ] Evidence commands are usable (requires running an analysis first to generate an artifact)
+- [ ] Video playback and evidence jumps work normally
 
 ---
 
-## 约束
+## Constraints
 
-- 不要 reset/checkout/提交（除非确认验证通过且点点授意）
-- 不要碰 `third_party/pi/`
-- Python 分析管线未动过，不要怀疑是它的 bug
-- 本文件只记录 2026-08-12 的历史交接快照；任何 worktree 状态都必须现场重新检查。
-- 遵循 `CLAUDE.md` 的 Agent Contract（称呼点点、询问歧义、最小改动等）
+- Do not reset/checkout/commit (unless verification is confirmed passing and Diandian authorizes it)
+- Do not touch `third_party/pi/`
+- The Python analysis pipeline has not been touched; do not suspect it of bugs
+- This file only records the historical handoff snapshot of 2026-08-12; any worktree state must be re-checked on the spot.
+- Follow the Agent Contract in `CLAUDE.md` (address the user as Diandian, ask about ambiguities, minimal changes, etc.)

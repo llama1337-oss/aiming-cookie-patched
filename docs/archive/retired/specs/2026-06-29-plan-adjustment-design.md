@@ -1,109 +1,109 @@
-# 计划调整（Plan Adjustment / 动态处方）设计
+# Plan Adjustment (Dynamic Prescription) Design
 
-> 日期 2026-06-29 · coach 闭环最后一块（progress loop scope ④）。基于跨次趋势的自适应训练计划——纯规则引擎（学术根基），LLM 仅可选翻译。autonomous brainstorming（用户授权"推进 ④"后入睡，开放问题待醒后拍板）。
-> 上游 spec：`2026-06-28-progress-loop-design.md`（scope B：持久化 + 趋势 + 对比，明确把 ④ 留后续）。
+> Date 2026-06-29 · The last piece of the coach closed loop (progress loop scope ④). An adaptive training plan based on cross-session trends — a pure rule engine (academic foundation), with LLM used only for optional translation. Autonomous brainstorming (the user authorized "advance ④" before going to sleep; open questions await sign-off after waking).
+> Upstream spec: `2026-06-28-progress-loop-design.md` (scope B: persistence + trend + comparison, explicitly leaving ④ for later).
 
-## 1. 目标与范围
+## 1. Goals and Scope
 
-用户积累了多次 session 历史 → `build_progress_report` 已能出趋势 + 对比 + 进步讲解。④ 在此之上加一层：**基于趋势判断，输出"下次该怎么练"的自适应计划**。
+The user has accumulated multiple sessions of history → `build_progress_report` can already produce trends + comparison + progress explanation. ④ adds a layer on top of this: **based on trend judgment, output an adaptive plan for "how to practice next time"**.
 
-**核心原则（三条理论汇成的统一判断）**：指标停滞时，**不默认"练不够 / 加量 / 加频"**，而是 (a) 调结构——交错多场景（§1.3），(b) 把"练习量已超收益递减区"列为诊断假设（§1.2），(c) 提示间隔练习而非每天复测（§2.2）。
+**Core principle (a unified judgment converging from three theories)**: when a metric stalls, **do not default to "not enough practice / add volume / add frequency"**; instead (a) adjust the structure — interleave multiple scenarios (§1.3), (b) list "practice volume has exceeded the diminishing-returns zone" as a diagnostic hypothesis (§1.2), (c) suggest spaced practice rather than daily retesting (§2.2).
 
-**做**：
-- 确定性规则引擎：趋势/对比 → `TrainingPlan`（焦点指标 + 调整项 + 场景编排 + 复测频率建议 + 理论锚点）
-- 挂进 `ProgressReport`（向后兼容）
-- 可选 LLM 翻译（best-effort，复用 narrator 范式，防幻觉）
+**In scope**:
+- Deterministic rule engine: trend/comparison → `TrainingPlan` (focus metrics + adjustments + scenario arrangement + retest frequency recommendation + theoretical anchors)
+- Attached to `ProgressReport` (backward compatible)
+- Optional LLM translation (best-effort, reusing the narrator pattern, anti-hallucination)
 
-**不做**（留后续）：
-- 多轮对话 Socratic / guidance fading（B 形态，§2.3，需对话状态管理 + 几乎只能 Claude tool-use）
-- 自动定期复测调度 / 推送提醒（产品层）
-- 多用户 / 云端
+**Out of scope** (left for later):
+- Multi-turn dialogue Socratic / guidance fading (form B, §2.3, requires dialogue state management + practically only Claude tool-use)
+- Automatic periodic retest scheduling / push reminders (product layer)
+- Multi-user / cloud
 
-## 2. 理论锚点（均【学术·同行评审·经久根基】，可进诊断逻辑）
+## 2. Theoretical Anchors (all [academic · peer-reviewed · enduring foundation], may enter diagnostic logic)
 
-| 理论 | 经久结论（原文要点） | ④ 规则映射 |
+| Theory | Enduring conclusion (key points from the source) | ④ rule mapping |
 |---|---|---|
-| **§1.3 Contextual Interference**（Schorn & Knowlton 2020 CogSci；2024 Czyż 元分析）| 交错练习习得期更差但**长期保留更好**（desirable difficulty）；实验室精细运动任务稳健（SMD=0.92），应用场域弱（SMD=0.23）| stall/regress 指标 → 推**交错多场景**（不只刷一个 scenario）。措辞标注"基于实验室精细运动证据的合理推论，不夸大为已证实的 aiming 场域效应" |
-| **§1.2 Deliberate Practice 上限**（Ericsson 1993 *Psychological Review*）| 每日 >4h 无收益、>2h 递减；精英 session 均 80min；过度练习→staleness/overtraining/burnout | stall 时把"练习量已超收益递减区"列为**假设之一**，不默认练不够；高频复测提示"休息也是训练" |
-| **§2.2 Guidance Hypothesis**（Salmoni 1984）| 反馈太频繁→依赖→损害长期学习；异步分析风险低但原理适用 | **不鼓励高频复测**，指导间隔练习（每周 2-3 次而非每天），给隐式适应留空间 |
+| **§1.3 Contextual Interference** (Schorn & Knowlton 2020 CogSci; 2024 Czyż meta-analysis) | Interleaved practice is worse during acquisition but **better for long-term retention** (desirable difficulty); robust for laboratory fine motor tasks (SMD=0.92), weak in applied settings (SMD=0.23) | stall/regress metric → recommend **interleaving multiple scenarios** (not grinding just one scenario). Wording labeled "a reasonable inference based on laboratory fine motor evidence, not overstated as a proven effect in the aiming domain" |
+| **§1.2 Deliberate Practice limits** (Ericsson 1993 *Psychological Review*) | No gains beyond >4h per day, diminishing beyond >2h; elite sessions average 80min; overpractice → staleness/overtraining/burnout | On stall, list "practice volume has exceeded the diminishing-returns zone" as **one of the hypotheses**, not defaulting to insufficient practice; on high-frequency retesting, remind that "rest is also training" |
+| **§2.2 Guidance Hypothesis** (Salmoni 1984) | Overly frequent feedback → dependence → harms long-term learning; asynchronous analysis is low-risk but the principle applies | **Do not encourage high-frequency retesting**; guide toward spaced practice (2-3 times per week rather than daily), leaving room for implicit adaptation |
 
-**铁律（沿用 coach 既有约束）**：诊断/计划规则**只用学术根基**；社区/经验层（Voltaic 流派、target selection、sensitivity）只进 narrator 文案 + profile 标签，**不进规则**。系统不默认"更多反馈=更好"。
+**Iron rule (carried over from existing coach constraints)**: diagnosis/plan rules **use only academic foundations**; the community/experience layer (Voltaic school, target selection, sensitivity) only enters narrator copy + profile tags, **never the rules**. The system does not assume "more feedback = better".
 
-## 3. 设计决策（autonomous，开放问题见 §11）
+## 3. Design Decisions (autonomous, see §11 for open questions)
 
-| 维度 | 决定 | 理由 |
+| Dimension | Decision | Rationale |
 |---|---|---|
-| 范式 | 确定性规则引擎 + 可选 LLM 翻译 | 与 `advice`（规则）+ `narrator`（翻译）100% 一致；可测、防幻觉、不依赖 LLM |
-| stall 判定 | 复用 `build_comparison` 的 `verdict`（current vs baseline ±5% band），不引入斜率阈值 | YAGNI；verdict 已处理方向 + 归一化；避免新阈值拍脑袋 |
-| 处方场景池 | `build_progress_report` 内部对 `current_summary` 现跑 `advise()` 取 findings → prescriptions | 自包含，调用方不多传参数；`advise` 是纯函数、开销可忽略 |
-| 输出位置 | `ProgressReport` 加 `plan: TrainingPlan \| None = None` | frozen dataclass + 默认值，向后兼容；内聚 |
-| LLM | `generate_plan_narration`（best-effort，backend 失败→None+note）| 与现有 narration 同级降级 |
-| 隔离 | 实现阶段开分支 `coach/plan-adjustment`，不碰 main、不 commit；spec 先停工作树等 review | brainstorming HARD-GATE + 对点点的承诺 |
+| Paradigm | Deterministic rule engine + optional LLM translation | 100% consistent with `advice` (rules) + `narrator` (translation); testable, anti-hallucination, LLM-independent |
+| Stall determination | Reuse `verdict` from `build_comparison` (current vs baseline ±5% band), no slope threshold introduced | YAGNI; verdict already handles direction + normalization; avoids arbitrarily invented new thresholds |
+| Prescription scenario pool | Inside `build_progress_report`, run `advise()` on `current_summary` on the fly to get findings → prescriptions | Self-contained, callers pass no extra parameters; `advise` is a pure function with negligible overhead |
+| Output location | Add `plan: TrainingPlan \| None = None` to `ProgressReport` | Frozen dataclass + default value, backward compatible; cohesive |
+| LLM | `generate_plan_narration` (best-effort, backend failure → None + note) | Same-level degradation as existing narration |
+| Isolation | During implementation, open branch `coach/plan-adjustment`, don't touch main, don't commit; spec stays in the working tree pending review | brainstorming HARD-GATE + commitment to Diandian |
 
-## 4. 架构
+## 4. Architecture
 
-新建 `kovaak_tracker/coach/planning.py`；扩展 `progress.py`（ProgressReport 加字段）、`narrator.py`（plan prompt）、`report.py`（build_progress_report 调 build_plan）。
+New `kovaak_tracker/coach/planning.py`; extend `progress.py` (add field to ProgressReport), `narrator.py` (plan prompt), `report.py` (build_progress_report calls build_plan).
 
 ```
 build_progress_report(history_path, current_summary, ref_summary?, meta?, backend?)
   → load_history
   → trend = build_trend(history)
   → comparison = build_comparison(history, current_summary, ref_summary)
-  → findings = advise(current_summary, ref_summary, cm_per_360=meta?)   # 现跑，取场景池
-  → plan = build_plan(trend, comparison, history, findings)             # ④ 新增
+  → findings = advise(current_summary, ref_summary, cm_per_360=meta?)   # run on the fly to get scenario pool
+  → plan = build_plan(trend, comparison, history, findings)             # ④ new
   → trend_figure + comparison_figure + comparison_table
-  →（若 backend）progress_narration + plan_narration                     # 两个独立 best-effort
+  → (if backend) progress_narration + plan_narration                     # two independent best-effort
   → ProgressReport(..., plan=plan)
 ```
 
-## 5. 数据模型（planning.py）
+## 5. Data Model (planning.py)
 
 ```python
 @dataclass(frozen=True)
 class PlanAdjustment:
     kind: str                       # "interleave" | "regress_focus" | "maintain" | "rest"
-    target_metric: str | None       # TREND_METRICS 之一；rest/maintain 可为 None
-    scenarios: list[Prescription]   # 交错编排的训练场景（来自 advice 处方池）
-    reason: str                     # 人话理由（给 narrator / UI）
-    evidence: str                   # 理论锚点引用，如 "§1.3 CI（Schorn & Knowlton 2020）"
+    target_metric: str | None       # one of TREND_METRICS; may be None for rest/maintain
+    scenarios: list[Prescription]   # interleaved training scenarios (from the advice prescription pool)
+    reason: str                     # plain-language reason (for narrator / UI)
+    evidence: str                   # theoretical anchor citation, e.g. "§1.3 CI (Schorn & Knowlton 2020)"
 
 @dataclass(frozen=True)
 class TrainingPlan:
-    focus_metrics: list[str]        # stall/worse 的指标（下阶段重点）
+    focus_metrics: list[str]        # stall/worse metrics (focus for next phase)
     adjustments: list[PlanAdjustment]
-    schedule_note: str              # 复测频率建议（每周 2-3 次，§2.2）
-    evidence_anchors: list[str]     # 本 plan 引用的理论条目
-    notes: list[str]                # 降级 / 数据不足说明
+    schedule_note: str              # retest frequency recommendation (2-3 times per week, §2.2)
+    evidence_anchors: list[str]     # theory entries cited by this plan
+    notes: list[str]                # degradation / insufficient data notes
 ```
 
-`Prescription` 复用 `advice.Prescription`（scenario + reason），不新造。
+`Prescription` reuses `advice.Prescription` (scenario + reason); no new type.
 
-## 6. 规则引擎（`build_plan`，确定性）
+## 6. Rule Engine (`build_plan`, deterministic)
 
 ```python
 def build_plan(trend, comparison, history, findings,
                now=None) -> TrainingPlan:
 ```
 
-输入均来自 scope B 既有产物 + `advise` 现跑结果。`now` 注入便于测试（默认 `datetime.now()`）。
+Inputs all come from existing scope B outputs + on-the-fly `advise` results. `now` is injected for testability (defaults to `datetime.now()`).
 
-**规则（按优先级，互斥于单指标）**：
+**Rules (by priority, mutually exclusive per metric)**:
 
-| 条件 | 触发 | 产出 |
+| Condition | Trigger | Output |
 |---|---|---|
-| 某指标 `verdict == "worse"` | regress | `regress_focus`：该指标进 focus_metrics，换/补处方场景（交错），reason 指向退步，evidence §1.3 |
-| 某指标 `verdict == "same"` 且 `len(history) >= N_MIN` | stall | `interleave`：该指标进 focus_metrics，推交错多场景，reason "相对基线无变化，换结构而非加量"，evidence §1.3 + §1.2（超收益递减区假设）|
-| 最近两次 session 间隔 `< REST_GAP_DAYS` | 过频 | `rest`：scenarios 空，reason "复测过频，间隔练习 + 休息"，evidence §1.2 + §2.2 |
-| 某指标 `verdict == "better"` | 进步 | `maintain`：reason "保持当前训练，别乱改"。**scenarios 可空**——better 常意味着该指标已进健康带、`advise` 不再为它产 finding；若仍有 finding 则附其处方，否则空 |
-| `len(history) < N_MIN` | 数据不足 | 不判 stall/regress；只给 schedule_note + notes "历史不足 N_MIN 次，仅观测不判定停滞" |
+| A metric has `verdict == "worse"` | regress | `regress_focus`: the metric enters focus_metrics, swap/add prescription scenarios (interleaved), reason points to regression, evidence §1.3 |
+| A metric has `verdict == "same"` and `len(history) >= N_MIN` | stall | `interleave`: the metric enters focus_metrics, recommend interleaving multiple scenarios, reason "no change relative to baseline; change the structure rather than add volume", evidence §1.3 + §1.2 (diminishing-returns zone hypothesis) |
+| Gap between the two most recent sessions `< REST_GAP_DAYS` | too frequent | `rest`: scenarios empty, reason "retesting too frequently; spaced practice + rest", evidence §1.2 + §2.2 |
+| A metric has `verdict == "better"` | progress | `maintain`: reason "keep current training, don't change things arbitrarily". **scenarios may be empty** — better often means the metric has entered the healthy band and `advise` no longer produces a finding for it; if a finding still exists, attach its prescription, otherwise empty |
+| `len(history) < N_MIN` | insufficient data | Do not judge stall/regress; only provide schedule_note + notes "history has fewer than N_MIN sessions; observe only, no stall judgment" |
 
-**焦点排序**：focus_metrics 按 advice 的 severity 权重（fix>watch>info）排，与 `diagnosis._build_issues` 一致。
+**Focus ordering**: focus_metrics sorted by advice severity weight (fix>watch>info), consistent with `diagnosis._build_issues`.
 
-**场景交错编排**：从 focus 指标对应的 findings.prescriptions 取场景；若多个 focus 指标，合并去重场景池，reason 注明"交错练习这些场景"（不指定顺序——CI 效应本就不依赖固定顺序）。
+**Interleaved scenario arrangement**: take scenarios from findings.prescriptions corresponding to focus metrics; if there are multiple focus metrics, merge and deduplicate the scenario pool, reason states "practice these scenarios interleaved" (no order specified — the CI effect does not depend on a fixed order anyway).
 
-**复测频率**：schedule_note 固定建议"每周 2-3 次，间隔练习"（§2.2），不论是否触发 rest——因为 guidance hypothesis 是普适约束，不只是过频时才提。
+**Retest frequency**: schedule_note always recommends "2-3 times per week, spaced practice" (§2.2), regardless of whether rest is triggered — because the guidance hypothesis is a universal constraint, not something raised only when retesting too frequently.
 
-## 7. 集成（report.py 扩展）
+## 7. Integration (report.py extension)
 
 ```python
 # progress.py
@@ -113,11 +113,11 @@ class ProgressReport:
     comparison_figure: Any
     comparison_table: list[dict]
     progress_narration: str | None
-    plan: TrainingPlan | None = None        # ④ 新增（默认 None，向后兼容）
-    plan_narration: str | None = None        # ④ 新增
+    plan: TrainingPlan | None = None        # ④ new (default None, backward compatible)
+    plan_narration: str | None = None        # ④ new
     notes: list[str] = field(default_factory=list)
 
-# report.py build_progress_report 末尾
+# end of build_progress_report in report.py
 findings = advise(current_summary, ref_summary, cm_per_360=(meta or {}).get("cm_per_360"))
 plan = build_plan(trend, comparison, history, findings)
 plan_narration = None
@@ -125,97 +125,97 @@ if backend is not None:
     try:
         plan_narration = generate_plan_narration(plan, backend)
     except Exception as e:
-        notes.append(f"计划讲解不可用: {e}")
+        notes.append(f"Plan narration unavailable: {e}")
 return ProgressReport(..., plan=plan, plan_narration=plan_narration, notes=notes)
 ```
 
-## 8. narrator 扩展（plan 讲解）
+## 8. Narrator Extension (plan narration)
 
-- `PLAN_SYSTEM_PROMPT`：教练口吻讲"下次该怎么练"（基于 TrainingPlan 结构），先 KR（进步/停滞的结果）再 KP（怎么调训练结构），引用 CI/训练上限/guidance。
-- `generate_plan_narration(plan, backend) -> str`：best-effort，铁律同现有——只基于 plan 数据讲解，不编造数值。
-- 英文术语配人话（如「交错练习（interleaved）——不要只刷一个场景，多个场景交替练」）。
+- `PLAN_SYSTEM_PROMPT`: explain "how to practice next time" in a coach's voice (based on the TrainingPlan structure), KR first (results of progress/stall) then KP (how to adjust training structure), citing CI/training limits/guidance.
+- `generate_plan_narration(plan, backend) -> str`: best-effort, same iron rule as existing — narrate only based on plan data, never fabricate numbers.
+- Pair English terms with plain language (e.g. "interleaved practice (interleaved) — don't grind just one scenario; alternate among multiple scenarios").
 
-## 9. 边界与降级
+## 9. Edge Cases and Degradation
 
-| 情况 | 行为 |
+| Situation | Behavior |
 |---|---|
-| 历史空（首次）| plan 非 None 但 adjustments 空，schedule_note 仍给，notes "首次，无趋势可判停滞" |
-| `len(history) < N_MIN` | 不判 stall/regress；better/worse 仍可判（verdict 不依赖 N）|
-| 无 ref_summary | 影响 advice 的 ref 类 finding，不影响 plan 规则（plan 看 verdict + history）|
-| 指标 NaN | trend/comparison 已跳过；plan 跳过对应指标 |
-| 间隔无法解析（timestamp 坏）| 跳过 rest 规则，notes 标记 |
-| LLM 失败 | plan_narration=None + note；plan 结构化部分照常返回 |
+| Empty history (first time) | plan is not None but adjustments empty, schedule_note still given, notes "first session, no trend to judge stall" |
+| `len(history) < N_MIN` | Do not judge stall/regress; better/worse can still be judged (verdict does not depend on N) |
+| No ref_summary | Affects advice's ref-type findings, does not affect plan rules (plan looks at verdict + history) |
+| Metric NaN | Already skipped by trend/comparison; plan skips the corresponding metric |
+| Gap cannot be parsed (bad timestamp) | Skip rest rule, flag in notes |
+| LLM failure | plan_narration=None + note; structured plan part returned as usual |
 
-## 10. 测试（TDD 矩阵，合成历史，全 mock 不依赖真实 LLM/SDK）
+## 10. Testing (TDD matrix, synthetic history, fully mocked, no dependence on real LLM/SDK)
 
-| 层 | 测试 |
+| Layer | Test |
 |---|---|
-| planning.build_plan stall | 合成 comparison（某指标 verdict=same）+ history≥N_MIN → 触发 interleave adjustment + focus_metrics 含该指标 |
+| planning.build_plan stall | Synthetic comparison (a metric with verdict=same) + history≥N_MIN → triggers interleave adjustment + focus_metrics contains that metric |
 | planning.build_plan regress | verdict=worse → regress_focus |
-| planning.build_plan progress | verdict=better → maintain，不进 focus |
-| planning.build_plan rest | 合成 history 最近两次间隔 <REST_GAP_DAYS → rest adjustment |
-| planning.build_plan 不足 | history<N_MIN → 不判 stall，notes 含"不足" |
-| planning.build_plan 焦点排序 | 多个 focus 按 severity 权重排 |
-| planning 场景交错 | 多 focus → scenarios 去重合并 |
-| progress ProgressReport | 新字段 plan/plan_narration 默认 None，向后兼容（旧调用不破）|
-| narrator plan | mock backend → PLAN_SYSTEM_PROMPT 含防幻觉铁律 + plan 结构化 JSON |
-| report 集成 | build_progress_report 端到端 → plan 非空 + schedule_note 给出；backend=None 时 plan_narration=None |
+| planning.build_plan progress | verdict=better → maintain, not in focus |
+| planning.build_plan rest | Synthetic history with gap between two most recent <REST_GAP_DAYS → rest adjustment |
+| planning.build_plan insufficient | history<N_MIN → no stall judgment, notes contain "insufficient" |
+| planning.build_plan focus ordering | Multiple focus metrics sorted by severity weight |
+| planning scenario interleaving | Multiple focus → scenarios deduplicated and merged |
+| progress ProgressReport | New fields plan/plan_narration default to None, backward compatible (old calls don't break) |
+| narrator plan | mock backend → PLAN_SYSTEM_PROMPT contains anti-hallucination iron rule + plan structured JSON |
+| report integration | build_progress_report end to end → plan non-empty + schedule_note given; plan_narration=None when backend=None |
 
-## 11. 开放问题（点点醒来拍板，均已给默认）
+## 11. Open Questions (for Diandian to sign off after waking; defaults all given)
 
-| Q | 问题 | 默认 | 备注 |
+| Q | Question | Default | Notes |
 |---|---|---|---|
-| Q1 | stall 判定最少历史次数 `N_MIN` | **3** | <3 时只观测不判停滞；防两次波动误判 |
-| Q2 | stall 语义：verdict（same vs baseline）够吗，还是要近期斜率≈0？ | **verdict**（YAGNI）| 复用现有 ±5% band，不引入斜率阈值；若点点要更灵敏再加斜率 |
-| Q3 | 复测过频阈值 `REST_GAP_DAYS` | **1.0**（<1 天=过频）| 理论给"每周 2-3 次"，≈间隔 ≥2 天；<1 天明显过频 |
-| Q4 | TrainingPlan 挂 ProgressReport 还是独立函数？ | **挂 ProgressReport（plan 字段）** | 向后兼容；内聚 |
-| Q5 | plan narrator（LLM 翻译）这次做不做？ | **做（best-effort）** | 复用 narrator 范式；不做就留 None，纯结构化 |
-| Q6 | 处方场景池：build_progress_report 内现跑 advise，还是加参数传入？ | **内部现跑**（自包含）| advise 纯函数开销可忽略 |
-| Q7 | 真实历史现 <N_MIN（点点的 sessions.jsonl 可能空/仅 1 条）—验证策略？ | **合成历史 TDD**（本次不依赖真实历史）| 真实联调等点点积累 ≥3 次 session 后做（与 PROGRESS 一致）|
+| Q1 | Minimum history count for stall determination `N_MIN` | **3** | <3: observe only, no stall judgment; prevents misjudgment from two-session fluctuation |
+| Q2 | Stall semantics: is verdict (same vs baseline) enough, or is recent slope ≈0 needed? | **verdict** (YAGNI) | Reuse existing ±5% band, no slope threshold introduced; add slope if Diandian wants more sensitivity |
+| Q3 | Retest-too-frequent threshold `REST_GAP_DAYS` | **1.0** (<1 day = too frequent) | Theory gives "2-3 times per week", ≈ gap ≥2 days; <1 day is clearly too frequent |
+| Q4 | Attach TrainingPlan to ProgressReport or a standalone function? | **Attach to ProgressReport (plan field)** | Backward compatible; cohesive |
+| Q5 | Do the plan narrator (LLM translation) this time? | **Yes (best-effort)** | Reuse narrator pattern; if not done, leave None, purely structured |
+| Q6 | Prescription scenario pool: run advise on the fly inside build_progress_report, or pass in as a parameter? | **Run internally on the fly** (self-contained) | advise is a pure function with negligible overhead |
+| Q7 | Real history is currently <N_MIN (Diandian's sessions.jsonl may be empty/only 1 entry) — validation strategy? | **Synthetic history TDD** (no dependence on real history this time) | Real integration testing after Diandian accumulates ≥3 sessions (consistent with PROGRESS) |
 
-## 11.1 research 回填（2026-06-29 deep research `wf_7793cb5f-265` 后定稿）
+## 11.1 Research Backfill (finalized after 2026-06-29 deep research `wf_7793cb5f-265`)
 
-处方层 deep research 完成（产出 `docs/coach-prescription-manual.md`：14 确认 findings / 3 否决 / 7 caveats / 4 开放问题）。据此 close §11 的开放问题——保留原 §11 草案供追溯，定稿决策如下：
+Prescription-layer deep research completed (output `docs/coach-prescription-manual.md`: 14 confirmed findings / 3 rejected / 7 caveats / 4 open questions). Based on this, the open questions in §11 are closed — the original §11 draft is kept for traceability; finalized decisions are as follows:
 
-| Q | 原默认 | research 定稿 | 依据（手册章节）|
+| Q | Original default | Research finalization | Basis (manual section) |
 |---|---|---|---|
-| Q1 `N_MIN` | 3 | **3（保持）** | research 无直接给数字；§2.2 元认知过度自信支撑"用客观指标判 stall"，N_MIN=3 防两次波动误判 |
-| Q2 stall 语义 | verdict | **verdict（确认）** | §2.2 Simon & Bjork 2001：块状练习者过度自信、感觉进步≠真实学习 → **必须用客观指标（verdict）判 stall，不能用用户感知** |
-| Q3 `REST_GAP_DAYS` | 1.0 | **1.0（保持，标需校准）** | §5 guidance hypothesis 只给方向（间隔练习），无具体天数字；保持经验默认 |
-| Q4 挂 ProgressReport | 是 | **是（不变）** | — |
-| Q5 plan narrator | 做 | **做（确认）** | narrator 补话术：外部焦点（§2.1）、元认知对抗（§2.2）、交错渐进（§4.2）|
-| Q6 处方池现跑 advise | 是 | **是（不变）** | advise 已产出 §1 诊断→处方映射，plan 复用 |
-| Q7 合成历史 TDD | 是 | **是（不变）** | 真实历史 <N_MIN，合成验证；真实联调等积累 ≥3 次 |
+| Q1 `N_MIN` | 3 | **3 (kept)** | Research gives no direct number; §2.2 metacognitive overconfidence supports "judge stall by objective metrics", N_MIN=3 prevents misjudgment from two-session fluctuation |
+| Q2 stall semantics | verdict | **verdict (confirmed)** | §2.2 Simon & Bjork 2001: blocked-practice learners are overconfident; perceived progress ≠ real learning → **stall must be judged by an objective metric (verdict), not user perception** |
+| Q3 `REST_GAP_DAYS` | 1.0 | **1.0 (kept, flagged as needing calibration)** | §5 guidance hypothesis gives only a direction (spaced practice), no specific number of days; keep the empirical default |
+| Q4 attach to ProgressReport | Yes | **Yes (unchanged)** | — |
+| Q5 plan narrator | Do | **Do (confirmed)** | Narrator adds talking points: external focus (§2.1), countering metacognitive bias (§2.2), progressive interleaving (§4.2) |
+| Q6 prescription pool runs advise on the fly | Yes | **Yes (unchanged)** | advise already produces the §1 diagnosis → prescription mapping; plan reuses it |
+| Q7 synthetic history TDD | Yes | **Yes (unchanged)** | Real history <N_MIN, validate synthetically; real integration testing after accumulating ≥3 sessions |
 
-**research 带来的设计增量（超出原 §6）**：
+**Design increments brought by research (beyond the original §6)**:
 
-1. **interleave 升级为"渐进 hybrid"**（手册 §4.2，Lee & Simon 2004 + Al-Ameer & Toole 1993）：最佳编排是块状（习得/热身）→ 递增交错（保留/迁移），非无脑全交错。plan 的 `interleave` adjustment 在 scenarios 编排注明"渐进"。切换阈值（几轮后切）在 aim training 无直接证据（手册 §9 Q4），**首版简化为直接交错 + reason 注明"新手可先块状几轮建立模式"，标注后续调参**。
-2. **interleave 的 reason 必带元认知对抗措辞**（手册 §2.2）："感觉进步快 ≠ 长期记住；交错虽当下手感差，但长期保留/迁移更好"——主动对抗块状过度自信偏置。
-3. **stall/regress 的 evidence 锚点更新**：§1.3 CI + §1.2 Ericsson + 手册 §1.1（制动代价：减速段不规则是高速接近的制动代价，非纯修正）+ §4.1（交错 > 块状的保留优势）。
+1. **interleave upgraded to "progressive hybrid"** (handbook §4.2, Lee & Simon 2004 + Al-Ameer & Toole 1993): the optimal schedule is blocked (acquisition/warm-up) → progressively interleaved (retention/transfer), not mindless full interleaving. The plan's `interleave` adjustment notes "progressive" in the scenarios schedule. The switch threshold (after how many rounds to switch) has no direct evidence in aim training (handbook §9 Q4); **the first version simplifies to direct interleaving + reason notes "beginners may do a few blocked rounds first to establish patterns", flagged for later tuning**.
+2. **The interleave reason must include metacognitive counter-wording** (handbook §2.2): "Feeling fast progress ≠ long-term retention; interleaving feels worse in the moment, but long-term retention/transfer is better" — actively countering the overconfidence bias of blocked practice.
+3. **Updated evidence anchors for stall/regress**: §1.3 CI + §1.2 Ericsson + handbook §1.1 (braking cost: irregularity in the deceleration phase is the braking cost of high-speed approach, not pure correction) + §4.1 (retention advantage of interleaved > blocked).
 
-**advice.py 改进（标后续，不阻塞 ④）**：submovement 处方分支化（Type 1 终止型 vs Type 2/3 修正型，手册 §1.2，需分类算法）、`reverse_ratio` 时长归一化（手册 §1.4）。④ 实现不依赖这些，它们是 advice 自身的精度提升项。
+**advice.py improvements (flagged as follow-up, not blocking ④)**: branch submovement prescriptions (Type 1 terminating vs Type 2/3 corrective, handbook §1.2, requires a classification algorithm), duration normalization of `reverse_ratio` (handbook §1.4). The ④ implementation does not depend on these; they are precision improvements to advice itself.
 
-## 11.2 实现偏差记录（2026-06-29 final whole-branch review，opus）
+## 11.2 Implementation Deviation Log (2026-06-29 final whole-branch review, opus)
 
-final review 发现实现与 spec §6 的三处偏差，均判定为「实现更简洁、用户可见等价」，记录如下（改文档非改代码）：
+The final review found three deviations between the implementation and spec §6, all judged as "implementation is simpler, user-visibly equivalent", recorded below (docs changed, not code):
 
-- **`trend` 参数保留未用（§6 签名含 trend）**：stall 用 `comparison.verdict` 判定（§11 Q2 确认），trend 当前不参与；保留签名 + docstring 注明，供未来 slope-based 停滞检测（§11 Q2 后续）。
-- **多 focus 场景不合并去重（§6「合并去重场景池」）**：实现按 per-metric 产独立 `PlanAdjustment`，各自带处方。理由：每个 adjustment self-contained、可独立测试；narrator/UI 可 union。无测试断言合并，用户可见结果等价。
-- **`now` 参数被丢（§6 签名 `now=None`）**：规则只用 history 的存储 timestamp，不依赖 wall-clock，故 `now` 测试 hook 不需要。
+- **`trend` parameter kept but unused (§6 signature includes trend)**: stall is determined by `comparison.verdict` (confirmed in §11 Q2); trend currently does not participate. The signature is kept + noted in the docstring, for future slope-based stall detection (§11 Q2 follow-up).
+- **Multi-focus scenarios not merged/deduplicated (§6 "merge and deduplicate the scenario pool")**: the implementation produces an independent `PlanAdjustment` per metric, each with its own prescription. Rationale: each adjustment is self-contained and independently testable; narrator/UI can union them. No test asserts merging; user-visible results are equivalent.
+- **`now` parameter dropped (§6 signature `now=None`)**: rules only use the stored timestamp from history and do not depend on wall-clock, so the `now` test hook is unnecessary.
 
-final review 同时修了一处 Important：`_maybe_rest` 加 `timedelta(0) <= gap` guard 防逆序 history 假触发 rest（负 gap < REST_GAP_DAYS）+ 回归测试 `test_build_plan_no_rest_when_reversed`。
+The final review also fixed one Important issue: `_maybe_rest` adds a `timedelta(0) <= gap` guard to prevent reversed-order history from falsely triggering rest (negative gap < REST_GAP_DAYS) + regression test `test_build_plan_no_rest_when_reversed`.
 
-## 12. 后续（不在本次 spec）
+## 12. Follow-up (Not in This Spec)
 
-- 真实数据校准 `N_MIN` / `REST_GAP_DAYS`（同 linearity/threshold 当初，需真实趋势样本）
-- B 形态多轮对话：Socratic + guidance fading（§2.3），随熟练度增减 KP 比重
-- 自动复测提醒调度（产品层）
-- web 前端展示 TrainingPlan
+- Calibrate `N_MIN` / `REST_GAP_DAYS` with real data (same as linearity/threshold back then; requires real trend samples)
+- Form B multi-turn dialogue: Socratic + guidance fading (§2.3), increasing/decreasing KP weight with proficiency
+- Automatic retest reminder scheduling (product layer)
+- Web frontend display of TrainingPlan
 
-## 附：autonomous 决策回顾
+## Appendix: Autonomous Decision Review
 
-- **纯规则 + 可选 LLM 翻译**（非 LLM 主导）：守住"诊断只用学术根基、不委托 LLM 推理"铁律，可测、防幻觉。
-- **复用 verdict 不造斜率阈值**：YAGNI，避免拍脑袋新参数。
-- **三理论统一于"stall 不加量"**：CI 调结构 + 训练上限防过量 + guidance 防过频，三者协同指向同一处方。
-- **挂 ProgressReport + 向后兼容字段**：最小侵入。
-- **停车点**：spec 写完即停，不进 writing-plans、不写代码、不 commit，等点点 review §11 开放问题后继续。
+- **Pure rules + optional LLM translation** (not LLM-driven): upholds the iron rule "diagnosis uses only academic foundations, never delegates reasoning to the LLM"; testable, hallucination-proof.
+- **Reuse verdict, don't invent slope thresholds**: YAGNI, avoids arbitrary new parameters.
+- **Three theories unified under "no added volume on stall"**: CI adjusts structure + training ceiling prevents overload + guidance prevents over-frequency; all three converge on the same prescription.
+- **Attach to ProgressReport + backward-compatible fields**: minimal intrusion.
+- **Stopping point**: stop once the spec is written; do not enter writing-plans, do not write code, do not commit; wait for Diandian to review the §11 open questions before continuing.

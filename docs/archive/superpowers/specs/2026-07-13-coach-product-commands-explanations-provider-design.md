@@ -1,63 +1,63 @@
 # Coach Product Commands, Explanations, and Provider Settings — Design Contract
 
-> 状态：active
-> 目的：冻结 Coach 如何拥有与当前用户对齐的产品能力、如何把确定性运动学转成可行动解释，以及用户如何配置 LLM provider/model/auth。
-> 授权更新：本文件 §2.3、§2.5 中与明确自然语言指令和二次确认有关的规则，已由较新且更具体的 [`2026-08-10-coach-product-operator-guided-workflows-design.md`](2026-08-10-coach-product-operator-guided-workflows-design.md) 覆盖；其余命令、解释和 Provider 边界继续有效。
-> 上游：[`../../PRD.md`](../../PRD.md)、[`../../ARCHITECTURE.md`](../../ARCHITECTURE.md)、[`../../frontend-uiux-design.md`](../../frontend-uiux-design.md)
-> 相关合同：[`2026-07-13-analysis-evidence-coach-context-design.md`](2026-07-13-analysis-evidence-coach-context-design.md)、[`2026-07-13-frontend-product-reconstruction-design.md`](2026-07-13-frontend-product-reconstruction-design.md)
+> Status: active
+> Purpose: freeze how Coach owns product capabilities aligned with the current user, how it turns deterministic kinematics into actionable explanations, and how users configure the LLM provider/model/auth.
+> Authorization update: the rules in §2.3 and §2.5 of this document concerning explicit natural-language instructions and secondary confirmation have been superseded by the newer and more specific [`2026-08-10-coach-product-operator-guided-workflows-design.md`](2026-08-10-coach-product-operator-guided-workflows-design.md); the remaining command, explanation and Provider boundaries remain in effect.
+> Upstream: [`../../PRD.md`](../../PRD.md), [`../../ARCHITECTURE.md`](../../ARCHITECTURE.md), [`../../frontend-uiux-design.md`](../../frontend-uiux-design.md)
+> Related contracts: [`2026-07-13-analysis-evidence-coach-context-design.md`](2026-07-13-analysis-evidence-coach-context-design.md), [`2026-07-13-frontend-product-reconstruction-design.md`](2026-07-13-frontend-product-reconstruction-design.md)
 
-## 1. 产品结论
+## 1. Product Conclusions
 
-1. Coach 是产品操作层，不是只读摘要助手；它通过与 UI 共用的稳定产品命令调用当前本地 profile 拥有的能力。
-2. Coach 不得绕过本地 owner/profile、capability、数据范围或确认策略，也不通过 shell、任意文件访问或数据库直写绕过产品边界；Pi coding-agent/shell/filesystem tools 是单独能力边界，不自动暴露。
-3. Aiming Cookie 不提供产品账号、登录、session/JWT、entitlement 或鉴权服务器；Coach 是否可用只取决于 Provider/model/auth/runtime 是否可用。
-4. 首次启动以 Provider onboarding 为主路径，但允许用户明确跳过并进入本地分析；Provider 认证是用户与模型服务商的关系，不创建 Aiming Cookie 身份。
-5. pinned Pi built-in provider/model catalog 是产品 catalog，不另设 Aiming Cookie allow-list；所有 Pi 支持的 built-in 都应暴露并可用，同时支持自定义 OpenAI-compatible profile。
-6. 用户得到的不是指标列表，而是“观察 → 白话解释 → 证据 → 诊断 → 训练 → 预期变化 → 复测”的完整行动链。
-7. input-native 是运动学主路径；MP4 主要用于直观回放、问题定位和视觉 evidence。`video_fallback` 作为 compatibility path 保留，不代表长期产品继续以视频为主事实源。
+1. Coach is a product operation layer, not a read-only summary assistant; it invokes the capabilities owned by the current local profile through stable product commands shared with the UI.
+2. Coach must not bypass the local owner/profile, capability, data scope or confirmation policy, nor bypass product boundaries via shell, arbitrary file access or direct database writes; Pi coding-agent/shell/filesystem tools are a separate capability boundary and are not exposed automatically.
+3. Aiming Cookie provides no product accounts, login, session/JWT, entitlement or authentication server; whether Coach is available depends solely on whether the Provider/model/auth/runtime is available.
+4. First launch uses Provider onboarding as the main path, but allows the user to explicitly skip it and go to local analysis; Provider authentication is a relationship between the user and the model vendor and does not create an Aiming Cookie identity.
+5. The pinned Pi built-in provider/model catalog is the product catalog, with no separate Aiming Cookie allow-list; all built-ins supported by Pi should be exposed and usable, while custom OpenAI-compatible profiles are also supported.
+6. What the user gets is not a list of metrics but a complete action chain: "observation → plain-language explanation → evidence → diagnosis → training → expected change → retest".
+7. input-native is the main kinematics path; MP4 is mainly used for intuitive playback, problem localization and visual evidence. `video_fallback` is retained as a compatibility path and does not mean the long-term product continues to use video as the primary source of truth.
 
-## 2. Coach 产品命令
+## 2. Coach Product Commands
 
-### 2.1 共用命令层
+### 2.1 Shared Command Layer
 
-UI 点击和 Coach tool call 必须进入同一领域命令或应用服务，统一执行：
+UI clicks and Coach tool calls must enter the same domain command or application service, which uniformly performs:
 
-- 本地 owner/profile 校验；
-- capability availability；
-- 输入验证和业务规则；
-- 幂等、重试和错误语义；
-- confirmation policy；
-- audit event 与结果 reference。
+- local owner/profile validation;
+- capability availability;
+- input validation and business rules;
+- idempotency, retry and error semantics;
+- confirmation policy;
+- audit event and result reference.
 
-不得为 Coach 复制一套行为不同的 History、Analysis 或 Training Plan 写路径。
+Never duplicate a separate History, Analysis or Training Plan write path with different behavior for Coach.
 
-### 2.2 能力范围
+### 2.2 Capability Scope
 
-Coach 目标能力包括：
+Coach's target capabilities include:
 
-- 查询、筛选和比较 Run / Analysis / History；
-- 打开页面、Analysis、诊断、指标、Flick、视频时间点与 evidence；
-- 创建、重试和查看 Analysis；
-- 生成、保存、激活、暂停、调整和回顾 Training Plan；
-- 读取和更新经过确认的长期用户资料；
-- 管理用户明确要求的普通产品设置；
-- 返回每次命令的状态、失败域、可恢复操作和稳定结果引用。
+- querying, filtering and comparing Run / Analysis / History;
+- opening pages, Analysis, diagnoses, metrics, Flick, video timestamps and evidence;
+- creating, retrying and viewing Analysis;
+- generating, saving, activating, pausing, adjusting and reviewing Training Plans;
+- reading and updating confirmed long-term user profile data;
+- managing ordinary product settings explicitly requested by the user;
+- returning each command's status, failure domain, recoverable actions and stable result references.
 
-删除、Provider credential、上传/分享和打开外部购买链接仍使用专用高风险命令，不与普通写操作混用。
+Deletion, Provider credentials, upload/sharing and opening external purchase links still use dedicated high-risk commands and are not mixed with ordinary write operations.
 
-### 2.3 授权与确认
+### 2.3 Authorization and Confirmation
 
-动作分为三类：
+Actions fall into three categories:
 
-| 类别 | 例子 | 规则 |
+| Category | Examples | Rule |
 |---|---|---|
-| 查询 / 导航 | 查 History、比较分析、打开 Analysis、定位 Flick、seek 视频 | 直接执行，不重复确认 |
-| 用户明确要求的普通可恢复动作 | “分析刚才那局”、打开结果、应用可撤销筛选、生成训练计划草案 | 参数无歧义时直接执行；返回清晰结果 |
-| 高后果或 Coach 自主推断的副作用 | 删除、覆盖计划、credential 变更、Provider OAuth 授权/撤销、上传/分享、打开外部购买链接、用户未明确要求的写操作 | 先显示动作、对象与后果，明确确认后执行 |
+| Query / navigation | Query History, compare analyses, open Analysis, locate Flick, seek video | Execute directly, no repeated confirmation |
+| Ordinary recoverable actions explicitly requested by the user | "Analyze the run I just did", open results, apply a reversible filter, generate a training plan draft | Execute directly when parameters are unambiguous; return a clear result |
+| High-consequence or Coach-inferred side effects | Deletion, overwriting a plan, credential changes, Provider OAuth authorization/revocation, upload/sharing, opening external purchase links, write operations not explicitly requested by the user | First display the action, target and consequences; execute after explicit confirmation |
 
-确认不得只问“确定吗”。确认 payload 至少包括：命令、目标对象、关键参数、将改变什么、不能自动恢复的部分和取消入口。
+Confirmation must not merely ask "Are you sure?". The confirmation payload must include at least: the command, target object, key parameters, what will change, the parts that cannot be automatically recovered, and a cancel entry.
 
-### 2.4 命令 envelope
+### 2.4 Command Envelope
 
 ```text
 coach_product_command.v1
@@ -85,62 +85,62 @@ coach_product_command_result.v1
   audit_ref
 ```
 
-Tool response 不返回 secret、绝对路径、raw trace 或任意内部 payload。
+Tool responses must not return secrets, absolute paths, raw traces or arbitrary internal payloads.
 
-### 2.5 Task 5 已冻结的产品行为（2026-07-14）
+### 2.5 Product Behavior Frozen in Task 5 (2026-07-14)
 
-#### 产品采集器与 Coach 文件能力
+#### Product Collector and Coach File Capabilities
 
-- Reflek / Aiming Cookie 的本地采集器可以扫描产品已知或用户明确配置的工作区外游戏数据目录，用于发现 Performance、Stats CSV、Raw Input 和已支持的关联 MP4；扫描结果先登记为 owner-scoped Run / managed artifact。
-- Coach 只能通过稳定 `run:*`、`analysis:*`、evidence/event refs 操作已登记产品对象；不得获得通用目录遍历、任意路径读取、shell 或 filesystem tool。
-- Coach 可以请求刷新已配置的数据源、从已登记 Run 创建 Analysis，或打开导入界面；任意新路径仍由采集器或 UI 文件选择器解析，不进入模型参数、tool result、audit 或消息。
+- The Reflek / Aiming Cookie local collector may scan game data directories outside the workspace that are known to the product or explicitly configured by the user, to discover Performance, Stats CSV, Raw Input and supported associated MP4s; scan results are first registered as owner-scoped Runs / managed artifacts.
+- Coach may only operate on registered product objects via stable `run:*`, `analysis:*` and evidence/event refs; it must not gain general directory traversal, arbitrary path reading, shell or filesystem tools.
+- Coach may request a refresh of configured data sources, create an Analysis from a registered Run, or open the import interface; any new path is still resolved by the collector or the UI file picker and never enters model parameters, tool results, audit or messages.
 
-#### Training Plan lifecycle 与版本记录
+#### Training Plan Lifecycle and Version Records
 
 ```text
 draft -> saved -> active <-> paused
 ```
 
-- `generate_draft` 创建 owner-scoped、稳定 `plan:*` / version ref；draft 尚不是当前训练计划。
-- `save` 只允许 `draft -> saved`；每个本地 profile 最多一个 `active` plan。
-- `activate` 在不存在其它 active plan 时直接执行；若会替换 active plan，先返回 `needs_confirmation`，确认后把旧 plan 置为 `paused` 并激活目标 plan。
-- `pause` 只允许 `active -> paused`。
-- `adjust` 不原地覆盖 plan body，而是为同一 `plan_id` 创建递增版本；用户明确要求时直接执行，Coach 自主推断时先确认。每个版本保存 adjustment reason、依据的 Analysis/metric/knowledge refs 与 verification targets。
-- `diagnostic_context` 的 `analysis_refs`、`metric_refs`、`diagnosis_refs`、`prescription_refs`、`knowledge_refs`、`evidence_refs` 必须分别匹配同名 ref kind；版本级 `evidence_refs` 只接受 Analysis/metric/knowledge refs，不能把一种 ref 填入另一种语义字段。
-- `review` 是只读比较，不自动完成、暂停或调整计划；证据不可比或不足时返回 `insufficient_evidence`。
-- Task 5 不新增 completed、archived、delete 或 retention 状态。旧版本只读保留；SQLite 中的 plan/version/transition/audit 记录是事实源，普通日志、临时文件或 Coach 文本不是计划事实源。
-- verification targets 只能来自确定性 diagnosis 与已批准 prescription，包含 target metric、expected direction、comparability requirements、retest guidance 和 insufficient-evidence behavior；未校准指标不得生成绝对达标线。
+- `generate_draft` creates an owner-scoped, stable `plan:*` / version ref; a draft is not yet the current training plan.
+- `save` only allows `draft -> saved`; each local profile has at most one `active` plan.
+- `activate` executes directly when no other active plan exists; if it would replace an active plan, it first returns `needs_confirmation`, and after confirmation sets the old plan to `paused` and activates the target plan.
+- `pause` only allows `active -> paused`.
+- `adjust` does not overwrite the plan body in place, but creates an incremented version for the same `plan_id`; it executes directly when explicitly requested by the user and requires confirmation first when inferred autonomously by Coach. Each version stores the adjustment reason, the Analysis/metric/knowledge refs it relies on, and verification targets.
+- The `analysis_refs`, `metric_refs`, `diagnosis_refs`, `prescription_refs`, `knowledge_refs` and `evidence_refs` of `diagnostic_context` must each match the ref kind of the same name; version-level `evidence_refs` only accept Analysis/metric/knowledge refs, and one kind of ref must not be put into another semantic field.
+- `review` is a read-only comparison and does not automatically complete, pause or adjust a plan; when evidence is not comparable or insufficient, it returns `insufficient_evidence`.
+- Task 5 adds no completed, archived, delete or retention states. Old versions are kept read-only; plan/version/transition/audit records in SQLite are the source of truth, while ordinary logs, temporary files or Coach text are not the source of truth for plans.
+- Verification targets may only come from deterministic diagnoses and approved prescriptions, and include target metric, expected direction, comparability requirements, retest guidance and insufficient-evidence behavior; uncalibrated metrics must not produce absolute pass thresholds.
 
-#### Analysis retry 与幂等
+#### Analysis Retry and Idempotency
 
-- `error.retryable=false` 只禁止自动重试；用户明确要求手动重试且受管输入仍存在时可以重试。
-- owner 已有其它 queued/running Analysis 时不启动第二个任务，返回 `unavailable` 和 active Analysis ref。
-- write command 必须提供稳定 `idempotency_key`；UI HTTP 写入口通过标准 `Idempotency-Key` header 传递它，并与 Coach tool 共用同一 command journal。journal 使用 `(owner, command_name, idempotency_key)` 唯一约束：同 key + 同参数 digest replay 已持久化结果；同 key + 不同参数返回 `idempotency_conflict`。唯一行的参数 digest 一旦建立不得被后到 upsert 替换；应用层 stale lookup 不能绕过该约束。执行副作用前必须以 insert-only claim 持久化保守 reservation；若另一个 claimant 已抢先写入同 digest，后到请求 replay 已有 reservation/result，不得再次执行副作用。confirmed write 必须在同一事务内消费一次性 confirmation 并写入 reservation，reservation 与既有 digest 冲突时整个事务回滚，不能留下“confirmation 已消费但 journal 未占位”的窗口。若进程在最终结果落盘前中断，同 key 重试返回 `unavailable/idempotency_outcome_unknown`，不得自动重放可能已经完成的写操作。
-- Pi turn 即使在最终回复阶段失败，也必须返回此前已完成的安全 `tool_events`；真实 sidecar 的非 200 failure body 也必须先按 versioned response 校验并传播这些事件。只有可证明请求尚未 dispatch 的连接/启动失败可以自动 fallback；sidecar 已接收但响应丢失或无效、已有工具事件，或 subprocess 已启动后失败时，不得把整轮请求重放到另一 runtime。此时保留 command audit/trace，返回可恢复失败，由用户检查当前状态后再显式重试。
+- `error.retryable=false` only forbids automatic retries; a retry is allowed when the user explicitly requests a manual retry and the managed input still exists.
+- When the owner already has another queued/running Analysis, no second task is started; `unavailable` is returned along with the active Analysis ref.
+- Write commands must provide a stable `idempotency_key`; UI HTTP write entry points pass it via the standard `Idempotency-Key` header and share the same command journal with Coach tools. The journal uses a unique constraint on `(owner, command_name, idempotency_key)`: same key + same parameter digest replays the persisted result; same key + different parameters returns `idempotency_conflict`. Once a unique row's parameter digest is established, it must not be replaced by a later upsert; an application-layer stale lookup cannot bypass this constraint. Before executing side effects, a conservative reservation must be persisted via an insert-only claim; if another claimant has already written the same digest first, the later request replays the existing reservation/result and must not execute the side effect again. A confirmed write must consume the one-time confirmation and write the reservation within the same transaction; if the reservation conflicts with an existing digest, the entire transaction rolls back, leaving no window where "the confirmation is consumed but the journal has no placeholder". If the process is interrupted before the final result is persisted to disk, a retry with the same key returns `unavailable/idempotency_outcome_unknown` and must not automatically replay a write that may already have completed.
+- Even if a Pi turn fails during the final reply phase, it must return the safe `tool_events` already completed before that; a non-200 failure body from the real sidecar must also first be validated as a versioned response and propagate these events. Only connection/startup failures that can be proven to have occurred before the request was dispatched may automatically fall back; when the sidecar has received the request but the response is lost or invalid, tool events already exist, or the subprocess fails after starting, the whole turn request must not be replayed to another runtime. In that case, keep the command audit/trace and return a recoverable failure, letting the user check the current state before explicitly retrying.
 
-#### Typed navigation 与 MP4 evidence
+#### Typed Navigation and MP4 Evidence
 
-- 模型不得提交 URL 或 route。`ui_event` 使用 allow-listed semantic target：History、Analysis section、Flick event、evidence ref 或 video time。
-- Task 5 只生成 typed `ui_event`；正式前端在 Task 6 消费事件并切页、聚焦事件或 seek 视频。
-- input-native / Performance / Stats 是计算与诊断事实源；MP4 是可选的视觉回放和 evidence locator。证据定位表示打开对应 Analysis/Flick/evidence，并在存在 MP4 时跳到已知时间点，不表示 Coach 重新从 MP4 推导运动学结论。
+- The model must not submit URLs or routes. `ui_event` uses allow-listed semantic targets: History, Analysis section, Flick event, evidence ref or video time.
+- Task 5 only generates typed `ui_event`s; the production frontend consumes the events in Task 6 to switch pages, focus events or seek the video.
+- input-native / Performance / Stats are the source of truth for computation and diagnosis; MP4 is an optional visual playback and evidence locator. Evidence localization means opening the corresponding Analysis/Flick/evidence and, when an MP4 exists, jumping to the known timestamp; it does not mean Coach re-derives kinematic conclusions from the MP4.
 
 #### Deleted / unavailable refs
 
-- 已附加到 Coach 的 Analysis ref 沿用现有 tombstone 区分 `deleted`。
-- 对未附加且已不存在的对象返回 `unavailable/not_found`；Task 5 不新增全局删除 tombstone 或 retention lifecycle。
+- Analysis refs already attached to Coach keep using the existing tombstone to distinguish `deleted`.
+- For objects that are not attached and no longer exist, return `unavailable/not_found`; Task 5 adds no global deletion tombstone or retention lifecycle.
 
-## 3. 从指标到训练行动的解释合同
+## 3. Explanation Contract from Metrics to Training Actions
 
-### 3.1 分层职责
+### 3.1 Layered Responsibilities
 
-- **运动学计算层**生成 metric、event、distribution、quality 和 provenance；
-- **确定性诊断层**根据已批准规则生成 observation、issue、priority 和允许的 prescription；
-- **知识层**提供指标语义、研究锚点、社区实践、动作 cue 和适用限制；
-- **Coach**负责按用户问题组织语言、补充上下文并调用产品命令，不自行发明测量或改写 deterministic result。
+- The **kinematics computation layer** produces metric, event, distribution, quality and provenance;
+- The **deterministic diagnosis layer** produces observation, issue, priority and allowed prescriptions according to approved rules;
+- The **knowledge layer** provides metric semantics, research anchors, community practice, movement cues and applicability limits;
+- **Coach** is responsible for organizing language around the user's question, supplementing context and invoking product commands; it does not invent measurements on its own or rewrite deterministic results.
 
 ### 3.2 Explanation envelope
 
-每个可进入 Coach 正式解释的问题至少投影为：
+Each issue eligible for formal Coach explanation is projected into at least:
 
 ```text
 coach_issue_explanation.v1
@@ -178,46 +178,46 @@ coach_issue_explanation.v1
 
 ### 3.3 Claim level
 
-| claim_level | 可使用的措辞 | 禁止 |
+| claim_level | Permitted wording | Forbidden |
 |---|---|---|
-| `measured` | “检测到”“本次为” | 越过 metric 定义推断身体原因 |
-| `deterministic_rule` | “这些证据说明/更符合” | 省略规则适用条件或 limitation |
-| `research_supported` | “研究支持该动作机制通常与……” | 把外部实验阈值直接冒充本产品健康区间 |
-| `community_consensus` | “社区常见做法/可尝试” | 写成已测因果或唯一正确流派 |
-| `experimental` | “一种待验证可能性” | 驱动正式 severity、History verdict 或强制处方 |
+| `measured` | "Detected", "This run was" | Inferring physical causes beyond the metric definition |
+| `deterministic_rule` | "This evidence indicates / is more consistent with" | Omitting rule applicability conditions or limitations |
+| `research_supported` | "Research supports that this movement mechanism is usually associated with..." | Passing off external experimental thresholds directly as this product's healthy ranges |
+| `community_consensus` | "Common community practice / worth trying" | Presenting it as measured causation or the single correct school |
+| `experimental` | "A possibility yet to be verified" | Driving formal severity, History verdicts or mandatory prescriptions |
 
-握持张力、身体状态、灵敏度原因和未验证 target inference 默认不能使用 `measured`。
+Grip tension, physical state, sensitivity causes, and unverified target inference must not use `measured` by default.
 
-### 3.4 必须支持的核心指标族
+### 3.4 Core metric families that must be supported
 
-按验证顺序接入：
+Integrate in verification order:
 
-1. Flick segmentation、开始/峰值/结束和 movement timing；
-2. peak speed、time-to-peak、acceleration/deceleration duration 与 `decel_frac`；
-3. stopping/settle time、corrective count、reverse ratio；
-4. submovement count/overlap；
-5. SPARC 与其它平滑度指标；
-6. path length、path efficiency、straightness；
-7. 局内分布、稳定性、离群值；
-8. 满足 comparability predicate 的历史变化。
+1. Flick segmentation, start/peak/end, and movement timing;
+2. peak speed, time-to-peak, acceleration/deceleration duration, and `decel_frac`;
+3. stopping/settle time, corrective count, reverse ratio;
+4. submovement count/overlap;
+5. SPARC and other smoothness metrics;
+6. path length, path efficiency, straightness;
+7. within-run distribution, stability, outliers;
+8. historical changes that satisfy the comparability predicate.
 
-指标未完成真实校准时可以展示值、定义、分布和个体历史变化，但不得硬标“健康/异常”或使用未经验证的绝对阈值驱动 severity。
+Before a metric has completed real calibration, its value, definition, distribution, and individual historical changes may be displayed, but it must not be hard-labeled "healthy/abnormal", and unverified absolute thresholds must not be used to drive severity.
 
-## 4. Knowledge 接入
+## 4. Knowledge integration
 
-现有 `kovaak_tracker/coach/knowledge.py`、`agent_kb.py`、`advice.py`、`profiles.py` 和 `planning.py` 是能力基础，但不能原样无审查注入当前 Pi Coach。
+The existing `kovaak_tracker/coach/knowledge.py`, `agent_kb.py`, `advice.py`, `profiles.py`, and `planning.py` are the capability foundation, but they must not be injected as-is into the current Pi Coach without review.
 
-接入规则：
+Integration rules:
 
-- 保留按 signal/topic 渐进检索，不把全部研究和社区材料预加载到每轮 prompt；
-- 保留 `source_ref` 与 `source_level`；
-- 修正当前把张力、身体原因或初步阈值写得过于确定的文案；
-- 社区层只提供 narrator vocabulary、cue 和候选训练方法，不单独产生 deterministic diagnosis；
-- 每条处方必须能回答“练什么、注意什么、改善哪个指标、怎样复测”；
-- 知识版本应可审计，历史 Coach message 保留当时实际使用的 source references。
-- dynamic clicking、tracking 与 switching 的知识条目只能解释已由对应 analyzer/evidence 合同支持的 observation；目标身份、运动条件或关联不可观测时退化为 outcome-only / unavailable，知识不得补造机制、selection 或 target-relative claim。
+- Keep progressive retrieval by signal/topic; do not preload all research and community material into every turn's prompt;
+- Keep `source_ref` and `source_level`;
+- Fix current copy that states tension, physical causes, or preliminary thresholds too definitively;
+- The community layer only provides narrator vocabulary, cues, and candidate training methods, and does not on its own produce a deterministic diagnosis;
+- Every prescription must be able to answer "what to practice, what to pay attention to, which metric it improves, and how to retest";
+- Knowledge versions should be auditable, and historical Coach messages retain the source references actually used at the time.
+- Knowledge entries for dynamic clicking, tracking, and switching may only explain observations already supported by the corresponding analyzer/evidence contract; when target identity, motion conditions, or association are unobservable, degrade to outcome-only / unavailable, and knowledge must not fabricate mechanisms, selection, or target-relative claims.
 
-## 5. Provider Settings 与认证
+## 5. Provider Settings and authentication
 
 ### 5.1 Provider profile
 
@@ -240,13 +240,13 @@ llm_provider_profile.v2
   last_test?
 ```
 
-Built-in profile 的 provider/model metadata 从 pinned Pi catalog 动态读取；custom OpenAI-compatible profile 必填 provider name、base URL、API key 和 model ID。API/UI 不返回 credential 内容；API key 只允许 set/replace/delete，OAuth credential 只允许 authorize/refresh/revoke/status。
+Provider/model metadata for built-in profiles is read dynamically from the pinned Pi catalog; custom OpenAI-compatible profiles require provider name, base URL, API key, and model ID. The API/UI does not return credential contents; API keys only allow set/replace/delete, and OAuth credentials only allow authorize/refresh/revoke/status.
 
-`auth_modes[]` 从 pinned Pi `Provider.auth` 动态投影，不由 Aiming Cookie 维护 provider ID allow-list。`device_code` 是 authorize 期间由 Pi `AuthEvent` 动态产生的交互，不是静态 auth mode；`none` 只在 pinned Pi runtime 实际解析为无需 credential 时作为状态呈现。本阶段不自行增加 `local` profile kind，也不放宽 custom OpenAI-compatible 的 API key 要求。
+`auth_modes[]` is dynamically projected from pinned Pi `Provider.auth`; Aiming Cookie does not maintain a provider ID allow-list. `device_code` is an interaction dynamically produced by Pi `AuthEvent` during authorize, not a static auth mode; `none` is only presented as a status when the pinned Pi runtime actually resolves that no credential is needed. This phase does not add its own `local` profile kind, nor does it relax the API key requirement for custom OpenAI-compatible.
 
-完成后的 credential 由 Python/backend 按 owner/profile 持久化；Pi TypeScript runtime 使用 operation-scoped `CredentialStore` 执行 login、ambient resolution 与 refresh。进行中的 browser/device-code operation 是本地临时状态，进程重启后标记为 interrupted 并允许重试，不持久化或重建 PKCE verifier、authorization code、device-code promise 等 provider-specific 中间状态。
+Completed credentials are persisted by Python/backend per owner/profile; the Pi TypeScript runtime uses an operation-scoped `CredentialStore` to perform login, ambient resolution, and refresh. In-progress browser/device-code operations are local temporary state; after a process restart they are marked interrupted and can be retried, and provider-specific intermediate state such as the PKCE verifier, authorization code, and device-code promise is not persisted or rebuilt.
 
-### 5.2 Provider 状态
+### 5.2 Provider status
 
 ```text
 unconfigured
@@ -260,81 +260,81 @@ model_unavailable
 disabled
 ```
 
-`auth_expired` 与 `needs_reauth` 只适用于确实需要认证的 Provider；`auth_modes = none` 的 Provider 不得显示登录、授权或重新认证状态。
+`auth_expired` and `needs_reauth` only apply to Providers that actually require authentication; Providers with `auth_modes = none` must not display login, authorization, or re-authentication status.
 
-Provider failure 只影响 Coach；本地 Analysis、History、确定性 Diagnosis 和 Training Prescription 继续可用。
+Provider failure only affects Coach; local Analysis, History, deterministic Diagnosis, and Training Prescription remain available.
 
-### 5.3 Pi 采纳边界
+### 5.3 Pi adoption boundary
 
-Pinned Pi 当前提供 provider factories、完整 model catalog、`Models` / `MutableModels`、可注入 `CredentialStore`、API key/ambient auth resolution、OAuth provider registry，以及 Anthropic、GitHub Copilot、OpenAI Codex OAuth/device-code 实现。
+Pinned Pi currently provides provider factories, the full model catalog, `Models` / `MutableModels`, an injectable `CredentialStore`, API key/ambient auth resolution, an OAuth provider registry, and Anthropic, GitHub Copilot, and OpenAI Codex OAuth/device-code implementations.
 
-冻结边界：
+Frozen boundary:
 
-- Pi 的 built-in provider/model catalog 直接作为产品 catalog；Aiming Cookie 不复制、不裁剪、不维护 allow-list，catalog 更新跟随仓库 pinned Pi 版本；
-- 所有 Pi 支持的 built-in 必须可被列出、选择并通过对应 Pi provider/auth path 使用；缺少 credential、model 或连接失败通过 readiness/status 表达，不隐藏 catalog；
-- Aiming Cookie 负责 custom profile、app-owned 本地 persistence、owner/profile selection、Settings/onboarding、turn/sidecar bridge、readiness、错误呈现、secret redaction、audit 和 connection test；
-- `LLM_PROVIDER` 与 `kovaak_tracker/coach/providers.json` 只作为 compatibility input；迁移后不再是事实源，也不得把 obsolete `deepseek-chat` 静默迁移成其它 model；
-- `LLM_DAILY_BUDGET_CNY`、固定 DeepSeek 单价估算与 `llm_cost_cny` 只保留 legacy 数据/配置兼容；selected-provider Coach turn 和 Analysis narration 不得被它们 gate 或写入伪精确 CNY cost。没有 provider-specific usage/currency contract 时 cost 保持 unknown/0；
-- Pi provider/runtime capability 与 Pi coding-agent、shell、filesystem tools 分离；后者只有经过独立产品命令、权限和确认合同才能接入。
-- 用户选定且 ready 的 Provider 可接收普通 Coach context，包括类型化 allow-listed Run facts、分页 timeline/events 和 bounded derived evidence；这不要求逐 Run consent，且不放宽 Raw、原始 CSV/protobuf、私有 parser、MP4 或路径的禁入边界。
+- Pi's built-in provider/model catalog is used directly as the product catalog; Aiming Cookie does not copy, trim, or maintain an allow-list, and catalog updates follow the repository's pinned Pi version;
+- Every Pi-supported built-in must be listable, selectable, and usable through the corresponding Pi provider/auth path; missing credentials, models, or connection failures are expressed through readiness/status, without hiding the catalog;
+- Aiming Cookie is responsible for custom profiles, app-owned local persistence, owner/profile selection, Settings/onboarding, the turn/sidecar bridge, readiness, error presentation, secret redaction, audit, and connection test;
+- `LLM_PROVIDER` and `kovaak_tracker/coach/providers.json` serve only as compatibility input; after migration they are no longer the source of truth, and the obsolete `deepseek-chat` must not be silently migrated to another model;
+- `LLM_DAILY_BUDGET_CNY`, the fixed DeepSeek unit-price estimate, and `llm_cost_cny` are kept only for legacy data/config compatibility; selected-provider Coach turns and Analysis narration must not be gated by them or write a falsely precise CNY cost. Without a provider-specific usage/currency contract, cost stays unknown/0;
+- Pi provider/runtime capability is separated from Pi coding-agent, shell, and filesystem tools; the latter may only be integrated through an independent product command, permission, and confirmation contract.
+- A Provider selected by the user and ready may receive normal Coach context, including typed allow-listed Run facts, paginated timeline/events, and bounded derived evidence; this does not require per-Run consent, and does not relax the exclusion boundary for Raw, raw CSV/protobuf, private parsers, MP4, or paths.
 
-### 5.4 Secret 与存储
+### 5.4 Secrets and storage
 
-- local-first 产品接受 API key 明文保存在 app-owned 本地 SQLite/config；secure store 可以作为后续 hardening/UX 选项，但不是 Task、onboarding 或发布 blocker；
-- 浏览器/localStorage 不保存长期 secret；Web 受控预览若使用本地 backend persistence，必须遵循与 Desktop 相同的 owner/profile、command 和 redaction 边界；
-- 环境变量与旧配置仅作为兼容 credential source，UI 只能显示来源状态；
-- API key、OAuth access/refresh token 和其它 secret 不进入 AnalysisResult、Coach context/message、普通日志、diagnostics、crash report、export 或用户 Markdown 仓库；
-- credential set/replace/delete 与 OAuth authorize/refresh/revoke 使用专用 provider command，返回状态而不返回 secret；本阶段 `revoke` 仅表示删除 Aiming Cookie 本地 credential/logout，并明确返回 Provider 远端 token 未被通用合同保证撤销；
-- OAuth/device-code 使用 Pi 支持的 Desktop/local callback 或 Provider 官方流程；若某种方式要求 Aiming Cookie 用户账号、中心 credential broker 或鉴权服务器，则不采用该方式。
+- As a local-first product, storing API keys in plaintext in app-owned local SQLite/config is accepted; a secure store may be a later hardening/UX option, but is not a Task, onboarding, or release blocker;
+- The browser/localStorage does not store long-lived secrets; if the controlled Web preview uses local backend persistence, it must follow the same owner/profile, command, and redaction boundaries as Desktop;
+- Environment variables and legacy config serve only as compatibility credential sources; the UI may only display source status;
+- API keys, OAuth access/refresh tokens, and other secrets do not enter AnalysisResult, Coach context/message, normal logs, diagnostics, crash reports, exports, or the user's Markdown repository;
+- Credential set/replace/delete and OAuth authorize/refresh/revoke use dedicated provider commands that return status but not secrets; in this phase `revoke` only means deleting the Aiming Cookie local credential/logout, and explicitly returns that revocation of the Provider's remote token is not guaranteed by the generic contract;
+- OAuth/device-code uses Pi-supported Desktop/local callbacks or the Provider's official flow; if a method requires an Aiming Cookie user account, a central credential broker, or an auth server, that method is not adopted.
 
-### 5.5 首次 Provider onboarding
+### 5.5 First-time Provider onboarding
 
-首次 onboarding 与完整 Settings 使用同一 Provider profile、credential 命令和状态机，但只暴露最小成功路径：
+First-time onboarding and full Settings use the same Provider profile, credential commands, and state machine, but only expose the minimal success path:
 
 ```text
-价值 / 成本 / 数据说明
-  → 选择已验证连接方式
-  → Provider 认证与 model 选择
+Value / cost / data explanation
+  → Choose a verified connection method
+  → Provider authentication and model selection
   → connection test
-  → ready | 可恢复失败 | 明确跳过进入本地模式
+  → ready | recoverable failure | explicitly skip into local mode
 ```
 
-冻结规则：
+Frozen rules:
 
-- 不要求 Aiming Cookie 注册或登录；onboarding completion 和本地模式选择保存在本地 profile；
-- 在连接前说明 Aiming Cookie 开源免费、第三方 Provider 可能收费、连接后可获得的 Coach 能力，以及无 Provider 仍可用的本地能力；
-- API key、OAuth/device-code 和 local/custom Provider 使用结构化 UI，credential 永不进入 Coach 对话；
-- 展示完整 pinned Pi built-in catalog；每个 profile 的 credential/model/connection readiness 单独表达，不用 Aiming Cookie allow-list 隐藏选项；
-- 用户可以跳过、取消、恢复和稍后重试；`unconfigured` 或失败不得阻塞 Analysis、History、Diagnosis 和 Training Prescription；
-- 连接成功后引导用户建立第一条训练记录，不打开没有证据上下文的空聊天框；
-- 第一次 Analysis 完成且 Provider ready 时，前端自动展开一次 Coach；后续启动遵循用户保存的展开状态。
+- No Aiming Cookie registration or login is required; onboarding completion and the local-mode choice are saved in the local profile;
+- Before connecting, explain that Aiming Cookie is open source and free, that third-party Providers may charge, the Coach capabilities gained after connecting, and the local capabilities still available without a Provider;
+- API key, OAuth/device-code, and local/custom Providers use structured UI; credentials never enter the Coach conversation;
+- Display the full pinned Pi built-in catalog; credential/model/connection readiness for each profile is expressed separately, without using an Aiming Cookie allow-list to hide options;
+- Users can skip, cancel, resume, and retry later; `unconfigured` or failure must not block Analysis, History, Diagnosis, and Training Prescription;
+- After a successful connection, guide the user to create their first training record, rather than opening an empty chat box with no evidence context;
+- When the first Analysis completes and the Provider is ready, the frontend automatically expands Coach once; subsequent launches follow the user's saved expansion state.
 
-## 6. 必要测试
+## 6. Required tests
 
-- UI 与 Coach 调用同一命令 handler，本地 owner/profile、validation 和 result 一致；
-- explicit user request、needs confirmation、cancel、idempotent retry 和 audit result；
-- Coach 无法调用未注册产品命令、shell、任意文件和 coding-agent tools；
-- explanation 必须含 evidence refs、claim level、training target 和 verification；
-- community/experimental sentinel 不进入 measured/deterministic claim；
-- 未校准指标不产生正式健康/异常 verdict；
-- Provider catalog 与 pinned Pi built-ins/models 一致，不经过产品 allow-list；
-- custom OpenAI-compatible profile 校验 provider name、base URL、API key、model ID，并按 owner/profile 持久化 selected provider/model；
-- API key 可明文保存在本地 SQLite/config，但 Provider API、AnalysisResult、Coach context/message、普通日志、diagnostics 和 export 不返回或泄露 API key、access token、refresh token 或环境变量值；
-- `LLM_PROVIDER/providers.json` compatibility migration 幂等，obsolete `deepseek-chat` 不被静默改写；
-- API key set/replace/delete，OAuth authorize/cancel/timeout/refresh/revoke，local/no-auth provider test；
-- app-owned SQLite connection 开启 foreign-key enforcement；Provider credential 不能脱离 profile，
-  Training Plan version/transition 不能脱离对应 plan/version，直接写入 orphan child row 必须失败；
-- v11/v12 schema helper 必须服从调用方 transaction，不得用隐式 commit 破坏 rollback；模拟失败后
-  不能留下半创建的 Training Plan 或 Coach command 表；
-- 首次 onboarding 覆盖价值/成本/数据说明、ready、跳过、取消、恢复和连接失败；不出现产品登录或账号依赖；
-- Provider/model/credential/sidecar unavailable 不影响 deterministic Analysis/History/report；
-- MP4 缺失/失败不影响 input-native diagnosis；video-fallback legacy 回归继续通过。
+- UI and Coach call the same command handler, with consistent local owner/profile, validation, and result;
+- explicit user request, needs confirmation, cancel, idempotent retry, and audit result;
+- Coach cannot call unregistered product commands, shell, arbitrary files, or coding-agent tools;
+- An explanation must include evidence refs, claim level, training target, and verification;
+- community/experimental sentinels do not enter measured/deterministic claims;
+- Uncalibrated metrics do not produce a formal healthy/abnormal verdict;
+- The Provider catalog matches pinned Pi built-ins/models, without passing through a product allow-list;
+- Custom OpenAI-compatible profiles validate provider name, base URL, API key, and model ID, and persist the selected provider/model per owner/profile;
+- API keys may be stored in plaintext in local SQLite/config, but the Provider API, AnalysisResult, Coach context/message, normal logs, diagnostics, and export do not return or leak API keys, access tokens, refresh tokens, or environment variable values;
+- `LLM_PROVIDER/providers.json` compatibility migration is idempotent, and the obsolete `deepseek-chat` is not silently rewritten;
+- API key set/replace/delete, OAuth authorize/cancel/timeout/refresh/revoke, local/no-auth provider test;
+- The app-owned SQLite connection enables foreign-key enforcement; Provider credentials cannot exist without a profile,
+  Training Plan version/transition cannot exist without the corresponding plan/version, and directly writing an orphan child row must fail;
+- v11/v12 schema helpers must obey the caller's transaction and must not break rollback with an implicit commit; after a simulated failure
+  no half-created Training Plan or Coach command tables may remain;
+- First-time onboarding covers value/cost/data explanation, ready, skip, cancel, resume, and connection failure; no product login or account dependency appears;
+- Provider/model/credential/sidecar unavailability does not affect deterministic Analysis/History/report;
+- A missing/failed MP4 does not affect input-native diagnosis; video-fallback legacy regression tests continue to pass.
 
-## 7. 非目标
+## 7. Non-goals
 
-- 不实现 Aiming Cookie 产品账号、登录、session/JWT、entitlement、鉴权服务器、付费墙、额度、套餐或结账；
-- 不把 Coach 变成通用 coding agent；
-- 不默认发送 raw trace 或完整原始 payload；
-- 不把 Aiming Cookie provider/model allow-list、云端 catalog 或 silent model substitution 引入产品；
-- 不取消 video-fallback compatibility；
-- 不在没有产品数据校准时直接采用研究或社区的绝对阈值。
+- Do not implement Aiming Cookie product accounts, login, session/JWT, entitlements, auth servers, paywalls, quotas, plans, or checkout;
+- Do not turn Coach into a general-purpose coding agent;
+- Do not send raw traces or full raw payloads by default;
+- Do not introduce an Aiming Cookie provider/model allow-list, a cloud catalog, or silent model substitution into the product;
+- Do not remove video-fallback compatibility;
+- Do not directly adopt absolute thresholds from research or the community without product-data calibration.

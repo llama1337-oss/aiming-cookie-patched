@@ -13,7 +13,7 @@ pub(crate) fn install<R: Runtime>(app: &tauri::App<R>) -> tauri::Result<()> {
     let open_item = MenuItem::with_id(
         app,
         OPEN_MENU_ID,
-        "显示主窗口 / Show window",
+        "Show window",
         true,
         None::<&str>,
     )?;
@@ -21,7 +21,7 @@ pub(crate) fn install<R: Runtime>(app: &tauri::App<R>) -> tauri::Result<()> {
     let exit_item = MenuItem::with_id(
         app,
         EXIT_MENU_ID,
-        "退出 / Exit",
+        "Exit",
         true,
         None::<&str>,
     )?;

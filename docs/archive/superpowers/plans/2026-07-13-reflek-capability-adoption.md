@@ -1,17 +1,17 @@
 # RefleK Capability Adoption — Implementation Plan
 
-> 状态：active，但当前无可执行 Task。Task 1–6A 已完成；Task 6B 的前端消费继续 deferred，
-> 任何新的前端工作仍须由点点按 frontend reconstruction plan 明确指定。已实现的本地 Benchmark
-> 后端能力保留，但不构成 v1 前端授权。
-> 上游 assessment：[`../assessments/2026-07-13-reflek-capability-adoption.md`](../assessments/2026-07-13-reflek-capability-adoption.md)
-> 依赖 specs：[`../specs/2026-07-13-kovaak-run-trace-lifecycle-design.md`](../specs/2026-07-13-kovaak-run-trace-lifecycle-design.md)、[`../specs/2026-07-13-analysis-evidence-coach-context-design.md`](../specs/2026-07-13-analysis-evidence-coach-context-design.md)
-> 本计划不授权复制 RefleK GPL-3.0 源码；实现必须独立编写，许可证边界另行审查。
+> Status: active, but there is currently no executable Task. Tasks 1–6A are complete; frontend consumption for Task 6B remains deferred,
+> and any new frontend work must still be explicitly designated by Diandian per the frontend reconstruction plan. The implemented local Benchmark
+> backend capability is retained, but does not constitute v1 frontend authorization.
+> Upstream assessment: [`../assessments/2026-07-13-reflek-capability-adoption.md`](../assessments/2026-07-13-reflek-capability-adoption.md)
+> Dependent specs: [`../specs/2026-07-13-kovaak-run-trace-lifecycle-design.md`](../specs/2026-07-13-kovaak-run-trace-lifecycle-design.md), [`../specs/2026-07-13-analysis-evidence-coach-context-design.md`](../specs/2026-07-13-analysis-evidence-coach-context-design.md)
+> This plan does not authorize copying RefleK GPL-3.0 source code; the implementation must be written independently, and the license boundary is reviewed separately.
 
 
 
-## 目标
+## Goal
 
-将 KovaaK Stats、Performance、Windows Raw Input 和可选 MP4 统一接入 Aiming Cookie 的：
+Integrate KovaaK Stats, Performance, Windows Raw Input and optional MP4 uniformly into Aiming Cookie's:
 
 ```text
 recoverable Run
@@ -21,20 +21,20 @@ recoverable Run
   → structured Coach context
 ```
 
-Benchmark、外部 rank、独立 Dashboard、updater、cloud trace sync 不属于本计划的 P0 实施；它们只能在对应产品合同批准后进入独立 plan。
+Benchmark, external rank, a standalone Dashboard, updater and cloud trace sync are not part of this plan's P0 implementation; they may only enter a separate plan after the corresponding product contract is approved.
 
-## 冻结决策
+## Frozen Decisions
 
-1. `KovaaKRun` 独立于 `Analysis Session`；Run 可无视频、可无分析；Analysis 可引用 Run。
-2. Raw Input canonical record 继续是相对 `dx/dy`、时间戳和按钮；累计 `x/y` 只是版本化 derived trajectory。
-3. Raw trace 默认关闭、仅 Windows、仅 KovaaK process gate、不进入云端/普通日志/Coach 默认上下文。
-4. input-native、multimodal、video-fallback 必须由 versioned result contract 明确表达，不能由前端猜测。
-5. Stats/Performance/Raw Input/MP4 是不同 evidence source；一个 source 的推断不能序列化成另一个 source 的测量。
-6. History 采用轻列表 + lazy details；不在列表加载完整 events/trace。
-7. Coach 只读稳定、结构化、用户可见的 Analysis/Run/History summary；原始 trace 需要单独确认，默认不发送。
-8. 未经许可证审查，不复制 RefleK 源代码、前端文件、资源或大段实现。
+1. `KovaaKRun` is independent of `Analysis Session`; a Run may have no video and no analysis; an Analysis may reference a Run.
+2. The Raw Input canonical record remains relative `dx/dy`, timestamps and buttons; cumulative `x/y` is only a versioned derived trajectory.
+3. Raw trace is off by default, Windows-only, gated to the KovaaK process only, and never enters the cloud, ordinary logs or the Coach default context.
+4. input-native, multimodal and video-fallback must be explicitly expressed by a versioned result contract, not guessed by the frontend.
+5. Stats/Performance/Raw Input/MP4 are different evidence sources; an inference from one source must not be serialized as a measurement of another source.
+6. History uses a lightweight list + lazy details; the list does not load full events/trace.
+7. Coach reads only stable, structured, user-visible Analysis/Run/History summaries; the raw trace requires separate confirmation and is not sent by default.
+8. Without a license review, do not copy RefleK source code, frontend files, assets or large portions of implementation.
 
-## Task 1 — Raw Input 与 ingestion correctness
+## Task 1 — Raw Input and ingestion correctness
 
 ### Allowed files
 
@@ -51,31 +51,31 @@ Benchmark、外部 rank、独立 Dashboard、updater、cloud trace sync 不属�
 
 ### Tests first
 
-- process exit 后在 ingestion grace period 内 trace 仍可配对；
-- ingestion failure 不会永久 emitted，下一轮可重试；
-- Stats/Performance pair identity 与补全幂等；
-- Run + trace attach 崩溃恢复和 orphan reconciliation；
-- snapshot write failure 可观察；
-- Rust/Python golden fixture 互读；
-- snapshot 上限、时间单调性、资源限制；
-- high-rate buffer 不在 capture thread 做完整同步快照。
+- after process exit, the trace can still be paired within the ingestion grace period;
+- an ingestion failure is not permanently marked emitted, and the next round can retry;
+- Stats/Performance pair identity and idempotent completion;
+- Run + trace attach crash recovery and orphan reconciliation;
+- snapshot write failures are observable;
+- Rust/Python golden fixtures are mutually readable;
+- snapshot limits, timestamp monotonicity, resource limits;
+- the high-rate buffer does not take a full synchronous snapshot on the capture thread.
 
 ### Stop rule
 
-- 本 Task 不得修改本 plan、spec 或任何 index，也不得自行将 Proposed 标记为 Active；
-- 需要改变 AnalysisResult schema；
-- 需要改变 Run/Analysis ownership；
-- 需要定义 trace retention/delete 但 lifecycle spec 尚未 active；
-- 需要 Windows 实机才能决定的行为无法被 fixture/test 覆盖；
-- 需要扩大 Allowed files。
+- This Task must not modify this plan, the spec or any index, nor mark Proposed as Active on its own;
+- requires changing the AnalysisResult schema;
+- requires changing Run/Analysis ownership;
+- requires defining trace retention/delete while the lifecycle spec is not yet active;
+- behavior that can only be decided on a real Windows machine cannot be covered by fixtures/tests;
+- requires expanding Allowed files.
 
 ## Task 2 — Run / Analysis / evidence contract
 
-> 2026-07-14 点点裁决：为闭合真实 producer 与已冻结 v2 contract 的一致性，
-> 本 Task 允许在不改变 Task 3 科学语义或 Task 4 mode dispatch 的前提下，
-> 仅修改 `worker.py` / `test_worker.py` 补齐结果归属、版本、metric provenance
-> 与 artifact metadata。
-> 实施状态：completed（2026-07-14）；后续 Task 3–6A 亦已完成，当前无可执行 Task。
+> 2026-07-14 Diandian ruling: to close the consistency gap between the real producer and the frozen v2 contract,
+> this Task is allowed, without changing Task 3 scientific semantics or Task 4 mode dispatch,
+> to modify only `worker.py` / `test_worker.py` to fill in result ownership, version, metric provenance
+> and artifact metadata.
+> Implementation status: completed (2026-07-14); subsequent Tasks 3–6A are also complete, and there is currently no executable Task.
 
 ### Allowed files
 
@@ -95,41 +95,41 @@ Benchmark、外部 rank、独立 Dashboard、updater、cloud trace sync 不属�
 
 ### Tests first
 
-- `AnalysisResult v2` 三种 input mode 序列化和读取；
-- 旧 `analysis_result.v1` 向后兼容；
-- Run → Analysis 引用 owner 校验；
-- evidence availability/source provenance；
-- missing/partial/alignment-failed states；
-- API 不泄漏任意本地路径；
-- artifact IDs 稳定，源文件移动/删除显示 source unavailable。
+- serialization and reading of the three `AnalysisResult v2` input modes;
+- backward compatibility with legacy `analysis_result.v1`;
+- Run → Analysis reference owner validation;
+- evidence availability/source provenance;
+- missing/partial/alignment-failed states;
+- the API does not leak arbitrary local paths;
+- artifact IDs are stable; moving/deleting a source file shows source unavailable.
 
 ### Stop rule
 
-- 需要直接定义未在 PRD/Architecture 中裁决的删除、保留、同步默认值；
-- 需要改变 Coach raw trace boundary；
-- 需要引入 benchmark/provider identity；
-- 需要修改 front-end route without UI spec。
+- requires directly defining deletion, retention or sync defaults not decided in the PRD/Architecture;
+- requires changing the Coach raw trace boundary;
+- requires introducing benchmark/provider identity;
+- requires modifying a front-end route without a UI spec.
 
 ## Task 3 — Input-native analysis adapter
 
-> 2026-07-14 点点裁决：为保证排队与重试期间 Raw trace 不会静默换版，
-> 本 Task 额外允许 `kovaak_run_store.py` 冻结 trace fingerprint，并允许
-> `test_kovaak_runs.py` 验证该 snapshot contract；不改变 Run/trace ownership、
-> retention、删除或 Task 1 lifecycle 语义。
-> 实施状态：completed（2026-07-14）；后续 Task 4–6A 已完成，当前无可执行 Task。
-> 2026-07-15 correctness correction：worker 不再“先校验路径、后由 parser 重开路径”，
-> 而是对 Stats、Performance、Raw trace 各做一次有界读取，校验该组 bytes 后直接交给
-> bytes parser；仅为此增加 `csv_parser.py` 的 bytes 入口与 Raw snapshot bytes decoder，
-> multimodal visual validation 复用 native 阶段解析出的同一 Stats 对象，不再在 native
-> 校验结束后按路径重读。2026-07-15 进一步修正 SPARC：选中频段的频率轴按 cutoff
-> span 归一化，避免同一轮廓随采样间隔漂移；native/video-fallback 分别写入独立 v2
-> SPARC metric version，旧版值不得混入趋势，且 v2 在真实数据校准前不触发 legacy
-> `-5.0` 绝对阈值；native 同时输出诚实命名
-> `trough_depth_ratio` 与下游兼容键 `submovement_overlap`，二者明确是同一谷深 proxy，
-> 不冒充 literal temporal overlap。以上修正不复制 Stats/Performance 原文件，也不改变
-> ownership、retention 或删除合同。已冻结 source 缺失、不可读或 revision 改变时，worker
-> 统一写入不可重试的 `input_validation / source_unavailable`，不再误报可重试内部错误，也不
-> 将绝对路径、底层异常或 traceback 写入错误对象与普通日志；恢复方式是重新提交并冻结新 snapshot。
+> 2026-07-14 Diandian ruling: to ensure the Raw trace is not silently swapped to a new version during queuing and retries,
+> this Task is additionally allowed to have `kovaak_run_store.py` freeze the trace fingerprint, and to have
+> `test_kovaak_runs.py` verify that snapshot contract; it does not change Run/trace ownership,
+> retention, deletion or Task 1 lifecycle semantics.
+> Implementation status: completed (2026-07-14); subsequent Tasks 4–6A are complete, and there is currently no executable Task.
+> 2026-07-15 correctness correction: the worker no longer "validates the path first, then has the parser reopen the path";
+> instead it performs one bounded read each of Stats, Performance and Raw trace, validates that set of bytes and passes them directly to
+> the bytes parser; only a bytes entry point in `csv_parser.py` and a Raw snapshot bytes decoder are added for this,
+> and multimodal visual validation reuses the same Stats object parsed in the native stage, no longer re-reading by path after native
+> validation ends. 2026-07-15 further fixed SPARC: the frequency axis of the selected band is normalized by the cutoff
+> span, preventing the same profile from drifting with sampling interval; native/video-fallback each write an independent v2
+> SPARC metric version, legacy values must not be mixed into trends, and v2 does not trigger the legacy
+> `-5.0` absolute threshold before calibration on real data; native also outputs the honestly named
+> `trough_depth_ratio` and the downstream-compatible key `submovement_overlap`; both are explicitly the same trough-depth proxy,
+> and do not pose as literal temporal overlap. The above corrections do not copy the original Stats/Performance files, nor change
+> the ownership, retention or deletion contract. When a frozen source is missing, unreadable or its revision has changed, the worker
+> uniformly writes a non-retryable `input_validation / source_unavailable`, no longer misreporting a retryable internal error, and does not
+> write absolute paths, underlying exceptions or tracebacks into the error object or ordinary logs; recovery is to resubmit and freeze a new snapshot.
 
 ### Allowed files
 
@@ -145,64 +145,64 @@ Benchmark、外部 rank、独立 Dashboard、updater、cloud trace sync 不属�
 
 ### Tests first
 
-- raw `dx/dy` → derived trajectory 单位和 prefix sum；
-- stats/performance/raw trace window alignment；
-- input-native 不依赖 MP4；
-- multimodal 追加 video evidence；
-- video-fallback 无 Raw Input 仍通过；
-- deterministic metrics 的单位、sample count、coverage 和 missing evidence；
-- 不输出 targetInference/未标定 sensitivity heuristic 为事实。
+- raw `dx/dy` → derived trajectory units and prefix sum;
+- stats/performance/raw trace window alignment;
+- input-native does not depend on MP4;
+- multimodal appends video evidence;
+- video-fallback still passes without Raw Input;
+- units, sample count, coverage and missing evidence for deterministic metrics;
+- do not output targetInference/uncalibrated sensitivity heuristics as facts.
 
 ### Stop rule
 
-- 需要把猜测 target 位置当测量；
-- 需要依赖未验证的 RefleK heuristic 作为正式诊断；
-- 需要修改现有 fair metrics 的科学合同但无上游决策；
-- 无法保留 video fallback。
+- requires treating guessed target positions as measurements;
+- requires relying on unverified RefleK heuristics as formal diagnoses;
+- requires modifying the scientific contract of existing fair metrics without an upstream decision;
+- video fallback cannot be preserved.
 
 ## Task 4 — Worker mode dispatch
 
-> 实施状态：completed（2026-07-15）。三种 mode dispatch 已按 Tests first 正式验收；
-> run-based multimodal / video-fallback 在 CV 前、CV 后且 provider/report 前、terminal write 前
-> 流式校验 managed MP4 的 SHA-256 + size，完整性失败稳定归类为不可重试的
-> `input_validation / source_unavailable`，不泄露路径，也不把已变更视频的 summary 发送给 provider。
-> input-native 完全忽略视频；multimodal 普通视觉失败保留 native result；legacy upload fallback
-> 与 v1/unversioned legacy read 保持可用。2026-07-15 pre-Task correctness correction：现有 run-based path import 已在进入 queued
-> 前冻结 MP4 SHA-256 / size / mtime，验证 Analysis managed copy 与 frozen revision 一致，
-> 将 fingerprint/checksum 写入 snapshot/result manifest，并让同一路径换版参与幂等冲突；
-> Task 4 在此基础上补齐 worker 消费阶段与外部副作用前的完整性 Gate。
+> Implementation status: completed (2026-07-15). The three mode dispatches have been formally accepted per Tests first;
+> run-based multimodal / video-fallback stream-verify the managed MP4's SHA-256 + size before CV, after CV but before provider/report, and before terminal write;
+> integrity failures are consistently classified as non-retryable
+> `input_validation / source_unavailable`, without leaking paths and without sending the summary of a changed video to the provider.
+> input-native ignores video entirely; ordinary visual failures in multimodal retain the native result; legacy upload fallback
+> and v1/unversioned legacy reads remain available. 2026-07-15 pre-Task correctness correction: the existing run-based path import already freezes MP4 SHA-256 / size / mtime before entering queued,
+> verifies that the Analysis managed copy matches the frozen revision,
+> writes the fingerprint/checksum into the snapshot/result manifest, and makes a version change at the same path participate in idempotency conflicts;
+> on top of this, Task 4 completes the integrity Gate in the worker consumption stage and before external side effects.
 
 ### Allowed files
 
 - `webapp/backend/worker.py`
 - `webapp/tests/test_worker.py`
-- Task 2/3 已冻结的 contract/adapter 只能消费，不在本 Task 重定义
+- the contract/adapter frozen in Tasks 2/3 may only be consumed, not redefined in this Task
 
 ### Tests first
 
-- `input_native` 不读取或要求 MP4；
-- `multimodal` 先保留 native deterministic result，视觉失败只追加 warning；
-- `video_fallback` 继续通过既有 MP4 + CSV 路径；
-- path-based `multimodal` / `video_fallback` 的 MP4 revision 与 managed copy 必须一致，
-  source 变化、消失或 partial copy 时 fail-closed，且 result/audit 不泄露绝对路径；
-- fallback 不生成 Raw Input provenance；
-- 三种模式均写 `analysis_result.v2`，旧 v1 结果仍可读。
+- `input_native` does not read or require MP4;
+- `multimodal` retains the native deterministic result first; visual failures only append a warning;
+- `video_fallback` continues through the existing MP4 + CSV path;
+- for path-based `multimodal` / `video_fallback`, the MP4 revision and managed copy must match;
+  on source change, disappearance or partial copy, fail closed, and result/audit do not leak absolute paths;
+- fallback does not generate Raw Input provenance;
+- all three modes write `analysis_result.v2`; legacy v1 results remain readable.
 
 ### Stop rule
 
-- 需要改变 Task 2 的 v2 contract 或 Task 3 的科学语义；
-- 需要把 source path 写入 result/API；
-- 无法保留 legacy video fallback。
+- requires changing Task 2's v2 contract or Task 3's scientific semantics;
+- requires writing the source path into result/API;
+- legacy video fallback cannot be preserved.
 
 ## Task 5 — Unified Coach diagnostic context/tools
 
-> **实施状态：completed（2026-07-15）。** `coach_diagnostic_context.v1` 现由单一 Python
-> allow-list projector 生成，并在 Python runtime、Pi request、TypeScript tool、SQLite
-> 写入/读取与 Coach API 边界重复校验；v2 只接收 deterministic metric/comparison，v1
-> 保留 legacy metric read 且 mode 固定为 `unknown`。Raw trace、sample/timestamp、路径、
-> file/network URL、credential、payload、heuristic 与 Benchmark sentinel 均 fail-closed；
-> stable Analysis ref 可审计，内部 `deleted` 在 Coach wire 投影为 `unavailable`，消息与
-> canonical context 保留。最终验证见 [`../../PROGRESS.md`](../../PROGRESS.md)。
+> **Implementation status: completed (2026-07-15).** `coach_diagnostic_context.v1` is now generated by a single Python
+> allow-list projector, and is re-validated at the Python runtime, Pi request, TypeScript tool, SQLite
+> write/read and Coach API boundaries; v2 accepts only deterministic metric/comparison, while v1
+> retains legacy metric reads with mode fixed to `unknown`. Raw trace, sample/timestamp, paths,
+> file/network URLs, credentials, payloads, heuristics and the Benchmark sentinel all fail closed;
+> stable Analysis refs are auditable; internal `deleted` is projected as `unavailable` on the Coach wire, while messages and
+> canonical context are retained. Final verification: see [`../../PROGRESS.md`](../../PROGRESS.md).
 
 ### Allowed files
 
@@ -219,39 +219,39 @@ Benchmark、外部 rank、独立 Dashboard、updater、cloud trace sync 不属�
 
 ### Tests first
 
-- `analysis_result → coach_diagnostic_context.v1` 单一 allow-list projection；
-- Python、Pi、tool response、stored context 使用同一结构；
-- raw trace、绝对路径、原始 payload、未验证 heuristic sentinel 不进入任何 Coach sink；
-- context schema/version/ref 可审计；删除 Analysis 后 ref 变 unavailable，消息保留。
+- single allow-list projection `analysis_result → coach_diagnostic_context.v1`;
+- Python, Pi, tool response and stored context use the same structure;
+- raw trace, absolute paths, raw payloads and unverified heuristic sentinels do not enter any Coach sink;
+- context schema/version/ref are auditable; after an Analysis is deleted, the ref becomes unavailable and messages are retained.
 
 ### Stop rule
 
-- 需要默认分享 raw trace；
-- 需要把 Coach 输出写回 deterministic AnalysisResult；
-- 需要引入 Benchmark 到默认 Coach context。
+- requires sharing raw trace by default;
+- requires writing Coach output back into the deterministic AnalysisResult;
+- requires introducing Benchmark into the default Coach context.
 
 ## Task 6 — History / Run inspector / evidence replay / comparable trends
 
-> **执行顺序裁决（2026-07-15）：** 点点要求正式前端最后处理，因此本 Task 拆为
-> backend-only 的 Task 6A 与后置的 Task 6B。6A 完成不等于整个 Task 6 或正式 History UI
-> 完成；6B 仍受 frontend reconstruction plan 的前置与重新指定约束。
+> **Execution order ruling (2026-07-15):** Diandian requires the formal frontend to be handled last, so this Task is split into
+> the backend-only Task 6A and the deferred Task 6B. Completion of 6A does not mean all of Task 6 or the formal History UI
+> is complete; 6B remains subject to the prerequisites and re-designation constraints of the frontend reconstruction plan.
 
 ### Task 6A — Backend read models and comparability
 
-**状态：completed（2026-07-16）。**
+**Status: completed (2026-07-16).**
 
-> Analysis/Run 已使用轻列表与 lazy detail；列表不返回 result/summary blob 且不做内容
-> hash，detail 保留完整 source revision 校验。Analysis trace 状态来自 session frozen
-> snapshot，v2/v1/unversioned legacy replay 与视频 endpoint 共用 managed-file Gate；趋势仅在
-> 完整 deterministic identity、calibration、coverage 与 alignment 均严格匹配时输出数值。
-> 最终安全复核同时收紧了公开 source digest ref、malformed comparability identity 与缺失
-> fingerprint 的 detail availability。最终验证见 [`../../PROGRESS.md`](../../PROGRESS.md)。
+> Analysis/Run now use a lightweight list and lazy detail; the list does not return result/summary blobs and does not perform content
+> hashing, while detail retains full source revision validation. Analysis trace state comes from the session's frozen
+> snapshot; v2/v1/unversioned legacy replay and the video endpoint share the managed-file Gate; trends only
+> output values when full deterministic identity, calibration, coverage and alignment all match strictly.
+> The final security review also tightened public source digest refs, malformed comparability identity, and detail availability when the
+> fingerprint is missing. Final verification: see [`../../PROGRESS.md`](../../PROGRESS.md).
 
-> **Sol 执行裁决（2026-07-15）：** 只在 response model 删除 `result` 不构成轻列表；
-> Analysis/Run list 必须使用不会读取完整 result/summary blob 的共享 read path。为避免 route
-> 与 Coach product command 形成两套实现，本 Task 允许修改下列共享只读入口。现有 native v2
-> metric 同时缺少 Task 5/本 Task 已要求的显式 deterministic classification，因此本 Task 仅做
-> producer/terminal validator 对齐；不改变算法值、AnalysisResult 版本或科学阈值。
+> **Sol execution ruling (2026-07-15):** merely removing `result` from the response model does not constitute a lightweight list;
+> Analysis/Run list must use a shared read path that does not read full result/summary blobs. To avoid the route
+> and the Coach product command forming two separate implementations, this Task is allowed to modify the shared read-only entry points below. Existing native v2
+> metrics also lack the explicit deterministic classification already required by Task 5/this Task, so this Task only performs
+> producer/terminal validator alignment; it does not change algorithm values, the AnalysisResult version or scientific thresholds.
 
 #### Allowed files
 
@@ -267,44 +267,44 @@ Benchmark、外部 rank、独立 Dashboard、updater、cloud trace sync 不属�
 
 #### Tests first
 
-- Run 与 Analysis 轻列表，detail lazy load；
-- source unavailable / trace quality / input mode 可见；
-- read model 区分可 seek MP4 与 native-only 无视觉回放，不伪造媒体能力或返回本地路径；
-- diagnosis/evidence stable ref 定位；
-- 只有同 scenario/mode/metric version/unit/calibration/quality 才可比；
-- 不足两条或不可比时不制造趋势。
+- lightweight Run and Analysis lists, detail lazy load;
+- source unavailable / trace quality / input mode are visible;
+- the read model distinguishes seekable MP4 from native-only replay without visuals, without faking media capability or returning local paths;
+- diagnosis/evidence location via stable refs;
+- only same scenario/mode/metric version/unit/calibration/quality are comparable;
+- no trend is fabricated when there are fewer than two entries or they are not comparable.
 
 #### Frozen read-model decisions
 
-- list DTO 只返回标量、稳定 `analysis:*` / `run:*` ref、scenario/input mode、session frozen
-  source availability 与 frozen trace state；完整 result、timeline/events、Stats/Performance summary 和
-  evidence locator 只由 detail lazy load；
-- Analysis detail 以 `analysis_ref + section` 定位 diagnosis，并按 active spec 的
-  `evidence_reference` allow-list 返回 evidence locator；不得返回 path、raw sample 或伪造的
-  trace drop/button/quality 数据；
-- replay capability 只有在非 `input_native`、v2 evidence/manifest 明确声明 managed MP4 且文件
-  当前存在时为 `seekable_mp4`；已冻结的 legacy video-fallback read 优先校验 path-free
-  `artifact_manifest.v1` 中 available `input_video` 与当前 managed 文件；unversioned legacy 若无
-  manifest，仅在 `video_fallback` 且文件位于该 session managed workspace 时保留兼容 read；
-  `input_native` 为 `native_only`，其余为 `unavailable`；视频读取 endpoint 使用同一 Gate；
-- comparability 不采用未冻结的 `coverage >= 0.8`。metric 必须显式 deterministic、available、
-  finite full coverage，result evidence coverage 同样必须显式且完整，alignment 必须为
-  `aligned | not_required`，metric version/unit、非空 calibration ref、analysis type、scenario
-  identity/version 与 input mode 必须相同；任一缺失均 fail closed；
-- 当前 video-fallback metric coverage 为 `null`，因此不进入正式趋势；本 Task 不为其猜测
-  coverage，也不修改算法输出；
-- schema 只做向后兼容 additive read-model 字段，不新增数据库列，不修改 deletion/retention。
+- the list DTO returns only scalars, stable `analysis:*` / `run:*` refs, scenario/input mode, session frozen
+  source availability and frozen trace state; full result, timeline/events, Stats/Performance summary and
+  evidence locators are only lazy-loaded by detail;
+- Analysis detail locates diagnosis via `analysis_ref + section`, and returns evidence locators per the active spec's
+  `evidence_reference` allow-list; it must not return paths, raw samples or fabricated
+  trace drop/button/quality data;
+- replay capability is `seekable_mp4` only when the source is not `input_native`, the v2 evidence/manifest explicitly declares a managed MP4, and the file
+  currently exists; the frozen legacy video-fallback read first validates the available `input_video` in the path-free
+  `artifact_manifest.v1` and the current managed file; if an unversioned legacy has no
+  manifest, a compatible read is kept only when it is `video_fallback` and the file is in that session's managed workspace;
+  `input_native` is `native_only`, everything else is `unavailable`; the video read endpoint uses the same Gate;
+- comparability does not adopt the unfrozen `coverage >= 0.8`. A metric must be explicitly deterministic, available,
+  with finite full coverage; result evidence coverage must likewise be explicit and complete; alignment must be
+  `aligned | not_required`; metric version/unit, non-empty calibration ref, analysis type, scenario
+  identity/version and input mode must be identical; any missing item fails closed;
+- current video-fallback metric coverage is `null`, so it does not enter formal trends; this Task does not guess its
+  coverage, nor modify algorithm output;
+- the schema only adds backward-compatible additive read-model fields, adds no database columns, and does not modify deletion/retention.
 
 #### Stop rule
 
-- 需要改变删除/retention 语义；
-- 需要下载或 API 返回 raw trace；
-- 需要修改 frontend 文件；
-- 需要新增独立 Dashboard 或 leaderboard。
+- requires changing deletion/retention semantics;
+- requires downloading raw trace or returning it via the API;
+- requires modifying frontend files;
+- requires adding a standalone Dashboard or leaderboard.
 
 ### Task 6B — Frontend History / replay consumption
 
-**状态：deferred。** 在 frontend reconstruction 前置完成并由点点重新指定前不执行。
+**Status: deferred.** Do not execute until the frontend reconstruction prerequisites are complete and Diandian re-assigns it.
 
 #### Allowed files
 
@@ -314,31 +314,31 @@ Benchmark、外部 rank、独立 Dashboard、updater、cloud trace sync 不属�
 
 #### Tests first
 
-- 消费 6A 的轻列表、lazy detail、evidence locator 与 comparability reason；
-- MP4 可 seek；native-only 明确无视觉回放，不伪造；
-- source unavailable / trace quality / input mode 与不可比原因可见；
-- 不复制 backend comparability、availability 或 ref 语义。
+- Consume 6A's lightweight list, lazy detail, evidence locator and comparability reason;
+- MP4 is seekable; native-only explicitly has no visual replay, never fake one;
+- source unavailable / trace quality / input mode and non-comparability reasons are visible;
+- Do not duplicate backend comparability, availability or ref semantics.
 
 #### Stop rule
 
-- frontend reconstruction Task 2–5 前置未完成或未重新指定；
-- 需要改变 6A read-model contract、删除/retention 语义或返回 raw trace；
-- 需要新增独立 Dashboard 或 leaderboard。
+- frontend reconstruction Task 2–5 prerequisites are not complete or not re-assigned;
+- Requires changing the 6A read-model contract, deletion/retention semantics, or returning raw trace;
+- Requires adding a standalone Dashboard or leaderboard.
 
 ## Task 7 — Benchmark / external progress product domain
 
-**状态：backend capability retained；v1 前端不执行。** 本地记录、存储和 API 已存在；Benchmark
-不进入 v1 正式前端、默认 History 主流程或默认 Coach context。任何前端暴露均须另立 spec/Task 并由点点明确授权。
+**Status: backend capability retained; v1 frontend not executed.** Local recording, storage and API already exist; Benchmark
+does not enter the v1 official frontend, the default History main flow, or the default Coach context. Any frontend exposure requires a separate spec/Task and explicit authorization from Diandian.
 
-### 冻结决策
+### Frozen decisions
 
-- Benchmark 与 AnalysisResult/诊断处方分离；不复用 RefleK GPL catalog 或 rank 实现；
-- v1 只提供 provider-neutral 本地记录/导入合同，不启用未经审查的在线 provider；
-- 每条记录必须显式包含 provider、provider license note、catalog version、canonical scenario id、metric/unit、observed_at 与 availability；
-- 外部身份默认不连接；只有显式 consent 才保存 opaque external identity ref；
-- cache 状态为 `available | stale | unavailable`；不同 provider/catalog/scenario/metric/unit 不可比较；
-- 保留为独立的本地后端记录能力；不进入 v1 正式前端、默认 History 主流程或默认 Coach context，
-  不建立全局 leaderboard。
+- Benchmark is separate from AnalysisResult/diagnostic prescriptions; do not reuse the RefleK GPL catalog or rank implementation;
+- v1 only provides a provider-neutral local record/import contract and does not enable unreviewed online providers;
+- Every record must explicitly include provider, provider license note, catalog version, canonical scenario id, metric/unit, observed_at and availability;
+- External identity is not connected by default; an opaque external identity ref is saved only with explicit consent;
+- Cache states are `available | stale | unavailable`; different provider/catalog/scenario/metric/unit are not comparable;
+- Retained as a standalone local backend recording capability; does not enter the v1 official frontend, the default History main flow, or the default Coach context,
+  and no global leaderboard is built.
 
 ### Allowed files
 
@@ -349,25 +349,25 @@ Benchmark、外部 rank、独立 Dashboard、updater、cloud trace sync 不属�
 
 ### Tests first
 
-- provider/catalog/scenario identity required；
-- owner/consent isolation；
-- stale/unavailable/offline behavior；
-- comparability predicate；
-- no Benchmark fields leak into AnalysisResult or default Coach context；
-- API 不暴露 provider secret、绝对路径或 raw trace。
+- provider/catalog/scenario identity required;
+- owner/consent isolation;
+- stale/unavailable/offline behavior;
+- comparability predicate;
+- no Benchmark fields leak into AnalysisResult or default Coach context;
+- The API does not expose provider secrets, absolute paths or raw trace.
 
 ### Stop rule
 
-- 需要接入未完成 license/security review 的在线 provider；
-- 需要存储 provider 密钥或 Steam credential；
-- 需要新增 leaderboard、cloud trace sync 或默认 Coach 可见性。
+- Requires integrating an online provider that has not completed license/security review;
+- Requires storing provider keys or Steam credentials;
+- Requires adding a leaderboard, cloud trace sync, or default Coach visibility.
 
-## 全局验证 Gate
+## Global Verification Gate
 
-- Python tests、Rust tests、contract tests、frontend type/build checks；
-- cross-language codec golden tests；
-- no regressions for video+CSV fallback；
-- source paths not exposed as business identifiers；
-- Windows real-device / high polling-rate verification before release claim；
-- `git status --short` must distinguish this work from pre-existing changes；
-- every completed Task must report changed files, tests, unrun checks, deviations and remaining risks。
+- Python tests, Rust tests, contract tests, frontend type/build checks;
+- cross-language codec golden tests;
+- no regressions for video+CSV fallback;
+- source paths not exposed as business identifiers;
+- Windows real-device / high polling-rate verification before release claim;
+- `git status --short` must distinguish this work from pre-existing changes;
+- every completed Task must report changed files, tests, unrun checks, deviations and remaining risks.

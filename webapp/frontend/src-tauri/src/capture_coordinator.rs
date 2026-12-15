@@ -19,16 +19,18 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 const CONTROL_MAX_MESSAGE_BYTES: usize = 16 * 1024;
 const CONTROL_READ_TIMEOUT: Duration = Duration::from_secs(5);
 const CONTROL_EXPORT_TIMEOUT: Duration = Duration::from_secs(60);
-// 退出收尾时等待在途控制连接（最重的是 60s 导出）的硬上限；
-// 超过即放弃剩余连接，保证进程退出永远不会被单个连接卡死。
+// Hard cap on waiting for in-flight control connections during exit cleanup (the heaviest is
+// the 60s export); once exceeded, remaining connections are abandoned so process exit can never
+// be stuck on a single connection.
 const CONTROL_CONNECTION_JOIN_TIMEOUT: Duration = Duration::from_secs(65);
-// [rb P1-9 工程半边 2026-10-11] 关窗同步退出链各腿的 join 硬上限，只防
-// 异常挂死（线程卡在系统调用/锁上）把主线程永久拖住；deadline 取值都
-// 高于对应线程的合法最坏耗时，正常路径行为不变：
-// - accept 线程：非阻塞 accept + 20ms 轮询，正常 ≤ 一个轮询周期内退出，
-//   5s 纯防御；
-// - monitor 线程：合法最长 tick = resize 重建里的 stop join（65s 导出上
-//   限）+ WGC 启动 ready 5s + 启动失败 join 5s + 500ms 间隔，上限取 80s。
+// [rb P1-9 engineering half 2026-10-11] Hard join caps for each leg of the synchronous
+// window-close exit chain. They only guard against abnormal hangs (a thread stuck in a syscall
+// or lock) dragging the main thread down forever; every deadline is above the corresponding
+// thread's legitimate worst-case duration, so normal-path behavior is unchanged:
+// - accept thread: non-blocking accept + 20ms polling, normally exits within one polling
+//   period; 5s is purely defensive;
+// - monitor thread: longest legitimate tick = stop join in the resize rebuild (65s export cap)
+//   + WGC startup ready 5s + startup-failure join 5s + 500ms interval; cap set to 80s.
 const CONTROL_ACCEPT_JOIN_TIMEOUT: Duration = Duration::from_secs(5);
 const MONITOR_JOIN_TIMEOUT: Duration = Duration::from_secs(80);
 const MONITOR_INTERVAL: Duration = Duration::from_millis(500);
@@ -36,20 +38,24 @@ const MONITOR_INTERVAL: Duration = Duration::from_millis(500);
 // Wait longer than one snapshot retry (5s) so a transient write failure can
 // recover before we restart the backend.
 const RAW_UNHEALTHY_RESTART_TIMEOUT: Duration = Duration::from_secs(6);
-// 进入 Finalizing 后，若 Python 侧的 release 迟迟未到（控制通道被导出占用、
-// 时序竞态等），超过该阈值强制释放采集源并回落到 WaitingForKovaak。
-// 必须大于桌面后端的 release 硬 grace（30s），留出正常 release 的窗口。
+// After entering Finalizing, if the Python-side release keeps not arriving (control channel
+// occupied by an export, timing races, etc.), once this threshold is exceeded the capture
+// sources are force-released and we fall back to WaitingForKovaak.
+// Must be greater than the desktop backend's hard release grace (30s), leaving a window for a
+// normal release.
 const FINALIZING_STALE_TIMEOUT: Duration = Duration::from_secs(45);
-// 尺寸重建安静门（0930 拍板：resize 终态化后按新尺寸自动重开采集）：
-// 最后一个已编码 packet 距今 ≥30s 才允许重建——确证没有正在录/刚录完
-// 待收尾的局会被重建毁掉证据。
+// Resize-rebuild quiet gate (0930 decision: after resize is finalized, reopen capture
+// automatically at the new size): rebuild is only allowed when the last encoded packet is
+// ≥30s old -- confirming no run currently recording or just recorded and awaiting finalization
+// would have its evidence destroyed by the rebuild.
 const RESIZE_REBUILD_QUIET_DURATION: Duration = Duration::from_secs(30);
-// 尺寸重建限频门：距上次重建尝试 ≥10s 才允许下一次（拖窗口边框的连续
-// resize 抖动不会打爆重建）。
+// Resize-rebuild rate-limit gate: the next rebuild is only allowed ≥10s after the last attempt
+// (continuous resize jitter from dragging the window border won't flood rebuilds).
 const RESIZE_REBUILD_MIN_INTERVAL: Duration = Duration::from_secs(10);
 const DIAGNOSTIC_EVENT_LIMIT: usize = 64;
-// 捕获总开关的持久化文件，落在 capture 数据根（= app_data_dir）。用户显式
-// 关闭也是一种要记住的状态，因此只写这一个布尔位、没有删除语义。
+// Persistence file for the capture master switch, located in the capture data root
+// (= app_data_dir). An explicit user disable is also a state to remember, so only this one
+// boolean is written, with no delete semantics.
 const CAPTURE_ENABLED_FILE_NAME: &str = "capture-enabled.json";
 
 #[derive(Serialize, Deserialize)]
@@ -70,10 +76,11 @@ fn write_capture_enabled_file(data_root: &Path, enabled: bool) -> Result<(), Str
         .map_err(|error| format!("capture enabled persistence failed: {error}"))
 }
 
-/// 读取持久化的总开关：Ok(Some(value)) 是正常读到的状态；Ok(None) 表示首
-/// 启动尚无持久化文件（默认关）；Err 为损坏/不可读，调用方保守按关处理并
-/// 落日志——排障现场「重启后捕获为什么关了」靠它定位。保持无日志副作用，
-/// 便于单测覆盖且不污染全局日志 sink。
+/// Reads the persisted master switch: Ok(Some(value)) is a normally read state; Ok(None) means
+/// first launch with no persisted file yet (default off); Err means corrupt/unreadable, and the
+/// caller conservatively treats it as off and logs it -- this is how "why is capture off after
+/// restart" gets diagnosed in the field. Kept free of logging side effects so it is easy to
+/// unit-test and doesn't pollute the global log sink.
 fn load_capture_enabled_file(data_root: &Path) -> Result<Option<bool>, String> {
     let bytes = match fs::read(capture_enabled_file_path(data_root)) {
         Ok(bytes) => bytes,
@@ -98,8 +105,9 @@ pub fn bounded_diagnostic_text(value: &str) -> String {
         .filter(|character| !character.is_control() || *character == '\n' || *character == '\t')
         .collect::<String>();
     if text.len() > 32 * 1024 {
-        // truncate 只接受 char boundary；错误文本可能含多字节字符（中文路径、
-        // 本地化消息），字节 32K 处落在字符中间会 panic，先回退到边界再截。
+        // truncate only accepts a char boundary; error text may contain multi-byte characters
+        // (Chinese paths, localized messages), and byte 32K landing mid-character would panic, so
+        // back off to a boundary before truncating.
         let mut boundary = 32 * 1024;
         while !text.is_char_boundary(boundary) {
             boundary -= 1;
@@ -139,13 +147,14 @@ pub struct CaptureSourceStatus {
     pub reason: Option<String>,
 }
 
-/// 病灶 A：硬编 letterbox 跟随生效时的 video 子状态 reason（稳定码，
-/// 对齐 capture_resized_unsupported 的字符串风格）。
+/// Lesion A: video sub-state reason when hard-coded letterbox following takes effect (stable
+/// code, matching the string style of capture_resized_unsupported).
 const CAPTURE_RESIZED_FOLLOWING: &str = "capture_resized_following";
 
-/// 控制通道建服失败的降级 cause 裸码（杀软拦 socket / Winsock 损坏族）：
-/// 固定码满足控制面 reason 合同 ^[a-z][a-z0-9_]{0,63}$，原文错误只进 dlog，
-/// 采集整体禁用而壳照常启动。
+/// Bare degrade cause code for control-channel server setup failure (antivirus blocking socket /
+/// Winsock corruption family): the fixed code satisfies the control-plane reason contract
+/// ^[a-z][a-z0-9_]{0,63}$, the original error only goes to dlog, and capture is disabled
+/// entirely while the shell starts normally.
 const CAPTURE_CONTROL_BIND_FAILED: &str = "capture_control_bind_failed";
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -298,11 +307,12 @@ fn monitor_start_failure_status() -> CaptureCoordinatorStatus {
     }
 }
 
-/// F6：Capturing 相位检测到录制会话因窗口尺寸漂移被诚实终态化时，仅把
-/// video 子状态降级为显式原因；phase/raw 保持不动，不触发重启流程，下一
-/// 局 release → start 链路自然恢复。非 Capturing 相位（如进程退出后的
-/// Finalizing）不在本链路处理。返回 None 表示无需变更（已降级或非终态化
-/// 事件），保证 tick 幂等、不重复刷事件流。
+/// F6: when the Capturing phase detects that the recording session was honestly finalized due
+/// to window size drift, only the video sub-state is degraded to an explicit reason; phase/raw
+/// stay unchanged, no restart flow is triggered, and the next run's release → start chain
+/// recovers naturally. Non-Capturing phases (e.g. Finalizing after process exit) are not handled
+/// by this path. Returning None means no change needed (already degraded or not a finalization
+/// event), keeping tick idempotent and not re-flooding the event stream.
 fn resized_video_degraded_status(
     current: &CaptureCoordinatorStatus,
     recording_terminated_by_resize: bool,
@@ -322,8 +332,9 @@ fn resized_video_degraded_status(
     })
 }
 
-/// 收尾局（游戏退出、phase/raw 进入 finalizing）仍允许取 snapshot 覆盖回执：
-/// raw 后端会保留到 release，回执的覆盖门与时间基校验不变，只放宽取回时机。
+/// A finalizing run (game exited, phase/raw entering finalizing) may still fetch the snapshot
+/// coverage receipt: the raw backend is kept until release, the receipt's coverage gate and
+/// time-base checks are unchanged, only the fetch timing is relaxed.
 fn raw_snapshot_flush_allowed(phase: CapturePhase, raw_state: CaptureSourceState) -> bool {
     matches!(
         phase,
@@ -334,17 +345,19 @@ fn raw_snapshot_flush_allowed(phase: CapturePhase, raw_state: CaptureSourceState
     )
 }
 
-/// 「现在」投影到 WGC packet PTS 时基（QPC/100ns）：安静门用 packet 年龄
-/// 判证。时基锚不可用（异常环境）返回 None，安静门按不安静处理。
+/// Projects "now" onto the WGC packet PTS time base (QPC/100ns): the quiet gate judges by packet
+/// age. If the time-base anchor is unavailable (abnormal environment), returns None and the
+/// quiet gate treats it as not quiet.
 fn capture_clock_now_pts_100ns() -> Option<i64> {
     let anchor = crate::raw_input::capture_clock_anchor();
     i64::try_from(anchor.monotonic_elapsed_ns / 100).ok()
 }
 
-/// 尺寸重建安全门的纯判定（0930 拍板）。返回 None 表示四门全开、允许重建；
-/// Some(reason) 为阻塞裸码（只进 dlog，不进控制面 reason 合同）。
-/// 「recording_terminated_by_resize」门由调用方先行短路（tick 幂等语义），
-/// 不在本函数重复。
+/// Pure decision for the resize-rebuild safety gates (0930 decision). None means all four gates
+/// are open and rebuild is allowed; Some(reason) is a bare blocking code (dlog only, not part of
+/// the control-plane reason contract).
+/// The "recording_terminated_by_resize" gate is short-circuited by the caller beforehand (tick
+/// idempotency semantics) and is not repeated in this function.
 fn resize_rebuild_block_reason(
     replay_export_in_flight: bool,
     last_packet_age_100ns: Option<i64>,
@@ -356,9 +369,9 @@ fn resize_rebuild_block_reason(
     let quiet_100ns =
         i64::try_from(RESIZE_REBUILD_QUIET_DURATION.as_nanos() / 100).unwrap_or(i64::MAX);
     match last_packet_age_100ns {
-        // 年龄未知（无 packet 或时基换算失败）→ 无法证明安静，推迟。
+        // Age unknown (no packet or time-base conversion failed) → cannot prove quiet, defer.
         None => return Some("resize_rebuild_buffer_unquiet"),
-        // 负年龄意味着时基错位，同样按不安静处理。
+        // A negative age means a misaligned time base; likewise treated as not quiet.
         Some(age) if age < quiet_100ns => return Some("resize_rebuild_buffer_unquiet"),
         _ => {}
     }
@@ -368,8 +381,9 @@ fn resize_rebuild_block_reason(
     None
 }
 
-/// 一次尺寸重建尝试的结果。Deferred 表示执行瞬间安全门未开（不消耗限频
-/// 配额，下一 tick 重估）；Failed 为真实启动失败，走现有 degraded 兜底。
+/// Result of one resize-rebuild attempt. Deferred means the safety gates were not open at
+/// execution time (doesn't consume rate-limit quota; re-evaluated next tick); Failed is a real
+/// startup failure, handled by the existing degraded fallback.
 #[derive(Debug, PartialEq, Eq)]
 enum ResizeRebuildOutcome {
     Rebuilt,
@@ -456,9 +470,10 @@ struct StoredReplayReceipt {
     encoded_bytes: usize,
     reencoded_frames: u64,
     capture_clock: StoredCaptureClock,
-    // 病灶 A：窗口尺寸漂移 letterbox 跟随事件（epoch 毫秒轴，canonicalMs
-    // 与 resizeEvents.atUtcMs 同源同轴）。#[serde(default)] 是历史兼容硬
-    // 要求：旧落盘 receipt 无此键，读回必须成功并按无变换处理。
+    // Lesion A: window-size-drift letterbox following events (epoch millisecond axis; canonicalMs
+    // and resizeEvents.atUtcMs share the same source and axis). #[serde(default)] is a hard
+    // backward-compat requirement: old receipts persisted to disk lack this key, and reading them
+    // back must succeed and be treated as no transform.
     #[serde(default)]
     geometry_events: Vec<GeometryEvent>,
 }
@@ -739,45 +754,51 @@ pub struct CaptureCoordinatorState {
     diagnostic_events: Mutex<VecDeque<CaptureDiagnosticEvent>>,
     finalizing_since: Mutex<Option<Instant>>,
     raw_unhealthy_since: Mutex<Option<Instant>>,
-    // video 采集 start 失败 dlog 的限频锚点：协调器按相位推进可能每局
-    // 触发多次 start 失败，日志按「首条 + 每 30s 一条」限频，人类可读细节
-    // 同时完整留在启动失败快照（诊断包 v7）里。
+    // Rate-limit anchor for video capture start-failure dlogs: the coordinator advancing by phase
+    // may trigger multiple start failures per run, so logs are rate-limited to "first + one every
+    // 30s"; human-readable details are also kept in full in the startup-failure snapshot
+    // (diagnostics bundle v7).
     video_capture_failure_log_at: Mutex<Option<Instant>>,
-    // raw 健康重启事件的限频锚点：recover_unhealthy_raw 的 6s 起搏在最坏
-    // 负载下可能形成分钟级重启循环，事件按「首条 + 每 30s 一条」限频，
-    // 避免 6s 周期的重启风暴刷爆 64 条事件环；错误细节同时完整进 dlog。
+    // Rate-limit anchor for raw health restart events: recover_unhealthy_raw's 6s pacing can form
+    // a minute-scale restart loop under worst-case load, so events are rate-limited to "first + one
+    // every 30s" to keep a 6s-period restart storm from flooding the 64-entry event ring; error
+    // details also go to dlog in full.
     raw_health_restart_event_at: Mutex<Option<Instant>>,
-    // 尺寸重建的限频锚点（0930 拍板）：记录上次重建尝试时刻，10s 内不再
-    // 重试，防止拖窗口边框的连续 resize 打爆重建。
+    // Rate-limit anchor for resize rebuilds (0930 decision): records the last rebuild attempt time;
+    // no retry within 10s, preventing continuous resizes from dragging the window border from
+    // flooding rebuilds.
     last_resize_rebuild_at: Mutex<Option<Instant>>,
     shutdown: Arc<AtomicBool>,
     monitor: Mutex<Option<JoinHandle<()>>>,
     control: Mutex<Option<ControlServer>>,
-    // 控制通道建服失败的降级标记：非 None 表示控制面缺席，采集整体禁用
-    // 而壳照常启动，值固定为 CAPTURE_CONTROL_BIND_FAILED。Mutex 因为
-    // ControlServer::bind 需要 coordinator 的 Weak，bind 结果只能发生在
-    // Arc 构建之后，降级信息经内部可变性回填。
+    // Degrade marker for control-channel server setup failure: non-None means the control plane is
+    // absent, capture is disabled entirely while the shell starts normally; the value is always
+    // CAPTURE_CONTROL_BIND_FAILED. It is a Mutex because ControlServer::bind needs the
+    // coordinator's Weak, so the bind result can only occur after the Arc is built, and the degrade
+    // info is backfilled via interior mutability.
     control_bind_failure: Mutex<Option<String>>,
 }
 
-/// 失败 dlog 限频判据：首条必发，之后每 30s 放行一条。
+/// Failure dlog rate-limit rule: the first one is always emitted, then one every 30s.
 const VIDEO_CAPTURE_FAILURE_LOG_INTERVAL: Duration = Duration::from_secs(30);
 
 fn video_capture_failure_log_allowed(last: Option<Instant>, now: Instant) -> bool {
     last.is_none_or(|at| now.duration_since(at) >= VIDEO_CAPTURE_FAILURE_LOG_INTERVAL)
 }
 
-/// raw 健康重启事件限频判据：与失败 dlog 同参（首条 + 每 30s 一条）。
-/// recover_unhealthy_raw 的 6s 起搏在最坏负载下可能形成分钟级重启循环，
-/// 不限频会刷爆 64 条事件环、挤掉相位迁移证据。
+/// Rate-limit rule for raw health restart events: same parameters as failure dlogs (first + one
+/// every 30s). recover_unhealthy_raw's 6s pacing can form a minute-scale restart loop under
+/// worst-case load; without rate limiting it would flood the 64-entry event ring and crowd out
+/// phase-transition evidence.
 const RAW_HEALTH_RESTART_EVENT_INTERVAL: Duration = Duration::from_secs(30);
 
 fn raw_health_restart_event_allowed(last: Option<Instant>, now: Instant) -> bool {
     last.is_none_or(|at| now.duration_since(at) >= RAW_HEALTH_RESTART_EVENT_INTERVAL)
 }
 
-/// raw 健康重启的诊断事件：reason 固定裸码（控制面合同 ^[a-z][a-z0-9_]{0,63}$，
-/// 人类可读细节只进 dlog），相位/子态取重启决策时刻的协调器状态。
+/// Diagnostic event for a raw health restart: reason is a fixed bare code (control-plane contract
+/// ^[a-z][a-z0-9_]{0,63}$, human-readable details only in dlog); phase/sub-states are taken from
+/// the coordinator status at the moment of the restart decision.
 fn raw_health_restart_event(status: &CaptureCoordinatorStatus) -> CaptureDiagnosticEvent {
     CaptureDiagnosticEvent {
         timestamp_utc_ms: diagnostic_now_ms(),
@@ -790,13 +811,14 @@ fn raw_health_restart_event(status: &CaptureCoordinatorStatus) -> CaptureDiagnos
 }
 
 impl CaptureCoordinatorState {
-    /// [rb P1-7 2026-10-11] 构造不再返回 Err（原 Err 链路经 setup `?` 会变
-    /// 成 tauri「Failed to setup app」panic，exit 101 闪退——与 0f6a0362
-    /// 修D（packaged_runtime_layout 资源校验降级）同治理原则：绝不在 setup
-    /// 主线程 panic）。真实失败面全部就地降级并由对应路径的 cause 码/日志
-    /// 承载：数据根建目录失败（盘满/杀软勒索防护族）落 dlog 后继续构造，
-    /// 后续每次写入按既有失败路径显式报错；bind 失败维持「采集禁用 +
-    /// CAPTURE_CONTROL_BIND_FAILED」降级合同。
+    /// [rb P1-7 2026-10-11] Construction no longer returns Err (the old Err chain, via the setup `?`,
+    /// became a tauri "Failed to setup app" panic, exit 101 crash on startup -- same governing
+    /// principle as 0f6a0362 fix D (packaged_runtime_layout resource check degrade): never panic on
+    /// the setup main thread). All real failure surfaces degrade in place and are carried by the
+    /// cause code/log of the corresponding path: data root directory creation failure (disk full /
+    /// antivirus ransomware-protection family) is logged to dlog and construction continues, with
+    /// each later write reporting errors explicitly via the existing failure path; bind failure
+    /// keeps the "capture disabled + CAPTURE_CONTROL_BIND_FAILED" degrade contract.
     pub fn new(
         data_root: PathBuf,
         raw_input: Arc<RawInputState>,
@@ -807,10 +829,11 @@ impl CaptureCoordinatorState {
         })
     }
 
-    /// bind 结果可注入的构造内部函数：真实路径传 ControlServer::bind，测试
-    /// 注入 Err 验证降级合同。控制面建服失败（杀软拦 socket / Winsock 损坏
-    /// 生产先例）不阻塞启动：dlog 记原文错误，采集降级禁用并记固定 cause
-    /// 码，壳照常启动且不向 runtime 注入 capture env。
+    /// Internal constructor with injectable bind result: the real path passes ControlServer::bind,
+    /// tests inject Err to verify the degrade contract. Control-plane server setup failure
+    /// (antivirus blocking sockets / corrupted Winsock, production precedent) does not block
+    /// startup: dlog records the raw error, capture is degraded to disabled with a fixed cause
+    /// code, the shell starts normally and no capture env is injected into the runtime.
     fn new_inner(
         data_root: PathBuf,
         raw_input: Arc<RawInputState>,
@@ -818,17 +841,19 @@ impl CaptureCoordinatorState {
         bind: impl FnOnce(&Arc<Self>) -> Result<ControlServer, String>,
     ) -> Arc<Self> {
         if !data_root.is_absolute() {
-            // 上游只从 app_data_dir / 绝对临时目录构造，此分支按不可达维护；
-            // 降级不 panic：相对根的各写入失败会在使用点显式暴露。
+            // Upstream only constructs from app_data_dir / an absolute temp dir; this branch is
+            // maintained as unreachable. Degrade without panic: write failures under a relative
+            // root surface explicitly at the use sites.
             crate::dlog!(
                 "[capture-coordinator] capture data root is not absolute: {} —— continuing; per-path failures surface at use sites",
                 data_root.display()
             );
         }
         if let Err(error) = fs::create_dir_all(&data_root) {
-            // [rb P1-7] 建目录失败（盘满/杀软勒索防护）不得让 setup 返回
-            // Err 闪退：dlog 留痕后照常构造，开关持久化/回执落盘等写入在
-            // 各自路径上失败并带 cause/日志，观测性不静默。
+            // [rb P1-7] Directory creation failure (disk full / antivirus ransomware protection)
+            // must not make setup return Err and crash on startup: leave a dlog trace and construct
+            // as usual; writes such as switch persistence / receipt persist to disk fail on their
+            // own paths with cause/logs, so observability is not silent.
             crate::dlog!(
                 "[capture-coordinator] capture data root creation failed: {error} —— continuing; per-path failures surface at use sites"
             );
@@ -862,8 +887,9 @@ impl CaptureCoordinatorState {
                     control.replace(server);
                 }
                 Err(_) => {
-                    // [rb P1-7] 槽位中毒不 panic：与 bind 失败同合同降级。
-                    // 先干净关闭已建服的 accept 线程再落降级标记。
+                    // [rb P1-7] Poisoned slot does not panic: degrade under the same contract as bind
+                    // failure. First cleanly shut down the accept thread of the already-bound server,
+                    // then set the degrade marker.
                     crate::dlog!(
                         "[capture-coordinator] capture control state poisoned after bind, capture degraded disabled"
                     );
@@ -883,8 +909,8 @@ impl CaptureCoordinatorState {
         coordinator
     }
 
-    /// 控制面降级 cause（None = 控制通道正常）；槽位中毒按无降级处理，
-    /// 宁可少一道拦截，不让采集面 panic。
+    /// Control-plane degrade cause (None = control channel healthy); a poisoned slot is treated as
+    /// no degrade - better to lose one interception than to let the capture side panic.
     fn control_bind_failure_code(&self) -> Option<String> {
         self.control_bind_failure
             .lock()
@@ -901,8 +927,9 @@ impl CaptureCoordinatorState {
             .ok_or_else(|| "capture control server is unavailable".to_string())
     }
 
-    /// 失败 dlog 限频：首条必发，之后每 30s 放行一条；放行时顺带记账。
-    /// 槽位中毒按不放行处理（宁可少一条日志，不 panic 采集面）。
+    /// Rate limit for failure dlog: the first one always goes out, then one per 30s; bookkeeping is
+    /// done when allowed. A poisoned slot is treated as not allowed (better to lose a log line than
+    /// to panic the capture side).
     fn video_capture_failure_log_allowed(&self) -> bool {
         let Ok(mut slot) = self.video_capture_failure_log_at.lock() else {
             return false;
@@ -914,8 +941,8 @@ impl CaptureCoordinatorState {
         allowed
     }
 
-    /// raw 健康重启事件限频：与失败 dlog 同构（首条必发，之后每 30s 一条，
-    /// 放行时顺带记账）；槽位中毒按不放行处理。
+    /// Rate limit for raw health restart events: same shape as failure dlog (first always goes out,
+    /// then one per 30s, bookkeeping when allowed); a poisoned slot is treated as not allowed.
     fn raw_health_restart_event_allowed(&self) -> bool {
         let Ok(mut slot) = self.raw_health_restart_event_at.lock() else {
             return false;
@@ -927,7 +954,7 @@ impl CaptureCoordinatorState {
         allowed
     }
 
-    /// 追加一条诊断事件，维持 64 条环形上限（旧事件先出）。
+    /// Append a diagnostic event, keeping a ring cap of 64 entries (oldest evicted first).
     fn push_diagnostic_event(&self, event: CaptureDiagnosticEvent) {
         if let Ok(mut events) = self.diagnostic_events.lock() {
             events.push_back(event);
@@ -958,8 +985,9 @@ impl CaptureCoordinatorState {
                     reason: Some("coordinator_state_unavailable".to_string()),
                 },
             });
-        // 控制面降级时禁用态必须携带 cause 码：设置页轮询据此呈现
-        // 「采集不可用」，而不是无声的普通 disabled。
+        // When the control plane is degraded, the disabled state must carry a cause code: the
+        // settings page polling uses it to show "capture unavailable" rather than a silent
+        // plain disabled.
         if !status.enabled && status.reason.is_none() {
             if let Some(code) = self.control_bind_failure_code() {
                 status.reason = Some(code);
@@ -992,8 +1020,9 @@ impl CaptureCoordinatorState {
             return Ok(self.status());
         }
         if let Some(code) = self.control_bind_failure_code() {
-            // 控制面缺席禁止假开启：否则 UI 开着但后端拿不到轨迹（静默
-            // 降级），必须以与启动降级一致的稳定码显式拒绝。
+            // No fake enable when the control plane is absent: otherwise the UI shows on but the
+            // backend gets no trajectory (silent degrade); must explicitly reject with the same
+            // stable code as the startup degrade.
             return Err(code);
         }
         let next_status = {
@@ -1015,9 +1044,10 @@ impl CaptureCoordinatorState {
         Ok(self.status())
     }
 
-    /// 启动时恢复持久化的总开关（setup 里、窗口展示之前调用）。文件缺失或
-    /// 损坏保持默认关；恢复失败同样不阻塞启动，残留的 enabled 文件会让下一
-    /// 次启动继续尝试。与前端后续的重复 enable 幂等共存。
+    /// Restore the persisted master switch at startup (called in setup, before the window is shown).
+    /// A missing or corrupt file keeps the default off; restore failure likewise does not block
+    /// startup, and a leftover enabled file makes the next startup try again. Coexists idempotently
+    /// with later repeated enables from the frontend.
     pub fn restore_persisted_enabled(self: &Arc<Self>) {
         match load_capture_enabled_file(&self.data_root) {
             Ok(Some(true)) => {
@@ -1034,7 +1064,8 @@ impl CaptureCoordinatorState {
         }
     }
 
-    /// 总开关持久化是 best-effort：写失败只落日志，不回滚已生效的内存状态。
+    /// Master switch persistence is best-effort: write failure is only logged; the already applied
+    /// in-memory state is not rolled back.
     fn persist_capture_enabled(&self, enabled: bool) {
         if let Err(error) = write_capture_enabled_file(&self.data_root, enabled) {
             crate::dlog!("[capture-enabled] persistence failed: {error}");
@@ -1096,7 +1127,7 @@ impl CaptureCoordinatorState {
             return;
         }
         if current.phase == CapturePhase::Finalizing && self.release_stale_finalizing() {
-            // 本轮已强制回落，下一轮按新状态重新评估采集。
+            // Forced fallback already happened this round; next round re-evaluates capture by new state.
             return;
         }
         if !process_present {
@@ -1104,9 +1135,10 @@ impl CaptureCoordinatorState {
                 current.phase,
                 CapturePhase::Capturing | CapturePhase::Degraded
             ) {
-                // 收尾期间保留 raw 后端：Python finalizer 要在 finalizing 相位取回
-                // 覆盖回执才能立即附加 trace（否则收尾局要等满快照保留期）。
-                // raw 真正的终点是 release / stale / disable，见对应分支。
+                // Keep the raw backend during finalizing: the Python finalizer must fetch the coverage
+                // receipt in the finalizing phase to attach the trace immediately (otherwise the
+                // finalizing run waits out the full snapshot retention period).
+                // The real end points for raw are release / stale / disable; see those branches.
                 self.replace_status(current.after_process_exit());
             } else if current.phase != CapturePhase::Finalizing {
                 self.replace_status(current.after_enable(process_present, hwnd));
@@ -1126,8 +1158,9 @@ impl CaptureCoordinatorState {
             return;
         }
         if let Err(error) = self.raw_input.set_enabled(true) {
-            // reason 只放纯错误码（Python 控制面合同 ^[a-z][a-z0-9_]{0,63}$），
-            // 人类可读细节进 native 日志，不得拼进 reason（0929 合同违规整改）。
+            // reason holds only a pure error code (Python control-plane contract
+            // ^[a-z][a-z0-9_]{0,63}$); human-readable details go to the native log and must not be
+            // put into reason (0929 contract-violation fix).
             crate::dlog!(
                 "[capture-coordinator] raw input enable failed: {}",
                 bounded_diagnostic_text(&error)
@@ -1184,10 +1217,11 @@ impl CaptureCoordinatorState {
                 },
             }),
             Err(error) => {
-                // reason 只放纯错误码（Python 控制面合同 ^[a-z][a-z0-9_]{0,63}$），
-                // 人类可读细节进 native 日志，不得拼进 reason（0929 合同违规整改：
-                // 带文案 reason 曾使后端判 schema_invalid，连锁导致死会话不释放、
-                // 后续每局视频轨迹全灭）。
+                // reason holds only a pure error code (Python control-plane contract
+                // ^[a-z][a-z0-9_]{0,63}$); human-readable details go to the native log and must not
+                // be put into reason (0929 contract-violation fix: a reason with text once made the
+                // backend judge schema_invalid, cascading into dead sessions never being released and
+                // video trajectories being lost for every later run).
                 if self.video_capture_failure_log_allowed() {
                     crate::dlog!(
                         "[capture-coordinator] window capture start failed: {}",
@@ -1266,8 +1300,9 @@ impl CaptureCoordinatorState {
         }
     }
 
-    // 进入 Finalizing 后若 release 迟迟未到（控制通道被导出占用或时序竞态），
-    // 强制释放采集源并回落到 WaitingForKovaak，让后续每局都能重新采集。
+    // If release never arrives after entering Finalizing (control channel busy with export, or a
+    // timing race), force-release the capture source and fall back to WaitingForKovaak so every
+    // later run can capture again.
     fn release_stale_finalizing(&self) -> bool {
         let stale = self
             .finalizing_since
@@ -1288,10 +1323,10 @@ impl CaptureCoordinatorState {
         true
     }
 
-    // 病灶 A：硬编 letterbox 跟随生效时把 video 子状态标注为
-    // capture_resized_following（state 维持 Capturing）；漂移解除后清除
-    // 标注。终态化在场时完全不触碰 video 状态——degraded/rebuild 路径
-    // 拥有它，两者不得互相覆盖。
+    // Lesion A: while hardcoded letterbox following is in effect, mark the video sub-state as
+    // capture_resized_following (state stays Capturing); clear the mark once drift resolves.
+    // When finalization is present, never touch the video state - the degraded/rebuild path owns
+    // it, and the two must not overwrite each other.
     fn report_following_resize(&self, current: &CaptureCoordinatorStatus) {
         if current.phase != CapturePhase::Capturing {
             return;
@@ -1307,7 +1342,8 @@ impl CaptureCoordinatorState {
             return;
         }
         if following {
-            // 非本链路造成的 video 降级不碰；已在跟随标注则 tick 幂等。
+            // Do not touch video degrades not caused by this chain; tick is idempotent if already
+            // marked.
             if current.video.state != CaptureSourceState::Capturing
                 || current.video.reason.as_deref() == Some(CAPTURE_RESIZED_FOLLOWING)
             {
@@ -1321,7 +1357,7 @@ impl CaptureCoordinatorState {
                 ..current.clone()
             });
         } else if current.video.reason.as_deref() == Some(CAPTURE_RESIZED_FOLLOWING) {
-            // 漂移解除（内容回到会话尺寸）：清除跟随标注，state 不动。
+            // Drift resolved (content back to session size): clear the following mark, state unchanged.
             self.replace_status(CaptureCoordinatorStatus {
                 video: CaptureSourceStatus {
                     state: CaptureSourceState::Capturing,
@@ -1332,10 +1368,11 @@ impl CaptureCoordinatorState {
         }
     }
 
-    // F6 联动：录制会话因窗口尺寸漂移被诚实终态化后，先把 video 子状态
-    // 降级为显式原因（运行中的状态与事件流可见，而不是“静默断流但显示
-    // 采集中”）；安全门全开时再按当前窗口尺寸自动重建采集（0930 拍板），
-    // 后续局不再因一次 resize 全灭。capture_session_id 与 raw 后端完全不动。
+    // F6 linkage: after the recording session is honestly finalized due to window size drift, first
+    // degrade the video sub-state to an explicit reason (visible in the running state and event
+    // stream, rather than "silently cut off but showing capturing"); when all safety gates are open,
+    // automatically rebuild capture at the current window size (0930 decision), so later runs are
+    // not all lost due to a single resize. capture_session_id and the raw backend are untouched.
     fn report_or_rebuild_resized_video(
         &self,
         current: &CaptureCoordinatorStatus,
@@ -1351,7 +1388,8 @@ impl CaptureCoordinatorState {
             ),
             Err(_) => return,
         };
-        // 无终态化事件时不做任何事：tick 幂等，不重复刷状态与事件流。
+        // Do nothing without a finalization event: tick is idempotent, no repeated state/event
+        // refresh.
         if !terminated {
             return;
         }
@@ -1361,8 +1399,8 @@ impl CaptureCoordinatorState {
         let Some(hwnd) = hwnd else {
             return;
         };
-        // 安静门：packet 年龄 = 「现在」- 最后已编码 packet PTS（同 QPC/100ns
-        // 时基）。年龄未知或为负（时基错位）一律按不安静推迟。
+        // Quiet gate: packet age = "now" - last encoded packet PTS (same QPC/100ns time base).
+        // Unknown or negative age (time base mismatch) is always treated as not quiet and deferred.
         let quiet_age_100ns =
             capture_clock_now_pts_100ns().and_then(|now| now.checked_sub(last_packet_pts_100ns?));
         if resize_rebuild_block_reason(
@@ -1376,7 +1414,7 @@ impl CaptureCoordinatorState {
         }
         match self.attempt_resize_rebuild(hwnd, restart) {
             ResizeRebuildOutcome::Rebuilt => {
-                // 重建成功：video 回 capturing；phase/session/raw 保持不动。
+                // Rebuild succeeded: video back to capturing; phase/session/raw stay unchanged.
                 self.replace_status(CaptureCoordinatorStatus {
                     video: CaptureSourceStatus {
                         state: CaptureSourceState::Capturing,
@@ -1391,16 +1429,16 @@ impl CaptureCoordinatorState {
                 );
             }
             ResizeRebuildOutcome::Failed(error) => {
-                // reason 只放纯错误码（控制面合同 ^[a-z][a-z0-9_]{0,63}$），
-                // 人类可读细节进 native 日志，不得拼进 reason（0929 整改）。
+                // reason carries only a bare error code (control-plane contract ^[a-z][a-z0-9_]{0,63}$);
+                // human-readable details go to the native log, never into reason (0929 remediation).
                 if self.video_capture_failure_log_allowed() {
                     crate::dlog!(
                         "[capture-coordinator] resize rebuild start failed: {}",
                         bounded_diagnostic_text(&error)
                     );
                 }
-                // 复用现有 video start 失败语义（phase 降级 → 主路径逐 tick
-                // 重试 start；session id 不变），不发明新错误码。
+                // Reuse the existing video start failure semantics (phase degrades → main path
+                // retries start every tick; session id unchanged); do not invent a new error code.
                 let reason = "video_capture_unavailable".to_string();
                 self.replace_status(CaptureCoordinatorStatus {
                     enabled: true,
@@ -1422,7 +1460,7 @@ impl CaptureCoordinatorState {
         }
     }
 
-    /// 尺寸重建限频锚点的已流逝时长；从未重建过为 None。
+    /// Elapsed time since the resize-rebuild rate-limit anchor; None if never rebuilt.
     fn resize_rebuild_rate_limit_elapsed(&self) -> Option<Duration> {
         self.last_resize_rebuild_at
             .lock()
@@ -1431,10 +1469,11 @@ impl CaptureCoordinatorState {
             .map(|at| at.elapsed())
     }
 
-    /// 执行一次重建尝试：停当前 window capture 后按当前窗口尺寸重新
-    /// start（新尺寸自动生效）。导出在途复检放在同一把锁内，与
-    /// handle_export 的排队互斥，杜绝「门检通过 → 导出插入 → stop 毁
-    /// 证据」的亚 tick 竞态；推迟不消耗限频配额。
+    /// Perform one rebuild attempt: stop the current window capture, then start again with the
+    /// current window size (the new size takes effect automatically). The in-flight export recheck
+    /// is done under the same lock, mutually exclusive with handle_export queuing, which rules out
+    /// the sub-tick race "gate check passes → export slips in → stop destroys evidence"; a
+    /// deferral does not consume the rate-limit quota.
     fn attempt_resize_rebuild(
         &self,
         hwnd: usize,
@@ -1481,9 +1520,11 @@ impl CaptureCoordinatorState {
         if !should_restart {
             return;
         }
-        // 重启必须有痕：dlog 带错误码与细节（诊断包 native 日志尾部可见），
-        // 事件流带裸码（限频首条 + 每 30s 一条），否则 raw-only 静默重启在
-        // 诊断包里完全不可见（本路径不迁移 phase，事件环原本对它失明）。
+        // Restarts must leave a trace: dlog carries the error code and details (visible in the
+        // diagnostics bundle native log tail), and the event stream carries the bare code (first
+        // one rate-limited + one every 30s); otherwise a raw-only silent restart is completely
+        // invisible in the diagnostics bundle (this path does not transition phase, so the event
+        // ring was previously blind to it).
         crate::dlog!(
             "[capture-recovery] raw health restart: code={:?} error={:?} failures={} anchor_utc_ms={}",
             raw_status.snapshot_error_code,
@@ -1497,9 +1538,10 @@ impl CaptureCoordinatorState {
         if self.raw_health_restart_event_allowed() {
             self.push_diagnostic_event(raw_health_restart_event(&self.status()));
         }
-        // 重启前先请求一次 barrier flush，把 ring 里未落盘的点先写盘
-        //（已有 5s 超时保护，超时/失败即放弃；写失败型不健康下 barrier
-        // 同样可能失败——这里收窄而非消灭丢失窗，诚实量化仍靠 receipt）。
+        // Before restarting, request one barrier flush to write any points in the ring not yet
+        // persisted to disk (already protected by a 5s timeout; on timeout/failure we give up; under
+        // write-failure-type unhealthiness the barrier may also fail - this narrows the loss window
+        // rather than eliminating it; honest quantification still relies on the receipt).
         let _ = self.raw_input.flush_snapshot_barrier();
         // Force-cycle past set_enabled's no-op when enabled is already true.
         // Video capture is left running; only the raw backend is restarted.
@@ -1574,9 +1616,10 @@ impl CaptureCoordinatorState {
                 Err(error) => Err(error),
             };
         }
-        // 重建安全门 (b)：导出在途计数从排入 mux 队列前开始，到 receipt
-        // 收尾为止；guard Drop 保证 panic/提前返回都不会漏减，停采集的
-        // 重建决策据此避开在途导出。
+        // Rebuild safety gate (b): the in-flight export count starts before queuing into mux and
+        // lasts until the receipt is finalized; the guard's Drop ensures panics/early returns never
+        // miss the decrement, and the capture-stopping rebuild decision uses it to avoid in-flight
+        // exports.
         let _export_in_flight = ReplayExportInFlightGuard::begin(&self.window_capture);
         let receiver = {
             let capture = self
@@ -1622,7 +1665,8 @@ impl CaptureCoordinatorState {
             .lock()
             .map_err(|_| "window capture state is unavailable".to_string())?
             .stop();
-        // finalizing 期间 raw 后端为收尾局的 snapshot 回执而保留，release 才是它的终点。
+        // During finalizing the raw backend is kept for the finishing run's snapshot receipt;
+        // release is its end.
         let _ = self.raw_input.set_enabled(false);
         let (process_present, _hwnd) = find_kovaak_window().map_err(str::to_string)?;
         let waiting = CaptureCoordinatorStatus::after_release(process_present);
@@ -1689,9 +1733,10 @@ impl CaptureCoordinatorState {
         }
         if let Ok(mut monitor) = self.monitor.lock() {
             if let Some(join) = monitor.take() {
-                // [rb P1-9 工程半边] monitor 合法最长 tick 以 resize 重建的
-                // stop join（65s 导出上限）为顶；deadline 高于它，正常路径
-                // 行为不变，只防异常挂死把关窗主线程永久拖住。
+                // [rb P1-9 engineering half] The monitor's longest legitimate tick is capped by the
+                // resize rebuild's stop join (65s export limit); the deadline is above it, so normal
+                // path behavior is unchanged; it only prevents an abnormal hang from permanently
+                // blocking the window-closing main thread.
                 if !crate::join_thread_with_deadline(join, MONITOR_JOIN_TIMEOUT) {
                     crate::dlog!(
                         "[capture-coordinator] monitor thread did not exit within {MONITOR_JOIN_TIMEOUT:?}; detached"
@@ -1702,8 +1747,9 @@ impl CaptureCoordinatorState {
     }
 }
 
-/// 在途导出记账的 RAII guard：handle_export 的导出段（排队 → mux →
-/// receipt 落盘）持有一个，Drop 时计数 -1，panic/提前返回也不会漏减。
+/// RAII guard for in-flight export accounting: handle_export's export segment (queue → mux →
+/// receipt persisted to disk) holds one; Drop decrements the count by 1, and panics/early returns
+/// never miss the decrement.
 struct ReplayExportInFlightGuard {
     capture: Arc<Mutex<WindowCaptureState>>,
 }
@@ -1764,8 +1810,8 @@ struct ControlServer {
     connection_joins: Arc<Mutex<Vec<JoinHandle<()>>>>,
 }
 
-// [capture-export] 诊断：GUI 子进程里 panic 输出通常进不了日志，
-// catch_unwind 后用本函数还原 panic 消息打到 stderr。
+// [capture-export] Diagnostics: panic output in the GUI child process usually doesn't reach the log;
+// after catch_unwind, this function recovers the panic message and prints it to stderr.
 fn panic_message(panic: Box<dyn std::any::Any + Send>) -> String {
     panic
         .downcast_ref::<&str>()
@@ -1774,7 +1820,8 @@ fn panic_message(panic: Box<dyn std::any::Any + Send>) -> String {
         .unwrap_or_else(|| "unknown panic payload".to_string())
 }
 
-// 记录在途连接线程；已完成的句柄立即清理，避免长会话下无限增长。
+// Track in-flight connection threads; finished handles are cleaned up immediately to avoid
+// unbounded growth.
 fn track_control_connection_thread(
     connection_joins: &Mutex<Vec<JoinHandle<()>>>,
     join: JoinHandle<()>,
@@ -1785,8 +1832,9 @@ fn track_control_connection_thread(
     }
 }
 
-// 在 deadline 前等待每个在途连接收尾（导出最长 60s），超时的连接放弃
-// 等待（句柄丢弃即脱离，线程随进程退出），保证退出不卡死。
+// Wait for each in-flight connection to finish before the deadline (exports take up to 60s); stop
+// waiting on connections that time out (dropping the handle detaches it; the thread exits with the
+// process), so shutdown never hangs.
 fn join_control_connections(connection_joins: &Mutex<Vec<JoinHandle<()>>>, deadline: Instant) {
     let Ok(mut joins) = connection_joins.lock() else {
         return;
@@ -1798,8 +1846,9 @@ fn join_control_connections(connection_joins: &Mutex<Vec<JoinHandle<()>>>, deadl
         if join.is_finished() {
             let _ = join.join();
         } else {
-            // [rb P1-9 UX 半边] 超时放弃在途控制连接（最重的是 60s 导出）：
-            // 降级必须可观测——dlog 留痕后线程脱离，随进程退出收尾。
+            // [rb P1-9 UX half] Timeout abandons in-flight control connections (heaviest is the 60s
+            // export): the degradation must be observable - leave a dlog trace, then detach the
+            // thread, which finishes when the process exits.
             crate::dlog!(
                 "[capture-coordinator] control connection did not exit by shutdown deadline; detached (in-flight export suspected)"
             );
@@ -1835,8 +1884,9 @@ impl ControlServer {
                 while !thread_shutdown.load(Ordering::Acquire) {
                     match listener.accept() {
                         Ok((stream, _)) => {
-                            // 每个连接独立线程处理：导出（最长 60s）不再独占
-                            // accept 循环，status / release 始终能及时响应。
+                            // Each connection is handled on its own thread: export (up to 60s) no
+                            // longer monopolizes the accept loop, so status / release always
+                            // respond promptly.
                             crate::dlog!(
                                 "[capture-export] accept: {}",
                                 stream
@@ -1870,8 +1920,9 @@ impl ControlServer {
                                 Ok(join) => {
                                     track_control_connection_thread(&thread_connection_joins, join)
                                 }
-                                // spawn 失败时请求尚未读取即丢弃连接：
-                                // 对端 recv 表现为 10053 断连，必须显式记录。
+                                // On spawn failure the connection is dropped before the request
+                                // is read: the peer's recv sees a 10053 disconnect, so this must
+                                // be logged explicitly.
                                 Err(error) => {
                                     crate::dlog!(
                                         "[capture-export] connection spawn failed: {error}"
@@ -1902,15 +1953,17 @@ impl ControlServer {
     fn shutdown(mut self) {
         self.shutdown.store(true, Ordering::Release);
         if let Some(join) = self.join.take() {
-            // accept 线程是非阻塞 accept + 20ms 轮询，正常即时退出；这里
-            // 的 deadline 是关窗链上的防御上限，不改变正常耗时。
+            // The accept thread uses non-blocking accept + 20ms polling and normally exits immediately;
+            // the deadline here is a defensive cap on the window-closing chain and does not change
+            // normal timing.
             if !crate::join_thread_with_deadline(join, CONTROL_ACCEPT_JOIN_TIMEOUT) {
                 crate::dlog!(
                     "[capture-control] accept thread did not exit within {CONTROL_ACCEPT_JOIN_TIMEOUT:?}; detached"
                 );
             }
         }
-        // 先 join accept 线程保证不再有新连接，再等待在途连接收尾。
+        // Join the accept thread first to ensure no new connections, then wait for in-flight
+        // connections to finish.
         join_control_connections(
             &self.connection_joins,
             Instant::now() + CONTROL_CONNECTION_JOIN_TIMEOUT,
@@ -1924,24 +1977,27 @@ fn handle_control_connection(
     coordinator: Weak<CaptureCoordinatorState>,
     shutdown: Arc<AtomicBool>,
 ) {
-    // 0930 提案 C：控制协议走持久长连接（业界标准做法，gRPC/Redis/CDP 同
-    // 理）——部分用户机器上本机回环新建 TCP 会被安全软件随机 RST（实测
-    // 8%~39%），一次一连的旧模式会让整局轨迹取不回。行协议、鉴权、单请求
-    // 单响应语义全部不变，写完响应不关连接、继续读下一行，因此老客户端
-    // （一请求即关）天然向后兼容：读完响应关闭连接后，服务端下一次 read
-    // 得到干净 EOF，直接退出。
+    // 0930 proposal C: the control protocol uses persistent long-lived connections (industry
+    // standard practice, same as gRPC/Redis/CDP) - on some users' machines, new local loopback TCP
+    // connections get randomly RST by security software (measured 8%~39%), and the old
+    // one-connection-per-request mode would lose an entire run's trajectory. The line protocol,
+    // authentication and single-request/single-response semantics are all unchanged; after writing
+    // a response the connection is not closed and the next line is read, so old clients (close
+    // after one request) are naturally backward compatible: once they read the response and close
+    // the connection, the server's next read gets a clean EOF and exits.
     //
-    // 监听器为 accept 而设为非阻塞，Windows 上 accept 出来的 stream 会
-    // 继承该模式——读超时对非阻塞 socket 无效（read 直接 WouldBlock）。
-    // 持久连接必须真阻塞等下一个请求，这里显式切回阻塞模式。
+    // The listener is set to non-blocking for accept, and on Windows accepted streams inherit that
+    // mode - a read timeout has no effect on a non-blocking socket (read returns WouldBlock
+    // directly). A persistent connection must truly block waiting for the next request, so we
+    // explicitly switch back to blocking mode here.
     let _ = stream.set_nonblocking(false);
     let _ = stream.set_nodelay(true);
     let _ = stream.set_read_timeout(Some(CONTROL_READ_TIMEOUT));
-    // [fix 2026-10-07 W2] 每请求心跳行（reading request / accepted / writing
-    // response）全部删除：capture_exit 0.5s 轮询 status 让这三行以 ~120 行/
-    // 分钟刷屏，诊断包 nativeLogTail 尾部被它们填满（10-07 报障包 1786 行里
-    // 1784 行是 conn），camera/target 的关键日志全被挤出窗口。错误路径与
-    // 连接级事件保留；健康性由 status 接口承载。
+    // [fix 2026-10-07 W2] All per-request heartbeat lines (reading request / accepted / writing
+    // response) removed: capture_exit polling status every 0.5s made these three lines spam at ~120
+    // lines/minute, filling the tail of the diagnostics bundle's nativeLogTail (in the 10-07 bug
+    // report bundle, 1784 of 1786 lines were conn), pushing all key camera/target logs out of the
+    // window. Error paths and connection-level events are kept; health is carried by the status API.
     loop {
         let started = Instant::now();
         let line = match read_control_line(&mut stream) {
@@ -1950,9 +2006,10 @@ fn handle_control_connection(
                 crate::dlog!("[capture-export] conn: peer closed, cleaning up");
                 break;
             }
-            // 读超时是持久连接的空闲心跳，不是错误：不回写任何字节（避免
-            // 打乱客户端严格的一问一答配对），继续等下一个请求；仅在进程
-            // 收尾时借超时唤醒退出（最坏退出延迟 = 一个读超时）。
+            // A read timeout is the idle heartbeat of a persistent connection, not an error: write
+            // no bytes back (to avoid breaking the client's strict request/response pairing) and
+            // keep waiting for the next request; only during process shutdown is the timeout used
+            // as a wakeup to exit (worst-case exit latency = one read timeout).
             Err(ControlReadError::Idle) => {
                 if shutdown.load(Ordering::Acquire) {
                     break;
@@ -1963,8 +2020,9 @@ fn handle_control_connection(
                 crate::dlog!("[capture-export] conn: request rejected: {code}");
                 let response = control_error_response("controlError", &code);
                 write_control_response(&mut stream, &response, started);
-                // 读侧错误（IO 错误/截断/超限）：行协议已无法可靠续读，
-                // 错误响应写完即退出，避免半死连接空转。
+                // Read-side errors (IO error/truncation/over limit): the line protocol can no
+                // longer be read reliably, so exit right after writing the error response, to
+                // avoid a half-dead connection spinning idle.
                 break;
             }
         };
@@ -1976,9 +2034,10 @@ fn handle_control_connection(
                 if !write_control_response(&mut stream, &response, started) {
                     break;
                 }
-                // 协议级拒绝（鉴权/格式/窗口）不终止持久连接：传输层健康，
-                // 老客户端读完即关（下一次 read 得到干净 EOF 退出），新
-                // 客户端可继续复用同一连接。
+                // Protocol-level rejections (auth/format/window) do not terminate the persistent
+                // connection: the transport is healthy, old clients close after reading (the next
+                // read gets a clean EOF and exits), and new clients can keep reusing the same
+                // connection.
                 continue;
             }
         };
@@ -2051,8 +2110,9 @@ fn handle_control_connection(
     }
 }
 
-/// 写一个完整响应行（payload + '\n' + flush）。返回 false 表示响应没能
-/// 送达（序列化失败或对端不可达），调用方必须终止连接。
+/// Write one complete response line (payload + '\n' + flush). Returns false if the response could
+/// not be delivered (serialization failure or peer unreachable); the caller must terminate the
+/// connection.
 fn write_control_response(
     stream: &mut TcpStream,
     response: &serde_json::Value,
@@ -2065,9 +2125,10 @@ fn write_control_response(
             return false;
         }
     };
-    // [fix 2026-10-07 W2] 每请求的响应行降噪为慢请求守卫：超 10s 才记一行
-    // （真卡死才现形）。阈值 10s 而非 1s——1.4.5 实机走查发现 status 轮询
-    // 响应常态 1-2s（0.5s 轮询间隔下的排队延迟），1s 阈值会刷屏。
+    // [fix 2026-10-07 W2] Per-request response lines reduced to a slow-request guard: log one line
+    // only above 10s (only real hangs show up). Threshold is 10s rather than 1s - the 1.4.5
+    // real-machine walkthrough found status polling responses are routinely 1-2s (queuing delay at a
+    // 0.5s polling interval), so a 1s threshold would spam the log.
     let elapsed_ms = started.elapsed().as_millis();
     if elapsed_ms > 10000 {
         crate::dlog!(
@@ -2117,31 +2178,32 @@ fn control_error_response(response_type: &'static str, code: &str) -> serde_json
     })
 }
 
-/// read_control_line 的读侧失败分类：Idle 是读超时（持久连接的空闲心跳，
-/// 继续等下一个请求）；Failed 是真实读侧失败，code 保持线上错误码合同
-/// （control_read_failed / control_message_invalid）。
+/// Read-side failure classification for read_control_line: Idle is a read timeout (idle heartbeat
+/// on a persistent connection; keep waiting for the next request); Failed is a genuine read-side
+/// failure, with code preserving the wire error-code contract
+/// (control_read_failed / control_message_invalid).
 #[derive(Debug, PartialEq, Eq)]
 enum ControlReadError {
     Idle,
     Failed(String),
 }
 
-/// 读一行请求。Ok(None) 表示对端在本请求开始前干净关闭连接（持久连接
-/// 的正常退出路径）；Ok(Some(line)) 是完整一行；Err 为空闲超时/截断/
-/// 超限/IO 错误。
+/// Reads one request line. Ok(None) means the peer closed the connection cleanly before this
+/// request began (the normal exit path for a persistent connection); Ok(Some(line)) is a complete
+/// line; Err is idle timeout / truncation / size limit exceeded / IO error.
 fn read_control_line(reader: &mut impl Read) -> Result<Option<Vec<u8>>, ControlReadError> {
     let mut line = Vec::new();
     let mut buffer = [0_u8; 1024];
     loop {
         let count = reader.read(&mut buffer).map_err(|error| {
             match error.kind() {
-                // 阻塞 socket 的读超时（Windows 为 TimedOut）：空闲而非故障。
+                // Read timeout on a blocking socket (TimedOut on Windows): idle, not a fault.
                 std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut => {
                     ControlReadError::Idle
                 }
                 _ => {
-                    // 线上错误码合同不变，只丰富日志：kind + raw_os_error
-                    // 是定位安全软件随机 RST（10054 等）的关键证据。
+                    // Wire error-code contract unchanged; only the log is enriched: kind + raw_os_error
+                    // are key evidence for pinpointing random RSTs from security software (10054, etc.).
                     crate::dlog!(
                         "[capture-export] control read failed: kind={:?} raw_os_error={:?}",
                         error.kind(),
@@ -2431,7 +2493,8 @@ mod tests {
 
     #[test]
     fn video_capture_failure_log_rate_limits_to_first_and_every_30s() {
-        // 首条必发；30s 内的后续失败被吞；跨过 30s 门槛再放行一条。
+        // The first one always fires; subsequent failures within 30s are swallowed; one more passes
+        // after 30s.
         let now = Instant::now();
         assert!(video_capture_failure_log_allowed(None, now));
         assert!(!video_capture_failure_log_allowed(
@@ -2442,7 +2505,7 @@ mod tests {
             Some(now),
             now + std::time::Duration::from_secs(30)
         ));
-        // 很久以前记过账同样放行（Instant 减法饱和，不会 panic）。
+        // A record from long ago also passes (Instant subtraction saturates, no panic).
         assert!(video_capture_failure_log_allowed(
             Some(now),
             now + std::time::Duration::from_secs(3_600)
@@ -2451,7 +2514,8 @@ mod tests {
 
     #[test]
     fn raw_health_restart_event_rate_limits_to_first_and_every_30s() {
-        // 与失败 dlog 限频同参：6s 起搏的重启风暴每 30s 至多进一条事件。
+        // Same parameters as the failure dlog rate limit: a 6s-paced restart storm emits at most
+        // one event per 30s.
         let now = Instant::now();
         assert!(raw_health_restart_event_allowed(None, now));
         assert!(!raw_health_restart_event_allowed(
@@ -2470,8 +2534,9 @@ mod tests {
 
     #[test]
     fn raw_health_restart_event_carries_bare_reason_and_current_states() {
-        // reason 必须是裸码（控制面合同 ^[a-z][a-z0-9_]{0,63}$），
-        // 相位/子态原样取自重启决策时刻的协调器状态。
+        // reason must be a bare code (control-plane contract ^[a-z][a-z0-9_]{0,63}$);
+        // phase/sub-states are taken verbatim from the coordinator state at the moment of the
+        // restart decision.
         let status = CaptureCoordinatorStatus {
             enabled: true,
             phase: CapturePhase::Capturing,
@@ -2495,7 +2560,7 @@ mod tests {
         assert!(event.kovaak_process_present);
         assert_eq!(event.raw_state, CaptureSourceState::Capturing);
         assert_eq!(event.video_state, CaptureSourceState::Capturing);
-        // 会话密钥不得借道事件泄漏（诊断包隐私边界与 status 一致）。
+        // The session key must not leak via events (diagnostics bundle privacy boundary matches status).
         assert!(!serde_json::to_string(&event)
             .expect("event serializes")
             .contains("session-1"));
@@ -2547,8 +2612,9 @@ mod tests {
         assert!(bounded_diagnostic_text(value).contains(r"C:\Program Files\KovaaK"));
         let long = "x".repeat(40 * 1024);
         assert!(bounded_diagnostic_text(&long).len() <= 32 * 1024 + 3);
-        // 3 字节中文字符使字节 32K 处落在字符中间，必须回退到边界而不是 panic。
-        let long_cjk = "袜".repeat(20 * 1024) + "x";
+        // 3-byte CJK characters put byte 32K mid-character; must back off to a boundary instead of
+        // panicking.
+        let long_cjk = "\u{889c}".repeat(20 * 1024) + "x";
         let bounded_cjk = bounded_diagnostic_text(&long_cjk);
         assert!(bounded_cjk.len() <= 32 * 1024 + 3);
         assert!(bounded_cjk.ends_with("..."));
@@ -2589,8 +2655,8 @@ mod tests {
             },
         };
 
-        // F6：尺寸漂移终态化只降级 video，phase/raw 保持 Capturing（不触发
-        // 重启流程），下一局 release → start 链路自然恢复。
+        // F6: finalizing size drift only degrades video; phase/raw stay Capturing (no restart flow
+        // triggered), and the next run's release → start chain recovers naturally.
         let degraded = resized_video_degraded_status(&capturing, true).unwrap();
         assert_eq!(degraded.phase, CapturePhase::Capturing);
         assert_eq!(degraded.raw.state, CaptureSourceState::Capturing);
@@ -2602,11 +2668,12 @@ mod tests {
             .as_deref()
             .is_some_and(|reason| reason.starts_with("capture_resized_unsupported")));
 
-        // 无终态化事件时不产生替换。
+        // No replacement is produced when there is no finalization event.
         assert!(resized_video_degraded_status(&capturing, false).is_none());
-        // 幂等：已降级不再重复替换，tick 不刷事件流。
+        // Idempotent: already degraded means no repeated replacement, so tick does not flood the
+        // event stream.
         assert!(resized_video_degraded_status(&degraded, true).is_none());
-        // 非 Capturing 相位（如进程退出后的 Finalizing）不在此链路处理。
+        // Non-Capturing phases (e.g. Finalizing after process exit) are not handled by this path.
         let waiting = CaptureCoordinatorStatus::after_release(true);
         assert!(resized_video_degraded_status(&waiting, true).is_none());
     }
@@ -2810,12 +2877,14 @@ mod tests {
 
     #[test]
     fn control_reader_bounds_before_allocating_and_requires_newline() {
-        // 干净 EOF（一个字节都没读）= 持久连接的正常退出路径，不再是错误。
+        // Clean EOF (not a single byte read) = normal exit path of a persistent connection, no
+        // longer an error.
         assert_eq!(
             read_control_line(&mut Cursor::new(Vec::new())).unwrap(),
             None
         );
-        // 没有换行符的不完整消息仍是错误（连接在半途被杀不得当成干净 EOF）。
+        // An incomplete message without a newline is still an error (a connection killed midway
+        // must not count as clean EOF).
         assert!(read_control_line(&mut Cursor::new(b"{}".to_vec())).is_err());
         assert!(
             read_control_line(&mut Cursor::new(vec![b'x'; CONTROL_MAX_MESSAGE_BYTES + 1])).is_err()
@@ -2830,8 +2899,9 @@ mod tests {
     #[test]
     fn control_reader_maps_read_timeouts_to_idle_not_fatal() {
         use super::ControlReadError;
-        // 阻塞 socket 的读超时（WouldBlock/TimedOut）是持久连接的空闲心跳，
-        // 必须归为 Idle 而不是致命读错误；超时解除后同一 reader 继续可读。
+        // A read timeout on a blocking socket (WouldBlock/TimedOut) is an idle heartbeat on a
+        // persistent connection and must be classified as Idle, not a fatal read error; once the
+        // timeout clears, the same reader stays readable.
         struct WouldBlockOnce {
             payload: Vec<u8>,
             blocked: bool,
@@ -2916,8 +2986,9 @@ mod tests {
 
     #[test]
     fn receipt_record_serializes_geometry_events_inside_replay() {
-        // 病灶 A：geometryEvents 必须落进 replay 对象内（Python 消费端的
-        // replay 白名单已覆盖该位置），不得成为需要新白名单的顶层新键。
+        // Root cause A: geometryEvents must land inside the replay object (the Python consumer's
+        // replay allowlist already covers that location), not become a new top-level key needing a
+        // new allowlist.
         let mut record = ReceiptRecord::fixture(ExportReplayRequest {
             request_id: "request-geometry".to_string(),
             run_id: 7,
@@ -2953,8 +3024,8 @@ mod tests {
 
     #[test]
     fn legacy_receipt_without_geometry_events_reads_back_as_empty() {
-        // 历史落盘 receipt（无 geometryEvents 键）必须继续可读：
-        // serde(default) 兜底为空数组，消费端按无变换处理。
+        // Historical persisted receipts (without the geometryEvents key) must remain readable:
+        // serde(default) falls back to an empty array, and the consumer treats it as no transform.
         let record = ReceiptRecord::fixture(ExportReplayRequest {
             request_id: "request-legacy".to_string(),
             run_id: 8,
@@ -2974,8 +3045,9 @@ mod tests {
 
     #[test]
     fn from_export_forwards_geometry_events_from_the_export_receipt() {
-        // export 返回值 → StoredReplayReceipt 的转发必须携带跟随事件，
-        // 否则落盘 receipt 静默丢字段、Python letterbox 消费整链失效。
+        // Forwarding from the export return value → StoredReplayReceipt must carry the follow
+        // events, otherwise the persisted receipt silently drops the field and the whole Python
+        // letterbox consumer chain breaks.
         let request = ExportReplayRequest {
             request_id: "request-forward".to_string(),
             run_id: 9,
@@ -3043,8 +3115,9 @@ mod tests {
     #[test]
     fn control_shutdown_waits_for_inflight_connections_but_never_blocks_forever() {
         let joins = std::sync::Mutex::new(Vec::new());
-        // track 每次记录都会清理已完成的句柄，finished 线程必须确定性地
-        // 活到两次 track 之后，len 断言才不依赖线程调度时序。
+        // track cleans up finished handles on every record, so the finished thread must
+        // deterministically live past two track calls for the len assertion not to depend on thread
+        // scheduling timing.
         let (release, released) = std::sync::mpsc::channel::<()>();
         let finished = std::thread::spawn(move || {
             let _ = released.recv();
@@ -3057,7 +3130,7 @@ mod tests {
         let _ = release.send(());
         let started = std::time::Instant::now();
         join_control_connections(&joins, started + std::time::Duration::from_millis(200));
-        // stalled 连接超时后被放弃，等待时间以 deadline 为硬上限。
+        // The stalled connection is abandoned after timeout; the wait is hard-capped by the deadline.
         assert!(started.elapsed() < std::time::Duration::from_secs(2));
         assert!(joins.lock().expect("drained joins").is_empty());
     }
@@ -3084,7 +3157,7 @@ mod tests {
 
         let stalled = std::thread::spawn(|| std::thread::sleep(std::time::Duration::from_secs(5)));
         track_control_connection_thread(&joins, stalled);
-        // 已完成的句柄在下一次记录时被清理，只剩活跃连接。
+        // Finished handles are cleaned up on the next record, leaving only live connections.
         assert_eq!(joins.lock().expect("live joins").len(), 1);
     }
 
@@ -3108,7 +3181,8 @@ mod tests {
 
     #[test]
     fn snapshot_flush_is_allowed_through_finalizing_but_not_after_release() {
-        // 收尾局：phase/raw 任一进入 finalizing 仍要能取回覆盖回执。
+        // Final run: the coverage receipt must still be retrievable when either phase or raw enters
+        // finalizing.
         assert!(raw_snapshot_flush_allowed(
             CapturePhase::Finalizing,
             CaptureSourceState::Capturing,
@@ -3125,7 +3199,7 @@ mod tests {
             CapturePhase::Degraded,
             CaptureSourceState::Capturing,
         ));
-        // release 之后（waiting_for_kovaak / raw waiting）不再有可取的会话缓冲。
+        // After release (waiting_for_kovaak / raw waiting) there is no session buffer left to retrieve.
         assert!(!raw_snapshot_flush_allowed(
             CapturePhase::WaitingForKovaak,
             CaptureSourceState::Waiting,
@@ -3146,14 +3220,14 @@ mod tests {
             "aiming-cookie-coordinator-capture-enabled-{}",
             std::process::id()
         ));
-        // 缺省关：首启动没有持久化文件时保持 disabled。
+        // Default off: with no persisted file on first launch, stay disabled.
         assert_eq!(load_capture_enabled_file(&root), Ok(None));
         write_capture_enabled_file(&root, true).expect("persist enabled");
         assert_eq!(load_capture_enabled_file(&root), Ok(Some(true)));
-        // 用户显式关闭也是要记住的状态。
+        // An explicit user disable is also a state that must be remembered.
         write_capture_enabled_file(&root, false).expect("persist disabled");
         assert_eq!(load_capture_enabled_file(&root), Ok(Some(false)));
-        // 原子写不残留临时文件：目录里只有 capture-enabled.json 本身。
+        // Atomic write leaves no temp file behind: the directory holds only capture-enabled.json.
         let entries: Vec<String> = fs::read_dir(&root)
             .expect("read root")
             .filter_map(Result::ok)
@@ -3181,9 +3255,9 @@ mod tests {
         for payload in [
             &b"{not json"[..],
             b"",
-            // 合法 JSON 但缺 enabled 字段同样不可解析。
+            // Valid JSON that lacks the enabled field is likewise unparseable.
             b"{}",
-            // 类型不对的 enabled 也按损坏处理，而不是 panic 或误判为开。
+            // An enabled of the wrong type is also treated as corrupt, not a panic or misread as on.
             br#"{"enabled":"yes"}"#,
         ] {
             fs::write(&path, payload).expect("write corrupt fixture");
@@ -3197,10 +3271,11 @@ mod tests {
 
     #[test]
     fn coordinator_reason_codes_stay_machine_readable() {
-        // 0929 合同违规整改的回归锁：Python 控制面校验器要求 reason 是纯
-        // snake_case 错误码（^[a-z][a-z0-9_]{0,63}$）。带文案的拼接 reason
-        // 曾使后端判 schema_invalid，连锁导致死会话不释放、后续每局视频
-        // 轨迹全灭（线上报障）。禁止这两个 code 再以 format! 拼接形态出现。
+        // Regression lock for the 0929 contract-violation fix: the Python control-plane validator
+        // requires reason to be a pure snake_case error code (^[a-z][a-z0-9_]{0,63}$). A reason
+        // concatenated with message text once made the backend flag schema_invalid, cascading into
+        // dead sessions never being released and the video trajectory of every later run being
+        // lost (field report). These two codes must never again appear in format!-concatenated form.
         let source = std::fs::read_to_string(concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/src/capture_coordinator.rs"
@@ -3218,7 +3293,7 @@ mod tests {
         assert!(source.contains("\"video_capture_unavailable\".to_string()"));
     }
 
-    // ---- 尺寸重建（0930 拍板）与持久控制连接的测试 ----
+    // ---- Tests for resize rebuild (decided 0930) and the persistent control connection ----
 
     fn test_coordinator(label: &str) -> Arc<CaptureCoordinatorState> {
         let data_root = std::env::temp_dir().join(format!(
@@ -3229,7 +3304,8 @@ mod tests {
         let raw = crate::raw_input::RawInputState::new(data_root.join("raw-input.bin"));
         let window_capture =
             WindowCaptureState::new(DEFAULT_FRAME_QUEUE_CAPACITY).expect("window capture state");
-        // [rb P1-7] 构造不再返回 Err（setup 主线程 panic 残留入口治理）。
+        // [rb P1-7] Construction no longer returns Err (cleanup of residual setup main-thread panic
+        // entry).
         CaptureCoordinatorState::new(
             data_root,
             Arc::new(raw),
@@ -3239,10 +3315,11 @@ mod tests {
 
     #[test]
     fn coordinator_construction_survives_data_root_creation_failure() {
-        // [rb P1-7] 数据根建目录失败（盘满/杀软勒索防护族；这里用同名文件
-        // 占位做最可控的复现）不得让构造失败——原 Err 经 setup `?` 会变成
-        // tauri「Failed to setup app」panic（exit 101 闪退）。正确路径 =
-        // dlog 留痕后照常构造，写入路径的失败在使用点显式暴露。
+        // [rb P1-7] Failure to create the data-root directory (disk full / antivirus ransomware
+        // protection family; here a same-named file squatting the path is the most controllable
+        // repro) must not make construction fail: the old Err, via setup `?`, became the tauri
+        // "Failed to setup app" panic (exit 101 crash on startup). Correct path = leave a dlog
+        // trace and construct as usual; write-path failures surface explicitly at the point of use.
         let data_root = std::env::temp_dir().join(format!(
             "aiming-cookie-coordinator-root-file-{}",
             std::process::id()
@@ -3257,7 +3334,7 @@ mod tests {
             Arc::new(raw),
             Arc::new(Mutex::new(window_capture)),
         );
-        // 照常构造且保持禁用态（不假开启）；关闭路径照常可用。
+        // Constructs as usual and stays disabled (no fake enable); the shutdown path still works.
         assert!(!coordinator.status().enabled);
         coordinator.shutdown();
         let _ = fs::remove_file(&data_root);
@@ -3265,9 +3342,11 @@ mod tests {
 
     #[test]
     fn control_bind_failure_degrades_to_disabled_with_cause_code() {
-        // 控制通道建服失败（杀软拦 socket / Winsock 损坏族）不得阻塞启动：
-        // 协调器照常构造，采集整体禁用并携带固定 cause 码；显式开启被同一
-        // 稳定码拒绝（UI 开着但后端拿不到轨迹的静默假开启必须可见）。
+        // Control-channel server setup failure (antivirus blocking sockets / Winsock corruption
+        // family) must not block startup: the coordinator constructs as usual, capture is disabled
+        // as a whole with a fixed cause code; an explicit enable is rejected with the same stable
+        // code (a silent fake enable where the UI is on but the backend gets no trajectory must be
+        // visible).
         let data_root = std::env::temp_dir().join(format!(
             "aiming-cookie-coordinator-bind-failure-{}",
             std::process::id()
@@ -3283,21 +3362,21 @@ mod tests {
             |_| Err("simulated loopback bind failure".to_string()),
         );
 
-        // 控制面缺席：连接句柄显式 Err，不得返回不可用地址。
+        // Control plane absent: the connection handle is an explicit Err, never an unusable address.
         assert!(coordinator.control_connection().is_err());
-        // 禁用态回填固定 cause 码（稳定裸码，满足控制面 reason 合同）。
+        // Disabled state backfills a fixed cause code (stable bare code, meets the reason contract).
         let status = coordinator.status();
         assert!(!status.enabled);
         assert_eq!(
             status.reason.as_deref(),
             Some("capture_control_bind_failed")
         );
-        // 显式开启必须被稳定码拒绝，不得 start_monitor 假开启。
+        // An explicit enable must be rejected with the stable code, no fake enable via start_monitor.
         assert_eq!(
             coordinator.set_enabled(true).unwrap_err(),
             "capture_control_bind_failed"
         );
-        // 关闭路径照常可用；退出清理不 panic。
+        // The disable path still works; exit cleanup does not panic.
         coordinator.set_enabled(false).expect("disable succeeds");
         coordinator.shutdown();
     }
@@ -3321,8 +3400,8 @@ mod tests {
         }
     }
 
-    /// 把 F6 终态化标志 + 「31s 前的最后一个 packet」一起种进队列探针，
-    /// 使重建四门中除限频外的门全部满足。
+    /// Seed both the F6 terminated flag and "the last packet 31s ago" into the queue probe,
+    /// so that every rebuild gate except the rate limit is satisfied.
     fn seed_terminated_and_quiet(coordinator: &CaptureCoordinatorState) {
         let now_pts = capture_clock_now_pts_100ns().expect("capture clock");
         let quiet_pts = now_pts - 31 * 10_000_000;
@@ -3338,8 +3417,8 @@ mod tests {
 
     #[test]
     fn resize_rebuild_gate_blocks_until_every_condition_is_safe() {
-        // 纯判定契约：四门必须同时满足才放行；任一门单独不满足都以显式
-        // 裸码阻塞（只进 dlog，不进控制面 reason 合同）。
+        // Pure decision contract: all four gates must hold at once to pass; any single unmet gate
+        // blocks with an explicit bare code (dlog only, not in the control-plane reason contract).
         let quiet_boundary =
             i64::try_from(RESIZE_REBUILD_QUIET_DURATION.as_nanos() / 100).expect("fits i64");
         let quiet = quiet_boundary + 1;
@@ -3353,12 +3432,12 @@ mod tests {
             resize_rebuild_block_reason(false, None, None),
             Some("resize_rebuild_buffer_unquiet")
         );
-        // 差 100ns 不满 30s：按不安静处理（年龄按 ≥ 判安静）。
+        // 100ns short of 30s: treated as not quiet (age counts as quiet when ≥).
         assert_eq!(
             resize_rebuild_block_reason(false, Some(quiet_boundary - 1), None),
             Some("resize_rebuild_buffer_unquiet")
         );
-        // 负年龄意味着时基错位，同样按不安静处理。
+        // A negative age means a misaligned time base; likewise treated as not quiet.
         assert_eq!(
             resize_rebuild_block_reason(false, Some(-1), None),
             Some("resize_rebuild_buffer_unquiet")
@@ -3371,7 +3450,7 @@ mod tests {
             ),
             Some("resize_rebuild_rate_limited")
         );
-        // 恰好达到 ≥10s 限频门槛即放行。
+        // Reaching exactly the ≥10s rate-limit threshold passes.
         assert_eq!(
             resize_rebuild_block_reason(false, Some(quiet), Some(RESIZE_REBUILD_MIN_INTERVAL)),
             None
@@ -3390,28 +3469,28 @@ mod tests {
             .recording_terminated_by_resize());
 
         coordinator.report_or_rebuild_resized_video(&current, Some(0x1234), |capture, _hwnd| {
-            // 仿真真实 start 入口对队列的效果（start 会 reset 队列，F6 标志
-            // 随之清除，见 window_capture::start 与
-            // resize_termination_surfaces_explicit_code_until_queue_reset）。
+            // Simulate the effect of the real start entry on the queue (start resets the queue, which
+            // clears the F6 flag; see window_capture::start and
+            // resize_termination_surfaces_explicit_code_until_queue_reset).
             capture.stop();
             capture.set_resize_rebuild_probe_for_test(None, None);
             Ok(capture.status())
         });
 
-        // 重建成功：phase/raw/session 完全不动，video 回 capturing。
+        // Rebuild succeeded: phase/raw/session untouched, video back to capturing.
         let status = coordinator.status();
         assert_eq!(status.phase, CapturePhase::Capturing);
         assert_eq!(status.capture_session_id.as_deref(), Some("session-1"));
         assert_eq!(status.raw.state, CaptureSourceState::Capturing);
         assert_eq!(status.video.state, CaptureSourceState::Capturing);
         assert_eq!(status.video.reason, None);
-        // F6 终态标志随重建（start 的队列 reset）清除，不跨重建粘连。
+        // The F6 terminated flag is cleared by the rebuild (start's queue reset), not carried across.
         assert!(!coordinator
             .window_capture
             .lock()
             .expect("window capture state")
             .recording_terminated_by_resize());
-        // 限频锚点已按尝试记账。
+        // The rate-limit anchor has been recorded per attempt.
         assert!(coordinator.resize_rebuild_rate_limit_elapsed().is_some());
     }
 
@@ -3429,7 +3508,7 @@ mod tests {
             outcome,
             ResizeRebuildOutcome::Deferred("replay_export_in_flight")
         );
-        // 推迟不消耗限频配额：导出收尾后下一 tick 立即可重建。
+        // Deferral does not consume rate-limit quota: rebuild is possible on the next tick after export.
         assert!(coordinator.resize_rebuild_rate_limit_elapsed().is_none());
     }
 
@@ -3443,8 +3522,9 @@ mod tests {
             Err("window capture startup timed out".to_string())
         });
 
-        // 复用现有 video start 失败语义（phase 降级 → 主路径逐 tick 重试
-        // start；session id 不变；reason 保持既有裸码，不发明新码）。
+        // Reuse the existing video start failure semantics (phase degrades → main path retries
+        // start on every tick; session id unchanged; reason keeps the existing bare code, no new
+        // codes invented).
         let status = coordinator.status();
         assert_eq!(status.phase, CapturePhase::Degraded);
         assert_eq!(status.capture_session_id.as_deref(), Some("session-1"));
@@ -3454,7 +3534,7 @@ mod tests {
             status.video.reason.as_deref(),
             Some("video_capture_unavailable")
         );
-        // 失败的尝试同样消耗限频配额。
+        // Failed attempts also consume the rate-limit quota.
         assert!(coordinator.resize_rebuild_rate_limit_elapsed().is_some());
     }
 
@@ -3472,8 +3552,9 @@ mod tests {
         });
         assert_eq!(restarts.get(), 1);
 
-        // 10s 内再次 resize（复种 F6 标志与安静 packet 锚）：限频门拦截，
-        // 不得在拖窗口边框的连续 resize 下打爆重建。
+        // Another resize within 10s (re-seeding the F6 flag and the quiet packet anchor): the
+        // rate-limit gate blocks it, so continuous resizes while dragging the window border must
+        // not flood rebuilds.
         seed_terminated_and_quiet(&coordinator);
         coordinator.report_or_rebuild_resized_video(
             &coordinator.status(),
@@ -3484,7 +3565,8 @@ mod tests {
             },
         );
         assert_eq!(restarts.get(), 1, "rate limit must suppress the retry");
-        // 限频阻塞轮里 video 保持降级可见（等待下一 tick 重估）。
+        // In a rate-limit-blocked round, video stays visibly degraded (waiting for the next tick to
+        // re-evaluate).
         assert_eq!(
             coordinator.status().video.state,
             CaptureSourceState::Degraded
@@ -3510,7 +3592,7 @@ mod tests {
             Some("capture_resized_following")
         );
 
-        // tick 幂等：跟随已标注时不再刷事件流。
+        // Tick is idempotent: once following is already flagged, the event stream is not flooded again.
         let events_before = coordinator.diagnostic_events().len();
         coordinator.report_following_resize(&status);
         assert_eq!(coordinator.diagnostic_events().len(), events_before);
@@ -3536,8 +3618,8 @@ mod tests {
 
     #[test]
     fn resize_following_defers_to_terminated_resize_status() {
-        // 终态化在场：跟随报告不得触碰 video 状态（degraded/rebuild 路径
-        // 完全不动，两者不得互相覆盖）。
+        // Terminal state present: the following report must not touch the video state (the
+        // degraded/rebuild path is left completely alone; the two must not overwrite each other).
         let coordinator = test_coordinator("resize-follow-terminated");
         let current = capturing_status_fixture("session-1");
         coordinator.replace_status(current.clone());
@@ -3593,8 +3675,9 @@ mod tests {
             connection.secret
         );
 
-        // 持久连接新行为：同一条 TcpStream 上连发两个请求，得到两个独立
-        // 响应（一次一连的旧实现会在首个响应后关闭，第二个读必为 EOF）。
+        // New persistent-connection behavior: two requests sent back to back on the same TcpStream
+        // yield two independent responses (the old one-connection-per-request implementation would
+        // close after the first response, so the second read would always be EOF).
         for _ in 0..2 {
             stream.write_all(request.as_bytes()).expect("write request");
             let response: serde_json::Value =
@@ -3603,7 +3686,8 @@ mod tests {
             assert_eq!(response["ok"], true);
         }
 
-        // 协议级拒绝（错误 secret）不终止持久连接：连接仍继续服务下一请求。
+        // A protocol-level rejection (wrong secret) does not end the persistent connection: it
+        // keeps serving the next request.
         stream
             .write_all(b"{\"type\":\"status\",\"secret\":\"wrong\"}\n")
             .expect("write rejected request");
@@ -3627,8 +3711,9 @@ mod tests {
         let coordinator = test_coordinator("control-legacy");
         let connection = coordinator.control_connection().expect("control server");
         {
-            // 老客户端行为：一请求一连接，读完响应立即关闭。服务端必须在
-            // 干净 EOF 后静默清理连接线程，不影响后续连接。
+            // Legacy client behavior: one connection per request, closed right after reading the
+            // response. The server must silently clean up the connection thread after a clean EOF
+            // without affecting later connections.
             let mut stream = TcpStream::connect(connection.address).expect("connect");
             stream
                 .set_read_timeout(Some(Duration::from_secs(5)))
@@ -3643,7 +3728,8 @@ mod tests {
             assert_eq!(response["type"], "statusResult");
             assert_eq!(response["ok"], true);
         }
-        // 已关闭的连接不得拖住退出：shutdown 在连接线程 EOF 退出后立即完成。
+        // Closed connections must not hold up exit: shutdown completes as soon as the connection
+        // thread exits on EOF.
         let started = Instant::now();
         coordinator.shutdown();
         assert!(

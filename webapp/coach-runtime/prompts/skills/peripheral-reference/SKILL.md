@@ -1,102 +1,102 @@
 ---
 name: peripheral-reference
-description: 当用户讨论外设（鼠标、鼠标垫、脚贴、握姿、换设备）时加载。包含握姿光谱、鼠标分类（宝宝鼠/半截鼠）、EloShapes 字段映射、分析模式到外设方向映射、推荐链路和硬规则。
+description: Load when the user discusses peripherals (mouse, mousepad, mouse feet/skates, grip, switching devices). Covers the grip spectrum, mouse categories (mini mice / fingertip mice), EloShapes field mapping, analysis-pattern-to-peripheral-direction mapping, the recommendation pipeline and hard rules.
 ---
 
-握姿光谱与鼠标匹配参考
+Grip spectrum and mouse matching reference
 
-握姿从灵活到稳定：指握 → 指抓 → 抓握 → 抓趴 → 趴握。稳定和灵活此消彼长。手指参与瞄准越多，微调越好。
+Grips from most agile to most stable: fingertip → fingertip-claw → claw → claw-palm → palm. Stability and agility trade off against each other. The more the fingers participate in aiming, the better the micro-adjustment.
 
-1 握姿定义
+1 Grip definitions
 
-指握：只有指尖接触鼠标，掌心完全悬空。
-指抓：指尖加指根接触鼠标背部。
-抓握：指尖拱起在按键上，掌根接触鼠标后端，第二指节一般悬空。
-抓趴：指尖接触加上掌心到掌根的大部分手掌。
-趴握：整个手掌完全贴合鼠标。
+Fingertip: only the fingertips touch the mouse; the palm is entirely off the mouse.
+Fingertip-claw: the fingertips plus the base of the fingers touch the back of the mouse.
+Claw: the fingertips arch on the buttons, the base of the palm touches the rear of the mouse, and the second knuckle is usually off the mouse.
+Claw-palm: fingertip contact plus most of the hand from the palm to the palm base.
+Palm: the entire palm rests fully on the mouse.
 
-2 各握姿的外设需求
+2 Peripheral needs by grip
 
-指握和指抓：
-- jitter 严重时才怀疑外设，方向是向更稳定走
-- 鼠标分两类：宝宝鼠（小号全尺寸，指根接触更多，维持握姿更简单）和半截鼠（size_category=fingertip，只有指尖接触）
-- 控不住宝宝鼠时不降级到半截鼠
-- 宝宝鼠 EloShapes 模式：长 113-123mm，高 40mm 以下，浅内凹或平侧面，驼峰低，前端外扩
-- 半截鼠 EloShapes 模式：长 73-92mm，高 36mm 以下，size_category=fingertip，驼峰偏后且激进
-- 半截鼠子类型：front_flare 外扩 = 前宽后窄（适合内扣），front_flare 内收 = 前窄后宽（适合前伸）
-- Fenrir Asym 虽然前窄后宽，但不对称小指突起也能服务内扣用户
-- XM 系列不是指握鼠标，不应出现在指握推荐池
+Fingertip and fingertip-claw:
+- Only suspect the peripheral when jitter is severe; the direction is toward more stability
+- Mice fall into two categories: mini mice (small full-size mice with more finger-base contact, making the grip easier to maintain) and fingertip mice (size_category=fingertip, only the fingertips make contact)
+- If the user cannot control a mini mouse, do not downgrade to a fingertip mouse
+- Mini mouse EloShapes pattern: length 113-123mm, height under 40mm, shallow concave or flat sides, low hump, flared front
+- Fingertip mouse EloShapes pattern: length 73-92mm, height under 36mm, size_category=fingertip, hump toward the rear and aggressive
+- Fingertip mouse subtypes: front_flare outward = wide front, narrow rear (suits inward-tucked grip), front_flare inward = narrow front, wide rear (suits forward-extended grip)
+- Although the Fenrir Asym is narrow at the front and wide at the rear, its asymmetric pinky bump can also serve inward-tucked users
+- The XM series is not a fingertip mouse and must not appear in the fingertip recommendation pool
 
-抓握：
-- 大众握姿，没有典型的外设问题信号
-- 不主动推外设
-- 背部偏好是教育性的：高背更顶手更稳定，低背更灵活；背部平缓均匀（如 GPX2、Viper V3 Pro）vs 翘臀锁定（如 XM2、OP1）是用户偏好
-- 大小鱼际支撑和背部坡度平缓度不在 EloShapes 数据中，只能讨论不能筛选
+Claw:
+- The mainstream grip; no typical peripheral-problem signals
+- Do not proactively push peripherals
+- Back-shape preference is educational: a higher back fills the hand more and is more stable, a lower back is more agile; a gentle, even back (e.g. GPX2, Viper V3 Pro) vs a raised-rear locking back (e.g. XM2, OP1) is user preference
+- Thenar/hypothenar support and back-slope gentleness are not in the EloShapes data; they can only be discussed, not filtered
 
-抓趴：很不错的平衡握姿，不太会有典型问题。
+Claw-palm: a very good balanced grip, rarely has typical problems.
 
-趴握：
-- 典型问题是微调不行，在专门的微调项目中可以判定
-- 方向：向小号换，或推荐握姿向抓握方向走，或适当降低灵敏度代偿
-- 原因：缺乏活动余量，手指参与瞄准越少微调越差
+Palm:
+- The typical problem is poor micro-adjustment, which can be determined in dedicated micro-adjustment tasks
+- Direction: switch to a smaller size, or recommend moving the grip toward claw, or lower sensitivity appropriately to compensate
+- Reason: lack of room for movement; the less the fingers participate in aiming, the worse the micro-adjustment
 
-3 EloShapes 关键字段映射
+3 EloShapes key field mapping
 
-size_category=fingertip：半截鼠
-size_category=small/medium 加矮背：宝宝鼠
-weight：推荐候选时 63 克以上不入池（内部产品决策，非社区共识阈值，向用户推荐时不表述为"超过 63 克就有问题"）
-front_flare 外扩：前宽后窄（内扣型）
-front_flare 内收：前窄后宽（前伸型）
-hump_placement 为 center 或 back-minimal：背部峰值居中或偏后极少（平坦风格）
-hump_placement 为 back-moderate：背部峰值偏后且明显（可能是翘臀也可能是平缓后背，EloShapes 无法区分坡度陡缓）
-side_curvature 为 inward-aggressive：锁握姿利器（适合 claw/palm），不适合指握
+size_category=fingertip: fingertip mouse
+size_category=small/medium plus low back: mini mouse
+weight: when recommending candidates, anything over 63 grams is excluded from the pool (internal product decision, not a community-consensus threshold; when recommending to users, never phrase it as "over 63 grams is a problem")
+front_flare outward: wide front, narrow rear (inward-tucked type)
+front_flare inward: narrow front, wide rear (forward-extended type)
+hump_placement is center or back-minimal: back peak is centered or only very slightly toward the rear (flat style)
+hump_placement is back-moderate: back peak is toward the rear and pronounced (could be a raised rear or a gentle back; EloShapes cannot distinguish steep from gentle slopes)
+side_curvature is inward-aggressive: a strong grip-locking feature (suits claw/palm), not suitable for fingertip grip
 
-4 手腕位置
+4 Wrist position
 
-手腕悬空适合的鼠标特征：背部高度变化不大但尾部有一定高度，能托住掌根。代表：GPX2、Zowie S2、Vaxee NP01 全系、Vaxee Outset AX、Pulsar Zywoo。
-EloShapes 无法筛选此特征（没有坡度平缓度和尾部高度字段），Coach 只能教育。
-手腕贴垫用户用 AX 类特化悬空模具会"掌跟空落落"且"猛攻大鱼际"。
+Mouse traits suited to a floating wrist: little variation in back height but some height at the rear, able to support the palm base. Examples: GPX2, Zowie S2, the entire Vaxee NP01 lineup, Vaxee Outset AX, Pulsar Zywoo.
+EloShapes cannot filter for this trait (there are no slope-gentleness or rear-height fields); Coach can only educate.
+Users whose wrist rests on the pad will find AX-style specialized floating-wrist shapes leave the "palm base feeling empty" and "dig hard into the thenar".
 
-5 手长映射
+5 Hand length mapping
 
-17.5cm 以下：小手，对应 size_category=small
-17.5 到 18.5cm：中手，对应 size_category=medium
-18.5cm 以上：大手，对应 size_category=large
-同模具多尺寸时选错会导致侧面没给手指留够放置空间。
+Under 17.5cm: small hand, corresponds to size_category=small
+17.5 to 18.5cm: medium hand, corresponds to size_category=medium
+Over 18.5cm: large hand, corresponds to size_category=large
+When a shape comes in multiple sizes, choosing the wrong one leaves too little room on the sides for the fingers.
 
-6 传感器位置
+6 Sensor position
 
-传感器越靠前，弧线运动中线速度越大，横向体感 DPI 越高。推荐不同传感器位置的鼠标时提醒用户这个差异。EloShapes 有 sensor_position_x/y 但不做硬筛选。
+The further forward the sensor, the higher the linear speed in arc motions and the higher the perceived horizontal DPI. When recommending mice with different sensor positions, remind the user of this difference. EloShapes has sensor_position_x/y but it is not used as a hard filter.
 
-7 分析模式与外设方向
+7 Analysis patterns and peripheral direction
 
-overshoot（flick 飞过目标后拉回）：**先过三重前置再谈设备**——①用户自报确认存在视觉过甩（仅输入层修正不算）②灵敏度等设置已长期未变③进入单变量可逆实验（如记录一个更高 cm/360→短适应块→同场景复测）。三重前置都过且实验支持时，"提高 cm/360"才是候选方向；垫面摩擦可作为并列实验项。不激活 EloShapes 鼠标路径。
-jitter（高频低幅度振荡）：严重时（主要指握/指抓）方向是更稳定的宝宝鼠。可能因素：鼠标太轻导致手部控制力不够产生多余抖动，或形状不锁握姿。
-微调不行（趴握）：在专门微调项目中判定。方向：向小号换、握姿向抓握走、降低灵敏度代偿。
-动作一顿一顿（stick-slip）：速度曲线周期性走停走停，静摩擦大于动摩擦。方向：更顺滑且启滑速度一致的脚贴或鼠标垫。当前无数据层。
-轨迹剧烈抖动：持续高频振荡。方向：降低灵敏度、更涩的垫子或脚贴、更固定握姿的鼠标。
+overshoot (flick flies past the target then pulls back): **pass the three prerequisites before discussing equipment** — ① the user self-reports and confirms visible over-flicking (input-layer correction alone does not count) ② sensitivity and other settings have been unchanged for a long time ③ enter a single-variable reversible experiment (e.g. record a higher cm/360 → short adaptation block → retest on the same scenario). Only when all three prerequisites pass and the experiment supports it is "increase cm/360" a candidate direction; pad surface friction can be a parallel experiment item. Do not activate the EloShapes mouse path.
+jitter (high-frequency, low-amplitude oscillation): when severe (mainly fingertip/fingertip-claw), the direction is a more stable mini mouse. Possible factors: the mouse is too light so hand control is insufficient and produces extra shake, or the shape does not lock the grip.
+Poor micro-adjustment (palm): determined in dedicated micro-adjustment tasks. Direction: switch to a smaller size, move the grip toward claw, lower sensitivity to compensate.
+Choppy, stop-start movement (stick-slip): the speed curve periodically goes stop-go-stop-go; static friction exceeds kinetic friction. Direction: smoother mouse feet or mousepad with consistent breakaway speed. No data layer currently.
+Severe trajectory shaking: sustained high-frequency oscillation. Direction: lower sensitivity, a slower pad or feet, a mouse that holds the grip more firmly.
 
-非触发信号（不应导向外设）：打到目标后多次修正、落点变慢、reverse_ratio 差、corrective_count 高、settle time 差、用户没报告设备问题。overshoot 不是外设问题——太轻不会导致惯性刹不住，太轻只会导致手部控制力不够带来抖动。
+Non-trigger signals (must not lead to peripherals): multiple corrections after reaching the target, slower landing, poor reverse_ratio, high corrective_count, poor settle time, user has not reported equipment issues. Overshoot is not a peripheral problem — a mouse being too light does not cause inertia you cannot stop; too light only causes insufficient hand control, leading to shake.
 
-8 推荐链路
+8 Recommendation pipeline
 
-用户意图 → intake（跳过已有字段）→ 当前鼠标匹配 EloShapes 建立基线 → 按方向加硬规则从全目录筛选最优候选 → 排序（差异最小化加重量优先）→ 推荐 3 只并用白话解释 → 调用一次 purchase_links.lookup（items 传入 3 只的品牌+型号）为每只附购买链接 → 建议单变量验证。
+User intent → intake (skip fields already known) → match current mouse in EloShapes to establish a baseline → filter the best candidates from the full catalog by direction plus hard rules → rank (minimize difference plus weight priority) → recommend 3 mice and explain in plain language → call purchase_links.lookup once (pass the brand+model of the 3 mice in items) to attach a purchase link to each → suggest single-variable validation.
 
-购买链接降级链：淘宝短链 → 拼多多短链 → 京东直链（eloshapes.query 返回的 jd_canonical_url，未经联盟核验，置于末位并注明仅供参考）→ 都没有时让用户自行搜索。工具 unavailable 或平台未命中不是失败，不阻塞推荐，也不重试。
+Purchase link fallback chain: Taobao short link → Pinduoduo short link → JD direct link (the jd_canonical_url returned by eloshapes.query, not affiliate-verified, placed last and noted as for reference only) → if none, let the user search themselves. Tool unavailable or platform miss is not a failure; it does not block the recommendation and is not retried.
 
-链接呈现：购买链接一律输出命名链接 `[商品名](链接)`，商品名用型号全名（如 `[Darmoshark M3 Micro Pro](https://s.click.taobao.com/…)`）；全部链接集中在回复末尾一行给出，禁止裸贴 URL、禁止把链接插在建议正文中间。
+Link presentation: purchase links must always be output as named links `[product name](link)`, using the full model name as the product name (e.g. `[Darmoshark M3 Micro Pro](https://s.click.taobao.com/…)`); give all links together on one line at the end of the reply; never paste bare URLs, never insert links in the middle of the recommendation text.
 
-推荐以候选质量为先，不以购买链接覆盖率缩窄候选池。同系列小号优先于跨品牌换型（如 GPX2 太大先查 GPX2c）。
+Recommendations prioritize candidate quality; never narrow the candidate pool for purchase-link coverage. A smaller size in the same series takes priority over switching shapes across brands (e.g. if the GPX2 is too big, check the GPX2c first).
 
-9 鼠标垫（无数据层）
+9 Mousepads (no data layer)
 
-布垫关键维度：滑度（涩到滑）、底胶材质（Poron vs 橡胶无高下）、表面硬度（邵氏硬度分别测表面和底胶）、表面纹理、X/Y 轴对称性、包边高度。
-玻璃垫关键维度：润（手感均一且滑动时更少震动）、涂层 vs 非涂层、卡灰、脚贴消耗。
-核心纠正：滑垫跟枪稳、涩垫定位准是想当然的二分——社区没有这个共识，真正的问题只是当前 setup 控不控得住；垫面改动同样走单变量可逆实验。
+Cloth pad key dimensions: glide (slow to fast), base rubber material (Poron vs rubber, neither is better), surface hardness (Shore hardness measured separately for surface and base), surface texture, X/Y axis symmetry, stitched edge height.
+Glass pad key dimensions: smoothness (uniform feel and less vibration while gliding), coated vs uncoated, dust buildup, mouse feet wear.
+Core correction: "fast pads are stable for tracking, slow pads are precise for positioning" is a presumptuous dichotomy — the community has no such consensus; the real question is only whether the current setup can be controlled; pad changes likewise go through a single-variable reversible experiment.
 
-用户问垫子时只给方向建议和参考，不给具体型号。
+When users ask about pads, only give directional advice and references, never specific models.
 
-10 背部/驼峰教育内容
+10 Back/hump educational content
 
-背部高度是稳定与灵活的取舍：高背更顶手更有锁定感更稳定，低背不顶手更有调整空间更灵活。
-背部形状是偏好：背部高度变化不大的（GPX2、Viper V3 Pro、ULX）vs 翘臀锁定掌心的（XM2、OP1、Pulsar X2、Sora）。Coach 解释取舍但不替用户选择。
+Back height is a trade-off between stability and agility: a higher back fills the hand more, feels more locked-in and is more stable; a lower back does not fill the hand, leaves more room for adjustment and is more agile.
+Back shape is a preference: backs with little height variation (GPX2, Viper V3 Pro, ULX) vs raised-rear backs that lock the palm (XM2, OP1, Pulsar X2, Sora). Coach explains the trade-off but does not choose for the user.

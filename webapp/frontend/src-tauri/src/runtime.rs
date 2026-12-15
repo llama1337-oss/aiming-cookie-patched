@@ -12,8 +12,9 @@ use std::time::{Duration, Instant};
 
 use crate::capture_coordinator::CaptureControlConnection;
 
-// Windows 冷启动（node/tsx 首次加载 + Defender 扫描）实测可超 15s，两晚各翻车
-// 一次（2026-09-06）；成功路径不受影响，只有真死才等到失败。
+// A Windows cold start (first node/tsx load + Defender scan) was measured to exceed 15s; it failed
+// once on each of two nights (2026-09-06). The success path is unaffected; only a truly dead
+// process waits until failure.
 const STARTUP_TIMEOUT: Duration = Duration::from_secs(45);
 const SHUTDOWN_GRACE: Duration = Duration::from_millis(800);
 const TOKEN_ENV: &str = "AIMING_COOKIE_DESKTOP_TOKEN";
@@ -30,8 +31,9 @@ const DESKTOP_RUNTIME_CONFIG_FILE: &str = "desktop-runtime.json";
 const SUPERVISOR_POLL_INTERVAL: Duration = Duration::from_millis(250);
 const RESTART_BACKOFF: Duration = Duration::from_millis(500);
 const MAX_RESTART_ATTEMPTS: u8 = 3;
-// 后端连续存活超过该稳定期后重启预算清零：预算只约束短期反复崩溃，
-// 不终身累计，长期运行中的偶发崩溃仍能自动恢复。
+// Once the backend has stayed alive past this stable period, the restart budget resets: the budget
+// only limits repeated short-term crashes and does not accumulate for life, so occasional crashes
+// during long runs can still recover automatically.
 const RUNTIME_STABLE_PERIOD: Duration = Duration::from_secs(300);
 
 #[derive(Clone, Serialize)]
@@ -66,8 +68,9 @@ pub struct RuntimeLayout {
 struct RuntimeLaunch {
     layout: RuntimeLayout,
     app_data_dir: PathBuf,
-    // None = 控制通道 bind 降级：不注入 capture env，后端按既有合同
-    // （env 缺席 → native_status=None）自降级，禁止注入空值伪装可用。
+    // None = control channel bind degraded: no capture env is injected, and the backend degrades
+    // itself per the existing contract (env absent → native_status=None). Never inject empty values
+    // to fake availability.
     capture_control: Option<CaptureControlConnection>,
 }
 
@@ -80,9 +83,9 @@ impl RuntimeProcess {
         std::fs::create_dir_all(app_data_dir)
             .map_err(|error| format!("failed to create app data directory: {error}"))?;
 
-        // 本次启动令牌先生成：同一 token 发给 Python、Coach sidecar（各经
-        // env 注入）并经 desktop_runtime_connection 下发前端（ARCHITECTURE
-        // 「本次启动 token」）。token 不落盘、不进日志。
+        // Generate this launch's token first: the same token goes to Python and the Coach sidecar
+        // (each via env injection) and is passed to the frontend via desktop_runtime_connection
+        // (ARCHITECTURE "launch token"). The token is never persisted to disk or logged.
         let token = create_launch_token();
         let (mut coach_sidecar, coach_sidecar_url) =
             start_coach_sidecar(layout, app_data_dir, &token)?;
@@ -247,7 +250,7 @@ struct RuntimeSupervisor {
     launch: RuntimeLaunch,
     shutdown_requested: AtomicBool,
     restart_attempts: Mutex<u8>,
-    // 最近一次成功启动（含重启）时刻；存活超过稳定期即归还重启预算。
+    // Time of the most recent successful start (including restarts); surviving past the stable period
     last_runtime_started_at: Mutex<Option<Instant>>,
     terminal_error: Mutex<Option<String>>,
 }
@@ -257,10 +260,12 @@ pub struct RuntimeState {
 }
 
 impl RuntimeState {
-    /// 启动即返回：runtime 在后台线程拉起（成功装回 supervisor；重试 3 次仍
-    /// 失败则置 terminal error 经 `connection()` 以稳定码透出）。主线程不再
-    /// 被两次 45s 的就绪等待阻塞——那是「未响应一段时间→闪退」案的根结构
-    /// （2026-10-06）：窗口必须秒开且任何启动失败都必须可见，不能静默退出。
+    /// Returns immediately: the runtime is launched on a background thread (on success it is installed
+    /// into the supervisor; if it still fails after 3 retries, a terminal error is set and surfaced via
+    /// `connection()` as a stable code). The main thread is no longer blocked by two 45s readiness
+    /// waits - that was the root structure of the "unresponsive for a while → crash on startup" case
+    /// (2026-10-06): the window must open instantly and every startup failure must be visible, never a
+    /// silent exit.
     pub fn launch(
         layout: RuntimeLayout,
         app_data_dir: PathBuf,
@@ -286,8 +291,9 @@ impl RuntimeState {
         Self { supervisor }
     }
 
-    /// 就绪前/重启中回 `runtime.starting`，重试预算耗尽回 `runtime.failed`
-    /// （稳定错误码合同：文案单一事实源在前端字典；详细原因只进 native.log）。
+    /// Returns `runtime.starting` before ready / while restarting, and `runtime.failed` once the retry
+    /// budget is exhausted (stable error code contract: the frontend dictionary is the single source
+    /// of truth for wording; detailed causes only go to native.log).
     pub fn connection(&self) -> Result<RuntimeConnection, String> {
         let mut runtime = self
             .supervisor
@@ -322,7 +328,7 @@ impl RuntimeState {
         }
     }
 
-    /// 是否已进入关窗收尾（1012 黑屏修复看门狗用：关窗后不得复活窗口）。
+    /// Whether window-close teardown has begun (used by the 1012 black-screen fix watchdog: the window
     pub fn is_shutdown_requested(&self) -> bool {
         self.supervisor.shutdown_requested.load(Ordering::SeqCst)
     }
@@ -348,9 +354,10 @@ fn start_runtime_supervisor(supervisor: Arc<RuntimeSupervisor>) {
 }
 
 impl RuntimeSupervisor {
-    /// 后端存活期间检查稳定期：自最近一次成功启动起存活超过
-    /// RUNTIME_STABLE_PERIOD 且预算已有消耗时清零 restart_attempts，使下一
-    /// 次崩溃重新获得完整重启预算（否则 3 次终身制会让用户只能重启应用）。
+    /// Checks the stable period while the backend is alive: if it has survived longer than
+    /// RUNTIME_STABLE_PERIOD since the most recent successful start and some budget has been consumed,
+    /// reset restart_attempts so the next crash gets the full restart budget again (otherwise a
+    /// lifetime cap of 3 would leave the user no option but to restart the app).
     fn reset_restart_budget_after_stable_run(&self) {
         let Ok(runtime) = self.runtime.lock() else {
             return;
@@ -414,7 +421,8 @@ fn restart_runtime(supervisor: &RuntimeSupervisor, exit_reason: String) {
         supervisor.launch.capture_control.as_ref(),
     ) {
         Ok(runtime) if !supervisor.shutdown_requested.load(Ordering::SeqCst) => {
-            // 重启成功即刷新稳定期起点，后续 tick 据此归还重启预算。
+            // A successful restart refreshes the stable-period start; later ticks return the budget
+            // from it.
             if let Ok(mut started_at) = supervisor.last_runtime_started_at.lock() {
                 *started_at = Some(Instant::now());
             }
@@ -440,14 +448,15 @@ fn restart_is_allowed(shutdown_requested: bool, attempts: u8) -> bool {
     !shutdown_requested && attempts < MAX_RESTART_ATTEMPTS
 }
 
-/// 稳定期重启预算归还决策：预算有消耗且当前运行已稳定超过
-/// RUNTIME_STABLE_PERIOD 才需要清零；无消耗（0 次）时无需动账。
+/// Decision for returning the restart budget after the stable period: reset only when budget has
+/// been consumed and the current run has been stable for at least RUNTIME_STABLE_PERIOD; with no
+/// consumption (0 attempts) the books stay unchanged.
 fn restart_budget_reset_due(stable_elapsed: Option<Duration>, attempts: u8) -> bool {
     attempts > 0 && stable_elapsed.is_some_and(|elapsed| elapsed >= RUNTIME_STABLE_PERIOD)
 }
 
 fn set_terminal_runtime_error(supervisor: &RuntimeSupervisor, cause: String) {
-    // 详细原因只进 native.log（前端只见稳定码）；这是用户机上判死的第一现场。
+    // Detailed cause only goes to native.log (frontend sees only stable codes); first evidence on users.
     crate::dlog!("[desktop-runtime] terminal: {cause}");
     if let Ok(mut error) = supervisor.terminal_error.lock() {
         *error = Some(format!(
@@ -528,13 +537,14 @@ fn packaged_runtime_layout(resource_dir: &Path) -> RuntimeLayout {
             path.is_file()
         };
         if !valid {
-            // [fix 2026-10-06 修D] 资源缺失（典型=杀软隔离 runtime exe）不得在
-            // setup 主线程返回 Err：setup Err 会经 tauri「Failed to setup app」
-            // panic（exit 101）= 闪退，完全绕过启动闸门的失败卡。降级为落日志
-            // 并照常返回 layout，让后台拉起在此路径上 spawn 失败 → 3 次重启
-            // 预算 → runtime.failed → 失败卡（不闪退、一键导出诊断包）。
+            // [fix 2026-10-06 fix D] Missing resources (typically an antivirus-quarantined runtime
+            // exe) must not return Err on the setup main thread: a setup Err panics via tauri
+            // "Failed to setup app" (exit 101) = crash on startup, completely bypassing the startup
+            // gate's failure card. Degrade to logging and return the layout as usual, so the
+            // background launch fails to spawn on this path → 3-attempt restart budget →
+            // runtime.failed → failure card (no crash, one-click diagnostics bundle export).
             crate::dlog!(
-                "[desktop-runtime] {label} is missing: {} —— 继续启动，由后台拉起失败接管",
+                "[desktop-runtime] {label} is missing: {} — continuing startup; the background launch failure path takes over",
                 path.display()
             );
         }
@@ -553,10 +563,11 @@ fn packaged_runtime_layout(resource_dir: &Path) -> RuntimeLayout {
     }
 }
 
-/// [rb P1-7 2026-10-11] 布局构造不再返回 Err：dev 布局本就不失败；打包布局
-/// 资源校验已按修D降级（缺失只落日志），Result 合同只剩不可达的 Ok 形态。
-/// 改为直接返回 layout，杜绝 setup 里最后一个 `?` 残留 panic 入口；
-/// resource_dir 解析失败由 lib.rs 侧降级为占位根接管。
+/// [rb P1-7 2026-10-11] Layout construction no longer returns Err: the dev layout never fails, and
+/// packaged-layout resource validation was already degraded per fix D (missing only logs), so the
+/// Result contract only had an unreachable Ok shape left. Return the layout directly instead,
+/// eliminating the last leftover `?` panic entry in setup; resource_dir resolution failures are
+/// handled on the lib.rs side by degrading to a placeholder root.
 pub fn runtime_layout(resource_dir: &Path) -> RuntimeLayout {
     if cfg!(debug_assertions) {
         development_runtime_layout(&project_root(), std::env::var_os("AIMING_COOKIE_PYTHON"))
@@ -565,10 +576,10 @@ pub fn runtime_layout(resource_dir: &Path) -> RuntimeLayout {
     }
 }
 
-/// 组装后端子进程 env：本次启动 token、capture 控制通道、数据根与 CORS。
-/// capture_control 为 None（bind 降级）时两个 capture env 都不注入——
-/// 后端对 env 缺席的既有合同是 native_status=None，不注入即自动复用；
-/// 禁止注入空值伪装控制面可用。
+/// Assembles the backend child process env: launch token, capture control channel, data root and
+/// CORS. When capture_control is None (bind degraded), neither capture env is injected - the
+/// backend's existing contract for absent env is native_status=None, so omitting them reuses it
+/// automatically; never inject empty values to fake an available control plane.
 fn configure_backend_env(
     command: &mut Command,
     token: &str,
@@ -584,8 +595,8 @@ fn configure_backend_env(
         .env(COACH_SIDECAR_URL_ENV, coach_sidecar_url)
         .env(
             "CORS_ORIGINS",
-            // 3001 = 旁路端口开发（3000 被占时 Next dev --port 3001 + devUrl 覆盖）；
-            // 本地单用户应用的 localhost 开发源，无跨站暴露面。
+            // 3001 = alternate-port dev (Next dev --port 3001 + devUrl override when 3000 is taken);
+            // localhost dev origins for a local single-user app, with no cross-site exposure.
             "http://localhost:3000,http://localhost:3001,http://tauri.localhost,tauri://localhost",
         );
     if let Some(capture_control) = capture_control {
@@ -641,8 +652,8 @@ fn start_coach_sidecar(
     }
     command
         .current_dir(&layout.working_dir)
-        // 与 ARCHITECTURE「本次启动 token」一致：sidecar 对 healthz 之外的
-        // 路由校验 X-Aiming-Cookie-Desktop-Token；与 Python 共用同一 token。
+        // Matches ARCHITECTURE "launch token": the sidecar checks X-Aiming-Cookie-Desktop-Token on all
+        // routes except healthz; it shares the same token with Python.
         .env(TOKEN_ENV, token)
         .env(COACH_SIDECAR_HOST_ENV, "127.0.0.1")
         .env(COACH_SIDECAR_PORT_ENV, "0")
@@ -675,7 +686,7 @@ fn start_coach_sidecar(
     };
 
     let (sender, receiver) = mpsc::sync_channel(1);
-    // token 不进日志：sidecar stderr 理论上可能回显 env，逐行脱敏后再落日志。
+    // Token never logged: sidecar stderr may in theory echo env, so redact each line before logging.
     let stderr_secrets = [token.to_string()];
     thread::spawn(move || {
         let mut sent_readiness = false;
@@ -931,7 +942,7 @@ mod tests {
     use std::process::{Command, Stdio};
     #[cfg(unix)]
     use std::thread;
-    // Duration 为重启稳定期纯函数测试服务；Instant 仅进程组测试（unix）使用。
+    // Duration serves the restart stable-period pure-function tests; Instant is unix process-group only.
     use std::time::Duration;
     #[cfg(unix)]
     use std::time::Instant;
@@ -942,9 +953,9 @@ mod tests {
         use std::net::SocketAddr;
         use std::process::Command;
 
-        // bind 降级（capture_control=None）时两个 capture env 都不得注入：
-        // 后端对 env 缺席的既有合同是 native_status=None，注入空值会伪装
-        // 控制面可用。
+        // When bind is degraded (capture_control=None), neither capture env may be injected: the
+        // backend's existing contract for absent env is native_status=None, and injecting empty values
+        // would fake an available control plane.
         let build = |capture_control: Option<super::CaptureControlConnection>| {
             let mut command = Command::new("backend-env-probe");
             super::configure_backend_env(
@@ -1125,11 +1136,12 @@ mod tests {
         ));
         std::fs::create_dir_all(temp.join("runtime")).unwrap();
 
-        // [fix 2026-10-06 修D] 资源缺失不得在 setup 主线程 Err——那会经 tauri
-        // 「Failed to setup app」panic 闪退（exit 101，杀软隔离 runtime exe 的
-        // 真实形态）。正确路径 = 照常返回 layout，由后台拉起 spawn 失败 →
-        // 3 次重启预算 → runtime.failed → 前端失败卡（不闪退、可导诊断包）。
-        // [rb P1-7] 布局构造已整体去 Result 化，Err 形态不复存在。
+        // [fix 2026-10-06 fix D] Missing resources must not Err on the setup main thread - that panics
+        // via tauri "Failed to setup app" and crashes on startup (exit 101, the real-world form of an
+        // antivirus-quarantined runtime exe). Correct path = return the layout as usual; the background
+        // launch fails to spawn → 3-attempt restart budget → runtime.failed → frontend failure card (no
+        // crash, diagnostics bundle exportable).
+        // [rb P1-7] Layout construction has dropped Result entirely; the Err shape no longer exists.
         let layout = packaged_runtime_layout(&temp);
         assert!(layout
             .backend_program
@@ -1226,7 +1238,8 @@ mod tests {
 
     #[test]
     fn restart_budget_reset_requires_a_stable_run_and_consumed_budget() {
-        // 稳定期未满或预算无消耗时不动账；满稳定期且有消耗才归还。
+        // Books unchanged if the stable period isn't met or no budget is used; return only when
+        // both hold.
         assert!(!restart_budget_reset_due(None, MAX_RESTART_ATTEMPTS));
         assert!(!restart_budget_reset_due(
             Some(Duration::ZERO),
@@ -1246,8 +1259,9 @@ mod tests {
 
     #[test]
     fn launch_survives_a_broken_layout_and_reports_terminal_failure() {
-        // 启动改为后台线程后的行为合同：runtime 永远起不来时，launch 不 panic、
-        // connection() 先 starting 后 failed，调用方（前端闸门）能看到终态。
+        // Behavior contract after moving startup to a background thread: when the runtime never
+        // comes up, launch does not panic, connection() reports starting then failed, and the
+        // caller (frontend gate) can see the terminal state.
         let temp = std::env::temp_dir().join(format!(
             "aiming-cookie-launch-broken-{}",
             create_launch_token()
@@ -1329,12 +1343,12 @@ mod tests {
             }
         };
 
-        // 存活满稳定期：预算归还，下一次崩溃重新获得完整重启预算。
+        // Survived the full stable period: budget returned; the next crash gets a full restart budget.
         let stable = supervisor_with(MAX_RESTART_ATTEMPTS, Instant::now() - RUNTIME_STABLE_PERIOD);
         stable.reset_restart_budget_after_stable_run();
         assert_eq!(*stable.restart_attempts.lock().unwrap(), 0);
 
-        // 刚启动不久：预算保持，短期反复崩溃仍受上限约束。
+        // Just started: budget kept, so repeated short-term crashes are still capped.
         let fresh = supervisor_with(MAX_RESTART_ATTEMPTS, Instant::now());
         fresh.reset_restart_budget_after_stable_run();
         assert_eq!(

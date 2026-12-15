@@ -2,7 +2,7 @@
 
 ## Scope and boundaries
 
-- Repository: `C:\Users\袜子\Desktop\Aiming-cookie`
+- Repository: `C:\Users\Wazi\Desktop\Aiming-cookie`
 - Branch: `main`
 - Review mode: user-authorized review, remediation, batched commits, and push
 - Preserve all pre-existing user changes; no reset, checkout, broad cleanup, or overwrite

@@ -1,210 +1,210 @@
-# 人类瞄准教练 SOP 调研与 Aiming Cookie Coach 落地共识
+# Human Aim Coach SOP Research and Consensus on Implementing It in Aiming Cookie Coach
 
-> 状态：assessment / session decision input
-> 日期：2026-08-06
-> 用途：交给后续 Coach agent 作为研究结论、产品约束和实现输入
-> 边界：本文不直接授权代码实现，不修改 PRD、Architecture、active spec 或施工计划
+> Status: assessment / session decision input
+> Date: 2026-08-06
+> Purpose: handed to the subsequent Coach agent as research conclusions, product constraints and implementation input
+> Boundary: this document does not directly authorize code implementation, and does not modify the PRD, Architecture, active spec or work plan
 
-## 1. 结论先行
+## 1. Conclusions First
 
-本次调研最重要的结论不是“人类教练拥有更多数据”，而是：
+The most important conclusion of this research is not that "human coaches have more data", but rather:
 
-> 人类教练的核心能力是把用户的主诉组织成一个可验证的工作假设，再用有目的的 probe 和复测逐步缩小问题；不是把一组指标翻译成一段静态建议。
+> A human coach's core capability is organizing the user's chief complaint into a verifiable working hypothesis, then progressively narrowing the problem with purposeful probes and retests; it is not translating a set of metrics into a piece of static advice.
 
-因此 Aiming Cookie Coach 当前真正缺少的不是更多原始数据，也不是更多知识文章，而是一套可持续运行的 **Coaching Policy / Case State Machine**：
+Therefore, what Aiming Cookie Coach truly lacks right now is neither more raw data nor more knowledge articles, but a continuously runnable **Coaching Policy / Case State Machine**:
 
 ```text
-用户目标与主诉
-  -> 证据整理
-  -> case formulation（观察、候选解释、反证）
-  -> diagnostic probe（有目的的验证）
-  -> 学员反馈与新证据
-  -> 少量高优先级处方
-  -> 主游戏/目标场景迁移
+User goals and chief complaint
+  -> evidence organization
+  -> case formulation (observations, candidate explanations, counter-evidence)
+  -> diagnostic probe (purposeful verification)
+  -> trainee feedback and new evidence
+  -> a small number of high-priority prescriptions
+  -> transfer to the main game / target scenario
   -> retest
-  -> 根据结果、体感、执行和平台期调整
+  -> adjust based on results, how it feels, execution and plateaus
 ```
 
-这条链必须是 Coach 的默认工作方式。数据、确定性诊断、知识库和产品命令都服务于这条链，而不是各自向用户输出一份“看起来完整”的报告。
+This chain must be Coach's default way of working. Data, deterministic diagnosis, the knowledge base and product commands all serve this chain, rather than each outputting a "complete-looking" report to the user on its own.
 
-## 2. 本次 session 的产品共识
+## 2. Product Consensus from This Session
 
-### 2.1 不预设产品信息少于人类教练
+### 2.1 Do not presuppose that the product has less information than a human coach
 
-产品可以获取的证据不应被产品合同先验地限制为“少于人类教练”。如果产品实际能取得摄像头、动作轨迹、输入原始数据、训练结果、用户自述、疼痛/疲劳或环境设置，就应把它们纳入同一证据系统。
+The evidence the product can obtain should not be restricted a priori by the product contract to "less than a human coach". If the product can actually obtain camera footage, motion trajectories, raw input data, training results, user self-reports, pain/fatigue or environment settings, they should all be brought into the same evidence system.
 
-但“可获得”不等于“已经测量”，也不等于“已经证明因果”。每条证据必须标明来源和强度：
+But "obtainable" does not mean "already measured", nor does it mean "causality already proven". Every piece of evidence must be labeled with its source and strength:
 
-| evidence kind | 含义 | Coach 可以说什么 |
+| evidence kind | Meaning | What Coach may say |
 |---|---|---|
-| `measured` | 产品直接测得的输入、事件、轨迹、时序或图像事实 | “检测到本次减速段更长” |
-| `self_reported` | 用户主动描述的目标、体感、疼痛、疲劳、困惑或偏好 | “你描述训练 10 分钟后前臂开始紧” |
-| `observed` | 从视频、截图、姿势或交互过程定位到的可见现象 | “这几个片段中准星在目标边缘来回修正” |
-| `inferred` | 由多条证据推导出的候选解释，不是直接测量 | “这更像是刹车时机与目标读取共同造成的候选问题” |
-| `external` | 研究、社区实践、教练经验或用户提供的外部资料 | “社区常用的一个练习是……” |
+| `measured` | Input, event, trajectory, timing or image facts measured directly by the product | "Detected a longer deceleration phase in this run" |
+| `self_reported` | Goals, sensations, pain, fatigue, confusion or preferences actively described by the user | "You described your forearm starting to tighten after 10 minutes of training" |
+| `observed` | Visible phenomena located from video, screenshots, posture or the interaction process | "In these clips the crosshair keeps correcting back and forth at the target's edge" |
+| `inferred` | A candidate explanation derived from multiple pieces of evidence, not a direct measurement | "This looks more like a candidate problem caused jointly by braking timing and target reading" |
+| `external` | Research, community practice, coaching experience or external material provided by the user | "One exercise commonly used in the community is..." |
 
-例如，摄像头可以观察到握持变化，但不能仅凭一帧姿势断言“肌肉张力导致 miss”；需要把它当作 `observed`，再通过追问、对照任务或复测验证。
+For example, a camera can observe a change in grip, but one frame of posture alone cannot justify asserting that "muscle tension caused the miss"; it must be treated as `observed` and then verified through follow-up questions, control tasks or retests.
 
-当前阶段是否接入某种采集能力由产品/实施合同另行决定；本文只冻结消费这些证据时的推理纪律。
+Whether a given capture capability is integrated at the current stage is decided separately by the product/implementation contract; this document only freezes the reasoning discipline for consuming such evidence.
 
-### 2.2 成功标准由用户定义
+### 2.2 Success criteria are defined by the user
 
-Coach 不预先规定所有人都应追求 PB、benchmark 排名、命中率或某个绝对阈值。首次进入诊断时，Coach 应明确询问并记录用户当前想改善的结果，例如：
+Coach does not prescribe in advance that everyone should pursue PBs, benchmark rankings, hit rate or some absolute threshold. When first entering diagnosis, Coach should explicitly ask about and record the outcome the user currently wants to improve, for example:
 
-- 主游戏迁移：对局中更快地完成第一发、少在目标边缘修正；
-- 稳定性：发挥波动变小、疲劳后不崩；
-- 动作质量：更早刹车、减少过冲、减少多余 submovement；
-- 训练表现：完成某个 benchmark、提高 PB 或缩短达成时间；
-- 体验与身体状态：降低紧张、疼痛、疲劳或训练挫败感；
-- 其它用户明确提出且可被观察/复测的目标。
+- Main game transfer: landing the first shot faster in matches, correcting less at the target's edge;
+- Consistency: smaller performance swings, not collapsing when fatigued;
+- Movement quality: braking earlier, less overshoot, fewer unnecessary submovements;
+- Training performance: completing a certain benchmark, raising a PB or shortening the time to reach it;
+- Experience and physical state: reducing tension, pain, fatigue or training frustration;
+- Other goals explicitly raised by the user that can be observed/retested.
 
-同一指标在不同目标下可能有不同优先级。Coach 的任务是帮助用户定义可观察的 outcome 和验证方式，而不是替用户决定“什么才算成功”。
+The same metric may have different priority under different goals. Coach's job is to help the user define an observable outcome and a way to verify it, not to decide for the user "what counts as success".
 
-### 2.3 允许用户依赖 Coach，但依赖形态要正确
+### 2.3 Users are allowed to depend on Coach, but the form of dependence must be right
 
-Aiming Cookie 的目标是建立长期、持续的 Coach 关系。用户认为 Coach 有用、愿意回访、愿意把判断交给 Coach，是产品价值的一部分，不应为了“最终脱离 Coach”而削弱反馈。
+Aiming Cookie's goal is to build a long-term, ongoing Coach relationship. Users finding Coach useful, being willing to return, and being willing to hand judgments over to Coach is part of the product's value; feedback should not be weakened for the sake of "eventually weaning off Coach".
 
-需要区分两种依赖：
+Two kinds of dependence must be distinguished:
 
-- **允许并鼓励**：用户依赖 Coach 做跨次综合判断、保持训练上下文、管理计划、解释平台期和提出下一步；
-- **需要控制节奏**：用户是否在每个鼠标动作前等待实时提示，这属于反馈延迟、训练设计和交互策略问题，不能让即时提示淹没任务本身。
+- **Allowed and encouraged**: users relying on Coach for cross-session synthesized judgment, keeping training context, managing plans, explaining plateaus and proposing next steps;
+- **Pacing must be controlled**: whether the user waits for a real-time cue before every mouse movement is a matter of feedback latency, training design and interaction strategy; instant cues must not drown out the task itself.
 
-因此 Coach 可以保持高价值的持续陪伴和主动回访，不需要刻意把用户训练成不再需要 Coach 的状态。
+Therefore Coach can maintain high-value ongoing companionship and proactive check-ins, and does not need to deliberately train the user into a state of no longer needing Coach.
 
-### 2.4 Training Plan 是 living plan
+### 2.4 The Training Plan is a living plan
 
-训练计划不是一次生成后长期不变的静态报告，而是一个带版本和依据的工作假设。每次调整都应记录：
+A training plan is not a static report generated once and left unchanged for a long time, but a versioned, evidence-backed working hypothesis. Every adjustment should record:
 
-- 调整原因：执行反馈、体感、客观变化、目标变化、平台期或新证据；
-- 依据：相关 Analysis、metric、diagnosis、prescription、knowledge 和用户反馈引用；
-- 变化内容：场景、cue、剂量、难度、顺序、迁移任务或休息安排；
-- 验证目标：下次怎样比较，预期朝哪个方向变化，什么情况算证据不足；
-- 下一次 review 时间或触发条件。
+- Reason for adjustment: execution feedback, how it feels, objective change, goal change, plateau or new evidence;
+- Basis: references to the relevant Analysis, metric, diagnosis, prescription, knowledge and user feedback;
+- What changed: scenarios, cues, dosage, difficulty, order, transfer tasks or rest schedule;
+- Verification target: how to compare next time, which direction change is expected, what counts as insufficient evidence;
+- Next review time or trigger condition.
 
-Coach 不应因为一次低分就全盘换计划，也不应因为计划已经保存就忽略用户的新问题。
+Coach should not overhaul the whole plan because of one low score, nor ignore the user's new problems just because a plan has already been saved.
 
-## 3. 公开人类教练 SOP 调研
+## 3. Research on Public Human Coach SOPs
 
-### 3.1 调研范围与证据等级
+### 3.1 Research scope and evidence levels
 
-本次查看了公开教练服务页、课程页、VOD review 说明、训练视频和教练市场页面。公开页面通常能说明服务流程、交付物和教练如何描述问题，但其中的成功率、客户评价和“适合所有人”等内容属于 marketing claim，不作为效果证据。视频/课程中的示范用于提取流程和语言，不代表其阈值或处方已被 Aiming Cookie 验证。
+This research reviewed public coaching service pages, course pages, VOD review descriptions, training videos and coaching marketplace pages. Public pages can usually explain the service process, deliverables and how coaches describe problems, but success rates, client testimonials and "suitable for everyone" content in them are marketing claims and are not treated as evidence of effectiveness. Demonstrations in videos/courses are used to extract processes and language, and do not mean their thresholds or prescriptions have been validated by Aiming Cookie.
 
-来源按用途分为：
+Sources are grouped by use:
 
-| 来源层 | 可支持的结论 | 不可支持的结论 |
+| Source layer | Conclusions it can support | Conclusions it cannot support |
 |---|---|---|
-| 服务页/课程页 | intake 字段、交付方式、复训与回访形式 | 真实效果大小、因果证明 |
-| 教练公开课/VOD review | 问题拆解顺序、观察语言、probe 和 cue 示例 | 对所有玩家普适的诊断阈值 |
-| 教练市场页 | 教练类型、服务包装、用户购买路径 | 教学质量排名 |
-| 研究/正式测量 | 指标定义和可能机制 | 直接替代个体诊断 |
+| Service pages/course pages | intake fields, delivery format, retraining and follow-up formats | actual effect size, causal proof |
+| Coaches' public lessons/VOD reviews | problem breakdown order, observational language, probe and cue examples | diagnostic thresholds universal to all players |
+| Coaching marketplace pages | coach types, service packaging, user purchase paths | teaching quality rankings |
+| Research/formal measurement | metric definitions and possible mechanisms | directly replacing individual diagnosis |
 
-### 3.2 公开来源
+### 3.2 Public sources
 
-- [Voltaic Amped Coaching](https://voltaic.gg/coaching)：以目标、基线和个性化训练反馈包装长期教练服务。
-- [Rambo Coaching Lessons](https://www.fpscoach.com/lessons)：展示 FPS 一对一课程、问题定位和训练指导的服务入口。
-- [Rambo Masterclass / Training Video](https://www.fpscoach.com/trainingvideo)：公开课程式讲解，适合观察“现象 -> 解释 -> 练习”的叙事结构。
-- [Sam Coaching](https://bysam.github.io/coaching/)：公开说明目标收集、分析和训练反馈的教练服务流程。
-- [Metafy KovaaK's Aim Trainer Coaches](https://metafy.gg/kovaaks-aim-trainer/sessions)：教练市场中的 session、VOD review 和按需指导形态。
-- [Krascsi](https://krascsi.com/)：面向瞄准/竞技表现的教练服务、课程与个性化训练表达。
-- [Shotty](https://coachshotty.com/)：FPS 教练服务、VOD 分析和训练建议的公开包装。
-- [Petr Coaching](https://www.petr-coaching.com/)：长期训练、复盘和个体化指导的服务表达。
-- [MattyOW VOD Review](https://rawinput.net/resources/vod%20review)：以 VOD 为中心的观察、暂停、问题解释和练习迁移。
-- [MattyOW / EliGE case](https://www.youtube.com/watch?v=14K94qHO5ww)：公开案例中把实际对局行为与专项练习联系起来。
-- [Viscose full method](https://www.youtube.com/watch?v=yqyy4j32hWk)：完整方法论示范，适合提取问题分类、练习和复测的顺序。
+- [Voltaic Amped Coaching](https://voltaic.gg/coaching): packages a long-term coaching service around goals, baselines and personalized training feedback.
+- [Rambo Coaching Lessons](https://www.fpscoach.com/lessons): showcases the service entry point for one-on-one FPS lessons, problem identification and training guidance.
+- [Rambo Masterclass / Training Video](https://www.fpscoach.com/trainingvideo): public course-style explanations, well suited to observing the "phenomenon -> explanation -> exercise" narrative structure.
+- [Sam Coaching](https://bysam.github.io/coaching/): publicly describes a coaching service process of goal collection, analysis and training feedback.
+- [Metafy KovaaK's Aim Trainer Coaches](https://metafy.gg/kovaaks-aim-trainer/sessions): session, VOD review and on-demand guidance formats in a coaching marketplace.
+- [Krascsi](https://krascsi.com/): coaching services, courses and personalized training messaging aimed at aim/competitive performance.
+- [Shotty](https://coachshotty.com/): public packaging of FPS coaching services, VOD analysis and training advice.
+- [Petr Coaching](https://www.petr-coaching.com/): service messaging around long-term training, reviews and individualized guidance.
+- [MattyOW VOD Review](https://rawinput.net/resources/vod%20review): VOD-centered observation, pausing, problem explanation and exercise transfer.
+- [MattyOW / EliGE case](https://www.youtube.com/watch?v=14K94qHO5ww): a public case linking actual match behavior to targeted exercises.
+- [Viscose full method](https://www.youtube.com/watch?v=yqyy4j32hWk): a full methodology demonstration, well suited to extracting the order of problem classification, exercises and retests.
 
-### 3.3 跨来源稳定的 SOP
+### 3.3 SOP stable across sources
 
-#### Step 1: Intake / 目标与主诉
+#### Step 1: Intake / goals and chief complaint
 
-教练先问“你想改变什么”，而不是马上解释一张分数表。常见 intake 字段：
+The coach first asks "what do you want to change", rather than immediately interpreting a score sheet. Common intake fields:
 
-- 主游戏、角色/武器、段位和典型对局；
-- 训练目标、时间预算、当前 routine 和希望的反馈方式；
-- 用户自己认为的问题、何时出现、在什么压力/疲劳条件下出现；
-- 灵敏度、DPI、cm/360、FOV、显示设备和其它相关设置；
-- VOD、训练记录、最近变化、身体不适和恢复情况。
+- Main game, character/weapon, rank and typical matches;
+- Training goals, time budget, current routine and preferred feedback style;
+- The problems the user perceives, when they appear, and under what pressure/fatigue conditions;
+- Sensitivity, DPI, cm/360, FOV, display device and other relevant settings;
+- VODs, training records, recent changes, physical discomfort and recovery status.
 
-#### Step 2: 双重基线
+#### Step 2: Dual baselines
 
-优秀教练通常同时看两种基线：
+Good coaches usually look at two baselines at the same time:
 
-1. **真实游戏/VOD 基线**：确认问题是否迁移到真实目标读取、移动、站位、压力和决策。
-2. **隔离任务/aim trainer 基线**：用可重复任务观察控制、速度、刹车、修正、追踪或切换等局部能力。
+1. **Real game/VOD baseline**: confirm whether the problem transfers to real target reading, movement, positioning, pressure and decision-making.
+2. **Isolated task/aim trainer baseline**: use repeatable tasks to observe local abilities such as control, speed, braking, correction, tracking or switching.
 
-必要时加 handcam、姿势或设置检查，但这些是证据源，不是自动因果结论。
+Add handcam, posture or settings checks when necessary, but these are evidence sources, not automatic causal conclusions.
 
-#### Step 3: 模式识别与问题分类
+#### Step 3: Pattern recognition and problem classification
 
-教练寻找重复出现的模式，而不是挑一个最夸张的片段。常见分类：
+The coach looks for recurring patterns rather than picking the single most extreme clip. Common categories:
 
-- 鼠标控制：起手、加速、刹车、过冲/欠冲、修正和路径；
-- 视觉/目标读取：确认时机、目标优先级和反应；
-- 移动与射击协同：停枪、反向移动、peek 时机；
-- 决策与站位：角度、暴露、追目标、资源管理；
-- 压力与状态：疲劳、紧张、节奏、过度追求速度；
-- 设备/设置：只有在证据足够且与用户目标相关时才进入候选解释。
+- Mouse control: initiation, acceleration, braking, overshoot/undershoot, correction and path;
+- Vision/target reading: confirmation timing, target priority and reaction;
+- Movement and shooting coordination: stopping before shooting, counter-strafing, peek timing;
+- Decision-making and positioning: angles, exposure, chasing targets, resource management;
+- Pressure and state: fatigue, nervousness, rhythm, over-chasing speed;
+- Equipment/settings: only enters the candidate explanations when evidence is sufficient and relevant to the user's goals.
 
-#### Step 4: 优先级
+#### Step 4: Prioritization
 
-把多个现象压缩成少数高杠杆问题。优先级依据通常包括：
+Compress multiple phenomena into a few high-leverage problems. Prioritization criteria usually include:
 
-- 是否频繁、是否在用户关心的场景中反复出现；
-- 对用户目标的影响；
-- 是否有可执行的短期干预；
-- 是否能通过低成本 probe 区分候选解释；
-- 是否存在疼痛、过劳或其它需要先处理的风险。
+- Whether it is frequent and recurs in the scenarios the user cares about;
+- Its impact on the user's goals;
+- Whether an actionable short-term intervention exists;
+- Whether a low-cost probe can distinguish between candidate explanations;
+- Whether there is pain, overexertion or another risk that must be addressed first.
 
-一次 session 通常只保留一个主问题和少量次问题，避免把处方变成全量指标清单。
+A single session usually keeps only one main problem and a few secondary problems, to avoid turning the prescription into an exhaustive metrics list.
 
-#### Step 5: 现场验证 / Diagnostic probe
+#### Step 5: On-the-spot verification / Diagnostic probe
 
-教练会暂停、追问体感、改变任务难度或 cue、让用户重新跑一小段，再比较结果。Probe 的目的不是“再收集更多数据”，而是区分具体候选解释，例如：
+The coach pauses, asks about how it feels, changes task difficulty or cue, has the user rerun a short segment, then compares results. The purpose of a probe is not "to collect more data" but to distinguish specific candidate explanations, for example:
 
-- 降低速度后过冲是否消失；
-- 明确“先停再点”的 cue 后 stopping/settle 是否改变；
-- 同一任务在疲劳前后是否出现不同模式；
-- 隔离练习改善但真实对局不改善时，问题是否在迁移、目标读取或决策层。
+- Whether overshoot disappears after lowering speed;
+- Whether stopping/settle changes after an explicit "stop first, then click" cue;
+- Whether the same task shows different patterns before and after fatigue;
+- When isolated practice improves but real matches do not, whether the problem lies in transfer, target reading or the decision layer.
 
-#### Step 6: 处方
+#### Step 6: Prescription
 
-处方应明确：练什么场景、注意什么 cue、为什么练、剂量/时长、如何进阶、何时停止或调整，以及如何迁移回主游戏。只说“多练刹车”“放松一点”“提高准确率”不构成完整处方。
+A prescription should specify: which scenario to practice, which cue to focus on, why to practice it, dosage/duration, how to progress, when to stop or adjust, and how to transfer back to the main game. Merely saying "practice braking more", "relax a bit" or "improve accuracy" does not constitute a complete prescription.
 
-#### Step 7: 复测与回访
+#### Step 7: Retest and follow-up
 
-教练通常通过下一段 VOD、weekly/biweekly session、异步反馈或训练日志检查执行情况。复测要保持可比条件，同时允许用户反馈“这个 cue 让我更紧/更慢/更容易理解”。主观反馈不是噪声，而是调整处方的重要证据。
+The coach usually checks execution through the next VOD, a weekly/biweekly session, asynchronous feedback or training logs. Retests must keep comparable conditions while allowing the user to report "this cue makes me tenser/slower/easier to understand". Subjective feedback is not noise; it is important evidence for adjusting the prescription.
 
-#### Step 8: 总结、交接与持续关系
+#### Step 8: Summary, handoff and ongoing relationship
 
-session 结束时，教练会留下当前工作假设、下一步 routine、自我观察点和下次 review 触发条件。长期关系中，计划会因新证据、平台期、目标变化和执行困难持续版本化。
+At the end of a session, the coach leaves the current working hypothesis, the next routine, self-observation points and the trigger conditions for the next review. In a long-term relationship, the plan is continuously versioned in response to new evidence, plateaus, goal changes and execution difficulties.
 
-## 4. 人类教练如何把数据变成“人话”
+## 4. How human coaches turn data into "plain language"
 
-人类教练并不直接把 `decel_frac = 0.42` 交给用户，而是经过以下转换：
+Human coaches do not hand `decel_frac = 0.42` directly to the user; instead they go through the following transformation:
 
 ```text
 metric/event/distribution
-  -> 可复述的具体现象
-  -> 对用户任务的影响
-  -> 一个或多个候选解释
-  -> 明确限制与反证
-  -> 一个可执行的 probe 或处方
-  -> 复测时看什么
+  -> a concrete phenomenon that can be restated
+  -> its impact on the user's task
+  -> one or more candidate explanations
+  -> explicit limitations and counterevidence
+  -> an actionable probe or prescription
+  -> what to look at during the retest
 ```
 
-推荐 Coach 的表达顺序：
+Recommended Coach expression order:
 
-1. **先回应主诉**：“你说自己在小目标上总是急着点，尤其是连续目标。”
-2. **给可定位的观察**：“这几局里，起手速度没有明显问题，但到目标附近后出现两次以上反向修正。”
-3. **给低强度诊断**：“所以当前更像是刹车/确认节奏的问题，不足以证明是灵敏度或握持导致。”
-4. **给一个动作**：“先做 5 分钟只允许自己在准星稳定后点击的练习。”
-5. **给成功信号**：“下一次不只看分数，观察 corrective count 是否下降，并记录这个 cue 是否让你更紧。”
-6. **约定复测**：“如果修正下降但真实对局仍慢，我们再检查目标读取和迁移，而不是继续堆 aim trainer 难度。”
+1. **Respond to the chief complaint first**: "You said you always rush the click on small targets, especially consecutive targets."
+2. **Give a locatable observation**: "In these runs, initiation speed shows no obvious problem, but near the target there are two or more reverse corrections."
+3. **Give a low-strength diagnosis**: "So right now this looks more like a braking/confirmation rhythm problem; it is not enough to prove that sensitivity or grip is the cause."
+4. **Give one action**: "First do 5 minutes of practice where you only allow yourself to click after the crosshair has stabilized."
+5. **Give a success signal**: "Next time, don't just look at the score; observe whether corrective count drops, and note whether this cue makes you tenser."
+6. **Agree on a retest**: "If corrections drop but real matches are still slow, we'll check target reading and transfer next, rather than keep piling on aim trainer difficulty."
 
-语言要求：短句、具体、带上下文、承认不确定性、每次只推动一个下一步。避免把术语、指标名和来源名堆成报告口吻。
+Language requirements: short sentences, concrete, with context, acknowledge uncertainty, push only one next step at a time. Avoid piling up jargon, metric names and source names into a report-like tone.
 
-## 5. 建议的 Coach Case State Machine
+## 5. Proposed Coach Case State Machine
 
-以下状态是后续 agent 应实现或映射到现有 runtime 的逻辑概念；不是要求立即创建同名数据库表。
+The following states are logical concepts that future agents should implement or map onto the existing runtime; this is not a requirement to immediately create database tables with the same names.
 
 ```text
 intake
@@ -216,34 +216,34 @@ intake
   -> adjustment
   -> follow_up
        ^       |
-       |       +-- 新主诉/新证据 -> intake 或 formulation
-       +---------- 平台期/执行困难 -> adjustment
+       |       +-- new chief complaint/new evidence -> intake or formulation
+       +---------- plateau/execution difficulty -> adjustment
 ```
 
 ### 5.1 `intake`
 
-必须回答：用户要改变什么、当前最困扰的现象是什么、在哪些场景发生、可投入多少训练时间、有哪些身体/设备/环境约束。已有 profile 或历史记录可以预填，但 Coach 要让用户纠正。
+Must answer: what the user wants to change, which phenomenon currently bothers them most, in which scenarios it occurs, how much training time they can invest, and what physical/equipment/environmental constraints exist. Existing profiles or history can be used to prefill, but Coach must let the user correct them.
 
 ### 5.2 `baseline`
 
-选择与目标相关的最小证据集：真实游戏/VOD、输入原生 trace、Stats/Performance、aim trainer 任务、用户自述或摄像头观察。明确每条证据的时间、来源、覆盖范围、质量和可比性。
+Select the minimal evidence set relevant to the goal: real game/VOD, native input trace, Stats/Performance, aim trainer tasks, user self-report or camera observation. State the time, source, coverage, quality and comparability of each piece of evidence.
 
 ### 5.3 `formulation`
 
-形成结构化工作假设，而不是直接生成定论：
+Form a structured working hypothesis rather than directly producing a conclusion:
 
 ```text
 coach_case_formulation.v1
-  player_problem          # 用户主诉/可观察现象
-  desired_outcome         # 用户定义的成功结果
+  player_problem          # user's chief complaint/observable phenomenon
+  desired_outcome         # success outcome defined by the user
   relevant_observations[] # metric/event/video/self-report refs
   candidate_explanations[]
   counterevidence[]
-  confidence              # 仅表示当前假设强度，不是诊断真值
+  confidence              # indicates only the current hypothesis strength, not diagnostic truth
   priority_problem
 ```
 
-候选解释必须能被某个 probe 或后续复测区分；只有“看起来合理但无法验证”的解释不得直接成为强处方。
+Candidate explanations must be distinguishable by some probe or subsequent retest; an explanation that merely "looks reasonable but cannot be verified" must not directly become a strong prescription.
 
 ### 5.4 `probe`
 
@@ -259,11 +259,11 @@ coach_diagnostic_probe.v1
   learner_response
 ```
 
-`learner_response` 至少应能记录：执行是否完成、用户感受到什么、cue 是否易懂、是否出现疼痛/疲劳/紧张、客观信号如何变化，以及用户是否接受这个训练方向。Coach 不得把“用户没有按计划执行”解释成“用户不自律”，要先检查剂量、理解、场景和反馈是否合适。
+`learner_response` should at least be able to record: whether execution was completed, what the user felt, whether the cue was easy to understand, whether pain/fatigue/nervousness occurred, how the objective signals changed, and whether the user accepts this training direction. Coach must not interpret "the user did not follow the plan" as "the user lacks self-discipline"; it must first check whether the dosage, understanding, scenario and feedback were appropriate.
 
-### 5.5 `intervention` 与 `retest`
+### 5.5 `intervention` and `retest`
 
-每个处方至少包含：
+Each prescription contains at least:
 
 ```text
 prescription
@@ -279,39 +279,39 @@ prescription
   retest_after
 ```
 
-复测需同时包含：
+A retest must include all of:
 
-- 客观信号：目标 metric/event/distribution 的变化；
-- 用户目标：主游戏或用户定义 outcome 是否改善；
-- 主观反馈：理解度、体感、疲劳、疼痛、训练意愿；
-- 可比性：场景、设置、输入模式和样本量是否足以比较；
-- 证据不足行为：不可比时说“目前无法判断”，不硬给成功/失败。
+- Objective signals: changes in the target metric/event/distribution;
+- User goals: whether the main game or the user-defined outcome improves;
+- Subjective feedback: understanding, feel, fatigue, pain, willingness to train;
+- Comparability: whether scenario, settings, input mode and sample size are sufficient for comparison;
+- Insufficient-evidence behavior: when not comparable, say "cannot judge at this time" rather than forcing a success/failure verdict.
 
-### 5.6 `adjustment` 与 living plan
+### 5.6 `adjustment` and living plan
 
-调整不是把旧计划静默覆盖，而是生成新版本，保存 adjustment reason、依据 refs 和新的 verification targets。调整触发包括：
+Adjustment does not silently overwrite the old plan; it generates a new version, saving the adjustment reason, supporting refs and new verification targets. Adjustment triggers include:
 
-- 目标已经改变；
-- 用户执行困难或 cue 不可理解；
-- 客观指标改善但主游戏没有迁移；
-- 客观指标没有改善；
-- 用户体感或身体状态变差；
-- 平台期、新证据或新的候选解释出现。
+- The goal has changed;
+- The user has execution difficulty or the cue is not understandable;
+- Objective metrics improve but there is no transfer to the main game;
+- Objective metrics do not improve;
+- The user's feel or physical condition worsens;
+- A plateau, new evidence or new candidate explanations appear.
 
-当证据支持不足时，Coach 应优先缩小问题、追加 probe 或降低剂量，而不是自动增加训练量或改换整套 routine。
+When evidential support is insufficient, Coach should prioritize narrowing the problem, adding a probe or lowering the dosage, rather than automatically increasing training volume or replacing the entire routine.
 
-## 6. 原始数据与真实问题的连接规则
+## 6. Rules for connecting raw data to real problems
 
-Coach 每次使用数据时，内部应能回答下面四个问题：
+Every time Coach uses data, it should internally be able to answer the following four questions:
 
-| 问题 | 示例 |
+| Question | Example |
 |---|---|
-| 这条数据观察到了什么？ | “目标附近的反向修正次数在本次 40 个事件中偏高。” |
-| 它与用户哪个目标有关？ | “你想减少对局中第一发后的二次修正。” |
-| 还有什么可能解释或反证？ | “也可能是目标读取慢；当前 trace 没有目标视觉时间戳。” |
-| 下一步怎样验证？ | “用相同场景做低速确认 cue，再看修正是否下降并询问体感。” |
+| What did this data observe? | "The number of reverse corrections near the target is high across the 40 events in this session." |
+| Which of the user's goals does it relate to? | "You want to reduce the second correction after the first shot in matches." |
+| What other possible explanations or counterevidence exist? | "It could also be slow target reading; the current trace has no target visual timestamps." |
+| How do we verify it next? | "Use a low-speed confirmation cue in the same scenario, then see whether corrections drop and ask how it feels." |
 
-推荐的证据组织不是“所有数据塞进 prompt”，而是按当前 case 检索：
+The recommended way to organize evidence is not "stuff all the data into the prompt", but to retrieve it according to the current case:
 
 ```text
 player_problem
@@ -322,54 +322,54 @@ player_problem
   -> verification targets
 ```
 
-指标、研究、社区经验和用户自述的职责必须分开：
+The responsibilities of metrics, research, community experience, and user self-reports must be kept separate:
 
-- 指标说明“发生了什么”；
-- 规则说明“哪些证据组合更符合什么问题”；
-- 研究/社区材料提供机制、cue 或候选练习；
-- 用户目标与体感决定“为什么现在值得处理”和“结果是否有用”；
-- Coach 负责把这些东西组织成一条可执行的下一步。
+- Metrics explain "what happened";
+- Rules explain "which combinations of evidence better match which problem";
+- Research/community materials provide mechanisms, cues, or candidate drills;
+- User goals and subjective feel determine "why it is worth addressing now" and "whether the result is useful";
+- Coach is responsible for organizing all of these into one executable next step.
 
-## 7. 反模式清单
+## 7. Anti-Pattern List
 
-- 只按 PB、benchmark 排名或单次高分决定用户是否成功；
-- 把所有指标按严重程度排序后一次性输出；
-- 用“手部紧张”“灵敏度不对”“姿势导致问题”等未经 probe 的因果句；
-- 看到某个 metric 就自动生成固定 routine，不询问用户主诉和训练时间；
-- 把用户没执行计划归因于意志力，不检查剂量、cue、理解和身体状态；
-- 计划生成后不记录版本和调整原因；
-- 只复测 aim trainer 分数，不检查主游戏迁移或用户定义 outcome；
-- 过度使用术语、英文缩写和来源名，用户无法复述下一步；
-- 为了“培养独立性”减少 Coach 的长期上下文和回访价值；
-- 把营销页的客户评价、成功率或排名当成效果证明。
+- Deciding whether the user is succeeding based only on PBs, benchmark rankings, or a single high score;
+- Sorting all metrics by severity and outputting them all at once;
+- Using causal statements that have not been probed, such as "hand tension", "wrong sensitivity", or "posture is causing the problem";
+- Automatically generating a fixed routine upon seeing a certain metric, without asking about the user's chief complaint and training time;
+- Attributing the user's failure to follow the plan to willpower, without checking dosage, cues, understanding, and physical condition;
+- Not recording the version and reason for adjustment after a plan is generated;
+- Only retesting aim trainer scores, without checking transfer to the main game or user-defined outcomes;
+- Overusing jargon, English abbreviations, and source names, so the user cannot restate the next step;
+- Reducing Coach's long-term context and follow-up value in order to "foster independence";
+- Treating customer testimonials, success rates, or rankings on marketing pages as proof of effectiveness.
 
-## 8. 给后续 agent 的实现输入
+## 8. Implementation Input for Subsequent Agents
 
-后续 agent 开工前应先在现有代码/active plan 中找到对应的 context、prompt、plan 和命令合同，再决定字段落点。建议按以下顺序验证：
+Before starting work, subsequent agents should first locate the corresponding context, prompt, plan, and command contracts in the existing code/active plan, and then decide where fields belong. It is recommended to verify in the following order:
 
-1. 能否在 Coach turn 中稳定取得 `desired_outcome` 和 `player_problem`；
-2. 能否把 measured / self_reported / observed / inferred / external 证据分开，并保留 refs；
-3. 能否先生成 formulation，再在证据不足时提出一个 probe，而不是直接处方；
-4. 能否用简洁白话输出“现象 -> 影响 -> 假设 -> 下一步 -> 复测”；
-5. 能否把 learner response 写回 case，并触发 living plan 的版本化 adjustment；
-6. 能否在用户目标变化、平台期、不可比数据和身体不适时停止自动强推；
-7. 能否让 Coach 持续引用跨次档案，同时不把关系绑定到单个可删除 Analysis。
+1. Whether `desired_outcome` and `player_problem` can be reliably obtained within a Coach turn;
+2. Whether measured / self_reported / observed / inferred / external evidence can be kept separate, with refs preserved;
+3. Whether a formulation can be generated first, and then a probe proposed when evidence is insufficient, instead of going straight to a prescription;
+4. Whether "phenomenon -> impact -> hypothesis -> next step -> retest" can be output in concise plain language;
+5. Whether the learner response can be written back to the case and trigger a versioned adjustment of the living plan;
+6. Whether automatic hard-pushing can be stopped when user goals change, during plateaus, with non-comparable data, and when there is physical discomfort;
+7. Whether Coach can continuously reference the cross-session profile without binding the relationship to a single deletable Analysis.
 
-这些是设计验收条件，不是对当前施工顺序的替代。任何新增 schema、migration、状态、默认剂量、阈值或写命令，都必须回到对应的 active implementation plan 或由产品/架构负责人明确授权。
+These are design acceptance conditions, not a replacement for the current work sequence. Any new schema, migration, state, default dosage, threshold, or write command must go back to the corresponding active implementation plan or be explicitly authorized by the product/architecture owner.
 
-## 9. 最小验收清单
+## 9. Minimum Acceptance Checklist
 
-- 给定“我在真实对局第一发后经常修正，但训练分数还在涨”的主诉，Coach 能优先讨论迁移问题，而不是只报 benchmark；
-- 给定同一指标的两种用户目标，Coach 能给出不同优先级或验证方式；
-- 缺少目标视觉证据时，Coach 不把输入 trace 说成目标读取的直接测量；
-- 用户报告疼痛/疲劳时，Coach 会记录并调整/暂停，而不是继续增加剂量；
-- probe 后用户说 cue 让自己更紧，下一版处方会记录该反馈并改变策略；
-- 复测不可比时，Coach 输出证据不足，不伪造成功或失败；
-- 计划调整保留旧版本、原因、依据和新 verification targets；
-- 跨次回访仍能找回用户目标、主问题、已尝试 cue、结果和未解决假设；
-- 最终回复短、具体、像人在说话，并明确下一步动作和复测时机。
+- Given the chief complaint "In real matches I often correct after the first shot, but my training scores are still going up", Coach prioritizes discussing the transfer problem instead of just reporting benchmarks;
+- Given two different user goals for the same metric, Coach gives different priorities or verification methods;
+- When target visual evidence is missing, Coach does not describe the input trace as a direct measurement of target reading;
+- When the user reports pain/fatigue, Coach records it and adjusts/pauses, instead of continuing to increase dosage;
+- If after a probe the user says the cue made them tenser, the next version of the prescription records that feedback and changes strategy;
+- When a retest is not comparable, Coach outputs insufficient evidence and does not fabricate success or failure;
+- Plan adjustments retain the old version, the reason, the basis, and new verification targets;
+- Cross-session follow-ups can still retrieve the user's goals, main problem, cues already tried, results, and unresolved hypotheses;
+- The final reply is short, specific, sounds like a person talking, and clearly states the next action and when to retest.
 
-## 10. 研究材料与事实边界
+## 10. Research Materials and Factual Boundaries
 
-本文总结公开服务和教学材料中的共同流程，不为任何教练、课程或训练法背书。公开材料经常省略失败案例、用户选择偏差和长期效果，因此只能作为 SOP 设计输入。Aiming Cookie 的指标定义、阈值、因果解释和训练剂量仍需在本产品数据与用户目标上单独校准。
+This document summarizes common processes found in public services and teaching materials and does not endorse any coach, course, or training method. Public materials often omit failure cases, user selection bias, and long-term effects, so they can only serve as input for SOP design. Aiming Cookie's metric definitions, thresholds, causal explanations, and training dosages still need to be calibrated separately against this product's data and user goals.
 

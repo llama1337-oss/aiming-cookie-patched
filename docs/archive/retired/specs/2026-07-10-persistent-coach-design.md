@@ -1,14 +1,14 @@
-# Persistent Coach — 产品迁移边界
+# Persistent Coach — Product Migration Boundary
 
-> **状态：产品边界有效；原技术实施细节已冻结，等待 Pi adoption assessment 后重写 implementation plan。**
+> **Status: product boundary is in effect; the original technical implementation details are frozen, pending a rewrite of the implementation plan after the Pi adoption assessment.**
 >
-> **上游**：`docs/PRD.md`、`docs/ARCHITECTURE.md`、`docs/superpowers/specs/2026-07-11-pi-agent-coach-runtime-design.md`。
+> **Upstream**: `docs/PRD.md`, `docs/ARCHITECTURE.md`, `docs/superpowers/specs/2026-07-11-pi-agent-coach-runtime-design.md`.
 >
-> 本文件不再授权直接修改 SQLite schema、Python `chat_with_coach`、Coach API 或前端页面。旧 `docs/archive/retired/plans/2026-07-10-persistent-coach-migration.md` 中的 Tasks 已不具备执行资格。
+> This document no longer authorizes direct changes to the SQLite schema, Python `chat_with_coach`, the Coach API, or frontend pages. The Tasks in the old `docs/archive/retired/plans/2026-07-10-persistent-coach-migration.md` are no longer eligible for execution.
 
-## 1. 终局产品模型
+## 1. End-State Product Model
 
-Coach 从「某一次 analysis session 的附属 chat」重做为用户拥有的连续关系：
+Coach is rebuilt from "a chat attached to a particular analysis session" into a continuous relationship owned by the user:
 
 ```text
 user
@@ -17,50 +17,50 @@ user
        └─ references: 0..N completed analyses
 ```
 
-必须满足：
+Must satisfy:
 
-1. 用户可以在没有分析引用时向 Coach 提问；
-2. 用户可以从 Report 附加一个已完成分析，并在同一条长期关系中深挖；
-3. Coach 可引用 0～N 次完成分析；分析是可选上下文，不拥有对话；
-4. 删除 `done/failed` 分析只删除分析、输入和 artifacts；Coach 对话/关系保留，相关引用显示为已删除或不可用；
-5. `queued/running` 分析不可删除；
-6. Coach、分析引用和任何领域操作都受同一 owner 语义约束；
-7. `/coach` 是终局入口；`/sessions/{id}/coach` 与 `/sessions/{id}/chat` 只能作为迁移兼容层。
+1. The user can ask Coach questions without any analysis reference;
+2. The user can attach a completed analysis from the Report and dig deeper within the same long-term relationship;
+3. Coach can reference 0~N completed analyses; an analysis is optional context and does not own the conversation;
+4. Deleting a `done/failed` analysis deletes only the analysis, its inputs and artifacts; the Coach conversation/relationship is retained, and related references are shown as deleted or unavailable;
+5. `queued/running` analyses cannot be deleted;
+6. Coach, analysis references and any domain operations are all constrained by the same owner semantics;
+7. `/coach` is the end-state entry point; `/sessions/{id}/coach` and `/sessions/{id}/chat` may only serve as a migration compatibility layer.
 
-## 2. 已冻结的迁移不变量
+## 2. Frozen Migration Invariants
 
-- 每个用户以一条主 Coach 关系作为最小产品心智模型；本阶段不提供多 thread、文件夹、归档或 thread 删除 UI；
-- 新能力不得再依赖 `chat_messages.session_id` 或将 session 视为消息父级；
-- 从 Report 进入 Coach 时，完成分析被幂等附加到同一主关系，而不是创建 per-session chat；
-- 已删除分析不得再进入后续 Agent 上下文，也不得以引用快照保留原视频、CSV、完整 deterministic result 或内部路径；
-- deterministic diagnosis 仍是事实源；没有可用分析时 Coach 必须承认没有当前指标上下文；
-- 旧 chat 数据是否迁移、如何排序、Pi session 是否保存、何时移除旧 route，都必须在选定 Pi 路径后的替代 plan 中明确，不能临时猜测。
+- Each user has one primary Coach relationship as the minimal product mental model; this phase provides no multi-thread, folder, archive or thread-deletion UI;
+- New capabilities must no longer depend on `chat_messages.session_id` or treat a session as the parent of messages;
+- When entering Coach from the Report, the completed analysis is idempotently attached to the same primary relationship, rather than creating a per-session chat;
+- Deleted analyses must never enter subsequent Agent context again, nor may reference snapshots retain the original video, CSV, full deterministic result or internal paths;
+- The deterministic diagnosis remains the source of truth; when no analysis is available, Coach must acknowledge that it has no current metrics context;
+- Whether old chat data is migrated, how it is ordered, whether the Pi session is saved, and when the old routes are removed must all be specified in the replacement plan after the Pi path is chosen, and must never be guessed ad hoc.
 
-## 3. 交互边界
+## 3. Interaction Boundaries
 
-- `/coach` 呈现连续 Coach 关系、当前可用/已删除分析引用以及 Agent 产生的用户可理解交互；它不应复刻旧的「视频 + timeline + chat」固定双栏；
-- Report 的「跟教练深聊」进入 `/coach?analysis=<id>` 或等价的产品级 attach 行为；
-- report、video、timeline 仍是独立能力，Coach 通过工具结果或产品意图引导用户查看；
-- 所有改变状态的产品动作（例如删除、付费、敏感偏好）必须有明确用户确认；具体事件协议以选定 Pi 路径的替代 plan 为准。
+- `/coach` presents the continuous Coach relationship, currently available/deleted analysis references, and user-understandable interactions produced by the Agent; it should not replicate the old fixed two-column "video + timeline + chat" layout;
+- The Report's "Deep dive with Coach" goes to `/coach?analysis=<id>` or an equivalent product-level attach behavior;
+- report, video and timeline remain independent capabilities; Coach guides the user to view them via tool results or product intents;
+- All state-changing product actions (e.g. deletion, payment, sensitive preferences) must have explicit user confirmation; the specific event protocol is governed by the replacement plan for the chosen Pi path.
 
-## 4. 显式撤销的旧实施假设
+## 4. Explicitly Revoked Old Implementation Assumptions
 
-以下内容曾出现在旧 design/plan 中，但在 Pi 最大复用路径确定前均不是事实：
+The following appeared in the old design/plan, but none of them are facts until the maximum Pi reuse path is determined:
 
-- SQLite `PRAGMA user_version` 必然从 1 升到 2，以及固定的三张 Coach 表；
-- 必然迁移所有旧 `chat_messages`，或以某个 `legacy_session_id` 字段保存它们；
-- Python `chat_with_coach` 必然是新的 Coach runtime 入口；
-- 固定 REST endpoint、固定 message response shape、固定「最近 3 个 refs」上下文规则；
-- 固定 Agent event 表、run/tool-invocation 表或 UI event wire format。
+- SQLite `PRAGMA user_version` necessarily goes from 1 to 2, along with three fixed Coach tables;
+- All old `chat_messages` are necessarily migrated, or stored via some `legacy_session_id` field;
+- Python `chat_with_coach` is necessarily the new Coach runtime entry point;
+- Fixed REST endpoints, a fixed message response shape, and a fixed "most recent 3 refs" context rule;
+- Fixed Agent event tables, run/tool-invocation tables, or UI event wire format.
 
-这些不是被删除的产品需求，而是需要由 Pi adoption assessment 和最小 Spike 用真实复用证据重新选择的实现方式。
+These are not deleted product requirements, but implementation approaches that must be re-chosen by the Pi adoption assessment and a minimal Spike using real reuse evidence.
 
-## 5. 下一步
+## 5. Next Steps
 
-先完成 `2026-07-11-pi-agent-coach-runtime-design.md` 的 assessment 和 Spike。通过后，新 implementation plan 必须覆盖：
+First complete the assessment and Spike in `2026-07-11-pi-agent-coach-runtime-design.md`. Once they pass, the new implementation plan must cover:
 
-1. 选定的 Pi 复用层级与版本；
-2. Coach 关系、历史兼容和分析删除的持久化方案；
-3. Aiming Cookie domain tools 与 Python analysis runtime 的 adapter；
-4. 云端 LLM proxy、事件桥和 `/coach` UI；
-5. 旧 session-bound chat 的可回退迁移/移除步骤及测试。
+1. The chosen Pi reuse level and version;
+2. The persistence approach for the Coach relationship, history compatibility and analysis deletion;
+3. Adapters between Aiming Cookie domain tools and the Python analysis runtime;
+4. Cloud LLM proxy, event bridge and the `/coach` UI;
+5. Reversible migration/removal steps and tests for the old session-bound chat.

@@ -1,64 +1,64 @@
-# KovaaK Runs + Windows Raw Input — 可执行施工图
+# KovaaK Runs + Windows Raw Input — Executable Construction Plan
 
-> **状态：completed（2026-07-12，Task 2–3）**
-> **点点授权：** Task 2 与 Task 3 都执行，严格按顺序完成和验证。
-> **上游来源：** RefleK’s GPL-3.0 run ingestion、process watcher、Raw Input tracker 与 trace encoding。
+> **Status: completed (2026-07-12, Task 2–3)**
+> **Authorized by Diandian:** Execute both Task 2 and Task 3, completing and verifying them strictly in order.
+> **Upstream source:** RefleK’s GPL-3.0 run ingestion, process watcher, Raw Input tracker and trace encoding.
 
 ## Frozen decisions
 
-1. `KovaaKRun` 是独立于 Analysis Session 的本地记录；没有视频也能存在。未来 Analysis Session 只能引用 run，不反向拥有 run。
-2. `KovaaKRun` canonical metadata 存在本地 SQLite；KovaaK 原始 Stats/Performance 文件保持用户所有，本轮只记录绝对路径和解析摘要，不删除、不搬迁源文件。
-3. Run source key 使用规范化 Stats/Performance stem；同一用户下唯一，后到的配对文件执行幂等补全。
-4. Task 2 只提供 Desktop-local API；不改变 Web 身份模型，不做前端 UI、筛选、删除或云同步。
-5. Raw Input 第一版 Windows-only，实现在 Tauri Rust native layer；非 Windows 返回 unsupported，不引入 Go/Wails sidecar。
-6. Raw Input 默认关闭；可由环境变量或 Tauri command 明确启用。只采集相对鼠标 `dx/dy`、时间戳和鼠标按钮，不采集键盘或桌面绝对坐标。
-7. Raw Input 只在检测到 KovaaK 进程时进入 ring buffer；默认最多保留 10 分钟；禁用时清空未关联 buffer。
-8. Rust 通过 `DATA_ROOT/raw-input/buffer.bin` 原子快照与 Python local runtime 交换数据；格式版本化。Python 按 Performance `challenge_start_utc` 与 challenge time limit 截取并写入 `DATA_ROOT/runs/{run_id}/mouse_trace.bin`。
-9. trace 永远本地，不进入云端、Coach 请求或普通日志；Task 3 不新增上传 API。
-10. 运行中若需要更改现有 Analysis Result、Coach、前端 IA 或云端合同，立即停止。
+1. `KovaaKRun` is a local record independent of Analysis Session; it can exist without a video. Future Analysis Sessions may only reference a run and never own the run in reverse.
+2. `KovaaKRun` canonical metadata lives in local SQLite; KovaaK's original Stats/Performance files remain owned by the user. This round only records absolute paths and parsed summaries, and does not delete or move source files.
+3. The run source key uses the normalized Stats/Performance stem; it is unique per user, and a later-arriving paired file performs an idempotent completion.
+4. Task 2 only provides a Desktop-local API; it does not change the Web identity model and does no frontend UI, filtering, deletion or cloud sync.
+5. The first version of Raw Input is Windows-only, implemented in the Tauri Rust native layer; non-Windows returns unsupported, and no Go/Wails sidecar is introduced.
+6. Raw Input is off by default; it can be explicitly enabled via an environment variable or a Tauri command. Only relative mouse `dx/dy`, timestamps and mouse buttons are captured; keyboard and absolute desktop coordinates are not captured.
+7. Raw Input only enters the ring buffer when a KovaaK process is detected; by default at most 10 minutes are retained; on disable, the unassociated buffer is cleared.
+8. Rust exchanges data with the Python local runtime via an atomic snapshot at `DATA_ROOT/raw-input/buffer.bin`; the format is versioned. Python slices according to Performance `challenge_start_utc` and the challenge time limit, and writes to `DATA_ROOT/runs/{run_id}/mouse_trace.bin`.
+9. The trace is always local and never enters the cloud, Coach requests or ordinary logs; Task 3 adds no upload API.
+10. If during execution it becomes necessary to change the existing Analysis Result, Coach, frontend IA or cloud contracts, stop immediately.
 
 ## Task 2 — KovaaKRun + auto ingestion
 
 ### Allowed files
 
 - `docs/superpowers/plans/README.md`
-- 本 plan
+- This plan
 - `webapp/backend/config.py`
 - `webapp/backend/db.py`
 - `webapp/backend/kovaak_ingest.py`
-- `webapp/backend/kovaak_run_store.py`（新建）
+- `webapp/backend/kovaak_run_store.py` (new)
 - `webapp/backend/desktop_runtime.py`
 - `webapp/backend/schemas.py`
 - `webapp/backend/routes.py`
 - `webapp/tests/test_db.py`
-- `webapp/tests/test_kovaak_runs.py`（新建）
+- `webapp/tests/test_kovaak_runs.py` (new)
 - `webapp/tests/test_desktop_runtime.py`
 
 ### Tests first
 
-- v3 → v4 migration 创建 `kovaak_runs`，重复 init 幂等；
-- source key 幂等 upsert，Stats 先到、Performance 后到可以补全；
-- list/get 只返回 Desktop local profile 的 runs；
-- watcher callback 通过 event-loop-safe bridge upsert run；
-- runtime 启停 watcher，不把 watcher 异常变成 API/worker 崩溃；
-- `GET /api/kovaak-runs` 与 `GET /api/kovaak-runs/{id}` 受 Desktop token 保护。
+- v3 → v4 migration creates `kovaak_runs`, and repeated init is idempotent;
+- Idempotent upsert by source key; when Stats arrives first and Performance arrives later, it can be completed;
+- list/get only return runs of the Desktop local profile;
+- The watcher callback upserts runs via an event-loop-safe bridge;
+- The runtime starts and stops the watcher, and watcher exceptions do not turn into API/worker crashes;
+- `GET /api/kovaak-runs` and `GET /api/kovaak-runs/{id}` are protected by the Desktop token.
 
 ### Stop rule
 
-- 必须修改 Analysis Session schema 或 History session API；
-- 需要复制或删除用户源文件；
-- 需要前端参与才能验证 ingestion；
-- watcher 生命周期无法与 desktop runtime 安全绑定。
+- The Analysis Session schema or History session API must be modified;
+- User source files need to be copied or deleted;
+- Frontend involvement is needed to verify ingestion;
+- The watcher lifecycle cannot be safely bound to the desktop runtime.
 
 ## Task 3 — Windows Raw Input + run trace pairing
 
 ### Allowed files
 
-- 本 plan
+- This plan
 - `webapp/frontend/src-tauri/Cargo.toml`
 - `webapp/frontend/src-tauri/Cargo.lock`
 - `webapp/frontend/src-tauri/src/lib.rs`
-- `webapp/frontend/src-tauri/src/raw_input.rs`（新建）
+- `webapp/frontend/src-tauri/src/raw_input.rs` (new)
 - `webapp/frontend/src-tauri/src/runtime.rs`
 - `webapp/backend/config.py`
 - `webapp/backend/kovaak_ingest.py`
@@ -68,19 +68,19 @@
 
 ### Tests first
 
-- 跨平台纯 Rust ring buffer：保留窗口、顺序、清空、按钮状态；
-- snapshot codec：magic/version/record count，截断和未知版本拒绝；
-- 非 Windows backend 明确 unsupported；
-- Python 读取 snapshot 并按 `[start_ms, end_ms]` 截取；
-- trace 与 Run 配对后更新 `mouse_trace_path`；无 Performance 时间锚时不伪造配对；
-- disable 清空 buffer；process gate false 时不记录。
+- Cross-platform pure Rust ring buffer: retention window, ordering, clearing, button state;
+- snapshot codec: magic/version/record count, rejection of truncated and unknown versions;
+- Non-Windows backend is explicitly unsupported;
+- Python reads the snapshot and slices by `[start_ms, end_ms]`;
+- After the trace is paired with a Run, `mouse_trace_path` is updated; without a Performance time anchor, no pairing is fabricated;
+- disable clears the buffer; nothing is recorded when the process gate is false.
 
 ### Stop rule
 
-- Windows Raw Input 需要管理员权限或全局键盘 hook；
-- 需要上传 trace 或暴露普通 Web API；
-- 无法在现有 Tauri lifecycle 中停止线程；
-- 当前机器无法验证 Windows backend 时，必须把 Windows-only 未验证风险写入报告，不宣称发布完成。
+- Windows Raw Input requires administrator privileges or a global keyboard hook;
+- Traces need to be uploaded or exposed through an ordinary Web API;
+- Threads cannot be stopped within the existing Tauri lifecycle;
+- When the current machine cannot verify the Windows backend, the Windows-only unverified risk must be written into the report, and release completion must not be claimed.
 
 ## Verify
 
@@ -96,10 +96,10 @@ git diff --check
 git status --short
 ```
 
-## 完成定义
+## Definition of Done
 
-- Task 2：Desktop runtime 自动发现并幂等保存 KovaaKRun，最小 API 可读取；
-- Task 3：Windows Tauri 可按 opt-in/process gate 采集 Raw Input，ring buffer 快照可由 Python 截取并关联 Run；
-- 非 Windows 明确降级；
-- Python 与当前平台 Rust 回归通过；
-- Windows backend 若未在 Windows 实机验证，明确保留发布 Gate。
+- Task 2: The Desktop runtime automatically discovers and idempotently saves KovaaKRun, readable via a minimal API;
+- Task 3: Windows Tauri can capture Raw Input according to opt-in/process gate, and the ring buffer snapshot can be sliced by Python and associated with a Run;
+- Non-Windows degrades explicitly;
+- Python and current-platform Rust regressions pass;
+- If the Windows backend has not been verified on a real Windows machine, the release Gate is explicitly kept in place.

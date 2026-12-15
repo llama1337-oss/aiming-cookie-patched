@@ -1,35 +1,35 @@
 ---
 name: sensitivity-fitting
-description: 用户想调灵敏度、说当前灵敏度不顺/太快/太慢，或想找"适合自己的灵敏度"时加载。规定先臂后腕两步拟合法、低敏负担转嫁警示与试档纪律。
+description: Load when the user wants to adjust sensitivity, says their current sensitivity feels off/too fast/too slow, or wants to find "a sensitivity that suits them". Defines the arm-first-then-wrist two-step fitting method, the low-sens burden-shifting warning, and trial-setting discipline.
 ---
 
-灵敏度拟合（克礼无明系两步拟合法，社区流派之一）
+Sensitivity fitting (Keli Wuming-school two-step fitting method, one of the community schools)
 
-本文件是克礼无明系的拟合观：标准是身体各部位的功能不被抑制——先定手臂档，再选手腕/指尖档。**社区另有一派按任务/游戏专项选灵敏度**（如"三步标定法"：转身定整数位→变向定一位小数→快定位定两位；以及 Voltaic 的分场景参考区间），两派无对错，都作为候选实验摆给用户。对主诉"某场景打不准"的用户，任务专项派往往更对口。
+This file presents the Keli Wuming school's view of fitting: the standard is that no body part's function is suppressed — first set the arm setting, then choose the wrist/fingertip setting. **Another community school picks sensitivity per task/game** (e.g., the "three-step calibration method": turning sets the integer digit → direction changes set the first decimal → fast target acquisition sets the second decimal; plus Voltaic's per-scenario reference ranges). Neither school is right or wrong; both are presented to the user as candidate experiments. For users whose main complaint is "I can't hit accurately in a certain scenario", the task-specific school is often the better fit.
 
-1 红线
+1 Red lines
 
-- 试档过程中出现疼痛、麻木、无力：立即停止，按就医红线处理，不继续找值。
-- 数据边界（硬规则，同系统提示词「规则」节的灵敏度归属条款）：只能引用当前讨论场景自己的局内数据；别的场景的灵敏度值只能作为注明归属的对比，绝不能直接当作当前场景的推荐值。calibration 的跨场景 cm/360 同样不能当成推荐值。
-- 来源教练案例里的具体数值（0.27、0.303 之类）是个案数据，一律不迁移给用户。
+- If pain, numbness, or weakness appears during trial settings: stop immediately, handle per the seek-medical-care red line, and do not continue searching for a value.
+- Data boundary (hard rule, same as the sensitivity attribution clause in the "Rules" section of the system prompt): only cite the in-run data of the scenario currently under discussion; sensitivity values from other scenarios may only be used as attributed comparisons and must never be directly used as the recommended value for the current scenario. Cross-scenario cm/360 from calibration likewise must not be treated as a recommended value.
+- Specific values in the source coaches' case studies (0.27, 0.303, etc.) are individual case data and are never transferred to the user.
 
-2 低敏负担转嫁警示（先讲清楚再开始）
+2 Low-sens burden-shifting warning (explain this clearly before starting)
 
-灵敏度过低不是"更稳"：低到手腕可动范围对应不上需要的准星移动量时，手腕就没得动了，支点被迫挪到肘和肩——肩膀的微调频率远比手腕低，微调就变差。负担和疼没有消失，只是从手腕换到了肩膀和胳膊。同理，"远距离打不中"是精度问题，不是调慢的理由——调慢反而剥夺了练技术的条件。
+Too-low sensitivity is not "more stable": when it's so low that the wrist's range of motion can't cover the needed crosshair movement, the wrist has nowhere to move, and the pivot is forced to shift to the elbow and shoulder — the shoulder's micro-adjustment frequency is far lower than the wrist's, so micro-adjustment gets worse. The burden and pain don't disappear; they just move from the wrist to the shoulder and arm. Likewise, "can't hit at long range" is a precision problem, not a reason to lower sensitivity — lowering it actually takes away the conditions for practicing technique.
 
-3 两步拟合法
+3 Two-step fitting method
 
-- 第一步·定手臂档下限：从偏快一侧往低调，找到"手臂能舒服完成转身和大范围移动、不需要频繁复位"的边界。复位判据：正常比例的小转身不该抬鼠标；对着墙都要复位，就是对这个用户慢了。
-- 第二步·选手腕/指尖档：在手臂覆盖范围内，选手腕和手指微调最顺的值。判断标准是"手腕功能有没有被抑制"，不是某个场景稳不稳。
-- 试档分两个阶段，别混：**试用期**快速试、不给长适应时间——目的是筛掉明显不适配的档（任何灵敏度用久了都能适应，首触顺不顺手是筛选信号）；**判定窗口**是用得住之后的数周趋势（换敏等于交一次再适应税，单日分数不作数）。先试用期收敛、再判定窗口确认，两个阶段各干各的。
+- Step 1 · Set the arm-setting lower bound: lower it from the faster side to find the boundary where "the arm can comfortably complete turns and large movements without frequent repositioning". Repositioning criterion: normal-sized small turns shouldn't require lifting the mouse; if you have to reposition even when facing a wall, it's too slow for this user.
+- Step 2 · Choose the wrist/fingertip setting: within the arm's coverage range, choose the value where wrist and finger micro-adjustments feel smoothest. The criterion is "whether wrist function is suppressed", not whether a particular scenario is stable.
+- Trial settings have two phases; don't mix them: the **trial period** is quick testing without long adaptation time — the goal is to filter out clearly unsuitable settings (any sensitivity can be adapted to with enough time; whether it feels right on first touch is the filtering signal); the **judgment window** is the multi-week trend after a setting has stuck (switching sens costs a readaptation tax; single-day scores don't count). Converge in the trial period first, then confirm in the judgment window; each phase does its own job.
 
-4 试档纪律
+4 Trial-setting discipline
 
-- 一次只改灵敏度一个变量；试档期间马枪先归因于状态，不归因于新值，复测对比完再说。
-- 每档开积分、用分数说话；同步记录复位次数和手腕微调是否干脆。
-- 判据三者结合：分数、微调干脆度、主观顺手度。表现更好就停在那一档，不为单一场景调到"完美"。
+- Change only one variable, sensitivity, at a time; during trial settings, attribute bad runs to condition first, not the new value, and decide only after retest comparison.
+- Turn on scoring for each setting and let scores speak; also record repositioning count and whether wrist micro-adjustments are crisp.
+- Combine three criteria: score, micro-adjustment crispness, and subjective comfort. If performance is better, stop at that setting; don't tune to "perfect" for a single scenario.
 
-5 落地与闭环
+5 Implementation and closing the loop
 
-- 建议用 training_plan.generate_draft 把试档计划落成草稿（每档一个 item，写清起始值、怎么验证、什么现象说明该停），用户确认后 training_plan.activate；到期用 training_plan.execution.record 和 training_plan.retest.record 回填结果。
-- 交付措辞用"新增而非推翻"："不是推翻你现在的手感，就是按顺序把档位找出来。"
+- Recommend using training_plan.generate_draft to turn the trial-setting plan into a draft (one item per setting, clearly stating the starting value, how to verify, and what signs mean it's time to stop); after user confirmation, training_plan.activate; when due, backfill results with training_plan.execution.record and training_plan.retest.record.
+- Delivery wording uses "adding, not overturning": "This isn't overturning your current feel; it's just finding the settings in order."

@@ -1,256 +1,256 @@
-# 产品方向 PRD 对齐 Review
+# Product Direction PRD Alignment Review
 
-> 2026-07-08 · reviewer: 产品方向对齐 agent
-> 范围:对 `docs/PRD.md` §8 的 13 条 UIUX 决策逐条核对实现状态 + §9 架构分工对齐分析
-> 状态符号:✅ 已实现 · 🟡 部分 · ⬜ 待实现(正常,PRD 是目标态) · ❌ 偏差(矛盾才是问题)
-
----
-
-## §1 13 条 UIUX 决策逐条核对
-
-### 1. 默认页动态:无 history → upload,有 → history — ⬜ 待实现
-
-**证据**:
-- `webapp/frontend/app/page.tsx:28-298` 是 upload 页(应用入口 `/`),硬编码为 upload,无 history 检测分支
-- `webapp/frontend/lib/api.ts` 无 `listSessions` / `getUserSessions` 接口
-- `webapp/backend/routes.py` 全文无 `GET /api/sessions`(列表)端点,只有 `GET /api/sessions/{id}`(单查)
-- `webapp/backend/db.py:33-61` sessions 表有 `user_id` 列 + `idx_sessions_user_status` 索引,但无 `list_sessions_by_user` 函数
-- 无 `/history` 或 `/sessions` 路由(`webapp/frontend/app/sessions/[id]/page.tsx` 是 processing 页,不是列表页)
-
-**说明**:PRD §6.1/§6.2 与 IA spec §3.3 都把 history 页列为 v1 必需。当前 webapp 前端只有 upload/processing/report/coach 四屏,无 history 页,也无"检测有无 history → 决定默认页"逻辑。属于 v1 待实现,不是偏差。
+> 2026-07-08 · reviewer: product direction alignment agent
+> Scope: item-by-item check of the implementation status of the 13 UIUX decisions in `docs/PRD.md` §8 + alignment analysis of the §9 architecture division of responsibilities
+> Status symbols: ✅ implemented · 🟡 partial · ⬜ to be implemented (normal, the PRD is the target state) · ❌ deviation (only contradictions are problems)
 
 ---
 
-### 2. upload 无 profile 表单,CSV 自动算 — ✅ 已实现
+## §1 Item-by-item check of the 13 UIUX decisions
 
-**证据**:
-- `webapp/frontend/app/page.tsx:38-40` — 只有 `cmPer360` + `fov` 两个 numeric 字段(`NumberField`),无 profile 表单(无 DPI/Sens/Game 等)
-- `webapp/frontend/app/page.tsx:87-114`(`handleCsvChange`)— 选 CSV 后 `parseKovaaKConfig(text)` 自动抽取 FOV/DPI/Horiz Sens
-- `webapp/frontend/app/page.tsx:105-107` — 抽到 FOV 自动 `setFov(String(extract.fov))`
-- `webapp/frontend/lib/csv.ts:31-69`(`parseKovaaKConfig`)— 从 CSV config block 抽 FOV/DPI/Horiz Sens/Vert Sens/Resolution
-- `webapp/frontend/app/page.tsx:223-225` 文案说明"后端从 CSV 自动算(DPI + Horiz Sens + game yaw 表)"
+### 1. Dynamic default page: no history → upload, has history → history — ⬜ To be implemented
 
-**说明**:upload 表单极简,profile 自动抽取。cm/360 留手填(因 KovaaK Sens Scale 对单位敏感,自动算会出错——CSV 不含 cm/360,只有 DPI + Horiz Sens 组件)。完全符合 PRD 决策。手改走 settings 的部分 ⬜(settings 页未实现),但 upload 端已对。
+**Evidence**:
+- `webapp/frontend/app/page.tsx:28-298` is the upload page (app entry `/`), hardcoded as upload, with no history detection branch
+- `webapp/frontend/lib/api.ts` has no `listSessions` / `getUserSessions` interface
+- `webapp/backend/routes.py` has no `GET /api/sessions` (list) endpoint anywhere, only `GET /api/sessions/{id}` (single lookup)
+- `webapp/backend/db.py:33-61` the sessions table has a `user_id` column + `idx_sessions_user_status` index, but there is no `list_sessions_by_user` function
+- No `/history` or `/sessions` route (`webapp/frontend/app/sessions/[id]/page.tsx` is the processing page, not a list page)
 
----
-
-### 3. processing 教学时刻 + 空状态预告卡 — 🟡 部分
-
-**证据**:
-- **教学时刻 ✅**:`webapp/frontend/app/sessions/[id]/page.tsx:58-76` — `COACH_TIPS` 数组 4 条真实教练提示(Becker 2020 / 神经募集 / SPARC / Tracking),`useEffect:116-121` 每 6s 轮换,`CoachTipCard:363-384` 渲染为带标签的卡片。同时 pipeline 4 步(Parsing/Trajectory/Kinematics/Narration)有"数据解析/轨迹追踪/运动学建模/生成执教报告"双语标注,本身也是软件教学
-- **可后台 ⚜️ 部分**:`page.tsx:141-160` 用 `setTimeout` 轮询,用户理论上可以浏览器内切走再回来(轮询会继续),但无显式的"切走兜底"机制(切走后 React 组件可能被卸载,轮询停止)
-- **空状态预告卡 ⬜**:`page.tsx:201-211` 失败时给 ErrorCard,但无"history 空 → 完成后出现在这"的预告卡(且 history 页本身不存在)
-
-**说明**:教学时刻做到位了(4 条轮换提示 + pipeline 步骤名都是真实概念);空状态预告卡依赖 history 页,属待实现。
+**Notes**: PRD §6.1/§6.2 and IA spec §3.3 both list the history page as required for v1. The current webapp frontend only has four screens: upload/processing/report/coach. There is no history page and no "detect whether history exists → decide default page" logic. This is v1 to-be-implemented, not a deviation.
 
 ---
 
-### 4. diagnosis_report 免费(backend=None 可跳过 LLM)+ 底部教练入口按钮 — ✅ 已实现
+### 2. No profile form on upload, auto-computed from CSV — ✅ Implemented
 
-**证据**:
-- **backend=None 路径 ✅**:`kovaak_tracker/coach/report.py:28-73`(`build_report`)— `backend` 参数默认 `None`;`if backend is not None:` 守卫 narration(report.py:56),`backend=None` 时 narration=None + notes 空但 diagnosis/figures/prescriptions 正常产出
-- **worker 降级路径 ✅**:`webapp/backend/worker.py:152-164` — LLM 预算超限时 `run_report(summary, backend=None)`;`_load_backend` 异常也降级 `backend=None`(worker.py:160-163),CV 成功结果不丢
-- **前端底部教练入口 ✅**:`webapp/frontend/app/sessions/[id]/report/ReportView.tsx:184-220` — 底部 sticky action bar 有 `<Link href={`/sessions/${sessionId}/coach`}>和教练对话 →</Link>`(行 212-216),样式为主按钮(primary 背景 + 加粗)
-- **LLM 失败软降级 ✅**:`ReportView.tsx:114-136` — narration 为 null 时显示"讲解生成失败。诊断数据仍在,参考下方结构化问题列表",诊断数据(issues/root_causes/prescriptions)仍然完整渲染
+**Evidence**:
+- `webapp/frontend/app/page.tsx:38-40` — only two numeric fields, `cmPer360` + `fov` (`NumberField`), no profile form (no DPI/Sens/Game, etc.)
+- `webapp/frontend/app/page.tsx:87-114` (`handleCsvChange`) — after a CSV is selected, `parseKovaaKConfig(text)` automatically extracts FOV/DPI/Horiz Sens
+- `webapp/frontend/app/page.tsx:105-107` — when FOV is extracted, it automatically calls `setFov(String(extract.fov))`
+- `webapp/frontend/lib/csv.ts:31-69` (`parseKovaaKConfig`) — extracts FOV/DPI/Horiz Sens/Vert Sens/Resolution from the CSV config block
+- `webapp/frontend/app/page.tsx:223-225` copy explains "the backend auto-computes from CSV (DPI + Horiz Sens + game yaw table)"
 
-**说明**:规则化诊断(diagnosis + figures + prescriptions)完全免费可看;LLM 讲解是 best-effort 软依赖;教练入口在底部 sticky bar 显著位置。完全符合 PRD 决策。freemium 切分点干净(印证 PRD §14 "build_report backend=None 跳过 narration")。
-
----
-
-### 5. coach_dialogue = LLM;D 不立墙 — ✅ 已实现(v1 阶段)
-
-**证据**:
-- **coach = LLM ✅**:`webapp/backend/routes.py:163-264`(POST `/api/sessions/{id}/chat`)— 加载 backend(`_load_backend_or_none`,行 153-160),调 `chat_with_coach(diagnosis, chat_history, backend)`(行 227)
-- **backend 不可用降级**:`routes.py:220-222` — `backend=None` 时 `notes.append("LLM 后端不可用,本次未生成回复")`,reply=null
-- **D 阶段不立墙 ✅**:`routes.py` 全文无付费墙校验,无 credits/订阅检查,只有 `status != "done"` 的 409(行 175-179)和日预算 429(行 194)
-- LLM 预算:`webapp/backend/llm_budget.py` + `LLM_DAILY_BUDGET_CNY=1.0`(默认,`config.py:30`)— 是成本控制,不是用户付费墙
-
-**说明**:v1 阶段 coach 对话完全无付费门槛。B 阶段的墙是"待实现"(PRD 明确标 D→B 分阶段,当前是 D 前的开放注册 v1)。符合 PRD 决策。
+**Notes**: The upload form is minimal and the profile is auto-extracted. cm/360 is left for manual entry (because KovaaK Sens Scale is unit-sensitive, auto-computing would produce errors — the CSV does not contain cm/360, only the DPI + Horiz Sens components). Fully matches the PRD decision. The part about manual edits going through settings is ⬜ (settings page not implemented), but the upload side is correct.
 
 ---
 
-### 6. history 本地优先,删/导出/导入 — 🟡 部分
+### 3. Processing teaching moments + empty-state preview card — 🟡 Partial
 
-**证据**:
-- **coach 层本地持久化 ✅**:`kovaak_tracker/coach/progress.py:48-54`(`save_session`)— 追加写 `output/history/sessions.jsonl`(JSONL,本地文件);`load_history:57-72` 读 JSONL;无云端依赖
-- **report.py 自动写 history ✅**:`kovaak_tracker/coach/report.py:68-72` — `history_path is not None` 时 `save_session(report, meta, history_path)`,best-effort(失败加 note 不崩)
-- **webapp 后端持久化 ❌ 偏离"本地优先"**:`webapp/backend/db.py:33-61` — sessions 表 + chat_messages 表存在 SQLite(`aiming_cookie_dev.db`),视频在 `VIDEO_TMP_DIR` tempfile。这是云端/server-side 持久化,不是"本地优先"(桌面 hybrid 未落地)
-- **删/导出/导入 API ⬜**:`routes.py` 无 `DELETE /api/sessions/{id}`、无 `GET /api/sessions/export`、无 `POST /api/sessions/import`
-- **history 列表页 ⬜**:见 item 1
+**Evidence**:
+- **Teaching moments ✅**: `webapp/frontend/app/sessions/[id]/page.tsx:58-76` — the `COACH_TIPS` array has 4 real Coach tips (Becker 2020 / neural recruitment / SPARC / Tracking), `useEffect:116-121` rotates them every 6s, and `CoachTipCard:363-384` renders them as labeled cards. In addition, the 4 pipeline steps (Parsing/Trajectory/Kinematics/Narration) carry bilingual labels "data parsing/trajectory tracking/kinematic modeling/generating coaching report", which is itself software teaching
+- **Can run in background ⚜️ partial**: `page.tsx:141-160` polls with `setTimeout`; in theory the user can navigate away within the browser and come back (polling continues), but there is no explicit "navigate-away fallback" mechanism (after navigating away the React component may be unmounted and polling stops)
+- **Empty-state preview card ⬜**: `page.tsx:201-211` shows an ErrorCard on failure, but there is no "history empty → it will appear here when done" preview card (and the history page itself does not exist)
 
-**说明**:coach 包的 history 是本地 JSONL(符合 PRD),但 webapp 用的是 server-side SQLite——两者是分裂的。worker 调 `build_report(summary, backend=backend)`(`webapp/backend/worker.py:91`)未传 `history_path`,所以 webapp 路径**根本没触发** coach 的 JSONL 写入。这是架构演进的中间态:webapp slice 1 先把数据走 SQLite(为云端),桌面 hybrid 真正落地后 sidecar 直接用 coach 包的 JSONL。当前不算"矛盾",只是两个持久化路径并存且 webapp 未接通 coach 的本地 JSONL。
+**Notes**: Teaching moments are done well (4 rotating tips + pipeline step names are all real concepts); the empty-state preview card depends on the history page and is to be implemented.
 
 ---
 
-### 7. v1 登录收窄为"计费+身份",不背 history — ⬜ 待实现
+### 4. diagnosis_report is free (backend=None can skip LLM) + Coach entry button at the bottom — ✅ Implemented
 
-**证据**:
-- **登录页 ⬜**:`webapp/frontend/app/` 无 `/login` 路由,无登录组件
-- **认证 ⬜**:`webapp/backend/routes.py:42` — `x_user_id: str = Header(default="dev", alias="X-User-Id")` 是 dev shim,无真实 auth;无任何 JWT/Clerk/session_token 校验代码
-- **history 解耦 ⬜**:history 本身未实现,无“背 history”问题(但也无“不背 history”的正面证据)
-- **webapp spec §2 的 OTP-only 已演进**:IA spec §4.1 定"密码为主 + OTP 为辅"
+**Evidence**:
+- **backend=None path ✅**: `kovaak_tracker/coach/report.py:28-73` (`build_report`) — the `backend` parameter defaults to `None`; `if backend is not None:` guards narration (report.py:56); with `backend=None`, narration=None + notes are empty, but diagnosis/figures/prescriptions are produced normally
+- **Worker degradation path ✅**: `webapp/backend/worker.py:152-164` — when the LLM budget is exceeded, it calls `run_report(summary, backend=None)`; a `_load_backend` exception also degrades to `backend=None` (worker.py:160-163), so successful CV results are not lost
+- **Frontend bottom Coach entry ✅**: `webapp/frontend/app/sessions/[id]/report/ReportView.tsx:184-220` — the bottom sticky action bar has `<Link href={`/sessions/${sessionId}/coach`}>Chat with the Coach →</Link>` (lines 212-216), styled as a primary button (primary background + bold)
+- **LLM failure soft degradation ✅**: `ReportView.tsx:114-136` — when narration is null it displays "Narration generation failed. Diagnosis data is still available; see the structured issue list below", and diagnosis data (issues/root_causes/prescriptions) is still fully rendered
 
-**说明**:登录系统完全待实现。PRD §5.2 + IA spec §4 把 login 列为 v1 必需,当前是 slice 1 的 dev shim 阶段。不是偏差,是 v1 待做。
-
----
-
-### 8. 失败态分类:本地 CV / 云端 LLM / 网络 — 🟡 部分
-
-**证据**:
-- **失败态显示 ✅**:
-  - `webapp/frontend/app/sessions/[id]/page.tsx:201-211` — `failed` 状态显示 `ErrorCard`,title="分析失败",message 来自 `state.data.error`(后端存的错误字符串)
-  - `page.tsx:183-193` — 网络错(`state.kind === "err"`)显示"无法连接后端"+ 重试按钮
-  - `webapp/frontend/app/sessions/[id]/report/page.tsx:43-50` — failed 时 ReportError
-- **后端错误来源**:`webapp/backend/worker.py:172-176` — `except Exception as e: await queue.mark_failed(sid, str(e))` 把 CV/分析异常字符串存进 sessions.error
-- **LLM 软失败区分 ✅**:`ReportView.tsx:114-136` — LLM 讲解失败不丢报告,显示"讲解生成失败。诊断数据仍在"
-- **失败分类 ❌**:前端 ErrorCard 统一渲染一个字符串,无"本地 CV / 云端 LLM / 网络"三类视觉或文案区分。用户看到的就是一个 generic 错误条
-- **重试 ⚜️ 部分**:`page.tsx:413-458` ErrorCard 有"重试"按钮(调 `poll()` 重新查询状态),但后端 mark_failed 后状态不会自己变回 queued——重试只是重新查,不是重新入队;`routes.py` 也无 `POST /api/sessions/{id}/retry` 端点
-
-**说明**:错误能显示,但 PRD §6.3 说的"分开写明白"没做到——三类失败对用户是同一个 generic 错误条。重试机制也不完整(只重查不重排)。属待实现/部分。
+**Notes**: Rule-based diagnosis (diagnosis + figures + prescriptions) is fully free to view; LLM narration is a best-effort soft dependency; the Coach entry sits prominently in the bottom sticky bar. Fully matches the PRD decision. The freemium split point is clean (confirming PRD §14 "build_report backend=None skips narration").
 
 ---
 
-### 9. 日志 cross-cutting:本地 CV / agent / 云端 各层埋 — 🟡 部分
+### 5. coach_dialogue = LLM; no wall in D — ✅ Implemented (v1 stage)
 
-**证据**:
-- **后端日志 ✅(基本到位)**:
-  - `webapp/backend/worker.py:10` `log = logging.getLogger(__name__)`;行 133/153/162/173/186 各 warning/exception
-  - `webapp/backend/routes.py:27` `log = logging.getLogger(__name__)`;行 159(load_backend 失败)/ 232(chat_with_coach 失败)
-  - `webapp/backend/worker.py:198-200` — `__main__` 入口 `logging.basicConfig(level=INFO)`
-- **agent 层日志 ✅**:`kovaak_tracker/coach/agent.py:37` `_log = logging.getLogger(__name__)`(但 agent.py 文件里没看到实际 `_log.xxx` 调用——只有定义)
-- **FastAPI 请求日志 ❌**:`webapp/backend/app.py` 全文无 middleware 记录 HTTP 请求/响应/耗时
-- **LLM 请求日志 ❌**:`webapp/backend/llm_budget.py` 只记成本,不记请求 payload/响应/延迟;`providers.py` 的 LLM 调用层无独立日志埋点(从 grep 看未单独打)
-- **前端日志 ❌**:无 Sentry / 无 window.onerror / 无统一错误上报;`CoachView.tsx:220` 用 `console.warn` 算零散的 console 输出
+**Evidence**:
+- **coach = LLM ✅**: `webapp/backend/routes.py:163-264` (POST `/api/sessions/{id}/chat`) — loads the backend (`_load_backend_or_none`, lines 153-160) and calls `chat_with_coach(diagnosis, chat_history, backend)` (line 227)
+- **Degradation when backend is unavailable**: `routes.py:220-222` — when `backend=None`, `notes.append("LLM backend unavailable, no reply generated this time")`, reply=null
+- **No wall in stage D ✅**: `routes.py` has no paywall check anywhere, no credits/subscription check, only the 409 for `status != "done"` (lines 175-179) and the daily-budget 429 (line 194)
+- LLM budget: `webapp/backend/llm_budget.py` + `LLM_DAILY_BUDGET_CNY=1.0` (default, `config.py:30`) — this is cost control, not a user paywall
 
-**说明**:Python 层 logging 基本框架在,但离"cross-cutting 各层埋"还有距离(缺请求日志 middleware、LLM 调用层独立埋点、前端可观测)。属待实现/部分。
+**Notes**: In the v1 stage, Coach dialogue has no payment gate at all. The stage-B wall is "to be implemented" (the PRD explicitly marks D→B as phased; the current state is the open-registration v1 before D). Matches the PRD decision.
 
 ---
 
-### 10. 录屏+鼠标采集远期;upload 留扩展位 — ✅ 扩展位不阻塞
+### 6. History local-first, delete/export/import — 🟡 Partial
 
-**证据**:
-- **upload 不绑死视频+CSV 形态**:`webapp/frontend/app/page.tsx:50-69` — `validateVideo` + `validateCsv` 是独立校验函数,DropZone/FileField 是独立组件;未来加"屏幕录制"按钮不冲突
-- **远期未做 ⬜(符合 PRD)**:无 pynput/mss 依赖,无 ScreenRecorder 组件
-- **CSV 必填的约束**:`page.tsx:124-127` CSV 必填,后端 `routes.py:39` `csv: UploadFile = File(...)` 也是必填——这跟“鼠标采集”正交,不冲突
+**Evidence**:
+- **Coach-layer local persistence ✅**: `kovaak_tracker/coach/progress.py:48-54` (`save_session`) — appends to `output/history/sessions.jsonl` (JSONL, local file); `load_history:57-72` reads the JSONL; no cloud dependency
+- **report.py writes history automatically ✅**: `kovaak_tracker/coach/report.py:68-72` — when `history_path is not None`, calls `save_session(report, meta, history_path)`, best-effort (on failure adds a note, does not crash)
+- **Webapp backend persistence ❌ deviates from "local-first"**: `webapp/backend/db.py:33-61` — the sessions table + chat_messages table live in SQLite (`aiming_cookie_dev.db`), and videos are in a `VIDEO_TMP_DIR` tempfile. This is cloud/server-side persistence, not "local-first" (the desktop hybrid has not landed)
+- **Delete/export/import API ⬜**: `routes.py` has no `DELETE /api/sessions/{id}`, no `GET /api/sessions/export`, no `POST /api/sessions/import`
+- **History list page ⬜**: see item 1
 
-**说明**:PRD 把这条标"远期",当前 v1 不做是符合的。扩展位保留良好(upload 表单结构松散,易扩)。不是偏差。
-
----
-
-### 11. 分析完成全局 toast + 顶栏角标 — ⬜ 待实现
-
-**证据**:
-- **toast ⬜**:全文 grep `toast|角标|badge|notification` 只在 `ReportView.tsx` 命中(那是页面内的 badge,不是全局 toast);无 `ToastProvider` / 无 `useToast` hook / 无全局通知 context
-- **角标 ⬜**:`layout.tsx:39-66` 是 RootLayout,无全局顶栏 / 无角标组件
-- **processing 完成是强制跳转**:`webapp/frontend/app/sessions/[id]/page.tsx:164-168` — `useEffect` 监听 `status === "done"` 时 `router.push(/sessions/${sessionId}/report)`,**强制跳转**,与 PRD §6.3 "不强制跳转"矛盾
-
-**说明**:这条有两个层面——(a) 全局 toast/角标 ⬜ 待实现(正常);(b) processing 完成时**强制跳转**到 report,跟 PRD §6.3 的"全局 toast + 顶栏角标,任意页可见,**不强制跳转**"有方向性出入。但当前 processing 是独立全屏页(不是可切走的后台任务),强制跳转是这个架构下的合理选择——真正"不强制跳转"要等 processing 能后台化(用户能切到别的页)后才有意义。属架构演进中间态,标 🟡(方向已知,当前实现受架构限制)。
+**Notes**: The coach package's history is local JSONL (matches the PRD), but the webapp uses server-side SQLite — the two are split. The worker calls `build_report(summary, backend=backend)` (`webapp/backend/worker.py:91`) without passing `history_path`, so the webapp path **never triggers** the Coach's JSONL write at all. This is an intermediate state of architectural evolution: webapp slice 1 first routes data through SQLite (for the cloud), and once the desktop hybrid truly lands, the sidecar will use the coach package's JSONL directly. This is currently not a "contradiction"; it's just that two persistence paths coexist and the webapp is not wired to the Coach's local JSONL.
 
 ---
 
-### 12. 教练即时访问新数据 — ✅ 已实现
+### 7. v1 login narrowed to "billing + identity", does not carry history — ⬜ To be implemented
 
-**证据**:
-- **分析完写入 session ✅**:`webapp/backend/worker.py:166-168` — `report_dict["timeline"] = timeline_events` + `queue.mark_done(sid, report_dict, cost)`,CoachReport 完整持久化到 sessions.result
-- **coach_dialogue 进入时加载**:`webapp/backend/routes.py:172-179` — chat 端点先 `queue.get_session(session_id)`,从 `result` 拿 CoachReport dict,`_reconstruct_diagnosis(result)`(行 109-150)反序列化成 CoachDiagnosis
-- **agent 用最新 diagnosis**:`routes.py:213-218` — `chat_with_coach(diagnosis, chat_history, backend)` 把本次 session 的 diagnosis 喂给 agent
-- **coach 页拉历史 + 渲染**:`webapp/frontend/app/sessions/[id]/coach/page.tsx:13-57` — 服务端组件 getSession 后才渲染 CoachView,保证进入时数据已 ready
+**Evidence**:
+- **Login page ⬜**: `webapp/frontend/app/` has no `/login` route and no login component
+- **Authentication ⬜**: `webapp/backend/routes.py:42` — `x_user_id: str = Header(default="dev", alias="X-User-Id")` is a dev shim with no real auth; there is no JWT/Clerk/session_token validation code at all
+- **History decoupling ⬜**: history itself is not implemented, so there is no "carrying history" problem (but also no positive evidence of "not carrying history")
+- **webapp spec §2's OTP-only has evolved**: IA spec §4.1 specifies "password as primary + OTP as secondary"
 
-**说明**:教练进入 coach_dialogue 时,后端从 sessions.result(刚分析完写入的)拿 diagnosis,反序列化后直接喂给 agent——agent 即时访问最新数据。完全符合 PRD 决策。**注**:PRD 措辞是"写入本地 session",当前是写 server-side SQLite(桌面 hybrid 未落地);功能等价,载体差异随架构演进而收敛,不算偏差。
-
----
-
-### 13. upload 视频/CSV 文件夹记忆分离 — ✅ 已实现(无 bug)
-
-**证据**:
-- **两个独立 input 元素**:
-  - 视频:`webapp/frontend/app/page.tsx:369-375`(DropZone 内)— `<input type="file" accept="video/mp4,video/*">`
-  - CSV:`page.tsx:485-491`(FileField 内)— `<input type="file" accept=".csv,text/csv">`
-- **浏览器原生行为**:Chrome/Edge/Firefox 对每个 `<input type="file">` 独立记忆上次文件夹——两个独立 input 天然分别记忆,不会共用
-- **id 不同**:视频 input 无 id(DropZone 内部 ref),CSV input `id="csv"`(page.tsx:206)— 不是同一个元素
-
-**说明**:PRD §13 描述的"当前 bug:共用,导致 CSV 被导向视频目录"在当前实现里**不存在**——视频和 CSV 是两个独立 `<input type="file">` 元素,浏览器天然分别记忆。要么 bug 已被修(实现时就用两 input),要么 PRD 这条是基于早期原型的 stale 描述。无论如何,当前实现 ✅ 符合 PRD 决策。
+**Notes**: The login system is entirely to be implemented. PRD §5.2 + IA spec §4 list login as required for v1; the current state is the slice 1 dev shim stage. Not a deviation; it is v1 to-do.
 
 ---
 
-## §2 架构分工对齐分析(PRD §9 桌面 hybrid)
+### 8. Failure state classification: local CV / cloud LLM / network — 🟡 Partial
 
-| 层 | PRD 目标位置 | 当前位置 | 状态 |
+**Evidence**:
+- **Failure state display ✅**:
+  - `webapp/frontend/app/sessions/[id]/page.tsx:201-211` — the `failed` state displays `ErrorCard`, title="Analysis failed", message comes from `state.data.error` (the error string stored by the backend)
+  - `page.tsx:183-193` — network errors (`state.kind === "err"`) display "Cannot connect to backend" + a retry button
+  - `webapp/frontend/app/sessions/[id]/report/page.tsx:43-50` — ReportError on failed
+- **Backend error source**: `webapp/backend/worker.py:172-176` — `except Exception as e: await queue.mark_failed(sid, str(e))` stores the CV/analysis exception string into sessions.error
+- **LLM soft-failure distinction ✅**: `ReportView.tsx:114-136` — LLM narration failure does not lose the report; it displays "Narration generation failed. Diagnosis data is still available"
+- **Failure classification ❌**: the frontend ErrorCard uniformly renders a single string, with no visual or copy distinction among the three categories "local CV / cloud LLM / network". What the user sees is just a generic error bar
+- **Retry ⚜️ partial**: `page.tsx:413-458` ErrorCard has a "Retry" button (calls `poll()` to re-query status), but after the backend's mark_failed the status will not revert to queued on its own — retry only re-queries, it does not re-enqueue; `routes.py` also has no `POST /api/sessions/{id}/retry` endpoint
+
+**Notes**: Errors can be displayed, but the "spell them out separately" required by PRD §6.3 is not done — the three failure categories appear to the user as the same generic error bar. The retry mechanism is also incomplete (re-queries only, does not re-queue). To be implemented/partial.
+
+---
+
+### 9. Cross-cutting logging: instrumented at each layer — local CV / agent / cloud — 🟡 Partial
+
+**Evidence**:
+- **Backend logging ✅ (basically in place)**:
+  - `webapp/backend/worker.py:10` `log = logging.getLogger(__name__)`; lines 133/153/162/173/186 each have warning/exception
+  - `webapp/backend/routes.py:27` `log = logging.getLogger(__name__)`; line 159 (load_backend failure) / 232 (chat_with_coach failure)
+  - `webapp/backend/worker.py:198-200` — the `__main__` entry calls `logging.basicConfig(level=INFO)`
+- **Agent-layer logging ✅**: `kovaak_tracker/coach/agent.py:37` `_log = logging.getLogger(__name__)` (but no actual `_log.xxx` calls were seen in agent.py — only the definition)
+- **FastAPI request logging ❌**: `webapp/backend/app.py` has no middleware anywhere logging HTTP requests/responses/latency
+- **LLM request logging ❌**: `webapp/backend/llm_budget.py` only records cost, not request payload/response/latency; the LLM call layer in `providers.py` has no dedicated logging instrumentation (per grep, not logged separately)
+- **Frontend logging ❌**: no Sentry / no window.onerror / no unified error reporting; `CoachView.tsx:220` uses `console.warn`, which counts as scattered console output
+
+**Notes**: The basic Python-layer logging framework exists, but it is still some distance from "cross-cutting, instrumented at each layer" (missing request-logging middleware, dedicated instrumentation in the LLM call layer, and frontend observability). To be implemented/partial.
+
+---
+
+### 10. Screen recording + mouse capture is long-term; upload keeps an extension slot — ✅ Extension slot not blocking
+
+**Evidence**:
+- **Upload is not locked to the video+CSV form**: `webapp/frontend/app/page.tsx:50-69` — `validateVideo` + `validateCsv` are independent validation functions, and DropZone/FileField are independent components; adding a "screen recording" button in the future won't conflict
+- **Long-term, not done ⬜ (matches PRD)**: no pynput/mss dependency, no ScreenRecorder component
+- **CSV-required constraint**: `page.tsx:124-127` CSV is required, and the backend `routes.py:39` `csv: UploadFile = File(...)` is also required — this is orthogonal to "mouse capture", no conflict
+
+**Notes**: The PRD marks this item as "long-term", so not doing it in v1 is compliant. The extension slot is well preserved (the upload form structure is loose and easy to extend). Not a deviation.
+
+---
+
+### 11. Global toast on analysis completion + top-bar badge — ⬜ To be implemented
+
+**Evidence**:
+- **Toast ⬜**: a full-text grep for `toast|corner-badge|badge|notification` only hits in `ReportView.tsx` (that is an in-page badge, not a global toast); no `ToastProvider` / no `useToast` hook / no global notification context
+- **Badge ⬜**: `layout.tsx:39-66` is the RootLayout, with no global top bar / no badge component
+- **Processing completion is a forced redirect**: `webapp/frontend/app/sessions/[id]/page.tsx:164-168` — `useEffect` watches for `status === "done"` and calls `router.push(/sessions/${sessionId}/report)`, a **forced redirect**, contradicting PRD §6.3 "no forced redirect"
+
+**Notes**: This item has two aspects — (a) global toast/badge ⬜ to be implemented (normal); (b) on processing completion it **force-redirects** to report, which diverges directionally from PRD §6.3's "global toast + top-bar badge, visible on any page, **no forced redirect**". However, processing is currently a standalone full-screen page (not a background task you can navigate away from), so the forced redirect is a reasonable choice under this architecture — a true "no forced redirect" only makes sense once processing can run in the background (the user can switch to other pages). This is an intermediate state of architectural evolution, marked 🟡 (direction known, current implementation constrained by architecture).
+
+---
+
+### 12. Coach has immediate access to new data — ✅ Implemented
+
+**Evidence**:
+- **Written to session after analysis ✅**: `webapp/backend/worker.py:166-168` — `report_dict["timeline"] = timeline_events` + `queue.mark_done(sid, report_dict, cost)`, the CoachReport is fully persisted to sessions.result
+- **Loaded when entering coach_dialogue**: `webapp/backend/routes.py:172-179` — the chat endpoint first calls `queue.get_session(session_id)`, takes the CoachReport dict from `result`, and `_reconstruct_diagnosis(result)` (lines 109-150) deserializes it into a CoachDiagnosis
+- **Agent uses the latest diagnosis**: `routes.py:213-218` — `chat_with_coach(diagnosis, chat_history, backend)` feeds this session's diagnosis to the agent
+- **Coach page fetches history + renders**: `webapp/frontend/app/sessions/[id]/coach/page.tsx:13-57` — the server component renders CoachView only after getSession, ensuring data is ready on entry
+
+**Notes**: When the Coach enters coach_dialogue, the backend fetches the diagnosis from sessions.result (written right after analysis completes), deserializes it and feeds it directly to the agent — the agent gets immediate access to the latest data. Fully consistent with the PRD decision. **Note**: The PRD wording is "write to the local session", whereas currently it writes to server-side SQLite (desktop hybrid not yet landed); functionally equivalent, the difference in storage medium will converge as the architecture evolves, so this does not count as a deviation.
+
+---
+
+### 13. Separate folder memory for upload video/CSV — ✅ Implemented (no bug)
+
+**Evidence**:
+- **Two independent input elements**:
+  - Video: `webapp/frontend/app/page.tsx:369-375` (inside DropZone) — `<input type="file" accept="video/mp4,video/*">`
+  - CSV: `page.tsx:485-491` (inside FileField) — `<input type="file" accept=".csv,text/csv">`
+- **Native browser behavior**: Chrome/Edge/Firefox remember the last folder independently for each `<input type="file">` — two independent inputs naturally remember separately and do not share
+- **Different ids**: the video input has no id (DropZone internal ref), the CSV input has `id="csv"` (page.tsx:206) — not the same element
+
+**Notes**: The "current bug: shared, causing CSV to be directed to the video directory" described in PRD §13 **does not exist** in the current implementation — video and CSV are two independent `<input type="file">` elements, and the browser naturally remembers them separately. Either the bug has been fixed (two inputs were used from the start of implementation), or this PRD item is a stale description based on an early prototype. Either way, the current implementation ✅ conforms to the PRD decision.
+
+---
+
+## §2 Architecture Division-of-Labor Alignment Analysis (PRD §9 Desktop Hybrid)
+
+| Layer | PRD target location | Current location | Status |
 |---|---|---|---|
-| 视频解析 + pan_tracker + 指标计算 | 本地 sidecar | **云端 Worker**(`webapp/backend/worker.py:run_analysis`) | ⬜ 待搬迁 |
-| coach agent 框架(tool-use loop) | 本地 sidecar | **云端**(`routes.py` 调 `chat_with_coach`,worker 调 `narrate_diagnosis`) | ⬜ 待搬迁 |
-| LLM 推理请求 | 云端 API 代理 | ✅ 云端(`providers.py` 藏 key,DeepSeek 默认) | ✅ 已对齐 |
-| 账号 / 订阅 / 画像 / history | 云端(B+ 阶段) | 🟡 部分(sessions 表在 SQLite,DB_PATH 本地文件;B 阶段升 Postgres + 跨设备同步待做) | 🟡 演进中 |
+| Video parsing + pan_tracker + metric computation | Local sidecar | **Cloud Worker** (`webapp/backend/worker.py:run_analysis`) | ⬜ To be migrated |
+| Coach agent framework (tool-use loop) | Local sidecar | **Cloud** (`routes.py` calls `chat_with_coach`, worker calls `narrate_diagnosis`) | ⬜ To be migrated |
+| LLM inference requests | Cloud API proxy | ✅ Cloud (`providers.py` hides the key, DeepSeek by default) | ✅ Aligned |
+| Account / subscription / profile / history | Cloud (B+ stage) | 🟡 Partial (sessions table in SQLite, DB_PATH is a local file; upgrade to Postgres + cross-device sync in stage B still to do) | 🟡 Evolving |
 
-### 当前代码跟"本地 sidecar"目标矛盾的地方?
+### Where does the current code conflict with the "local sidecar" target?
 
-**结论:无矛盾,只是纯 web 架构待演进。** 详细判定:
+**Conclusion: no conflict, just a pure web architecture awaiting evolution.** Detailed assessment:
 
-1. **worker.py 结构干净,易搬迁**:`run_analysis(video_path, csv_path, ...)` 是纯函数式入口(`worker.py:15-40`),调 `kovaak_tracker.pan_tracker.analyze_flicking_fair_summary`——无 FastAPI/DB 耦合,搬到 sidecar 时整个函数原样带走
-2. **run_report 同理**:`worker.py:82-100` 调 `kovaak_tracker.coach.report.build_report`,纯函数,best-effort LLM——sidecar 里直接复用
-3. **没有"云端硬依赖"反锁**:`kovaak_tracker/` 包不 import `webapp.backend.*`(grep 验证),CV/agent 逻辑对 webapp 零依赖——sidecar 化时 webapp.backend 可以原地瘦身为鉴权+LLM 代理
-4. **FastAPI routes 可拆**:`routes.py` 当前混了 analyze(应搬本地)+ sessions 查询(可留云端)+ chat(LLM 代理,留云端)+ timeline(数据查询,留云端)。拆分点清晰,无纠缠
-5. **providers.py LLM 代理定位正确**:`kovaak_tracker/coach/providers.py` 已是"藏 key + OpenAI-compatible 调用"形态,搬到云端代理层天然成立
+1. **worker.py is cleanly structured and easy to migrate**: `run_analysis(video_path, csv_path, ...)` is a purely functional entry point (`worker.py:15-40`) that calls `kovaak_tracker.pan_tracker.analyze_flicking_fair_summary` — no FastAPI/DB coupling, so the whole function can be carried over as-is when moving to the sidecar
+2. **Same for run_report**: `worker.py:82-100` calls `kovaak_tracker.coach.report.build_report`, a pure function with best-effort LLM — directly reusable in the sidecar
+3. **No reverse lock-in from "hard cloud dependencies"**: the `kovaak_tracker/` package does not import `webapp.backend.*` (verified via grep), and the CV/agent logic has zero dependency on webapp — when moving to the sidecar, webapp.backend can be slimmed down in place to auth + LLM proxy
+4. **FastAPI routes can be split**: `routes.py` currently mixes analyze (should move local) + sessions queries (can stay in the cloud) + chat (LLM proxy, stays in the cloud) + timeline (data queries, stays in the cloud). The split points are clear, with no entanglement
+5. **providers.py is correctly positioned as the LLM proxy**: `kovaak_tracker/coach/providers.py` is already in the "hide key + OpenAI-compatible calls" form, so moving it into the cloud proxy layer works naturally
 
-**唯一要留意的演进风险**:
-- `webapp/backend/queue.py` 用 SQLite `BEGIN IMMEDIATE` 做队列(`queue.py:32`)。搬到桌面 hybrid 后,本地 sidecar 是否还需要队列(单用户单机)?可能直接同步调 `run_analysis` 即可,queue.py 的并发控制是为多用户云端设计的,sidecar 里冗余。但这不是"矛盾",是演进时简化,留待桌面打包 spec 处理。
-
----
-
-## §3 真偏差清单(排除待实现,只列做了但矛盾的)
-
-**经逐条核对,当前实现跟 PRD 无硬性矛盾。** 唯一值得提的“轻度偏离”:
-
-### 偏差-1:processing 完成时强制跳转(PRD §6.3 说"不强制跳转")
-
-- **位置**:`webapp/frontend/app/sessions/[id]/page.tsx:164-168`
-- **代码**:`useEffect(() => { if (status === "done") router.push(`/sessions/${sessionId}/report`); }, ...)`
-- **PRD §6.3**:"完成通知:全局 toast + 顶栏角标(任意页可见,**不强制跳转**)"
-- **判定**:这是架构限制——当前 processing 是独立全屏页,用户没有"切走"的选项,完成后跳转是合理的 UX。真正"不强制跳转"要等 processing 能后台化(用户切到 history 看别的)后才有意义。**不算 bug,是演进中间态**。但要在后续 toast/角标落地时,把强制跳转改成“toast 提示 + 用户决定是否跳”。
-
-### 偏差-2:webapp 后端用 server-side SQLite,不符合"history 本地优先"
-
-- **位置**:`webapp/backend/db.py:33-61` sessions/chat_messages 表 + `config.py:8` `sqlite+aiosqlite:///./aiming_cookie_dev.db`
-- **PRD §8 item 6 / §9**:history 本地优先(桌面 hybrid 的"本地 sidecar"定位)
-- **判定**:slice 1 阶段是纯 web 架构,SQLite 在 server 是合理的——不是"做错了",只是还没搬到 sidecar。同时 coach 包自己有 JSONL 本地持久化(`progress.py:48-72`),但 webapp worker 没接通(worker.py:91 调 build_report 没传 history_path)。**两个持久化路径并存且未协同**,等桌面 hybrid 落地时统一。标“轻度偏离”,不是硬矛盾。
+**The only evolution risk worth watching**:
+- `webapp/backend/queue.py` uses SQLite `BEGIN IMMEDIATE` as a queue (`queue.py:32`). After moving to desktop hybrid, does the local sidecar still need a queue (single user, single machine)? It could likely just call `run_analysis` synchronously; queue.py's concurrency control was designed for a multi-user cloud and is redundant in the sidecar. But this is not a "conflict", it is a simplification during evolution, to be handled in the desktop packaging spec.
 
 ---
 
-## §4 总评:实现与 PRD 对齐度
+## §3 Real Deviation List (excluding not-yet-implemented items, listing only things done in a conflicting way)
 
-### 13 条状态分布
+**After item-by-item verification, the current implementation has no hard conflicts with the PRD.** The only "minor deviations" worth mentioning:
 
-| 状态 | 数量 | 条目 |
+### Deviation-1: Forced redirect when processing completes (PRD §6.3 says "no forced redirect")
+
+- **Location**: `webapp/frontend/app/sessions/[id]/page.tsx:164-168`
+- **Code**: `useEffect(() => { if (status === "done") router.push(`/sessions/${sessionId}/report`); }, ...)`
+- **PRD §6.3**: "Completion notification: global toast + top-bar badge (visible on any page, **no forced redirect**)"
+- **Assessment**: This is an architectural limitation — processing is currently a standalone full-screen page, the user has no option to "switch away", so redirecting on completion is reasonable UX. A true "no forced redirect" only makes sense once processing can run in the background (the user switches to history to look at something else). **Not a bug, an intermediate state during evolution**. But when the toast/badge lands later, the forced redirect must be changed to "toast prompt + user decides whether to navigate".
+
+### Deviation-2: The webapp backend uses server-side SQLite, not conforming to "history local-first"
+
+- **Location**: `webapp/backend/db.py:33-61` sessions/chat_messages tables + `config.py:8` `sqlite+aiosqlite:///./aiming_cookie_dev.db`
+- **PRD §8 item 6 / §9**: history local-first (the "local sidecar" positioning of the desktop hybrid)
+- **Assessment**: In the slice 1 stage the architecture is pure web, so SQLite on the server is reasonable — it is not "done wrong", it just has not been moved to the sidecar yet. Meanwhile the coach package has its own local JSONL persistence (`progress.py:48-72`), but the webapp worker is not wired to it (worker.py:91 calls build_report without passing history_path). **Two persistence paths coexist without coordination**, to be unified when the desktop hybrid lands. Marked as a "minor deviation", not a hard conflict.
+
+---
+
+## §4 Overall Assessment: Alignment Between Implementation and PRD
+
+### Status distribution of the 13 items
+
+| Status | Count | Items |
 |---|---|---|
-| ✅ 已实现 | 5 | 2, 4, 5, 12, 13 |
-| 🟡 部分 | 5 | 3, 6, 8, 9, 11 |
-| ⬜ 待实现 | 3 | 1, 7, 10(upload 扩展位)/ 11(部分子项) |
-| ❌ 偏差 | 0 | — |
+| ✅ Implemented | 5 | 2, 4, 5, 12, 13 |
+| 🟡 Partial | 5 | 3, 6, 8, 9, 11 |
+| ⬜ Not yet implemented | 3 | 1, 7, 10 (upload extension slot) / 11 (some sub-items) |
+| ❌ Deviation | 0 | — |
 
-**精确计数**(把 item 11 的 toast/角标 vs 强制跳转分开看):
-- ✅ 已实现:5 条(2, 4, 5, 12, 13)
-- 🟡 部分:5 条(3, 6, 8, 9, 11)
-- ⬜ 待实现:3 条(1-history 页, 7-login, 10-录屏采集远期 + 各 🟡 里的子项)
-- ❌ 硬偏差:0 条
+**Precise count** (looking at item 11's toast/badge vs forced redirect separately):
+- ✅ Implemented: 5 items (2, 4, 5, 12, 13)
+- 🟡 Partial: 5 items (3, 6, 8, 9, 11)
+- ⬜ Not yet implemented: 3 items (1-history page, 7-login, 10-screen recording capture long-term + sub-items within each 🟡)
+- ❌ Hard deviations: 0 items
 
-### 关键结论
+### Key Conclusions
 
-1. **无硬性矛盾**:当前实现是 PRD 目标态的合理前置阶段(slice 1 纯 web + slice 2 前端 + slice 3 待做 auth/history/桌面化)。所有"待实现"都是 PRD 明确标 v1/B/远期的项目,代码没做错方向。
-2. **核心价值链已通**:upload → processing → report → coach 这条主线功能完整,LLM 软依赖 + 免费诊断 + 教练入口都符合 PRD §4 的 5 个价值主张(除"长期进步追踪"待 history 页)。
-3. **架构演进路径干净**:`kovaak_tracker` 包对 `webapp.backend` 零依赖,worker 的 run_analysis/run_report 是纯函数,搬到本地 sidecar 时不需要解耦——演进不浪费(印证 PRD §9 "webapp 既有资产演进不浪费" + MEMORY.md "productize-dont-rebuild")。
-4. **最值得关注的轻度偏离**:processing 完成强制跳转(item 11),跟 PRD §6.3 "不强制跳转"方向相反——但受当前 processing 全屏页架构限制,toast/角标落地时一并改。
-5. **history 是最大的功能缺口**:item 1(默认页动态)+ item 6(删/导出/导入)+ item 11(角标)+ item 7(login 不背 history)都依赖 history 页落地。建议 history 页实现时一次性覆盖这四条。
+1. **No hard conflicts**: the current implementation is a reasonable precursor stage to the PRD target state (slice 1 pure web + slice 2 frontend + slice 3 auth/history/desktop to do). All "not yet implemented" items are ones the PRD explicitly marks as v1/B/long-term; the code has not gone in the wrong direction.
+2. **The core value chain works end to end**: the upload → processing → report → coach main line is functionally complete; LLM soft dependency + free diagnosis + Coach entry all match the 5 value propositions in PRD §4 (except "long-term progress tracking", pending the history page).
+3. **The architecture evolution path is clean**: the `kovaak_tracker` package has zero dependency on `webapp.backend`, and the worker's run_analysis/run_report are pure functions, so no decoupling is needed when moving to the local sidecar — the evolution wastes nothing (confirming PRD §9 "existing webapp assets evolve without waste" + MEMORY.md "productize-dont-rebuild").
+4. **The minor deviation most worth watching**: forced redirect on processing completion (item 11), opposite in direction to PRD §6.3 "no forced redirect" — but constrained by the current full-screen processing page architecture; change it together when the toast/badge lands.
+5. **History is the biggest functional gap**: item 1 (dynamic default page) + item 6 (delete/export/import) + item 11 (badge) + item 7 (login does not carry history) all depend on the history page landing. Recommend covering all four in one go when implementing the history page.
 
-### 文件清单(本次 review 引用的)
+### File list (referenced in this review)
 
-- `docs/PRD.md`(全文,§8 item 表 + §9 架构分工)
-- `webapp/frontend/app/page.tsx`(upload 页)
+- `docs/PRD.md` (full text, §8 item table + §9 architecture division of labor)
+- `webapp/frontend/app/page.tsx` (upload page)
 - `webapp/frontend/app/layout.tsx`(RootLayout)
-- `webapp/frontend/app/sessions/[id]/page.tsx`(processing 页)
+- `webapp/frontend/app/sessions/[id]/page.tsx` (processing page)
 - `webapp/frontend/app/sessions/[id]/report/page.tsx`(report server gate)
-- `webapp/frontend/app/sessions/[id]/report/ReportView.tsx`(report 视图)
+- `webapp/frontend/app/sessions/[id]/report/ReportView.tsx` (report view)
 - `webapp/frontend/app/sessions/[id]/coach/page.tsx`(coach server gate)
-- `webapp/frontend/app/sessions/[id]/coach/CoachView.tsx`(coach 视图)
+- `webapp/frontend/app/sessions/[id]/coach/CoachView.tsx` (coach view)
 - `webapp/frontend/app/sessions/[id]/{report,coach}/loading.tsx`
 - `webapp/frontend/app/not-found.tsx`
 - `webapp/frontend/lib/{api.ts, csv.ts, types.ts}`

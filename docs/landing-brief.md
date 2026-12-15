@@ -1,164 +1,164 @@
-# Aiming Cookie 落地页内容 Brief（草稿）
+# Aiming Cookie Landing Page Content Brief (Draft)
 
-**建立 2026-08-19 · 状态：草稿，待点点审阅**
-**本 brief 只定义内容与信息架构。视觉（风格、版式、配色、字体、禁则）全部交由 Open Design 自由发挥，本文不提供视觉要求。**
+**Created 2026-08-19 · Status: draft, pending review by Diandian**
+**This brief defines only content and information architecture. Visuals (style, layout, color palette, typography, prohibitions) are left entirely to Open Design's free creative judgment; this document provides no visual requirements.**
 
-## 目标与受众
+## Goals and Audience
 
-- **受众**：大陆为主、希望用真实训练输入获得客观诊断的认真 KovaaK's 玩家。
-- **目标**：5 秒说清"这是什么"，然后驱动下载。
-- **一句话定位**：基于物理 + 运动学的 KovaaK's 瞄准诊断 + AI 教练（桌面应用，免费）。
+- **Audience**: Primarily mainland China; serious KovaaK's players who want objective diagnosis based on their real training input.
+- **Goal**: Explain "what this is" within 5 seconds, then drive downloads.
+- **One-line positioning**: Physics + kinematics-based KovaaK's aim diagnosis + AI Coach (desktop app, free).
 
-## 全页主线
+## Page-Wide Throughline
 
-**「分数会骗人」→ 我们能让你更真实、敏锐地感受到自己的进步和改善。**
+**"Scores lie" → we let you perceive your own progress and improvement more truthfully and keenly.**
 
-全页论证沿三条优势线展开（相对人类教练 / 社区教练）：
+The page-wide argument unfolds along three advantage lines (relative to human coaches / community coaches):
 
-1. **数据精度**：一手原始数据 vs 看录像猜
-2. **知识密度**：碎片化社区知识整合成体系、且与你的数据对应 vs 个人经验碎片
-3. **关系形态**：无限耐心的专属私教 vs 有限的付费课时 + 社交压力
+1. **Data precision**: first-hand raw data vs guessing from recordings
+2. **Knowledge density**: fragmented community knowledge integrated into a system and mapped to your data vs fragments of personal experience
+3. **Relationship form**: an infinitely patient personal trainer vs limited paid lesson hours + social pressure
 
-## 内容块
+## Content Blocks
 
 ### 1. Hero
 
-- 主线：分数会骗人。文案候选：
-  - A：「分数会骗人，数据不会。」
-  - B：「你的进步，分数看不见。」
-  - C：「别让分数定义你的瞄准。」
-- 副文案方向：一手数据 + AI 教练，免费。
-- CTA：下载 Windows 版。
+- Throughline: scores lie. Copy candidates:
+  - A: "Scores lie. Data doesn't."
+  - B: "Your progress is invisible to your score."
+  - C: "Don't let your score define your aim."
+- Subcopy direction: first-hand data + AI Coach, free.
+- CTA: Download for Windows.
 
-### 2. 对照：看录像 vs 一手数据
+### 2. Comparison: Watching Recordings vs First-Hand Data
 
-- 社区教练的常规方式：玩家发训练录像，教练凭录像里的行为凭经验分析。
-- 我们的方式：读取一手原始数据——鼠标操作数据（Raw Input）+ 录屏 + KovaaK Stats/Performance。
-- 核心信息：一手原始数据比纯看视频的分析精准一个量级。
+- The usual approach of community coaches: the player sends a training recording, and the coach analyzes the behavior in it based on experience.
+- Our approach: read first-hand raw data — mouse input data (Raw Input) + screen recording + KovaaK Stats/Performance.
+- Core message: analysis from first-hand raw data is an order of magnitude more precise than analysis from video alone.
 
-### 3. 无感采集
+### 3. Effortless Capture
 
-- 后台自动采集：鼠标操作数据 + 录屏 + KovaaK 自带 Stats/Perf；用户零操作，练完切回应用直接看。
-- KovaaK's 本身缺少录屏 / 回放功能，我们顺带补足了它。
-- 覆盖范围（可一句话带过）：static/dynamic clicking、continuous tracking、target switching。
+- Automatic background capture: mouse input data + screen recording + KovaaK's built-in Stats/Perf; zero user action — after training, switch back to the app and view the results directly.
+- KovaaK's itself lacks screen recording / replay features, so we fill that gap along the way.
+- Coverage (can be mentioned in one sentence): static/dynamic clicking, continuous tracking, target switching.
 
-### 4. 核心块：分数会骗人 + 长期训练循环（合并）
+### 4. Core Block: Scores Lie + Long-Term Training Loop (Merged)
 
-全页最需要被记住的块，传达两个层次：
+The single most memorable block on the page, conveying two layers:
 
-1. **分数与能力是两回事**：分数和当天状态强相关；能力指标相对独立。
-   - 场景 A：分数没涨，但能力指标在进步——你确实在进步，只是分数看不出来。
-   - 场景 B：状态爆种分数暴涨，但能力没有变化——状态不是能力。
-2. **长期训练循环**：分析 → 训练计划 → 复测 → 进步可见。社区教练是一次性服务（付一节课看一个 VOD），我们是常驻。
+1. **Score and ability are two different things**: scores correlate strongly with your form on the day; ability metrics are relatively independent.
+   - Scenario A: score hasn't gone up, but ability metrics are improving — you really are improving; the score just doesn't show it.
+   - Scenario B: a peak-form day sends your score soaring, but your ability hasn't changed — form is not ability.
+2. **Long-term training loop**: analysis → training plan → retest → visible progress. Community coaching is a one-off service (pay for one lesson, review one VOD); we are always there.
 
-块的核心信息：**我们能让你更真实、敏锐地感受到自己的进步和改善**（复测看的是能力指标，不是分数）。
+Core message of the block: **we let you perceive your own progress and improvement more truthfully and keenly** (retests look at ability metrics, not scores).
 
-### 5. 指标与科学
+### 5. Metrics and Science
 
-- 运动学公平指标：decel_frac / SPARC / linearity / throughput 等；学术锚点（Balasubramanian 2012 / Fitts / Novak 2002）。
-- 手健康标语条（独立版面）：「别人只关心你点得准不准，我们也关心你的手痛不痛。」
+- Fair kinematic metrics: decel_frac / SPARC / linearity / throughput, etc.; academic anchors (Balasubramanian 2012 / Fitts / Novak 2002).
+- Hand health tagline strip (standalone section): "Others only care whether your clicks are accurate. We also care whether your hand hurts."
 
-### 6. Coach 三支柱
+### 6. Three Pillars of Coach
 
-1. **体系化知识**：散落国内外的碎片化社区瞄准文档 / 教学视频 → 整合为体系化系统，并与你的一手数据对应上。
-2. **外设经验**：外设与鼠标选择建议，来自外设博主的选择经验（署名口径：外设博主）。
-3. **专属私教**：零压力——低分不会嘲笑你、更不会劝你放弃；耐心用白话讲清瞄准概念；不计时间成本，时间只属于你一个人；毫无保留，并且鼓励你。
-   - punchline 候选：「在这里，菜不是问题，不练才是。」
+1. **Systematized knowledge**: fragmented community aim documents / tutorial videos scattered across China and abroad → integrated into a systematic framework and mapped to your first-hand data.
+2. **Peripheral experience**: peripheral and mouse selection advice, drawn from the selection experience of peripheral bloggers (attribution wording: peripheral bloggers).
+3. **Personal trainer**: zero pressure — it won't mock your low scores, let alone tell you to give up; patiently explains aim concepts in plain language; no time-cost accounting, its time belongs to you alone; holds nothing back, and encourages you.
+   - Punchline candidate: "Here, being bad isn't the problem. Not practicing is."
 
-### 7. 演示
+### 7. Demo
 
-- Coach 讲解真实一局的视频演示，必须带字幕 / 文字步骤。
-- **素材依赖**：需要真实训练 + Coach 讲解的录屏（待确认来源，未解决）。
+- A video demo of Coach explaining a real run; must include subtitles / text steps.
+- **Asset dependency**: requires a screen recording of real training + Coach explanation (source to be confirmed, unresolved).
 
-### 8. 下载与收尾
+### 8. Download and Closing
 
-- 免费产品；Windows 桌面应用。
-- 一行须知：Coach 需要自备 LLM provider（免费的是产品；模型费用属于用户与所选 provider 的关系）——不写会有安装后落差。
+- Free product; Windows desktop app.
+- One-line notice: Coach requires you to bring your own LLM provider (the product is free; model costs are a matter between the user and their chosen provider) — omitting this causes a post-install expectation gap.
 
-## 文案口径约束
+## Copy Wording Constraints
 
-- **免费、已开源**：产品免费，仓库以 GPL-3.0 开源（GitHub 链接可出现在落地页；2026-09-15 定案）。
-- **外设建议只说"经验建议"**：不写商城、购买推荐或联盟（商业关系是后续阶段的事）。
-- **不设独立信任块**；如需兜底，最多在下载区一句"数据只留在你的电脑上"（待点点定）。
-- 不写"Powered by XXX"式具体模型品牌——用户自选 Provider。
+- **Free and open source**: the product is free, and the repository is open-sourced under GPL-3.0 (the GitHub link may appear on the landing page; decided 2026-09-15).
+- **Peripheral advice is only described as "experience-based advice"**: no store, purchase recommendations or affiliates (commercial relationships are for a later phase).
+- **No standalone trust block**; if a fallback is needed, at most one line in the download area: "Your data stays on your computer" (pending Diandian's decision).
+- Do not write "Powered by XXX"-style specific model brands — users choose their own Provider.
 
-## 开放事项
+## Open Items
 
-| # | 事项 | 状态 |
+| # | Item | Status |
 |---|---|---|
-| 1 | 演示录屏素材 | 未解决，最大依赖；录制清单见下文 |
-| 2 | 外设博主署名方式（博主名 / 不署名） | 待点点定 |
-| 3 | 上线时机与下载入口（内测期 / 正式发布） | 待点点定 |
-| 4 | ~~PRD 口径更新：免费、暂不开源~~ 已定案：GPL-3.0 开源发布（2026-09-15） | 已解决 |
-| 5 | 语言：默认中文为主（国际化是远期） | 待点点定 |
-| 6 | 下载区"数据只留在你的电脑上"一句话兜底是否保留 | 待点点定 |
+| 1 | Demo screen recording assets | Unresolved, biggest dependency; see recording checklist below |
+| 2 | Peripheral blogger attribution (blogger name / no attribution) | Pending Diandian's decision |
+| 3 | Launch timing and download entry (beta period / official release) | Pending Diandian's decision |
+| 4 | ~~PRD wording update: free, not open source for now~~ Decided: released as open source under GPL-3.0 (2026-09-15) | Resolved |
+| 5 | Language: Chinese as the default (internationalization is long-term) | Pending Diandian's decision |
+| 6 | Whether to keep the one-line "Your data stays on your computer" fallback in the download area | Pending Diandian's decision |
 
-## 给 OpenDesign 的首次引导词
+## Initial Prompt for OpenDesign
 
-OpenDesign 在本机运行，可直接读取仓库路径。把下面这段作为首次指令发给它：
+OpenDesign runs locally and can read repository paths directly. Send it the following as the initial instruction:
 
 ```text
-任务：为 Aiming Cookie（KovaaK's 瞄准诊断 + AI 教练，Windows 桌面应用，免费）设计营销落地页。
-内容要求以本机仓库 docs/landing-brief.md 为准——逐块覆盖其中的 8 个内容块与全页主线
-「分数会骗人 → 更真实、敏锐地感受到进步和改善」，不自行增删产品主张。
+Task: Design a marketing landing page for Aiming Cookie (KovaaK's aim diagnosis + AI Coach, Windows desktop app, free).
+Content requirements follow docs/landing-brief.md in the local repository — cover each of its 8 content blocks and the page-wide throughline
+"Scores lie → perceive progress and improvement more truthfully and keenly"; do not add or remove product claims on your own.
 
-本机读取路径（按需读取，不要整仓扫描）：
-- docs/landing-brief.md：本 brief，内容合同；
-- DESIGN-cursor.md：品牌气质参照；
-- webapp/frontend/app/：当前真实前端页面实现；
-- webapp/frontend/ui/tokens.ts：当前 token 实现；
-- docs/design-system.md：token / 组件治理；
-- docs/frontend-uiux-design.md：桌面产品骨架（了解应用气质，勿照搬桌面布局）；
-- 真实界面截图（路径另行提供）：当前 UI 的实际渲染结果。
+Local read paths (read as needed; do not scan the whole repository):
+- docs/landing-brief.md: this brief, the content contract;
+- DESIGN-cursor.md: brand character reference;
+- webapp/frontend/app/: current real frontend page implementation;
+- webapp/frontend/ui/tokens.ts: current token implementation;
+- docs/design-system.md: token / component governance;
+- docs/frontend-uiux-design.md: desktop product skeleton (to understand the app's character; do not copy the desktop layout);
+- Real UI screenshots (paths provided separately): the actual rendered result of the current UI.
 
-受众与目标：大陆为主的认真 KovaaK's 玩家。5 秒说清"这是什么"，然后驱动下载 Windows 版。
+Audience and goal: serious KovaaK's players, primarily in mainland China. Explain "what this is" within 5 seconds, then drive downloads of the Windows version.
 
-真实界面获取：若你能启动本机 dev 环境（见 docs/DEVELOPMENT.md）并浏览运行中的应用，
-可直接查看当前真实页面；否则以截图为准（截图将另行提供）。
+Viewing the real UI: if you can start the local dev environment (see docs/DEVELOPMENT.md) and browse the running app,
+you may view the current real pages directly; otherwise rely on screenshots (screenshots will be provided separately).
 
-风格参照：读取本机仓库 DESIGN-cursor.md 作为品牌气质参照——暖中性纸面、编辑感、精密克制、
-橙色是唯一高电压动作色且保持稀缺、Outfit / Inter / JetBrains Mono 字体族。落地页是营销面，
-版式尺度可以比桌面产品更放大、更有表现力，但品牌气质必须延续，不要做成通用 SaaS 模板。
+Style reference: read DESIGN-cursor.md in the local repository as the brand character reference — warm neutral paper surfaces, editorial feel, precise restraint,
+orange as the only high-voltage action color and kept scarce, Outfit / Inter / JetBrains Mono font families. The landing page is a marketing surface;
+its layout scale can be larger and more expressive than the desktop product, but the brand character must carry over — do not make it a generic SaaS template.
 
-工作文案：第一轮使用简体中文，便于评审信息层级与真实文案长度。
+Working copy: use Simplified Chinese for the first round, to make it easier to review information hierarchy and real copy length.
 
-第一轮交付：
-- 一个主方向 + 一个取向明显不同的备选方向，各自附取舍说明；
-- 桌面优先，同时给出窄窗口 / 移动单列的关键状态；
-- 视频与截图素材暂缺：用带标注的占位框表达（标注该位置将放什么素材），真实素材到位后替换；
-- 演示数据将使用真实训练数据固化的 mock（另行提供），先按内容块标注数据需求。
+First-round deliverables:
+- One primary direction + one alternative direction with a clearly different approach, each with a trade-off rationale;
+- Desktop first, while also providing key states for narrow-window / mobile single-column;
+- Video and screenshot assets are not yet available: represent them with annotated placeholder boxes (annotating what asset will go in each position), to be replaced once real assets arrive;
+- Demo data will use mocks frozen from real training data (provided separately); for now, annotate data requirements per content block.
 
-边界：
-- 内容事实以 brief 为准；旧版 upload 概念（上传录像+CSV 流程、单一模型品牌）不作参考；
-- 不出现 GitHub / 开源字样（产品免费、暂不开源）；
-- 不出现具体 LLM 模型品牌（用户自选 Provider）；下载区保留一句"需自备 LLM provider"的须知位；
-- 外设只讲"来自外设博主的经验建议"，不写商城 / 购买 / 联盟；
-- 不设独立信任 / 隐私板块；
-- 不修改产品代码、PRD 或桌面设计合同。
+Boundaries:
+- Content facts follow the brief; do not reference the old upload concept (upload recording + CSV flow, single model brand);
+- Do not show the words GitHub / open source (the product is free and not open source for now);
+- Do not show specific LLM model brands (users choose their own Provider); keep a notice slot in the download area saying "bring your own LLM provider";
+- For peripherals, only say "experience-based advice from peripheral bloggers"; no store / purchase / affiliates;
+- No standalone trust / privacy section;
+- Do not modify product code, the PRD or the desktop design contract.
 ```
 
-## 演示素材录制清单
+## Demo Asset Recording Checklist
 
-### 落地页素材（优先，短）
+### Landing Page Assets (priority, short)
 
-| # | 素材 | 时长 | 说明 |
+| # | Asset | Duration | Notes |
 |---|---|---|---|
-| 1 | **招牌演示**：Coach 讲解真实一局 | 30–90s | 落地页第 7 块；必须带字幕 / 文字步骤 |
-| 2 | **分数 vs 能力对比**：同一个人、两种日子的指标对比 | 15–30s | 核心块；可以是产品内对比图动图或短录屏 |
-| 3 | **无感采集**：KovaaK 练完 → 切回应用看到自动切好的 Run 与回放 | 15–30s | 对应"无感采集"块 |
+| 1 | **Signature demo**: Coach walks through a real run | 30–90s | Landing page block 7; must include subtitles / text steps |
+| 2 | **Score vs. ability comparison**: metrics comparison of the same person on two different days | 15–30s | Core block; can be an animated GIF of an in-product comparison chart or a short screen recording |
+| 3 | **Seamless capture**: finish practicing in KovaaK → switch back to the app to see the automatically split Run and replay | 15–30s | Corresponds to the "Seamless capture" block |
 
-### 应用内 onboarding 教程（次优先，长）
+### In-App Onboarding Tutorials (secondary priority, long)
 
-- Provider 连接、开启自动采集等分步教程；
-- 与落地页素材可共用录制母带，但剪辑口径不同（教程要完整步骤，落地页要短）。
+- Step-by-step tutorials for Provider connection, enabling automatic capture, etc.;
+- Can share master recordings with the landing page assets, but the editing approach differs (tutorials need complete steps, the landing page needs to be short).
 
-### 通用录制要求
+### General Recording Requirements
 
-- 固定一个稳定场景（按要讲的内容选），用真实训练数据；
-- 横屏 16:9、稳定帧率；旁白 / 字幕后期加，不依赖环境音；
-- 画面避开 Settings 里的 API key、文件路径、个人 Steam 信息；
-- UI 仍在快速迭代（v0.1.x）：第一版素材只做设计与剪辑占位，正式发布前用稳定版重录。
+- Fix on one stable scenario (chosen according to the content being covered), and use real training data;
+- Landscape 16:9, stable frame rate; voiceover / subtitles added in post, do not rely on ambient sound;
+- Keep API keys, file paths, and personal Steam information in Settings out of frame;
+- The UI is still iterating rapidly (v0.1.x): the first version of assets is only a placeholder for design and editing; re-record with a stable version before official release.
 
-## 参考边界
+## Reference Boundaries
 
-旧版 landing 概念已过时（upload 时代：上传录像 + CSV、三步流程、单模型品牌），**不给 Open Design 参考**：归档 `docs/archive/design-references/stitch-prompts-dark-pro.md`、根目录 `design/aiming_cookie_redesign/landing.html`。
+The old landing concept is outdated (upload era: upload recordings + CSV, three-step flow, single-model branding), **do not give it to Open Design as reference**: archived `docs/archive/design-references/stitch-prompts-dark-pro.md`, root-directory `design/aiming_cookie_redesign/landing.html`.

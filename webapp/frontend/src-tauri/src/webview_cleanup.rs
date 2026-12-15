@@ -1,45 +1,53 @@
-//! 启动期孤儿 WebView2 进程清理。
+//! Startup-time cleanup of orphaned WebView2 processes.
 //!
-//! 应用异常退出后系统会残留 msedgewebview2 进程池；下次启动新实例会并入旧
-//! 浏览器进程，`WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`（如自动化验收用的
-//! `--remote-debugging-port`）被静默忽略。必须在任何 WebView2 环境创建之前
-//! 清理——tauri 2 的 setup 钩子运行时 config 窗口（含 WebView2 环境）已建好，
-//! 所以唯一够早的位置是 `run()` 最顶部、tauri builder 启动之前。
+//! After the app exits abnormally, the system is left with a lingering msedgewebview2 process
+//! pool; on the next launch the new instance joins the old browser process, and
+//! `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` (e.g. `--remote-debugging-port` used for automated
+//! acceptance) is silently ignored. Cleanup must happen before any WebView2 environment is
+//! created: by the time tauri 2's setup hook runs, the config windows (including the WebView2
+//! environment) are already built, so the only early-enough place is the very top of `run()`,
+//! before the tauri builder starts.
 //!
-//! 只杀同时满足三条的 msedgewebview2：
-//! ① 命令行包含本应用的 WebView2 用户数据目录（tauri Windows 默认
-//!    `%LOCALAPPDATA%/{identifier}`；实测 browser/gpu/utility/renderer/
-//!    crashpad 的 `--user-data-dir` 都带该路径，区别仅在有无引号与大小写）；
-//! ② 父进程在当前进程表里已不存在，或父进程在本次待杀集合里（杀掉浏览器
-//!    进程后其子进程同属孤儿，不依赖 WebView2 job object 兜底）；
-//! ③ 当前没有**另一个存活的本应用主实例**——第二实例启动时主实例正在跑，
-//!    它可能已把上次崩溃实例残留的旧浏览器池并入自己在用（共享同一
-//!    user-data-dir 的池无法并存，新环境只会加入既有浏览器进程），而那些被
-//!    采纳的浏览器进程父进程（已崩溃实例）早已死亡，单看条件②会把在用池
-//!    误判成孤儿、把主实例正在使用的浏览器杀掉（主窗口瞬间空白）。因此只要
-//!    进程表里还有 exe 名与当前进程相同的其他 pid，本轮直接放弃清理；真正
-//!    的孤儿等下一次冷启动（无其他实例）时再清。
+//! Only msedgewebview2 processes that satisfy all three conditions are killed:
+//! ① The command line contains this app's WebView2 user data directory (tauri's Windows default
+//!    `%LOCALAPPDATA%/{identifier}`; measured: the `--user-data-dir` of browser/gpu/utility/
+//!    renderer/crashpad all carry that path, differing only in quoting and casing);
+//! ② The parent process no longer exists in the current process table, or the parent is in this
+//!    round's kill set (after the browser process is killed its children are orphans too; we do
+//!    not rely on the WebView2 job object as a fallback);
+//! ③ There is currently **no other live main instance of this app**: when a second instance
+//!    starts, the main instance is running and may have merged the old browser pool left by a
+//!    previously crashed instance into its own use (pools sharing the same user-data-dir cannot
+//!    coexist; a new environment just joins the existing browser process). The parents of those
+//!    adopted browser processes (the crashed instance) died long ago, so condition ② alone would
+//!    misjudge the in-use pool as orphaned and kill the browser the main instance is using (main
+//!    window instantly goes blank). Therefore, as long as the process table still contains any
+//!    other pid with the same exe name as the current process, this round gives up cleanup;
+//!    true orphans are cleaned on the next cold start (no other instance).
 //!
-//! 语义说明：「父进程已不存在」以 Toolhelp 快照的当前进程表为准——本应用
-//! 无论崩溃还是正常退出，残留池的父（应用进程）都已不在，均属清理对象；
-//! 父 pid 被系统复用会造成漏判「父还活着」，此时本轮放过、不误杀，代价只是
-//! 残留多留一轮，保守方向是对的。其他应用（小组件、Outlook 等）的 WebView2
-//! 父进程健在，连 PowerShell 查询都不会发生，零启动开销，且绝不按名误杀。
+//! Semantics: "parent no longer exists" is judged by the current process table from the Toolhelp
+//! snapshot. Whether this app crashed or exited normally, the parent (app process) of the
+//! leftover pool is gone, so both are cleanup targets. If the parent pid is reused by the
+//! system, we may miss it as "parent still alive"; this round then lets it go rather than
+//! killing wrongly, at the cost of the leftovers lingering one more round; erring conservative
+//! is correct. For other apps (widgets, Outlook, etc.), the WebView2 parent is alive, so not
+//! even the PowerShell query happens: zero startup overhead, and never a wrongful kill by name.
 //!
-//! 任何失败（快照失败、PowerShell 不可用、目录解析失败、认不出自身进程名）
-//! 一律静默返回 0，绝不阻塞或拖垮启动。
+//! Any failure (snapshot failure, PowerShell unavailable, directory resolution failure, unable
+//! to identify our own process name) silently returns 0, never blocking or breaking startup.
 
 use std::collections::{HashMap, HashSet};
 #[cfg(windows)]
 use std::path::PathBuf;
 
-/// WebView2 候选进程（Toolhelp 快照里 exe 名为 msedgewebview2.exe 的条目）。
+/// WebView2 candidate process (entry in the Toolhelp snapshot whose exe name is msedgewebview2.exe).
 struct WebviewProcess {
     pid: u32,
     parent_pid: u32,
 }
 
-/// 路径归一化：小写 + 正斜杠统一成反斜杠 + 去尾部分隔符，供包含比较。
+/// Path normalization: lowercase + forward slashes unified to backslashes + trailing separators
+/// removed, for containment checks.
 fn normalize_path_key(path: &str) -> String {
     let mut key = path.to_lowercase().replace('/', "\\");
     while key.ends_with('\\') {
@@ -48,9 +56,9 @@ fn normalize_path_key(path: &str) -> String {
     key
 }
 
-/// 命令行是否包含本应用的 WebView2 用户数据目录。命中后还要求匹配串的
-/// 下一字符是路径分隔符/引号/空格/结尾，避免 `…desktop` 误吞 `…desktop-plus`
-/// 这类前缀相似的兄弟应用目录。
+/// Whether the command line contains this app's WebView2 user data directory. On a match, the
+/// next character after the matched string must also be a path separator/quote/space/end, so
+/// that `…desktop` does not swallow sibling-app directories with similar prefixes like `…desktop-plus`.
 fn command_line_uses_user_data_dir(command_line: &str, user_data_dir: &str) -> bool {
     let dir = normalize_path_key(user_data_dir);
     if dir.is_empty() {
@@ -69,9 +77,10 @@ fn command_line_uses_user_data_dir(command_line: &str, user_data_dir: &str) -> b
     false
 }
 
-/// 从候选里选出要终止的 pid：命令行匹配本应用数据目录，且父进程已死，或
-/// 父进程已在待杀集合。幂等迭代直到集合不再扩张；拿不到命令行的进程放过
-/// （清理只做锦上添花，宁可漏杀不可误杀）。
+/// Select the pids to terminate from the candidates: the command line matches this app's data
+/// directory, and the parent process is dead or already in the kill set. Iterates idempotently
+/// until the set stops growing; processes whose command line cannot be obtained are let go
+/// (cleanup is just a nice-to-have; better to miss a kill than to kill wrongly).
 fn select_kill_set(
     candidates: &[WebviewProcess],
     alive_pids: &HashSet<u32>,
@@ -107,8 +116,9 @@ fn select_kill_set(
     pids
 }
 
-/// 当前进程的可执行文件名（小写）。认不出（极端环境）返回 None → 放弃本轮
-/// 清理：兄弟实例检测失效时宁可不清，绝不冒误杀主实例在用池的风险。
+/// The current process's executable name (lowercase). If it cannot be identified (extreme
+/// environments), returns None → this round's cleanup is abandoned: if sibling-instance
+/// detection is broken, better not to clean than to risk killing the pool the main instance uses.
 #[cfg(windows)]
 fn current_process_exe_name() -> Option<String> {
     let exe = std::env::current_exe().ok()?;
@@ -120,16 +130,19 @@ fn current_process_exe_name() -> Option<String> {
     Some(trimmed.to_lowercase())
 }
 
-/// 是否存在另一个存活的本应用主实例（进程表里 exe 名与当前进程相同的其他
-/// pid）。RC3 不变量的判据：第二实例启动时主实例必然在跑，它可能正通过共享
-/// user-data-dir 并用着「父已死」的旧浏览器池，此时任何候选都不可信。
+/// Whether another live main instance of this app exists (other pids in the process table with
+/// the same exe name as the current process). Criterion for the RC3 invariant: when a second
+/// instance starts, the main instance is necessarily running, and it may be using an old
+/// "parent dead" browser pool via the shared user-data-dir; in that case no candidate can be
+/// trusted.
 #[cfg(windows)]
 fn live_sibling_instance_present(own_exe_pids: &HashSet<u32>, current_pid: u32) -> bool {
     own_exe_pids.iter().any(|&pid| pid != current_pid)
 }
 
-/// 入口：返回实际终止的孤儿进程数。同步执行——终止必须在本次启动的
-/// WebView2 环境创建之前完成，放进带超时的后台线程反而会与本次启动竞态。
+/// Entry point: returns the number of orphan processes actually terminated. Runs synchronously:
+/// termination must complete before this launch's WebView2 environment is created; moving it
+/// into a background thread with a timeout would instead race with this launch.
 #[cfg(windows)]
 pub fn cleanup_orphans() -> usize {
     let Some(own_exe_name) = current_process_exe_name() else {
@@ -138,13 +151,15 @@ pub fn cleanup_orphans() -> usize {
     let Some((alive_pids, candidates, own_exe_pids)) = snapshot_processes(&own_exe_name) else {
         return 0;
     };
-    // RC3：还有另一个本应用主实例活着 → 它可能在用「父已死」的旧池（采纳自
-    // 上次崩溃实例），本轮放弃清理，绝不冒杀掉主实例在用浏览器进程的风险。
+    // RC3: another main instance of this app is still alive → it may be using an old "parent dead"
+    // pool (adopted from the previously crashed instance); abandon cleanup this round, never risk
+    // killing the browser processes the main instance is using.
     if live_sibling_instance_present(&own_exe_pids, std::process::id()) {
         return 0;
     }
-    // 没有候选，或所有候选父进程健在 → 不可能有孤儿。跳过昂贵的 PowerShell
-    // 查询：其他应用的 WebView2 常驻是常态，不能让它们拖慢每次启动。
+    // No candidates, or all candidates' parents are alive → orphans are impossible. Skip the
+    // expensive PowerShell query: other apps' WebView2 running persistently is normal, and must
+    // not slow down every launch.
     if candidates
         .iter()
         .all(|c| alive_pids.contains(&c.parent_pid))
@@ -169,10 +184,10 @@ pub fn cleanup_orphans() -> usize {
     0
 }
 
-/// 与 tauri 的 Windows 默认一致（tauri 2.11.5 manager/webview.rs：无显式
-/// data_directory 时强制 `LocalData/{identifier}`）。identifier 与
-/// tauri.conf.json 保持一致；路径从环境变量解析，不硬编码用户名。
-/// LOCALAPPDATA 缺失等异常环境 → None，静默跳过清理。
+/// Consistent with tauri's Windows default (tauri 2.11.5 manager/webview.rs: without an explicit
+/// data_directory it forces `LocalData/{identifier}`). The identifier is kept consistent with
+/// tauri.conf.json; the path is resolved from environment variables, with no hard-coded username.
+/// Abnormal environments such as missing LOCALAPPDATA → None, cleanup silently skipped.
 #[cfg(windows)]
 fn webview2_user_data_dir() -> Option<String> {
     let local_app_data = std::env::var_os("LOCALAPPDATA")?;
@@ -184,8 +199,8 @@ fn webview2_user_data_dir() -> Option<String> {
     )
 }
 
-/// Toolhelp 快照：返回（全部存活 pid，WebView2 候选，exe 名与 `own_exe_name`
-/// 相同的进程 pid 集）。失败返回 None。
+/// Toolhelp snapshot: returns (all live pids, WebView2 candidates, set of pids of processes whose
+/// exe name equals `own_exe_name`). Returns None on failure.
 #[cfg(windows)]
 fn snapshot_processes(
     own_exe_name: &str,
@@ -227,23 +242,26 @@ fn snapshot_processes(
             }
         }
         CloseHandle(snapshot);
-        // 兜底：本进程视为存活，防止 pid 巧合复用把「父=当前 pid」的残留
-        // 进程误判成孤儿（虽然概率极低，误杀当前启动链路的代价不可接受）。
+        // Fallback: treat this process as alive, so that a coincidental pid reuse does not cause
+        // leftover processes with "parent = current pid" to be misjudged as orphans (though
+        // extremely unlikely, the cost of wrongly killing the current startup chain is
+        // unacceptable).
         alive_pids.insert(GetCurrentProcessId());
-        // 本进程的 exe 名必然与自身匹配；万一快照/路径有出入，这里补上，
-        // 保证「仅自己一个实例」时兄弟检测不会误报。
+        // This process's exe name necessarily matches itself; in case the snapshot/path differs, add it
+        // here to ensure sibling detection does not false-positive when "only this one instance" exists.
         own_exe_pids.insert(GetCurrentProcessId());
         Some((alive_pids, candidates, own_exe_pids))
     }
 }
 
-/// 借 PowerShell WMI 查 WebView2 候选的命令行（Toolhelp 拿不到），逐行
-/// `pid\t命令行`。只在快照发现「父进程已死的候选」时才被调用（见
-/// cleanup_orphans 的门禁），PowerShell 冷启动的开销只由脏状态支付。
-/// 含换行的畸形命令行会让该行解析失败、进程被放过（保守方向）；任何失败
-/// 返回空表 → 本轮不清理。命令行形态已实测：pid 与命令行以 tab 分隔，
-/// `--user-data-dir` 的值可能带引号（browser/gpu/renderer）也可能不带
-/// （crashpad），匹配逻辑对两者都成立。
+/// Use PowerShell WMI to query WebView2 candidates' command lines (Toolhelp cannot get them), one
+/// `pid\tcommand line` per line. Only called when the snapshot finds "candidates whose parent is
+/// dead" (see the gate in cleanup_orphans), so PowerShell's cold-start cost is paid only in a
+/// dirty state. Malformed command lines containing newlines make that line fail to parse and the
+/// process is let go (conservative direction); any failure returns an empty map → no cleanup this
+/// round. Command-line shape measured: pid and command line are tab-separated, and the
+/// `--user-data-dir` value may be quoted (browser/gpu/renderer) or unquoted (crashpad); the
+/// matching logic holds for both.
 #[cfg(windows)]
 fn webview_command_lines() -> HashMap<u32, String> {
     use std::os::windows::process::CommandExt;
@@ -308,16 +326,16 @@ mod tests {
     #[test]
     fn command_line_match_accepts_our_user_data_dir_forms() {
         let dir = "C:\\Users\\tester\\AppData\\Local\\com.aimingcookie.desktop";
-        // 实测 browser/gpu/renderer 形态：路径带引号 + EBWebView 后缀
+        // Measured browser/gpu/renderer shape: quoted path + EBWebView suffix
         assert!(command_line_uses_user_data_dir(&our_command_line(), dir));
-        // 实测 crashpad 形态：路径无引号、正斜杠、大小写混合
+        // Measured crashpad shape: unquoted path, forward slashes, mixed case
         assert!(command_line_uses_user_data_dir(
             "msedgewebview2.exe --type=crashpad-handler \
              --user-data-dir=c:/users/tester/appdata/local/COM.AIMINGCOOKIE.DESKTOP/EBWebView \
              --database=c:/users/tester/appdata/local/com.aimingcookie.desktop/EBWebView/Crashpad",
             dir,
         ));
-        // 命令行恰好以目录本体结尾（无后缀、无引号）
+        // Command line ends exactly with the directory itself (no suffix, no quotes)
         assert!(command_line_uses_user_data_dir(
             "msedgewebview2.exe --user-data-dir=C:\\Users\\tester\\AppData\\Local\\com.aimingcookie.desktop",
             dir,
@@ -327,12 +345,12 @@ mod tests {
     #[test]
     fn command_line_match_rejects_other_apps_and_prefix_lookalikes() {
         let dir = "C:\\Users\\tester\\AppData\\Local\\com.aimingcookie.desktop";
-        // 其他应用的 WebView2 数据目录 → false
+        // Another app's WebView2 data directory → false
         assert!(!command_line_uses_user_data_dir(
             "msedgewebview2.exe --user-data-dir=\"C:\\Users\\tester\\AppData\\Local\\com.othervendor.shell\\EBWebView\"",
             dir,
         ));
-        // 前缀相似（多出 -plus 段）→ 边界字符检查必须拒绝
+        // Similar prefix (extra -plus segment) → the boundary character check must reject it
         assert!(!command_line_uses_user_data_dir(
             "msedgewebview2.exe --user-data-dir=\"C:\\Users\\tester\\AppData\\Local\\com.aimingcookie.desktop-plus\\EBWebView\"",
             dir,
@@ -346,9 +364,9 @@ mod tests {
 
     #[test]
     fn kill_set_takes_matching_orphans_and_their_subtree() {
-        // 拓扑：应用(10，已退出) → 浏览器(20) → renderer(30)/utility(31)
-        // → crashpad(40，父是 renderer)。快照存活：20/30/31/40（应用进程 10
-        // 已死，WebView2 池残留——正是要清理的孤儿场景）。
+        // Topology: app (10, exited) → browser (20) → renderer (30)/utility (31)
+        // → crashpad (40, parent is renderer). Live in snapshot: 20/30/31/40 (app process 10
+        // is dead, WebView2 pool left over: exactly the orphan scenario to clean up).
         let alive: HashSet<u32> = [20, 30, 31, 40].into_iter().collect();
         let candidates = vec![entry(20, 10), entry(30, 20), entry(31, 20), entry(40, 30)];
         let dir = "C:\\Users\\tester\\AppData\\Local\\com.aimingcookie.desktop";
@@ -369,11 +387,11 @@ mod tests {
         let our = our_command_line();
         let other_app = our.replace("com.aimingcookie.desktop", "com.othervendor.shell");
         let candidates = vec![
-            entry(20, 7),   // 命令行匹配但父进程健在（正运行的实例）→ 不杀
-            entry(30, 999), // 父已死但拿不到命令行（PowerShell 缺口）→ 不杀
-            entry(40, 999), // 父已死但命令行是其他应用的目录 → 不杀
-            entry(50, 999), // 父已死 + 命令行匹配 → 杀
-            entry(60, 50),  // 父在待杀集合 → 连带杀
+            entry(20, 7),   // Cmdline matches but parent alive (running instance) → don't kill
+            entry(30, 999), // Parent dead but cmdline unavailable (PowerShell gap) → don't kill
+            entry(40, 999), // Parent dead but cmdline is another app's directory → don't kill
+            entry(50, 999), // Parent dead + command line matches → kill
+            entry(60, 50),  // Parent is in the kill set → killed along with it
         ];
         let command_lines: HashMap<u32, String> = [
             (20, our.clone()),
@@ -387,21 +405,23 @@ mod tests {
             select_kill_set(&candidates, &alive, &command_lines, dir),
             vec![50, 60]
         );
-        // 空候选 → 空集
+        // Empty candidates → empty set
         assert!(select_kill_set(&[], &alive, &command_lines, dir).is_empty());
     }
 
     #[test]
     fn sibling_instance_gate_blocks_cleanup_while_main_instance_is_alive() {
-        // 仅自己一个实例（第二实例冷启动 / 首次启动）→ 不存在存活兄弟，允许清理。
+        // Only this instance (second-instance cold start / first launch) → no live sibling, cleanup
+        // allowed.
         assert!(!live_sibling_instance_present(&HashSet::from([123]), 123));
-        // 另一个本应用主实例存活（第二实例启动时主实例在跑）→ 必须放弃清理：
-        // 它可能正用着「父已死」的旧池（采纳自上次崩溃实例），绝不能误杀。
+        // Another main instance of this app is alive (main instance running when second one starts)
+        // → must abort cleanup: it may be using an old pool whose "parent is dead" (adopted from a
+        // previously crashed instance), and must never be killed by mistake.
         assert!(live_sibling_instance_present(
             &HashSet::from([123, 456]),
             123
         ));
-        // 空集（快照异常兜底后不可能出现，但语义上）→ 无兄弟。
+        // Empty set (cannot occur after the snapshot-failure fallback, but semantically) → no sibling.
         assert!(!live_sibling_instance_present(&HashSet::new(), 123));
     }
 }

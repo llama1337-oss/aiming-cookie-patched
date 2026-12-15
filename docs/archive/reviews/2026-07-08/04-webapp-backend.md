@@ -1,331 +1,331 @@
-# webapp 后端 review（2026-07-08）
+# webapp backend review (2026-07-08)
 
-**scope**：`webapp/backend/` 全部 + `webapp/tests/` 后端测试
-**reviewer**：webapp 后端 reviewer agent
-**健康度**：**B+（v1 可上线，但有几条并发/IDOR/budget 一致性问题应在或紧随 v1 上线前处理）**
+**scope**: all of `webapp/backend/` + backend tests in `webapp/tests/`
+**reviewer**: webapp backend reviewer agent
+**Health**: **B+ (v1 can ship, but several concurrency/IDOR/budget consistency issues should be addressed before or immediately after v1 launch)**
 
-07-07 五项修复全部落地且方向正确（见末尾§验证），无回归迹象。核心问题集中在三处：**budget 计量一致性**（check 不 record + chat 失败路径漏记账）、**IDOR**（所有 session 读写端点无 ownership 校验，已知 backlog 跟 Clerk）、**TOCTOU 竞争**（单用户单 job + budget pre-check 两处都有 check-then-act 窗口）。
+All five 07-07 fixes have landed and are directionally correct (see §Verification at the end), with no signs of regression. The core issues are concentrated in three areas: **budget metering consistency** (check doesn't record + chat failure path misses accounting), **IDOR** (no ownership check on any session read/write endpoint; known backlog tracked with Clerk), and **TOCTOU races** (both the single-user single-job guard and the budget pre-check have check-then-act windows).
 
-无 Critical（无 SQL 注入路径、API key 全走 env var 不触达客户端、无 RCE/路径穿越——`_USER_ID_RE` + 扩展名白名单已堵住）。
+No Critical issues (no SQL injection path, API keys all go through env vars and never reach the client, no RCE/path traversal — `_USER_ID_RE` + the extension whitelist already close that off).
 
 ---
 
-## 分级清单
+## Graded list
 
 ### Critical
 
-无。
+None.
 
-最接近的候选是 IDOR + budget drain 组合，但 v1 是单用户 dev 场景 + IDOR 已在 PROGRESS.md 539 行标为 Clerk slice 3 backlog，不构成 release blocker。上线前必须加 ownership 校验（见 H-3）。
+The closest candidate is the IDOR + budget drain combination, but v1 is a single-user dev scenario + IDOR is already marked as Clerk slice 3 backlog at PROGRESS.md line 539, so it is not a release blocker. Ownership checks must be added before launch (see H-3).
 
 ### High
 
-#### H-1. budget check_and_record 只读不写 + chat 失败路径漏记 cost
+#### H-1. budget check_and_record only reads, never writes + chat failure path misses cost recording
 
-**文件**：`webapp/backend/llm_budget.py:31-38`、`webapp/backend/routes.py:236-244`
+**Files**: `webapp/backend/llm_budget.py:31-38`, `webapp/backend/routes.py:236-244`
 
-**问题**：
-1. `check_and_record` 名字暗示"检查并记录"，实际**只读 today_total 做预测，不写任何东西**（docstring 已承认"实际记账由 queue.mark_done 写"）。预检查与实际记账之间有一个 TOCTOU 窗口：并发请求都看到旧 total，全部过预检查。
-2. chat 路径在 `reply is None` 时**跳过 `add_llm_cost`**（routes.py:240-244），但 `reply is None` 有三种成因：
-   - `backend is None`（LLM 没调）→ 不记账 ✓ 正确
-   - `chat_with_coach` 返回 None（agent 跑完 N 轮没出回复，**LLM 实际调过**）→ 不记账 ✗ 漏
-   - `chat_with_coach` 抛异常（LLM 调到一半挂，**LLM 实际调过**）→ 不记账 ✗ 漏
+**Problem**:
+1. The name `check_and_record` implies "check and record", but it actually **only reads today_total to make a prediction and writes nothing** (the docstring already admits "actual accounting is written by queue.mark_done"). There is a TOCTOU window between the pre-check and the actual accounting: concurrent requests all see the old total and all pass the pre-check.
+2. The chat path **skips `add_llm_cost`** when `reply is None` (routes.py:240-244), but `reply is None` has three causes:
+   - `backend is None` (LLM not called) → no accounting ✓ correct
+   - `chat_with_coach` returns None (agent ran N turns without producing a reply, **LLM was actually called**) → no accounting ✗ missed
+   - `chat_with_coach` raises an exception (LLM died midway, **LLM was actually called**) → no accounting ✗ missed
 
-   后两种情况下真实 token 已消耗，budget 却没更新。重复触发"agent 空转"路径可让 budget 永远停在预检查水平。
+   In the latter two cases real tokens have been consumed, yet the budget is not updated. Repeatedly triggering the "agent idle spin" path can keep the budget stuck at the pre-check level forever.
 
-**对比**：worker 路径（worker.py:164-165）在 narration=None 时**仍记 cost**（用 `_estimate_llm_cost_cny("")` 走 min_output_tokens=500 下限），因为 LLM 确实被调过。chat 路径与 worker 路径**行为不一致**。
+**Comparison**: the worker path (worker.py:164-165) **still records cost** when narration=None (using `_estimate_llm_cost_cny("")` with the min_output_tokens=500 floor), because the LLM was genuinely called. The chat path and worker path **behave inconsistently**.
 
-**影响**：budget 可被绕过（后两种场景重复触发），freemium 计量失准。单用户 dev 下实际风险低，但上 freemium 后是真实的成本黑洞。
+**Impact**: budget can be bypassed (by repeatedly triggering the latter two scenarios), and freemium metering becomes inaccurate. Real risk is low under single-user dev, but once freemium launches it is a real cost black hole.
 
-**建议**：
-- 把"是否调过 LLM"作为记账判据，而非"是否产出 reply"：当 `backend is not None` 时（无论 reply 是否 None），都调 `add_llm_cost`。
-- 中期把 `check_and_record` 改名 `check_budget`（消除"已记录"的误导），或让它真的原子记录（SQLite 事务包 check+insert 一条 budget ledger 行）。后者是更彻底的修复，但需加一张 `budget_spends` 表。v1 可只做改名 + chat 记账修正。
+**Recommendation**:
+- Use "whether the LLM was called" as the accounting criterion rather than "whether a reply was produced": whenever `backend is not None` (regardless of whether reply is None), call `add_llm_cost`.
+- Mid-term, rename `check_and_record` to `check_budget` (removing the misleading "recorded" implication), or make it actually record atomically (a SQLite transaction wrapping check+insert of one budget ledger row). The latter is the more thorough fix but requires adding a `budget_spends` table. v1 can do just the rename + the chat accounting fix.
 
 ---
 
-#### H-2. chat 并发可绕过 budget 预检查（TOCTOU）
+#### H-2. Concurrent chat can bypass the budget pre-check (TOCTOU)
 
-**文件**：`webapp/backend/routes.py:193-195`、`webapp/backend/llm_budget.py:31-38`
+**Files**: `webapp/backend/routes.py:193-195`, `webapp/backend/llm_budget.py:31-38`
 
-**问题**：budget 预检查是 read-then-act 模式：
+**Problem**: the budget pre-check follows a read-then-act pattern:
 ```
-total = await _today_total(user_id)   # 读
-return (total + cost) <= BUDGET        # 算
-# 实际 add_llm_cost 在几十秒后的 reply 后
+total = await _today_total(user_id)   # read
+return (total + cost) <= BUDGET        # compute
+# actual add_llm_cost happens after the reply, tens of seconds later
 ```
 
-两个并发 chat 请求同时进预检查，都看到同一 total，都过；后续都调 LLM + 都 add_llm_cost。预算可超 `LLM_DAILY_BUDGET_CNY`。
+Two concurrent chat requests enter the pre-check at the same time, both see the same total, both pass; afterwards both call the LLM + both call add_llm_cost. The budget can exceed `LLM_DAILY_BUDGET_CNY`.
 
-**影响**：chat 耗时 10-30s（LLM 同步调用），TOCTOU 窗口很大。无前端/UI 防并发（用户狂点发送），freemium 下可超额。
+**Impact**: chat takes 10-30s (synchronous LLM call), so the TOCTOU window is large. There is no frontend/UI concurrency guard (user spamming send), so overspending is possible under freemium.
 
-**建议**：
-- 短期：chat 端点加 per-user 内存锁（`asyncio.Lock` 字典 keyed by user_id），把"预检查 → 调 LLM → 记 cost"串行化。注意 worker 用同 user_id 也在写 cost，但 worker 在另一进程，内存锁管不到——进程间只能靠 DB 事务。
-- 中期：`budget_ledger` 表 + `BEGIN IMMEDIATE` 事务原子 check-and-insert（对齐 worker 的 `claim_next` 模式）。
-
----
-
-#### H-3. 所有 session 读写端点缺 ownership 校验（IDOR）
-
-**文件**：`webapp/backend/routes.py:89-101`（get_session）、`163-264`（chat POST）、`267-281`（chat GET）、`289-302`（video）、`305-348`（timeline）
-
-**问题**：所有 `/api/sessions/{session_id}/...` 端点都**不校验调用者是否拥有该 session**。session_id 是 AUTOINCREMENT 整数，可枚举。任何调用者都能：
-- 读他人 session 的诊断结果（`GET /sessions/{id}`）
-- 读他人视频（`GET /sessions/{id}/video`）
-- 读/写他人 chat 历史（`GET/POST /sessions/{id}/chat`）
-- 消耗他人 budget（`POST /sessions/{id}/chat` 扣 session.user_id 的额度）
-
-`/analyze` 端点的 `X-User-Id` header（routes.py:42）完全是客户端自报，无签名。
-
-**影响**：
-- 隐私泄漏（诊断结果、视频、对话历史）
-- budget 盗用（chat 消耗他人额度）
-- v1 开放注册后，第一个真实用户就受影响
-
-**已知**：PROGRESS.md:539 标记"IDOR / session ownership（跟 Clerk slice 3）"。但 PRD §9 说 v1 开放注册，且 IDOR 影响的是真实用户隐私，不应等 Clerk。
-
-**建议**：
-- v1 最小修复：所有 `/sessions/{id}/...` 端点加 `X-User-Id` header + `s["user_id"] != x_user_id → 403`。当前已有 `_USER_ID_RE` 校验可复用。
-- 中期：换 Clerk session token（已计划）。
+**Recommendation**:
+- Short-term: add a per-user in-memory lock to the chat endpoint (a dict of `asyncio.Lock` keyed by user_id) to serialize "pre-check → call LLM → record cost". Note that the worker also writes cost under the same user_id, but the worker runs in another process where the in-memory lock can't reach — cross-process can only rely on DB transactions.
+- Mid-term: `budget_ledger` table + `BEGIN IMMEDIATE` transaction for atomic check-and-insert (aligned with the worker's `claim_next` pattern).
 
 ---
 
-#### H-4. has_active + enqueue 单用户单 job 防护有 TOCTOU 窗口
+#### H-3. All session read/write endpoints lack ownership checks (IDOR)
 
-**文件**：`webapp/backend/routes.py:52-53`、`webapp/backend/queue.py:97-105`
+**Files**: `webapp/backend/routes.py:89-101` (get_session), `163-264` (chat POST), `267-281` (chat GET), `289-302` (video), `305-348` (timeline)
 
-**问题**：
+**Problem**: none of the `/api/sessions/{session_id}/...` endpoints **verify that the caller owns the session**. session_id is an AUTOINCREMENT integer and can be enumerated. Any caller can:
+- Read diagnosis results of others' sessions (`GET /sessions/{id}`)
+- Read others' videos (`GET /sessions/{id}/video`)
+- Read/write others' chat history (`GET/POST /sessions/{id}/chat`)
+- Consume others' budget (`POST /sessions/{id}/chat` deducts from session.user_id's quota)
+
+The `X-User-Id` header of the `/analyze` endpoint (routes.py:42) is entirely self-reported by the client, with no signature.
+
+**Impact**:
+- Privacy leaks (diagnosis results, videos, conversation history)
+- Budget theft (chat consumes others' quota)
+- Once v1 opens registration, the very first real user is affected
+
+**Known**: PROGRESS.md:539 marks "IDOR / session ownership (tracked with Clerk slice 3)". But PRD §9 says v1 opens registration, and IDOR affects real users' privacy, so it should not wait for Clerk.
+
+**Recommendation**:
+- v1 minimal fix: add the `X-User-Id` header + `s["user_id"] != x_user_id → 403` to all `/sessions/{id}/...` endpoints. The existing `_USER_ID_RE` check can be reused.
+- Mid-term: switch to Clerk session tokens (already planned).
+
+---
+
+#### H-4. has_active + enqueue single-user single-job guard has a TOCTOU window
+
+**Files**: `webapp/backend/routes.py:52-53`, `webapp/backend/queue.py:97-105`
+
+**Problem**:
 ```python
 if await queue.has_active(x_user_id):   # check
     raise HTTPException(429, ...)
-# ... 写文件 ...
+# ... write file ...
 sid = await queue.enqueue(...)           # act
 ```
 
-两个并发 `/analyze` 请求同 user_id，都过 `has_active`（因为都还没 enqueue），都入队。单用户单 job 限制被绕过。
+Two concurrent `/analyze` requests with the same user_id both pass `has_active` (since neither has enqueued yet), and both get enqueued. The single-user single-job limit is bypassed.
 
-**影响**：用户并发提交多个视频，worker 串行处理 → 积压；磁盘/tmp 涨。freemium 下可被滥用刷免费 CV 算力。
+**Impact**: users submit multiple videos concurrently, the worker processes serially → backlog; disk/tmp grows. Under freemium this can be abused to farm free CV compute.
 
-**建议**：把 check + enqueue 包进一个 `BEGIN IMMEDIATE` 事务（对齐 `claim_next` 模式），或加 `UNIQUE` 约束 / INSERT ... WHERE NOT EXISTS。
+**Recommendation**: wrap check + enqueue in one `BEGIN IMMEDIATE` transaction (aligned with the `claim_next` pattern), or add a `UNIQUE` constraint / INSERT ... WHERE NOT EXISTS.
 
 ---
 
 ### Medium
 
-#### M-1. worker 崩溃后 job 卡 running 永远不回收
+#### M-1. After a worker crash, the job stays stuck in running and is never reclaimed
 
-**文件**：`webapp/backend/queue.py:43-47`（claim_next 置 running）、`webapp/backend/worker.py:138-177`
+**Files**: `webapp/backend/queue.py:43-47` (claim_next sets running), `webapp/backend/worker.py:138-177`
 
-**问题**：`claim_next` 置 `status='running'` 后，若 worker 进程在 `run_analysis` 中崩溃（OOM、SIGKILL、断电），session 永远停在 `running`。`claim_next` 只挑 `status='queued'` 的，不会回头捡 `running` 的。`has_active` 把 `running` 算 active，导致该用户**再也无法提交新 job**（永久 429）。
+**Problem**: after `claim_next` sets `status='running'`, if the worker process crashes during `run_analysis` (OOM, SIGKILL, power loss), the session stays in `running` forever. `claim_next` only picks `status='queued'` and never goes back for `running` ones. `has_active` counts `running` as active, so that user **can never submit a new job again** (permanent 429).
 
-**影响**：单次 worker 崩溃就永久锁死一个用户。v1 真实使用中 OpenCV 处理异常视频有崩溃风险。
+**Impact**: a single worker crash permanently locks out a user. In real v1 usage, OpenCV processing of abnormal videos carries crash risk.
 
-**建议**：
-- 加 stale-job 回收：`claim_next` 同时捞 `status='running' AND updated_at < now - 10min` 的（10min 远超正常分析 ~160s）；或起一个定时 GC。
-- 或在 `has_active` 中只算"近期"的 running（旧 running 视为 stale）。
-
----
-
-#### M-2. 分析任务无超时，卡死则 worker 整体停摆
-
-**文件**：`webapp/backend/worker.py:145-148`、`180-189`
-
-**问题**：`process_one` 在 event loop 里**同步调 `run_analysis`**（OpenCV + numpy CPU 密集，~160s）。如果 `analyze_flicking_fair_summary` 因异常视频（损坏 mp4、坏帧）在 `cv2.VideoCapture.read()` 上无限挂，整个 worker event loop 卡死，`asyncio.sleep(2)` 也不跑，新 job 永远不被 claim。
-
-**影响**：一个坏视频就能 DoS 整个 worker。
-
-**建议**：`await asyncio.wait_for(asyncio.to_thread(run_analysis, ...), timeout=600)` 给硬上限（10min），超时则 cancel + mark_failed。注意当前 `run_analysis` 是同步直接调用，需要先搬进 `to_thread` 才能被 `wait_for` 取消。
+**Recommendation**:
+- Add stale-job reclamation: have `claim_next` also pick up `status='running' AND updated_at < now - 10min` (10min far exceeds normal analysis of ~160s); or start a periodic GC.
+- Or have `has_active` count only "recent" running jobs (old running ones treated as stale).
 
 ---
 
-#### M-3. `_estimate_llm_cost_cny` 硬编码 DeepSeek 单价，切 provider 后严重失准
+#### M-2. Analysis tasks have no timeout; a hang stalls the entire worker
 
-**文件**：`webapp/backend/worker.py:109-119`
+**Files**: `webapp/backend/worker.py:145-148`, `180-189`
 
-**问题**：`¥1/1M input + ¥2/1M output` 是 DeepSeek 单价。`LLM_PROVIDER` 配 Anthropic（Claude Sonnet ~$3/1M input）或 OpenAI 时，budget 计量偏低数十倍，freemium 预算形同虚设。
+**Problem**: `process_one` **calls `run_analysis` synchronously** inside the event loop (OpenCV + numpy CPU-intensive, ~160s). If `analyze_flicking_fair_summary` hangs indefinitely on `cv2.VideoCapture.read()` due to an abnormal video (corrupt mp4, bad frames), the whole worker event loop freezes, `asyncio.sleep(2)` doesn't run either, and new jobs are never claimed.
 
-**影响**：切 provider 后 budget 失准；DeepSeek 涨价也跟着失准。
+**Impact**: a single bad video can DoS the entire worker.
 
-**建议**：从 `providers.json` 读单价字段（每 provider 加 `price_input_cny_per_mtOk`、`price_output_cny_per_mtok`），或维护一张单价表。v1 只用 DeepSeek 可先加 TODO + 硬 alert（切 provider 时人工更新）。
-
----
-
-#### M-4. `DB_PATH` 默认相对路径，web 与 worker 启动目录不同则用不同 DB
-
-**文件**：`webapp/backend/config.py:7-21`
-
-**问题**：默认 `sqlite+aiosqlite:///./aiming_cookie_dev.db` → `./aiming_cookie_dev.db`（相对 cwd）。README 示例从仓库根启 uvicorn + worker，但如果从不同目录启动（如生产 systemd unit 的 WorkingDirectory 不一致），两个进程连不同 DB 文件，worker 永远看不到 web 的入队。
-
-**影响**：部署时踩坑——web 能入队但 worker 不消费，看起来像 worker 挂了。
-
-**建议**：默认值改绝对路径（如 `Path(__file__).parent.parent.parent / "aiming_cookie_dev.db"`），或强制要求部署层设 `DATABASE_URL` 环境变量（README 显式标注）。
+**Recommendation**: `await asyncio.wait_for(asyncio.to_thread(run_analysis, ...), timeout=600)` to impose a hard limit (10min); on timeout, cancel + mark_failed. Note that `run_analysis` is currently called synchronously and directly; it must first be moved into `to_thread` before `wait_for` can cancel it.
 
 ---
 
-#### M-5. worker process_one 的 sync 工作阻塞 event loop
+#### M-3. `_estimate_llm_cost_cny` hardcodes DeepSeek pricing; badly inaccurate after switching provider
 
-**文件**：`webapp/backend/worker.py:138-148`
+**File**: `webapp/backend/worker.py:109-119`
 
-**问题**：`process_one` 是 async 函数，但 `run_analysis` / `run_report` / `_load_backend` 全是同步阻塞调用，直接在 event loop 线程跑。期间所有 async 任务（包括 `_run_loop_async` 的 `asyncio.sleep(2)`）被阻塞。
+**Problem**: `¥1/1M input + ¥2/1M output` is DeepSeek pricing. When `LLM_PROVIDER` is configured as Anthropic (Claude Sonnet ~$3/1M input) or OpenAI, budget metering is underestimated by tens of times, making the freemium budget meaningless.
 
-**影响**：当前 worker 只跑消费循环，无其他 async 任务，实际无 observable 伤害。但：
-1. 后续加 health check / metrics / stale-job GC 等周期任务时，会被分析阻塞。
-2. `claim_next` 的 DB 操作和 `mark_done` 也被串行化（本就串行，无并发收益可失）。
-3. chat 路径的 `asyncio.to_thread`（07-07 修复）说明团队已意识到 LLM 同步调用该进线程池——worker 的 CV 同步调用同理。
+**Impact**: budget becomes inaccurate after switching provider; it also goes inaccurate if DeepSeek raises prices.
 
-**建议**：`summary, extras = await asyncio.to_thread(run_analysis, ...)`，与 chat 路径模式一致。这样也为 M-2 的 `wait_for` 超时铺路。
+**Recommendation**: read price fields from `providers.json` (add `price_input_cny_per_mtOk`, `price_output_cny_per_mtok` per provider), or maintain a price table. Since v1 only uses DeepSeek, it can first add a TODO + hard alert (manual update when switching provider).
 
 ---
 
-#### M-6. 无任何 rate limit
+#### M-4. `DB_PATH` defaults to a relative path; web and worker use different DBs if started from different directories
 
-**文件**：全 `routes.py`
+**File**: `webapp/backend/config.py:7-21`
 
-**问题**：除 `/analyze` 的单用户单 job 检查外，`/sessions/{id}`、`/sessions/{id}/chat`、`/sessions/{id}/video` 等端点无频率限制。匿名调用者可高频枚举 session_id + 拉视频/诊断结果。
+**Problem**: the default `sqlite+aiosqlite:///./aiming_cookie_dev.db` → `./aiming_cookie_dev.db` (relative to cwd). The README example starts uvicorn + worker from the repo root, but if they are started from different directories (e.g. inconsistent WorkingDirectory in production systemd units), the two processes connect to different DB files and the worker never sees web's enqueued jobs.
 
-**影响**：v1 开放注册后，bot 可枚举拉空所有用户数据。
+**Impact**: a deployment pitfall — web can enqueue but the worker doesn't consume, which looks like the worker died.
 
-**建议**：加 `slowapi` 或 nginx 层 rate limit。至少对 `/sessions/{id}/...` 加 per-IP 限制。
+**Recommendation**: change the default to an absolute path (e.g. `Path(__file__).parent.parent.parent / "aiming_cookie_dev.db"`), or require the deployment layer to set the `DATABASE_URL` environment variable (explicitly noted in the README).
 
 ---
 
-#### M-7. 视频文件成功路径不删，磁盘无限累积
+#### M-5. Sync work in worker process_one blocks the event loop
 
-**文件**：`webapp/backend/worker.py:169-171`
+**File**: `webapp/backend/worker.py:138-148`
 
-**问题**：worker 成功路径保留视频（coach 页播放需要），但无 TTL / GC / 归档机制。注释已承认"归档/清理策略由部署层另行处理（磁盘累积风险，点点 TODO）"。
+**Problem**: `process_one` is an async function, but `run_analysis` / `run_report` / `_load_backend` are all synchronous blocking calls running directly on the event loop thread. During that time all async tasks (including `asyncio.sleep(2)` in `_run_loop_async`) are blocked.
 
-**影响**：长期运行磁盘涨满。每个 session ~12-100MB 视频，日均 10 个 session = 日增 1GB。
+**Impact**: the worker currently only runs the consume loop with no other async tasks, so there is no observable harm in practice. But:
+1. When periodic tasks like health check / metrics / stale-job GC are added later, they will be blocked by analysis.
+2. `claim_next` DB operations and `mark_done` are also serialized (already serial, so no concurrency benefit is lost).
+3. The chat path's `asyncio.to_thread` (07-07 fix) shows the team already realizes synchronous LLM calls belong in the thread pool — the same applies to the worker's synchronous CV calls.
 
-**建议**：
-- v1 最小：worker 完成后 N 天（如 7 天）异步删视频文件（保留 session 行）。
-- 或：视频文件改按 session 存到独立目录，配合 cron 清理。
-- coach 页对已删视频的 404 已处理（routes.py:301）。
+**Recommendation**: `summary, extras = await asyncio.to_thread(run_analysis, ...)`, consistent with the chat path pattern. This also paves the way for M-2's `wait_for` timeout.
+
+---
+
+#### M-6. No rate limiting at all
+
+**File**: all of `routes.py`
+
+**Problem**: apart from the single-user single-job check on `/analyze`, endpoints such as `/sessions/{id}`, `/sessions/{id}/chat` and `/sessions/{id}/video` have no rate limits. Anonymous callers can enumerate session_id at high frequency + pull videos/diagnosis results.
+
+**Impact**: once v1 opens registration, bots can enumerate and drain all user data.
+
+**Recommendation**: add `slowapi` or nginx-level rate limiting. At minimum add per-IP limits to `/sessions/{id}/...`.
+
+---
+
+#### M-7. Video files are not deleted on the success path; disk accumulates indefinitely
+
+**File**: `webapp/backend/worker.py:169-171`
+
+**Problem**: the worker success path keeps videos (needed for playback on the coach page), but there is no TTL / GC / archival mechanism. The comment already admits "archival/cleanup strategy is handled separately by the deployment layer (disk accumulation risk, Diandian TODO)".
+
+**Impact**: disk fills up under long-term operation. Each session has ~12-100MB of video; 10 sessions per day = 1GB growth per day.
+
+**Recommendation**:
+- v1 minimum: asynchronously delete video files N days (e.g. 7 days) after worker completion (keeping the session row).
+- Or: store video files in a separate per-session directory, paired with cron cleanup.
+- The coach page's 404 for deleted videos is already handled (routes.py:301).
 
 ---
 
 ### Low
 
-#### L-1. `_migrate_add_column_if_missing` 用 `assert` 做 SQL 注入防御
+#### L-1. `_migrate_add_column_if_missing` uses `assert` as SQL injection defense
 
-**文件**：`webapp/backend/db.py:83-87`
+**File**: `webapp/backend/db.py:83-87`
 
-**问题**：`assert table.isidentifier()` / `assert col_type.upper() in {...}` 可被 `python -O` 关闭，关掉后 f-string 拼接无防护。
+**Problem**: `assert table.isidentifier()` / `assert col_type.upper() in {...}` can be disabled by `python -O`, after which the f-string concatenation has no protection.
 
-**影响**：**实际注入风险为零**——table/col/col_type 全是 `init_schema` 里写死的字面量（`"sessions"` / `"cm_per_360"` / `"REAL"`），非用户输入。assert 纯属 defense-in-depth。
+**Impact**: **actual injection risk is zero** — table/col/col_type are all hardcoded literals in `init_schema` (`"sessions"` / `"cm_per_360"` / `"REAL"`), not user input. The asserts are purely defense-in-depth.
 
-**建议**：风格层面把 `assert` 换成 `if not ...: raise ValueError(...)` 更稳。优先级极低——无真实注入路径。
-
----
-
-#### L-2. app lifespan 不 close_conn
-
-**文件**：`webapp/backend/app.py:13-17`
-
-**问题**：`lifespan` startup 调 `init_schema()`，但 shutdown 不调 `close_conn()`。进程退出靠 GC 关连接。
-
-**影响**：WAL 模式下已 commit 数据不会丢，最差是最后一批未 commit 的写丢。可忽略。
-
-**建议**：lifespan 的 yield 后加 `await db.close_conn()`。一行改动。
+**Recommendation**: stylistically, replacing `assert` with `if not ...: raise ValueError(...)` is more robust. Very low priority — no real injection path.
 
 ---
 
-#### L-3. `_reconstruct_diagnosis` 对数据结构变化脆弱
+#### L-2. app lifespan doesn't close_conn
 
-**文件**：`webapp/backend/routes.py:109-150`
+**File**: `webapp/backend/app.py:13-17`
 
-**问题**：手动反序列化 `CoachDiagnosis`，逐字段 `.get(..., default)`。如果 `CoachDiagnosis` / `DiagnosisIssue` / `ProfileMatch` / `Prescription` 加新 required 字段，反序列化会 `TypeError`（无 default 的位置参数）。当前测试覆盖的 case 过，但新字段加完不会自动报错。
+**Problem**: `lifespan` startup calls `init_schema()`, but shutdown doesn't call `close_conn()`. Connections are closed by GC on process exit.
 
-**影响**：coach 包演进时 chat 静默崩。
+**Impact**: in WAL mode, committed data won't be lost; the worst case is losing the last batch of uncommitted writes. Negligible.
 
-**建议**：低优先。可考虑给 dataclass 加 `from_dict` 类方法（需动 kovaak_tracker/coach）。当前手动反序列化 + 测试覆盖可接受。
+**Recommendation**: add `await db.close_conn()` after the lifespan's yield. A one-line change.
 
 ---
 
-#### L-4. budget 估算对长 chat 历史严重低估 input tokens
+#### L-3. `_reconstruct_diagnosis` is fragile to data structure changes
 
-**文件**：`webapp/backend/worker.py:109-119`、`webapp/backend/routes.py:193`
+**File**: `webapp/backend/routes.py:109-150`
 
-**问题**：chat 预检查用 `_estimate_llm_cost_cny("", min_output_tokens=500)`，input_tokens 走默认 2000。但 chat_with_coach 会把**完整 chat 历史 + diagnosis + KB** 喂给 LLM，长对话后 input 轻松破 10k tokens。预算估算偏低 5-10×。
+**Problem**: `CoachDiagnosis` is deserialized manually, field by field with `.get(..., default)`. If `CoachDiagnosis` / `DiagnosisIssue` / `ProfileMatch` / `Prescription` gains a new required field, deserialization will raise `TypeError` (positional argument without default). The currently tested cases pass, but adding a new field won't automatically raise an error.
 
-**影响**：budget 失准（偏宽松）。与 M-3 叠加。
+**Impact**: chat silently breaks as the coach package evolves.
 
-**建议**：预检查时从 `load_chat_history` 的返回粗估 input tokens（总字符数 // 2），或接 DeepSeek usage 字段后用真实值回填。v1 先加 TODO。
+**Recommendation**: Low priority. Consider adding a `from_dict` classmethod to the dataclass (requires touching kovaak_tracker/coach). The current manual deserialization + test coverage is acceptable.
+
+---
+
+#### L-4. Budget estimation severely underestimates input tokens for long chat histories
+
+**Files**: `webapp/backend/worker.py:109-119`, `webapp/backend/routes.py:193`
+
+**Problem**: The chat pre-check uses `_estimate_llm_cost_cny("", min_output_tokens=500)`, with input_tokens falling back to the default 2000. But chat_with_coach feeds the **full chat history + diagnosis + KB** to the LLM, so after a long conversation the input easily exceeds 10k tokens. The budget estimate is 5-10× too low.
+
+**Impact**: Inaccurate budget (too lenient). Compounds with M-3.
+
+**Recommendation**: During the pre-check, roughly estimate input tokens from the return value of `load_chat_history` (total characters // 2), or backfill with real values once the DeepSeek usage field is wired up. For v1, add a TODO first.
 
 ---
 
 #### L-5. CORS allow_methods=["*"] + allow_credentials=True
 
-**文件**：`webapp/backend/app.py:25-31`
+**File**: `webapp/backend/app.py:25-31`
 
-**问题**：CORS 配置允许所有 methods + 所有 headers + credentials。origin 已收敛到 env 变量列表（好），但 methods/headers 仍 wildcard。
+**Problem**: The CORS config allows all methods + all headers + credentials. Origins have already been narrowed to an env variable list (good), but methods/headers are still wildcards.
 
-**影响**：dev 无所谓；生产应收敛为 `["GET", "POST", "OPTIONS"]` + 白名单 headers。
+**Impact**: Irrelevant in dev; in production it should be narrowed to `["GET", "POST", "OPTIONS"]` + whitelisted headers.
 
-**建议**：上线前收紧。低优先。
-
----
-
-#### L-6. `video.size is None` 时跳过预检查
-
-**文件**：`webapp/backend/routes.py:57`
-
-**问题**：`if video.size is not None and video.size > MAX_VIDEO_BYTES`——如果 `video.size` 是 None（如 chunked transfer encoding 上传），预检查被跳过，直接进 `await video.read()`，回到 OOM 风险。
-
-**影响**：multipart form 上传有已知 size（Starlette 设 `.size`），实际触发概率低。chunked 编码可被恶意客户端构造。
-
-**建议**：`video.size is None` 也拒绝（或要求客户端声明 Content-Length）。低优先。
+**Recommendation**: Tighten before launch. Low priority.
 
 ---
 
-#### L-7. `_load_backend_or_none` 每次 chat 重新加载 provider 配置
+#### L-6. Pre-check skipped when `video.size is None`
 
-**文件**：`webapp/backend/routes.py:153-160`
+**File**: `webapp/backend/routes.py:57`
 
-**问题**：每次 chat 调用都重新 `load_backend(LLM_PROVIDER)`，重读 providers.json + 构造 backend 实例。
+**Problem**: `if video.size is not None and video.size > MAX_VIDEO_BYTES` — if `video.size` is None (e.g. uploads with chunked transfer encoding), the pre-check is skipped and execution goes straight to `await video.read()`, bringing back the OOM risk.
 
-**影响**：单次 chat LLM 耗时 10-30s，加载配置 <10ms，占比可忽略。但 backend 实例如有连接池，每次新建可能泄漏。
+**Impact**: Multipart form uploads have a known size (Starlette sets `.size`), so the actual trigger probability is low. Chunked encoding can be crafted by a malicious client.
 
-**建议**：模块级缓存 backend（首次加载后复用）。低优先。
-
----
-
-## Top 3（上线前应处理）
-
-1. **H-3 IDOR**：所有 `/sessions/{id}/...` 加 ownership 校验（`X-User-Id` 对比 `session.user_id`）。v1 开放注册后第一个真实用户就受影响，不该等 Clerk。最小改动是在每个端点开头加一行 `if x_user_id != s["user_id"]: raise 403`。
-
-2. **H-1 budget 记账一致性**：chat 路径 `reply is None` 但 LLM 实际调过时不记 cost。改为"backend 非 None 即记 cost"（对齐 worker 路径）。同时把 `check_and_record` 改名为 `check_budget`（消除"已记录"的误导）。
-
-3. **H-2 + H-4 TOCTOU**：chat budget 预检查 + analyze 单 job 检查两处都有 check-then-act 窗口。短期加 per-user `asyncio.Lock` 串行化（chat 路径）+ `BEGIN IMMEDIATE` 事务包 check+enqueue（analyze 路径，复用 `claim_next` 模式）。
+**Recommendation**: Also reject when `video.size is None` (or require the client to declare Content-Length). Low priority.
 
 ---
 
-## 07-07 修复验证
+#### L-7. `_load_backend_or_none` reloads the provider config on every chat
 
-| # | 修复项 | 验证结果 |
+**File**: `webapp/backend/routes.py:153-160`
+
+**Problem**: Every chat call re-runs `load_backend(LLM_PROVIDER)`, rereading providers.json + constructing a backend instance.
+
+**Impact**: A single chat LLM call takes 10-30s and loading the config <10ms, so the share is negligible. But if the backend instance has a connection pool, creating a new one each time may leak.
+
+**Recommendation**: Cache the backend at module level (reuse after first load). Low priority.
+
+---
+
+## Top 3 (should be handled before launch)
+
+1. **H-3 IDOR**: Add ownership checks to all `/sessions/{id}/...` (compare `X-User-Id` against `session.user_id`). Once v1 opens registration, the very first real user is affected; this should not wait for Clerk. The minimal change is adding one line at the start of each endpoint: `if x_user_id != s["user_id"]: raise 403`.
+
+2. **H-1 budget accounting consistency**: On the chat path, when `reply is None` but the LLM was actually called, cost is not recorded. Change to "record cost whenever backend is not None" (aligned with the worker path). Also rename `check_and_record` to `check_budget` (removing the misleading "already recorded" implication).
+
+3. **H-2 + H-4 TOCTOU**: Both the chat budget pre-check and the analyze single-job check have a check-then-act window. Short term, add a per-user `asyncio.Lock` to serialize (chat path) + wrap check+enqueue in a `BEGIN IMMEDIATE` transaction (analyze path, reusing the `claim_next` pattern).
+
+---
+
+## 07-07 fix verification
+
+| # | Fix | Verification result |
 |---|---|---|
-| 1 | 视频 `.read()` OOM → `video.size` 预检 | **PASS**。`routes.py:57-60` 先查 `video.size > MAX_VIDEO_BYTES` / `csv.size > MAX_CSV_BYTES`，拒绝后才 `await video.read()`。回归测试 `test_analyze_rejects_oversized_video` / `test_analyze_rejects_oversized_csv` 覆盖 413。残留：`video.size is None`（chunked 编码）跳过预检查（见 L-6），实际风险低。 |
-| 2 | chat `asyncio.to_thread` 解 event loop 阻塞 | **PASS**。`routes.py:226-228` 用 `await asyncio.to_thread(chat_with_coach, ...)` 把同步 LLM 调用丢线程池。方向正确，其他请求/worker 并发不被 hold。 |
-| 3 | budget 跨日 → 查 `updated_at` 而非 `created_at` | **PASS**。`llm_budget.py:22-28` 按 `date(updated_at)=?` 过滤。回归测试 `test_budget_counts_cross_day_session_by_updated_at`（test_llm_budget.py:45-69）覆盖跨日场景。docstring 清晰解释了为什么不能用 created_at（chat 路径的 `add_llm_cost` 刷 updated_at 但不动 created_at）。 |
-| 4 | Windows tmp 目录 | **PASS**。`config.py:24-26` 用 `tempfile.gettempdir()` 替代硬编码 `/tmp`，跨平台兼容。`VIDEO_TMP_DIR` 支持 env 覆盖。 |
-| 5 | db SQL assert 防御 | **PASS（附注）**。`db.py:83-87` 三道 assert：`table.isidentifier()` / `col.isidentifier()` / `col_type.upper() in {REAL,INTEGER,TEXT,BLOB,NUMERIC}`。方向正确。**附注**：`assert` 可被 `python -O` 关闭（见 L-1），但实际注入风险为零（值全为 caller 写死字面量），可接受。 |
+| 1 | Video `.read()` OOM → `video.size` pre-check | **PASS**. `routes.py:57-60` first checks `video.size > MAX_VIDEO_BYTES` / `csv.size > MAX_CSV_BYTES`, rejecting before `await video.read()`. Regression tests `test_analyze_rejects_oversized_video` / `test_analyze_rejects_oversized_csv` cover 413. Residual: `video.size is None` (chunked encoding) skips the pre-check (see L-6); actual risk is low. |
+| 2 | chat `asyncio.to_thread` to unblock the event loop | **PASS**. `routes.py:226-228` uses `await asyncio.to_thread(chat_with_coach, ...)` to offload the synchronous LLM call to the thread pool. Direction is correct; other requests/worker concurrency are not held. |
+| 3 | Budget across days → query `updated_at` instead of `created_at` | **PASS**. `llm_budget.py:22-28` filters by `date(updated_at)=?`. Regression test `test_budget_counts_cross_day_session_by_updated_at` (test_llm_budget.py:45-69) covers the cross-day case. The docstring clearly explains why created_at can't be used (the chat path's `add_llm_cost` refreshes updated_at but doesn't touch created_at). |
+| 4 | Windows tmp directory | **PASS**. `config.py:24-26` uses `tempfile.gettempdir()` instead of hardcoded `/tmp`, cross-platform compatible. `VIDEO_TMP_DIR` supports env override. |
+| 5 | db SQL assert defense | **PASS (with note)**. `db.py:83-87` has three asserts: `table.isidentifier()` / `col.isidentifier()` / `col_type.upper() in {REAL,INTEGER,TEXT,BLOB,NUMERIC}`. Direction is correct. **Note**: `assert` can be disabled by `python -O` (see L-1), but the actual injection risk is zero (all values are literals hardcoded by the caller), so this is acceptable. |
 
-**结论**：五项修复全部落地，方向正确，有回归测试覆盖。无引入新问题。L-1 和 L-6 是修复的边缘残留，优先级低。
-
----
-
-## 风格/观察（不计入分级）
-
-- `db.py` 用模块级 `_conn` 全局单例。web 进程与 worker 进程各持一份（进程隔离），同一进程内所有请求共享。aiosqlite 内部用线程串行化，正确性 OK，高并发下是瓶颈——v1 单用户 dev 无所谓。
-- `queue.py` 的 `claim_next` 用 `BEGIN IMMEDIATE` 序列化，单 worker 安全；多 worker 会串行等锁（性能差但正确）。部署换 Postgres 时改 `FOR UPDATE SKIP LOCKED` 的注释清晰。
-- `worker.py` 的 `_estimate_llm_cost_cny` 被 `routes.py` 反向 import（`from .worker import _estimate_llm_cost_cny`），函数级 import 避免循环依赖。合理但可考虑挪到独立 `costing.py` 让依赖方向更干净。
-- `schemas.py` 用 Pydantic BaseModel 做响应模型，`SessionStatus.result: Optional[dict]` 无 schema 约束（裸 dict）——前端 TypeScript 类型靠 `frontend/lib/types.ts` 手写同步，有 drift 风险。v1 可接受。
-- 测试覆盖：47 passed 1 skipped。覆盖了 happy path + 主要错误分支（404/409/400/413/429）+ 跨日 budget + 降级路径。缺 IDOR 测试（无测试验证"用户 A 不能读用户 B 的 session"）和并发竞争测试。
+**Conclusion**: All five fixes have landed, in the right direction, with regression test coverage. No new issues introduced. L-1 and L-6 are edge residuals of the fixes, low priority.
 
 ---
 
-## 测试建议（补强）
+## Style/observations (not graded)
 
-1. **IDOR 测试**：`POST /api/sessions/{sid}/chat` with `X-User-Id: other_user` → 应 403（当前会 200，暴露 bug）。
-2. **并发 chat 竞争**：两个协程同时 POST chat，验证 budget 不会被双花（当前会）。
-3. **stuck job 回收**：手工置一个 session 为 `running` + `updated_at` 为 1 小时前，调 `claim_next`，验证是否被回收（当前不会）。
-4. **chat 失败记账**：mock `chat_with_coach` 返回 None，验证 `add_llm_cost` 是否被调用（当前不调，暴露 H-1）。
+- `db.py` uses a module-level `_conn` global singleton. The web process and worker process each hold one (process isolation), and all requests within the same process share it. aiosqlite serializes internally via a thread, so correctness is OK, but it is a bottleneck under high concurrency — irrelevant for v1 single-user dev.
+- `claim_next` in `queue.py` serializes with `BEGIN IMMEDIATE`, safe with a single worker; multiple workers would wait on the lock serially (poor performance but correct). The comment about switching to `FOR UPDATE SKIP LOCKED` when deploying on Postgres is clear.
+- `_estimate_llm_cost_cny` in `worker.py` is reverse-imported by `routes.py` (`from .worker import _estimate_llm_cost_cny`), with a function-level import to avoid circular dependencies. Reasonable, but consider moving it to a standalone `costing.py` for a cleaner dependency direction.
+- `schemas.py` uses Pydantic BaseModel for response models; `SessionStatus.result: Optional[dict]` has no schema constraint (bare dict) — frontend TypeScript types are kept in sync by hand in `frontend/lib/types.ts`, with drift risk. Acceptable for v1.
+- Test coverage: 47 passed 1 skipped. Covers the happy path + main error branches (404/409/400/413/429) + cross-day budget + degraded paths. Missing IDOR tests (no test verifies "user A cannot read user B's session") and concurrency race tests.
+
+---
+
+## Test recommendations (reinforcement)
+
+1. **IDOR test**: `POST /api/sessions/{sid}/chat` with `X-User-Id: other_user` → should be 403 (currently returns 200, exposing the bug).
+2. **Concurrent chat race**: two coroutines POST chat simultaneously; verify the budget is not double-spent (it currently is).
+3. **Stuck job reclamation**: manually set a session to `running` + `updated_at` to 1 hour ago, call `claim_next`, and verify whether it gets reclaimed (it currently doesn't).
+4. **Chat failure accounting**: mock `chat_with_coach` to return None and verify whether `add_llm_cost` is called (it currently isn't, exposing H-1).

@@ -312,11 +312,12 @@ fn validate_recording_dimensions(width: u32, height: u32) -> Result<(), String> 
 #[cfg(windows)]
 const ENCODE_DIMENSION_LIMIT: u32 = 4096;
 
-/// 会话尺寸 → 编码尺寸：H.264/NV12 的 4:2:0 色度子采样要求偶数维，
-/// 向下取偶（裁掉 ≤1px，视觉无感）。WGC item size 含非客户区，虚拟
-/// 显示器与分数 DPI 缩放下常为奇数；不取偶会让硬编 NV12 纹理与软编
-/// output type 双双拒绝（0930 线上报障）。<2 或超上限返回 Err，调用方
-/// 显式终态，不做会话中途重建。
+/// Session size → encode size: H.264/NV12 4:2:0 chroma subsampling requires even dimensions,
+/// so round down to even (crops ≤1px, visually imperceptible). The WGC item size includes the
+/// non-client area and is often odd under virtual displays and fractional DPI scaling; without
+/// rounding, both the hardware NV12 texture and the software output type reject it (0930 field
+/// report). <2 or above the limit returns Err; the caller handles it as an explicit terminal state,
+/// with no mid-session rebuild.
 #[cfg(windows)]
 fn normalize_encode_dimensions(width: u32, height: u32) -> Result<(u32, u32), String> {
     if width < 2 || height < 2 {
@@ -333,8 +334,9 @@ fn normalize_encode_dimensions(width: u32, height: u32) -> Result<(u32, u32), St
     Ok((width & !1, height & !1))
 }
 
-/// 终态编码错误消息的尺寸前缀：fps/码率/profile 是全机器常量，唯一随
-/// 机器变化的输入就是尺寸，必须让它第一时间出现在日志与诊断包里。
+/// Dimension prefix for terminal encode error messages: fps/bitrate/profile are machine-wide
+/// constants, and the only input that varies by machine is the size, so it must show up first in
+/// logs and the diagnostics bundle.
 #[cfg(windows)]
 fn capture_dims_note(width: u32, height: u32) -> String {
     format!(
@@ -1654,7 +1656,8 @@ pub struct WindowCaptureStatus {
     pub retry_mode: &'static str,
 }
 
-/// 逐适配器重试的单条尝试记录：结构化进诊断包，替代纯日志拼接。
+/// Single attempt record for per-adapter retry: structured into the diagnostics bundle, replacing
+/// plain log concatenation.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WgcAdapterAttempt {
@@ -1664,8 +1667,8 @@ pub struct WgcAdapterAttempt {
     pub message: String,
 }
 
-/// 枚举环顺手拿到的 DXGI 适配器描述（GetDesc1）：诊断包 dxgiAdapters
-/// 的数据源，成功路径零额外 DXGI 调用。
+/// DXGI adapter description (GetDesc1) obtained along the way in the enumeration loop: data source
+/// for the diagnostics bundle's dxgiAdapters, with zero extra DXGI calls on the success path.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WgcAdapterDescriptor {
@@ -1676,8 +1679,8 @@ pub struct WgcAdapterDescriptor {
     pub software: bool,
 }
 
-/// 一次 WGC start 失败的现场快照：错误全文 + 时刻 + 当时 retry mode +
-/// 注入开关自标注 + 逐适配器尝试与 DXGI 适配器清单。
+/// Snapshot of a single WGC start failure: full error text + timestamp + retry mode at the time +
+/// self-labeled injection switches + per-adapter attempts and the DXGI adapter list.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StartFailureSnapshot {
@@ -1690,9 +1693,10 @@ pub struct StartFailureSnapshot {
     pub dxgi_adapters: Vec<WgcAdapterDescriptor>,
 }
 
-/// WGC 触发面治理模式：wide（缺省）放宽为「会话创建两步任意 Win 类错误
-/// 与默认设备创建失败均可换卡重试」；strict 完整恢复 1.3.3 行为（仅
-/// E_INVALIDARG 族白名单，默认设备失败即 Fatal），是旧行为的逃生开关。
+/// WGC trigger-surface governance mode: wide (default) relaxes to "any Win-class error in the two
+/// session-creation steps, and default device creation failure, may retry on another adapter";
+/// strict fully restores 1.3.3 behavior (only the E_INVALIDARG family whitelist, default device
+/// failure is Fatal), serving as an escape hatch to the old behavior.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum WgcRetryMode {
     Wide,
@@ -1708,8 +1712,8 @@ impl WgcRetryMode {
     }
 }
 
-/// `AIMING_COOKIE_WGC_RETRY_MODE=strict` 恢复 1.3.3 行为；其余取值（含
-/// 未设置）均为 wide。
+/// `AIMING_COOKIE_WGC_RETRY_MODE=strict` restores 1.3.3 behavior; any other value (including
+/// unset) means wide.
 fn wgc_retry_mode_from_env() -> WgcRetryMode {
     match std::env::var("AIMING_COOKIE_WGC_RETRY_MODE").as_deref() {
         Ok("strict") => WgcRetryMode::Strict,
@@ -1717,14 +1721,14 @@ fn wgc_retry_mode_from_env() -> WgcRetryMode {
     }
 }
 
-/// `AIMING_COOKIE_FORCE_ADAPTER_RETRY=1`：跳过默认设备直接进枚举环。
-/// 仅测试/支持用，普通路径零影响。
+/// `AIMING_COOKIE_FORCE_ADAPTER_RETRY=1`: skip the default device and go straight into the
+/// enumeration loop. For testing/support only; zero impact on the normal path.
 fn wgc_force_adapter_retry_enabled() -> bool {
     std::env::var("AIMING_COOKIE_FORCE_ADAPTER_RETRY").as_deref() == Ok("1")
 }
 
-/// `AIMING_COOKIE_SIMULATE_DEFAULT_DEVICE_FAILURE=1`：create_default_device
-/// 注入 Err。仅测试/支持用，普通路径零影响。
+/// `AIMING_COOKIE_SIMULATE_DEFAULT_DEVICE_FAILURE=1`: injects Err into create_default_device.
+/// For testing/support only; zero impact on the normal path.
 fn wgc_simulate_default_device_failure_enabled() -> bool {
     std::env::var("AIMING_COOKIE_SIMULATE_DEFAULT_DEVICE_FAILURE").as_deref() == Ok("1")
 }
@@ -1754,16 +1758,17 @@ impl StartFailureSnapshot {
     }
 }
 
-/// gpuDriverSuspect 派生（中英两形态）：WMI 适配器名含「基本显示适配器 /
-/// Basic Display Adapter」（无驱动），或启动失败快照显示枚举环里全部
-/// 适配器被 software/no-driver 跳过。gpu_names 为空（WMI 不可用）时只看
-/// 快照侧证据。
+/// gpuDriverSuspect derivation (Chinese and English forms): the WMI adapter name contains
+/// "Basic Display Adapter" either as the zh-CN localized name (the `\u{...}` escape below) or in
+/// English (no driver), or the startup-failure snapshot shows that all adapters in the enumeration
+/// loop were skipped as software/no-driver. When gpu_names is empty (WMI unavailable), only the
+/// snapshot-side evidence is considered.
 pub(crate) fn gpu_driver_suspect(
     gpu_names: &[String],
     last_failure: Option<&StartFailureSnapshot>,
 ) -> bool {
     let name_suspect = gpu_names.iter().any(|name| {
-        name.contains("基本显示适配器")
+        name.contains("\u{57fa}\u{672c}\u{663e}\u{793a}\u{9002}\u{914d}\u{5668}")
             || name.to_ascii_lowercase().contains("basic display adapter")
     });
     name_suspect
@@ -1942,9 +1947,10 @@ impl FrameQueue {
         }
     }
 
-    /// 带完整文案的运行期失败记录。枚举只说明「哪一类」失败，归因需要
-    /// 原始 HRESULT 与设备丢失原因（TDR 后 D3D11 只返回笼统的
-    /// DEVICE_REMOVED/HUNG）——这些只在 message 里，必须一起落诊断包。
+    /// Runtime failure record with the full message. The enum only says "which kind" of failure;
+    /// attribution needs the raw HRESULT and the device-removal reason (after a TDR, D3D11 only
+    /// returns a generic DEVICE_REMOVED/HUNG) - these live only in the message and must go into the
+    /// diagnostics bundle together.
     pub fn record_hardware_failure_with_message(
         &mut self,
         failure: HardwareEncoderFailure,
@@ -1954,8 +1960,9 @@ impl FrameQueue {
         self.last_encoder_failure_message = Some(message);
     }
 
-    /// 会话启动时记录 WGC item size（capture*）与取偶后的编码尺寸
-    /// （encode*）：尺寸不进诊断包时，奇数窗口故障只能靠猜（0930 报障）。
+    /// At session start, record the WGC item size (capture*) and the even-rounded encode size
+    /// (encode*): without sizes in the diagnostics bundle, odd-window failures can only be guessed at
+    /// (0930 report).
     pub fn record_session_dimensions(
         &mut self,
         capture_width: u32,
@@ -1969,7 +1976,7 @@ impl FrameQueue {
         self.encode_height = Some(encode_height);
     }
 
-    /// 记录一次窗口尺寸漂移事件（跟随或终态化），超限丢最旧。
+    /// Record one window size drift event (follow or terminate); drop the oldest when over the limit.
     pub fn record_resize_event(&mut self, event: CaptureResizeEvent, frame_pts_100ns: i64) {
         if self.resize_events.len() >= RESIZE_EVENT_HISTORY_LIMIT {
             self.resize_events.remove(0);
@@ -1980,21 +1987,23 @@ impl FrameQueue {
         });
     }
 
-    /// 「跟随生效」标志：跟随事件生效时置位，内容回到会话尺寸或队列
-    /// reset 时清除。协调器据此把 video 子状态标注为 capture_resized_following。
+    /// "Following active" flag: set when a follow event takes effect, cleared when content returns to
+    /// the session size or the queue resets. The coordinator uses it to label the video sub-state as
+    /// capture_resized_following.
     pub fn set_resize_following(&mut self, active: bool) {
         self.resize_following = active;
     }
 
-    /// 硬编层失败被软编回退顶替时留痕（类别+消息），不被末级软编聚合
-    /// 错误遮蔽。
+    /// Leave a trace (category + message) when a hardware-layer failure is replaced by the software
+    /// fallback, so it isn't masked by the final software aggregate error.
     pub fn record_hardware_rejection(&mut self, rejection: String) {
         self.last_hardware_rejection = Some(rejection);
     }
 
-    /// 编码器在每包入重放缓冲后同步累计的重放侧统计，随诊断导出：
-    /// keyframes/字节数用于判断码率与缓冲占用，evicted/coverage_gaps
-    /// 用于定位导出 CoverageGap（缓冲被淘汰或时间线断档）的根因。
+    /// Replay-side stats accumulated synchronously by the encoder after each packet enters the replay
+    /// buffer, exported with diagnostics: keyframes/byte counts gauge bitrate and buffer usage;
+    /// evicted/coverage_gaps locate the root cause of export CoverageGap (buffer eviction or
+    /// timeline gaps).
     pub fn record_replay_stats(
         &mut self,
         keyframe: bool,
@@ -2173,8 +2182,8 @@ impl WindowCaptureState {
         status
     }
 
-    /// 上次 start 失败快照的只读克隆（诊断包 dxgiAdapters/gpuDriverSuspect
-    /// 组装用）；无失败或槽位不可用时为 None。
+    /// Read-only clone of the last start failure snapshot (used to assemble the diagnostics bundle's
+    /// dxgiAdapters/gpuDriverSuspect); None if no failure or the slot is unavailable.
     pub fn last_start_failure_snapshot(&self) -> Option<StartFailureSnapshot> {
         self.last_start_failure
             .lock()
@@ -2182,15 +2191,16 @@ impl WindowCaptureState {
             .and_then(|slot| slot.clone())
     }
 
-    /// 成功 start 清除失败快照；失败快照由采集线程写入共享槽位。
+    /// A successful start clears the failure snapshot; failure snapshots are written to the shared
+    /// slot by the capture thread.
     fn clear_start_failure(&self) {
         if let Ok(mut slot) = self.last_start_failure.lock() {
             *slot = None;
         }
     }
 
-    /// 兜底写入：采集线程未及写入（如 start 超时）时由 start 侧补一份
-    /// 最小快照，不覆盖线程已写入的完整现场。
+    /// Fallback write: when the capture thread hasn't written in time (e.g. start timeout), the start
+    /// side fills in a minimal snapshot, without overwriting a full snapshot the thread already wrote.
     fn ensure_start_failure_snapshot(&self, error: String) {
         if let Ok(mut slot) = self.last_start_failure.lock() {
             if slot.is_none() {
@@ -2206,9 +2216,10 @@ impl WindowCaptureState {
         }
     }
 
-    /// 当前会话录制是否因窗口尺寸漂移被诚实终态化（F6）。供采集协调器在
-    /// Capturing 相位轮询，把 video 子状态降级为显式原因；失败码随队列
-    /// reset 清除，因此下一局 start 自动恢复，不会跨会话粘连。
+    /// Whether the current session's recording was honestly terminated due to window size drift (F6).
+    /// Polled by the capture coordinator in the Capturing phase to degrade the video sub-state to an
+    /// explicit reason; the failure code is cleared on queue reset, so the next run's start recovers
+    /// automatically without sticking across sessions.
     pub fn recording_terminated_by_resize(&self) -> bool {
         self.queue
             .lock()
@@ -2219,8 +2230,9 @@ impl WindowCaptureState {
             .unwrap_or(false)
     }
 
-    /// 硬编 letterbox 跟随是否正在生效（病灶 A）。终态化在场时一律返回
-    /// false：degraded/rebuild 路径拥有 video 状态，跟随标注不得覆盖它。
+    /// Whether hardware letterbox following is currently active (lesion A). Always returns false when
+    /// termination is present: the degraded/rebuild path owns the video state, and the following label
+    /// must not override it.
     pub fn recording_following_resize(&self) -> bool {
         if self.recording_terminated_by_resize() {
             return false;
@@ -2238,23 +2250,25 @@ impl WindowCaptureState {
         }
     }
 
-    /// 导出在途记账 +1：handle_export 在把导出排入 mux worker 前调用，
-    /// 与 stop/重建互斥的证据保护窗由此开始。
+    /// In-flight export count +1: handle_export calls this before queuing the export to the mux
+    /// worker, starting the evidence-protection window that is mutually exclusive with stop/rebuild.
     pub fn replay_export_begin(&self) {
         if let Ok(mut count) = self.replay_exports_in_flight.lock() {
             *count = count.saturating_add(1);
         }
     }
 
-    /// 导出在途记账 -1：导出收尾（成功/失败/提前返回）由 RAII guard 保证。
+    /// In-flight export count -1: export completion (success/failure/early return) is guaranteed by
+    /// an RAII guard.
     pub fn replay_export_end(&self) {
         if let Ok(mut count) = self.replay_exports_in_flight.lock() {
             *count = count.saturating_sub(1);
         }
     }
 
-    /// 是否有在途 replay 导出。槽位 poison 按保守方向（视为在途）处理：
-    /// 重建安全门宁可长期推迟，也不在证据可能存在的时刻停采集。
+    /// Whether a replay export is in flight. A poisoned slot is handled conservatively (treated as in
+    /// flight): the rebuild safety gate would rather defer indefinitely than stop capture while
+    /// evidence may exist.
     pub fn replay_export_in_flight(&self) -> bool {
         self.replay_exports_in_flight
             .lock()
@@ -3044,7 +3058,7 @@ impl GpuBgraToNv12Converter {
                 (self.output_width, self.output_height),
             )?;
         }
-        // 默认源矩形覆盖处理器输入描述对应的整张 BGRA 纹理。
+        // The default source rect covers the whole BGRA texture described by the processor input.
         if letterbox != self.applied_rect {
             if letterbox.is_some() {
                 self.clear_nv12_output();
@@ -3062,11 +3076,12 @@ impl GpuBgraToNv12Converter {
         self.blt(source)
     }
 
-    /// NV12 清黑：Y 平面 0、UV 平面 128（中灰，避免色度偏色）。只在
-    /// converter 创建后首个矩形生效与矩形变化时执行——每帧清零需要每帧
-    /// 上传 ~1.5×分辨率字节（2560x1600 下约 6MB/帧），而 Blt 只写 dst
-    /// 矩形，两次矩形变化之间黑边内容不变。UpdateSubresource 无返回值，
-    /// 失败只在调试层可见，不影响录制继续（诚实性由事件与日志承担）。
+    /// Clear NV12 to black: Y plane 0, UV plane 128 (mid-gray, avoids chroma tint). Runs only on
+    /// the first rect after the converter is created and when the rect changes -- clearing every
+    /// frame would require uploading ~1.5x resolution bytes per frame (about 6MB/frame at
+    /// 2560x1600), while Blt only writes the dst rect, so the letterbox content stays unchanged
+    /// between rect changes. UpdateSubresource has no return value; failures are visible only in
+    /// the debug layer and do not stop recording (honesty is carried by events and logs).
     fn clear_nv12_output(&mut self) {
         let width = self.output_width;
         let height = self.output_height;
@@ -3164,10 +3179,11 @@ impl GpuBgraToNv12Converter {
         Ok(&self.output_texture)
     }
 
-    /// 设备丢失归因。D3D11 调用在 GPU 被 TDR 重置后只会返回笼统的
-    /// DEVICE_REMOVED/HUNG；真正原因（驱动内部超时 / 物理移除 / 驱动升级）
-    /// 只有 GetDeviceRemovedReason 知道。取不到或设备正常时返回空串，
-    /// 调用方直接拼在错误文案后面，正常路径零成本零噪音。
+    /// Device-loss attribution. After the GPU is reset by TDR, D3D11 calls only return the generic
+    /// DEVICE_REMOVED/HUNG; the real cause (driver-internal timeout / physical removal / driver
+    /// upgrade) is known only to GetDeviceRemovedReason. Returns an empty string when unavailable
+    /// or when the device is healthy; callers append it directly to the error message, so the
+    /// normal path has zero cost and zero noise.
     fn device_removed_note(&self) -> String {
         match unsafe { self.device.GetDeviceRemovedReason() } {
             Ok(()) => String::new(),
@@ -3824,8 +3840,9 @@ impl HardwareH264Encoder {
     }
 }
 
-/// 紧凑行距的入口（现仅测试消费：生产路径走 bgra8_to_nv12_into 直接在
-/// staging 映射内存上转换）。保持与原实现同形，作为 BT.601 合同的文档锚。
+/// Entry point with tight row pitch (now consumed only by tests: the production path uses
+/// bgra8_to_nv12_into to convert directly on staging-mapped memory). Kept identical in shape to
+/// the original implementation as the documentation anchor for the BT.601 contract.
 #[cfg(all(windows, test))]
 fn bgra8_to_nv12(bgra: &[u8], width: u32, height: u32) -> Vec<u8> {
     let mut nv12 = Vec::new();
@@ -3839,8 +3856,8 @@ fn bgra8_to_nv12(bgra: &[u8], width: u32, height: u32) -> Vec<u8> {
     nv12
 }
 
-/// 软编路径入口：按行距读取 BGRA（staging 映射内存的行距可以大于行宽），
-/// 就地填充调用方复用的 NV12 缓冲。
+/// Software-encode path entry: reads BGRA by row pitch (the row pitch of staging-mapped memory
+/// can exceed the row width) and fills the caller-reused NV12 buffer in place.
 #[cfg(windows)]
 fn bgra8_to_nv12_into(bgra: &[u8], row_pitch: usize, width: u32, height: u32, nv12: &mut Vec<u8>) {
     #[cfg(target_arch = "x86_64")]
@@ -3853,7 +3870,8 @@ fn bgra8_to_nv12_into(bgra: &[u8], row_pitch: usize, width: u32, height: u32, nv
     }
 }
 
-/// 标量参考实现（非 x86_64 的真实回退路径 + x86_64 上的差分测试基准）。
+/// Scalar reference implementation (the real fallback path on non-x86_64 + the differential test
+/// baseline on x86_64).
 #[cfg(all(windows, any(test, not(target_arch = "x86_64"))))]
 fn bgra8_to_nv12_scalar_into(
     bgra: &[u8],
@@ -3890,8 +3908,9 @@ fn bgra8_to_nv12_scalar_into(
     );
 }
 
-/// UV 平面标量转换（Y/SIMD 两路共用）：奇数尺寸的边缘复制补齐语义只在
-/// 这一处实现，保证两条路径位级一致。
+/// Scalar UV-plane conversion (shared by the Y/SIMD paths): the edge-replication padding
+/// semantics for odd dimensions are implemented only here, guaranteeing bit-exact parity
+/// between the two paths.
 #[cfg(windows)]
 fn bgra8_chroma_scalar_into(
     bgra: &[u8],
@@ -3929,7 +3948,7 @@ fn bgra8_chroma_scalar_into(
     }
 }
 
-/// x86_64 路径：Y 平面 SSE2 向量化 + UV 标量（共用同一 chroma 实现）。
+/// x86_64 path: SSE2-vectorized Y plane + scalar UV (sharing the same chroma implementation).
 #[cfg(all(windows, target_arch = "x86_64"))]
 fn bgra8_to_nv12_simd_into(
     bgra: &[u8],
@@ -3960,14 +3979,15 @@ fn bgra8_to_nv12_simd_into(
     );
 }
 
-/// Y 平面单行：4 像素/迭代 SSE2，行尾不足 4 像素的尾巴走同一标量公式。
+/// Single Y-plane row: 4 pixels/iteration with SSE2; a row tail of fewer than 4 pixels uses the
+/// same scalar formula.
 #[cfg(all(windows, target_arch = "x86_64"))]
 fn fill_luma_row(src: &[u8], dst: &mut [u8]) {
     let mut src_quads = src.chunks_exact(FRAME_PIXEL_BYTES * 4);
     let mut dst_quads = dst.chunks_exact_mut(4);
     for (src, dst) in src_quads.by_ref().zip(dst_quads.by_ref()) {
-        // SAFETY: SSE2 是 x86_64 基线；src 恰为 16B（4 像素）、dst 恰为
-        // 4B，由 chunks_exact 的定长切分保证。
+        // SAFETY: SSE2 is the x86_64 baseline; src is exactly 16B (4 pixels) and dst exactly 4B,
+        // guaranteed by the fixed-length splitting of chunks_exact.
         unsafe {
             fill_luma_quad_sse2(src, dst);
         }
@@ -3985,8 +4005,9 @@ fn fill_luma_row(src: &[u8], dst: &mut [u8]) {
     }
 }
 
-/// 4 像素 BGRA → 4 字节 Y（BT.601 有限范围）。位级等价性论证见
-/// bgra8_to_nv12 顶注；差分测试 bgra8_to_nv12_simd_matches_scalar 锁死。
+/// 4 BGRA pixels → 4 Y bytes (BT.601 limited range). For the bit-exact equivalence argument see
+/// the top comment of bgra8_to_nv12; locked down by the differential test
+/// bgra8_to_nv12_simd_matches_scalar.
 #[cfg(all(windows, target_arch = "x86_64"))]
 unsafe fn fill_luma_quad_sse2(src: &[u8], dst: &mut [u8]) {
     use std::arch::x86_64::*;
@@ -4672,10 +4693,11 @@ enum AutomaticH264Encoder {
     Software(SoftwareH264Encoder),
 }
 
-/// 硬编装配失败中允许降级到软件编码的类别。GPU 转换装配失败（部分 AMD 老
-/// 驱动对 NV12+RENDER_TARGET+VIDEO_ENCODER 纹理组合返回 E_INVALIDARG）自
-/// 0929 起同列：软编走 staging BGRA 读回，不依赖该转换（线上报障原路径
-/// 整体失败导致录制永远不可用）。
+/// Categories of hardware-encoder setup failure that are allowed to degrade to software
+/// encoding. GPU conversion setup failure (some older AMD drivers return E_INVALIDARG for the
+/// NV12+RENDER_TARGET+VIDEO_ENCODER texture combination) is included since 0929: software
+/// encoding reads back via staging BGRA and does not depend on that conversion (in field
+/// reports the original path failed entirely, leaving recording permanently unavailable).
 #[cfg(windows)]
 fn encoder_failure_allows_software_fallback(failure: HardwareEncoderFailure) -> bool {
     matches!(
@@ -4919,14 +4941,14 @@ const WORKER_IDLE_POLL_MS: u64 = 20;
 #[cfg(windows)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum FrameWaitDecision {
-    /// gate 开：recv_timeout 条件等待，帧到达即醒。
+    /// gate open: recv_timeout conditional wait, wakes as soon as a frame arrives.
     WaitForFrame,
-    /// gate 关 / 通道已断：固定 20ms 轮询。
+    /// gate closed / channel disconnected: fixed 20ms polling.
     PollSleep,
 }
 
-/// 等待决策。Disconnected 必须粘住 PollSleep：通道断开后 recv 立即返回，
-/// 继续条件等待会退化成忙等。
+/// Wait decision. Disconnected must stick to PollSleep: once the channel is disconnected, recv
+/// returns immediately, so continuing the conditional wait would degenerate into a busy wait.
 #[cfg(windows)]
 fn frame_wait_decision(accepts_input: bool, channel_disconnected: bool) -> FrameWaitDecision {
     if accepts_input && !channel_disconnected {
@@ -4936,9 +4958,10 @@ fn frame_wait_decision(accepts_input: bool, channel_disconnected: bool) -> Frame
     }
 }
 
-/// recv_timeout 结果 →（出队的帧，是否发生 Disconnected）。
-/// 供 gate 已确认开启的调用方消费；gate 关时绝不能调用——
-/// dequeue_if_permitted 的既有语义是帧不被消费就留在通道里。
+/// recv_timeout result → (dequeued frame, whether Disconnected occurred).
+/// For callers that have already confirmed the gate is open; must never be called when the gate
+/// is closed -- the existing semantics of dequeue_if_permitted is that unconsumed frames stay in
+/// the channel.
 #[cfg(windows)]
 fn apply_frame_wait_result<T>(
     result: std::result::Result<T, std::sync::mpsc::RecvTimeoutError>,
@@ -5135,8 +5158,9 @@ fn sequence_header(transform: &windows::Win32::Media::MediaFoundation::IMFTransf
     bytes
 }
 
-/// 帧内容尺寸是否偏离采集会话启动尺寸；任一维度变化即视为分辨率漂移，
-/// 当前会话的录制管线按启动尺寸固化，漂移即触发诚实终态化（F6）。
+/// Whether the frame content size deviates from the capture session's start size; a change in
+/// either dimension counts as resolution drift. The current session's recording pipeline is
+/// fixed to the start size, so drift triggers honest finalization (F6).
 #[cfg(windows)]
 fn frame_size_drifts_from_session(session: (i32, i32), content: (i32, i32)) -> bool {
     content != session
@@ -5168,11 +5192,12 @@ fn session_content_size(
     }
 }
 
-/// 一次窗口尺寸漂移事件的诊断记录（诊断包 windowCapture.resizeEvents，
-/// camelCase 落盘）。followed=false 表示该事件触发了终态化而非跟随；
-/// 终态化路径同样记一条再走原逻辑。frame_pts_100ns 是该漂移生效帧的
-/// 会话时间基（WGC system relative time），仅供 receipt canonical_ms
-/// 换算使用，不进诊断包。
+/// Diagnostic record of one window-size drift event (diagnostics bundle
+/// windowCapture.resizeEvents, persisted to disk as camelCase). followed=false means the event
+/// triggered finalization rather than following; the finalization path also records one entry
+/// before continuing with the original logic. frame_pts_100ns is the session time base (WGC
+/// system relative time) of the frame where the drift takes effect, used only for receipt
+/// canonical_ms conversion, and is not included in the diagnostics bundle.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CaptureResizeEvent {
@@ -5187,18 +5212,18 @@ pub struct CaptureResizeEvent {
     pub followed: bool,
 }
 
-/// 跟随事件的内部记录：诊断形态 + canonical_ms 换算所需的帧 PTS。
+/// Internal record of a follow event: diagnostic shape + frame PTS needed for canonical_ms conversion.
 #[derive(Clone, Debug, PartialEq)]
 struct ResizeEventRecord {
     event: CaptureResizeEvent,
     frame_pts_100ns: i64,
 }
 
-/// 漂移跟随事件的落盘上限：超过后丢最旧（FIFO）。足够回放一次会话内
-/// 的完整尺寸变化史，又不会在 resize 风暴里撑爆诊断包。
+/// Persistence cap for drift-follow events: beyond it the oldest is dropped (FIFO). Enough to
+/// replay a session's full size-change history without bloating the bundle in a resize storm.
 const RESIZE_EVENT_HISTORY_LIMIT: usize = 16;
 
-/// NV12 色度网格上的居中目标矩形，以及实际生效的缩放比例。
+/// Centered destination rect on the NV12 chroma grid, plus the effective scale factor.
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[cfg(windows)]
 struct LetterboxFit {
@@ -5221,17 +5246,20 @@ impl LetterboxFit {
     }
 }
 
-/// 等比缩放下限：s ≥ 0.5 跟随（含放大：只糊不变形，坐标变换精确）；
-/// s < 0.5 画面过小失去训练价值，退回终态化。
+/// Lower bound for proportional scaling: follow when s ≥ 0.5 (including upscaling: only blurs,
+/// no distortion, exact coordinate transform); s < 0.5 is too small to be useful for training,
+/// so fall back to finalization.
 const RESIZE_FOLLOW_MIN_SCALE: f64 = 0.5;
-/// 单会话跟随事件预算：超过后防抖退回终态化（resize 抖动风暴保护）。
+/// Per-session follow-event budget: once exceeded, debounce by falling back to finalization (resize
+/// jitter storm protection).
 const RESIZE_FOLLOW_MAX_EVENTS: usize = 8;
-/// 2s 窗口内 ≥3 次尺寸来回振荡 → 退回终态化。
+/// ≥3 back-and-forth size oscillations within a 2s window → fall back to finalization.
 const RESIZE_FOLLOW_OSCILLATION_LIMIT: usize = 3;
-/// 振荡检测窗口：2s（WGC system relative time 100ns 单位）。
+/// Oscillation detection window: 2s (WGC system relative time, 100ns units).
 const RESIZE_FOLLOW_OSCILLATION_WINDOW_100NS: i64 = 20_000_000;
 
-/// 跟随决策拒绝理由（稳定码，只进日志与事件追踪，不进控制面 reason）。
+/// Follow-decision denial reason (stable code, only for logs and event tracing, not control-plane
+/// reason).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg(windows)]
 enum ResizeFollowDenial {
@@ -5251,8 +5279,9 @@ impl ResizeFollowDenial {
     }
 }
 
-/// 漂移帧的跟随决策：Follow 产出 letterbox 几何；Deny 附带原几何
-/// （事件里可见 ratio）与拒绝理由，调用方走既有终态化逻辑。
+/// Follow decision for a drifted frame: Follow yields the letterbox geometry; Deny carries the
+/// original geometry (ratio visible in the event) and the denial reason; the caller takes the
+/// existing finalization path.
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[cfg(windows)]
 enum ResizeFollowDecision {
@@ -5263,7 +5292,8 @@ enum ResizeFollowDecision {
     },
 }
 
-/// NV12 中每 2×2 像素共用色度，目标矩形的边长和居中偏移都要取偶。
+/// In NV12 every 2×2 pixel block shares chroma, so the target rect's sides and centering offsets
+/// must be even.
 #[cfg(windows)]
 fn letterbox_fit(encode: (u32, u32), content: (u32, u32)) -> LetterboxFit {
     let (encode_width, encode_height) = encode;
@@ -5286,7 +5316,7 @@ fn letterbox_fit(encode: (u32, u32), content: (u32, u32)) -> LetterboxFit {
     }
 }
 
-/// 一次已生效的跟随事件（防抖历史）：会话时基戳 + 漂移源尺寸。
+/// One applied follow event (debounce history): session timebase stamp + drifted source size.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg(windows)]
 struct ResizeFollowRecord {
@@ -5295,8 +5325,9 @@ struct ResizeFollowRecord {
     src_height: u32,
 }
 
-/// 阈值与防抖的纯决策（A1c）。判定顺序：scale 下限 → 会话预算 → 振荡。
-/// history 只含已生效的跟随事件；at_100ns 是当前漂移帧的会话时基戳。
+/// Pure threshold-and-debounce decision (A1c). Check order: scale floor → session budget →
+/// oscillation. history contains only applied follow events; at_100ns is the session timebase
+/// stamp of the current drifted frame.
 #[cfg(windows)]
 fn resize_follow_decision(
     encode: (u32, u32),
@@ -5339,15 +5370,15 @@ fn resize_follow_decision(
     ResizeFollowDecision::Follow(fit)
 }
 
-/// 振荡比较键：把源尺寸折成一个可比较整数。
+/// Oscillation comparison key: folds the source size into a single comparable integer.
 #[cfg(windows)]
 fn resize_oscillation_key(record: &ResizeFollowRecord) -> u64 {
     u64::from(record.src_width) * 0x1_0000_0000 + u64::from(record.src_height)
 }
 
-/// handler 侧一帧的跟随判定输入。drifted 由调用方按会话 item size 判定
-/// 后显式传入（encode* 是取偶值，不能作为漂移判定基准）；encode 只作
-/// letterbox fit 的目标矩形基准。
+/// Per-frame follow decision input on the handler side. drifted is determined by the caller against
+/// the session item size and passed in explicitly (encode* are evened values and cannot serve as the
+/// drift baseline); encode is only the target-rect baseline for the letterbox fit.
 #[derive(Clone, Copy, Debug)]
 #[cfg(windows)]
 struct ResizeFollowFrameInput {
@@ -5361,9 +5392,10 @@ struct ResizeFollowFrameInput {
     has_encoded_output: bool,
 }
 
-/// 单帧判定结果。Follow.event 只在尺寸变化沿（新漂移尺寸首次生效）时
-/// 携带事件；稳态漂移帧复用既定矩形、不重复记事件。Terminate.denial
-/// 是决策性拒绝理由（超阈值/防抖）；结构性拒绝（软编/首帧）为 None。
+/// Per-frame decision result. Follow.event carries an event only on a size-change edge (a new
+/// drifted size taking effect for the first time); steady-state drifted frames reuse the established
+/// rect and do not re-record the event. Terminate.denial is a decision-based denial reason (over
+/// threshold/debounce); structural denials (software encoder/first frame) are None.
 #[derive(Clone, Debug, PartialEq)]
 #[cfg(windows)]
 enum ResizeFollowOutcome {
@@ -5379,9 +5411,10 @@ enum ResizeFollowOutcome {
     },
 }
 
-/// 会话内跟随状态机（handler 持有；WGC FrameArrived 串行派发，无需加锁）。
-/// 硬编 + 已有编码产出 + 决策放行 → 跟随；其余 → 记 followed=false 事件
-/// 后由调用方走既有终态化逻辑（软编/首帧/超阈值/防抖）。
+/// In-session follow state machine (owned by the handler; WGC FrameArrived dispatches serially, so
+/// no locking is needed). Hardware encoder + existing encoded output + decision allows → follow;
+/// otherwise → record a followed=false event, then the caller takes the existing finalization path
+/// (software encoder/first frame/over threshold/debounce).
 #[cfg(windows)]
 struct ResizeFollowController {
     following: bool,
@@ -5399,7 +5432,8 @@ impl ResizeFollowController {
         }
     }
 
-    /// 跟随是否正在生效（上一帧判定为 Follow 且未回到会话尺寸）。
+    /// Whether following is in effect (previous frame decided Follow and has not returned to
+    /// session size).
     fn is_following(&self) -> bool {
         self.following
     }
@@ -5482,8 +5516,8 @@ impl ResizeFollowController {
         }
     }
 
-    /// 结构性终态化事件（followed=false，无决策性拒绝理由）：几何按等比
-    /// fit 计算，ratio 随事件可见。
+    /// Structural finalization event (followed=false, no decision-based denial reason): geometry is
+    /// computed via aspect-preserving fit, and ratio is visible with the event.
     fn structural_deny_event(&self, input: ResizeFollowFrameInput) -> CaptureResizeEvent {
         let fit = letterbox_fit(input.encode, input.content);
         CaptureResizeEvent {
@@ -5500,7 +5534,8 @@ impl ResizeFollowController {
     }
 }
 
-/// 帧会话时基戳 → UTC epoch ms（与 CaptureClockMetadata 锚点同源换算）。
+/// Frame session timebase stamp → UTC epoch ms (same conversion source as the CaptureClockMetadata
+/// anchor).
 #[cfg(windows)]
 fn frame_timestamp_to_utc_ms(
     clock: CaptureClockMetadata,
@@ -5511,9 +5546,9 @@ fn frame_timestamp_to_utc_ms(
     Some(clock.utc_epoch_ms + delta_100ns.div_euclid(10_000))
 }
 
-/// 队列中的跟随事件 → receipt geometryEvents：canonical_ms = epoch 毫秒，
-/// 与诊断包 resizeEvents.atUtcMs 同源同轴（消费端 letterbox_segment_at
-/// 按 run window 的 start_epoch_ms epoch 轴选段）。
+/// Follow events in the queue → receipt geometryEvents: canonical_ms = epoch milliseconds, same
+/// source and axis as the diagnostics bundle's resizeEvents.atUtcMs (the consumer's
+/// letterbox_segment_at selects segments on the run window's start_epoch_ms epoch axis).
 #[cfg(windows)]
 fn queue_geometry_events(queue: &Arc<Mutex<FrameQueue>>) -> Vec<GeometryEvent> {
     queue
@@ -5537,10 +5572,11 @@ fn queue_geometry_events(queue: &Arc<Mutex<FrameQueue>>) -> Vec<GeometryEvent> {
         .unwrap_or_default()
 }
 
-/// receipt 导出的几何变换事件（camelCase 落盘）。canonical_ms 为该漂移
-/// 生效帧的 **epoch 毫秒**（与诊断包 resizeEvents.atUtcMs 同源同轴，由
-/// frame_timestamp_to_utc_ms 从会话 PTS 换算）；消费端按 run window 的
-/// start_epoch_ms epoch 轴选段。
+/// Geometry transform events exported in the receipt (persisted to disk in camelCase). canonical_ms
+/// is the **epoch milliseconds** of the frame where the drift took effect (same source and axis as
+/// the diagnostics bundle's resizeEvents.atUtcMs, converted from the session PTS by
+/// frame_timestamp_to_utc_ms); the consumer selects segments on the run window's start_epoch_ms
+/// epoch axis.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GeometryEvent {
@@ -5618,8 +5654,9 @@ fn run_mp4_writer(
     Ok(())
 }
 
-/// 一次成功的 WGC 会话启动产物：默认适配器路径与逐适配器重试路径共用，
-/// 解构后 device/context/size/frame_pool/session 交给既有录制管线。
+/// Products of a successful WGC session start: shared by the default-adapter path and the
+/// per-adapter retry path; after destructuring, device/context/size/frame_pool/session are handed to
+/// the existing recording pipeline.
 #[cfg(windows)]
 struct WgcSessionStart {
     device: windows::Win32::Graphics::Direct3D11::ID3D11Device,
@@ -5631,8 +5668,8 @@ struct WgcSessionStart {
     session: windows::Graphics::Capture::GraphicsCaptureSession,
 }
 
-/// 链上单步错误：WinRT/D3D 调用携带原始 error（供 HRESULT 判定），纯校验类
-/// 失败（如窗口尺寸非法）携带文案。
+/// Single-step error in the chain: WinRT/D3D calls carry the original error (for HRESULT checks);
+/// pure validation failures (e.g. invalid window size) carry a message.
 #[cfg(windows)]
 enum WgcStepError {
     Win(windows::core::Error),
@@ -5649,9 +5686,9 @@ impl std::fmt::Display for WgcStepError {
     }
 }
 
-/// 仅 E_INVALIDARG 族触发逐适配器重试：0x80070057 = E_INVALIDARG，
-/// 0xC000000D = STATUS_INVALID_PARAMETER（28000 Insider 上
-/// CreateCaptureSession 观察到的原始 NTSTATUS 形态）。
+/// Only the E_INVALIDARG family triggers per-adapter retry: 0x80070057 = E_INVALIDARG,
+/// 0xC000000D = STATUS_INVALID_PARAMETER (the raw NTSTATUS form observed from CreateCaptureSession on
+/// 28000 Insider).
 #[cfg(windows)]
 fn wgc_step_error_is_invalid_parameter(error: &WgcStepError) -> bool {
     match error {
@@ -5663,19 +5700,19 @@ fn wgc_step_error_is_invalid_parameter(error: &WgcStepError) -> bool {
     }
 }
 
-/// 启动链上「换适配器可解」的两步（wide 模式的放宽范围）；步骤名必须与
-/// try_start_wgc_with_device 里的 step() 命名一致。
+/// The two steps in the start chain that "switching adapters can fix" (the relaxed scope of wide
+/// mode); step names must match the step() names in try_start_wgc_with_device.
 #[cfg(windows)]
 const WGC_STEP_CREATE_FREE_THREADED: &str = "Direct3D11CaptureFramePool::CreateFreeThreaded";
 #[cfg(windows)]
 const WGC_STEP_CREATE_CAPTURE_SESSION: &str = "CreateCaptureSession";
 
-/// 换卡重试判据（按治理模式分流）：
-/// - strict（1.3.3 行为完整恢复）：仅 E_INVALIDARG 族白名单，任意步骤。
-/// - wide（缺省）：CreateFreeThreaded / CreateCaptureSession 两步的任意
-///   Win 类错误均可换卡重试（28000 预览版上同一根因会以多种 HRESULT/
-///   NTSTATUS 形态出现）；CreateForWindow 失败与窗口尺寸校验恒 Fatal
-///   （换卡无解）；Msg 类错误不重试。
+/// Adapter-switch retry criteria (split by governance mode):
+/// - strict (full restoration of 1.3.3 behavior): only the E_INVALIDARG family allowlist, any step.
+/// - wide (default): any Win-class error in the CreateFreeThreaded / CreateCaptureSession steps can
+///   be retried on another adapter (on 28000 preview builds the same root cause shows up in multiple
+///   HRESULT/NTSTATUS forms); CreateForWindow failures and window-size validation are always Fatal
+///   (switching adapters cannot fix them); Msg-class errors are not retried.
 #[cfg(windows)]
 fn wgc_step_error_is_session_start_retryable(
     step_name: &str,
@@ -5694,8 +5731,9 @@ fn wgc_step_error_is_session_start_retryable(
     }
 }
 
-/// 在给定 D3D 设备上走完 item → frame pool → session 启动链。任一步失败
-/// 返回（步骤名, 错误），中间产物靠 drop 释放，调用方可换设备整链重试。
+/// Runs the item → frame pool → session start chain on the given D3D device. On any step failure
+/// returns (step name, error); intermediates are released via drop, so the caller can retry the whole
+/// chain with another device.
 #[cfg(windows)]
 fn try_start_wgc_with_device(
     hwnd: usize,
@@ -5781,12 +5819,13 @@ fn try_start_wgc_with_device(
     })
 }
 
-/// 默认设备路径失败后的兜底：枚举 DXGI 适配器，跳过 WARP/无驱动适配器，
-/// 逐个以 D3D_DRIVER_TYPE_UNKNOWN + 显式 adapter 重建设备整链重试
-/// （ScreenRecorderLib #141 / WebRTC wgc_capturer_win.cc 同款）。
-/// 换卡判据按治理模式分流（见 wgc_step_error_is_session_start_retryable）；
-/// 不可重试错误终止枚举。返回的错误携带结构化的逐适配器尝试与 DXGI
-/// 适配器清单，直接进启动失败快照与诊断包。
+/// Fallback after the default-device path fails: enumerate DXGI adapters, skip WARP/driverless
+/// adapters, and retry the whole chain on each by rebuilding the device with D3D_DRIVER_TYPE_UNKNOWN +
+/// an explicit adapter (same approach as ScreenRecorderLib #141 / WebRTC wgc_capturer_win.cc).
+/// Adapter-switch criteria are split by governance mode (see
+/// wgc_step_error_is_session_start_retryable); a non-retryable error stops the enumeration. The
+/// returned error carries structured per-adapter attempts and the DXGI adapter list, which go directly
+/// into the start-failure snapshot and the diagnostics bundle.
 #[cfg(windows)]
 struct WgcEnumeratedAdaptersFailure {
     message: String,
@@ -5949,8 +5988,9 @@ fn try_start_wgc_with_enumerated_adapters(
     })
 }
 
-/// B 计划占位：WARP 软件适配器兜底启动。尚未接线（28000 加固先落诊断与
-/// 换卡重试，WARP 保底挂账后续）；保留签名占位，接线时移除 allow。
+/// Plan B placeholder: WARP software-adapter fallback start. Not wired yet (the 28000 hardening ships
+/// diagnostics and adapter-switch retry first; the WARP fallback is deferred); the signature is kept
+/// as a placeholder, remove the allow when wiring it up.
 #[cfg(windows)]
 #[allow(dead_code)]
 fn try_start_wgc_with_warp(_hwnd: usize) -> Result<WgcSessionStart, String> {
@@ -6274,7 +6314,8 @@ fn run_wgc_window_capture(
                             has_encoded_output,
                         }) {
                             ResizeFollowOutcome::RecreatePool => {
-                                // ContentSize 可能已经变化，但这帧的纹理仍来自旧尺寸帧池。
+                                // ContentSize may have changed, but this frame's texture still
+                                // comes from the old-size frame pool.
                                 drop(frame);
                                 let resized = pool_device.resolve().and_then(|device| {
                                     pool.Recreate(
@@ -9641,7 +9682,7 @@ mod tests {
     #[test]
     fn gpu_driver_suspect_matches_basic_display_adapter_names_and_all_skipped_snapshot() {
         assert!(gpu_driver_suspect(
-            &["Microsoft 基本显示适配器".to_string()],
+            &["Microsoft \u{57fa}\u{672c}\u{663e}\u{793a}\u{9002}\u{914d}\u{5668}".to_string()],
             None
         ));
         assert!(gpu_driver_suspect(
@@ -9672,7 +9713,7 @@ mod tests {
             message: "skipped (software/no-driver adapter)".to_string(),
         };
         let all_skipped = start_failure_snapshot_fixture(vec![
-            skip("Microsoft 基本显示适配器"),
+            skip("Microsoft \u{57fa}\u{672c}\u{663e}\u{793a}\u{9002}\u{914d}\u{5668}"),
             skip("Microsoft Basic Display Adapter"),
         ]);
         assert!(gpu_driver_suspect(&[], Some(&all_skipped)));

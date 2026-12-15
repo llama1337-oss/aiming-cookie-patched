@@ -1,22 +1,22 @@
-# Aiming Cookie 落地页 · Brand Spec
+# Aiming Cookie Landing Page · Brand Spec
 
-来源：`Aiming-cookie/DESIGN-cursor.md`（品牌气质权威）+ `docs/design-system.md`（token 治理）。
-以下为 approved hex palette 的 OKLch 等价值，供落地页 `:root` 绑定。
+Sources: `Aiming-cookie/DESIGN-cursor.md` (authority on brand character) + `docs/design-system.md` (token governance).
+Below are the OKLch equivalents of the approved hex palette, for binding to the landing page `:root`.
 
-## 主方向（Light · 暖纸面编辑室）
+## Primary Direction (Light · Warm-Paper Editorial Room)
 
-| Token | OKLch | 对应品牌 hex | 角色 |
+| Token | OKLch | Corresponding brand hex | Role |
 | --- | --- | --- | --- |
-| `--bg` | `oklch(96.6% 0.006 85)` | `#f7f5f0` background | 页画布 |
-| `--surface` | `oklch(99.2% 0.004 90)` | `#fffdf8` surface | 卡片 / 抬起面 |
-| `--fg` | `oklch(23.5% 0.008 75)` | `#24211d` on-background | 主文本 |
-| `--muted` | `oklch(47.5% 0.013 80)` | `#625c54` on-surface-variant | 次级文本 |
-| `--border` | `oklch(82.5% 0.014 85)` | `#cec6bc` outline-variant | 细发线 |
-| `--accent` | `oklch(53% 0.175 43)` | `#c83d00` primary | 唯一高电压动作色 |
+| `--bg` | `oklch(96.6% 0.006 85)` | `#f7f5f0` background | Page canvas |
+| `--surface` | `oklch(99.2% 0.004 90)` | `#fffdf8` surface | Cards / raised surfaces |
+| `--fg` | `oklch(23.5% 0.008 75)` | `#24211d` on-background | Primary text |
+| `--muted` | `oklch(47.5% 0.013 80)` | `#625c54` on-surface-variant | Secondary text |
+| `--border` | `oklch(82.5% 0.014 85)` | `#cec6bc` outline-variant | Thin hairlines |
+| `--accent` | `oklch(53% 0.175 43)` | `#c83d00` primary | The only high-voltage action color |
 
-## 备选方向（Dark · 暗色测控台）
+## Alternative Direction (Dark · Dark Instrumentation Console)
 
-| Token | OKLch | 对应品牌 hex |
+| Token | OKLch | Corresponding brand hex |
 | --- | --- | --- |
 | `--bg` | `oklch(21% 0.004 80)` | `#141413` |
 | `--surface` | `oklch(24.5% 0.005 80)` | `#1c1c1a` |
@@ -25,20 +25,20 @@
 | `--border` | `oklch(33% 0.007 75)` | `#3a3833` |
 | `--accent` | `oklch(72% 0.15 45)` | `#ff8a5c` |
 
-## 字体
+## Typography
 
-- Display：`Outfit, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif`
-- Body：`Inter, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif`
-- Mono / 数据：`JetBrains Mono, ui-monospace, 'SF Mono', Menlo, monospace`
+- Display: `Outfit, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif`
+- Body: `Inter, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif`
+- Mono / data: `JetBrains Mono, ui-monospace, 'SF Mono', Menlo, monospace`
 
-（品牌源指定 Outfit/Inter/JetBrains Mono，优先于技能种子的衬线默认。）
+(The brand source specifies Outfit/Inter/JetBrains Mono, which takes precedence over the skill seed's serif defaults.)
 
-## 视觉语言规则（从 DESIGN-cursor.md 观察提炼）
+## Visual Language Rules (distilled from observations of DESIGN-cursor.md)
 
-1. 暖中性纸面 + 细发线分层；深度来自 surface 阶梯与 hairline，不用装饰性投影。
-2. 橙色是唯一高电压动作 / 活跃分析信号，必须稀缺——每屏至多两处（eyebrow + 主 CTA 为默认预算）。
-3. 编辑感排印：展示体大尺度、字距收紧；数据、编号、标注一律 mono + tabular-nums。
-4. 紧凑机械感圆角（10–16px），避免消费级大胶囊。
-5. 营销面版式尺度可放大、更有表现力，但信息密度与克制感延续桌面产品，不做通用 SaaS 模板。
+1. Warm neutral paper + thin hairline layering; depth comes from the surface ladder and hairlines, not decorative drop shadows.
+2. Orange is the only high-voltage action / active-analysis signal and must stay scarce — at most two instances per screen (eyebrow + primary CTA is the default budget).
+3. Editorial typography: display type at large scale with tightened letter spacing; data, numbering and annotations always use mono + tabular-nums.
+4. Compact, mechanical-feeling corner radii (10–16px); avoid consumer-grade large pills.
+5. Marketing surfaces may scale up layout and be more expressive, but information density and restraint carry over from the desktop product; no generic SaaS templates.
 
-**一句话**：暖纸面上的编辑级精密工具——大标题说人话，mono 标注说真话，橙色只在该出手时出手。
+**In one sentence**: an editorial-grade precision instrument on warm paper — headlines speak plainly, mono annotations speak the truth, and orange strikes only when it should.

@@ -1,12 +1,12 @@
 # Coach Guided Teaching Loop v1 - Implementation Plan
 
-> **Status: Task 1 stopped at the real-Provider gate (2026-07-27).** 安全的 Training Plan fact-command / confirmation 切片已经实现并通过自动化；真实 Provider 仍不能稳定遵守单问题、无未经验证归因和可比复测教学合同，因此完整带练闭环未验收。ratio 的数学等价展示允许；失败的是无来源的语义、好坏或因果扩展。不得把本 Task 标为 completed，也不得在本计划内继续堆提示词或扩大到 `turn.ts`、schema、migration、frontend 或数据分析管线。后续实施只使用 [`2026-07-27-coach-teaching-session-v1.md`](../../completed/plans/2026-07-27-coach-teaching-session-v1.md)。
+> **Status: Task 1 stopped at the real-Provider gate (2026-07-27).** The safe Training Plan fact-command / confirmation slice has been implemented and passes automation; the real Provider still cannot reliably comply with the single-question, no-unverified-attribution and comparable-retest teaching contract, so the full guided-practice loop has not been accepted. Mathematically equivalent display of ratio is allowed; what fails is unsourced semantic, good/bad or causal expansion. Never mark this Task as completed, and never continue piling on prompts within this plan or expand into `turn.ts`, schema, migration, frontend or the data-analysis pipeline. Subsequent implementation uses only [`2026-07-27-coach-teaching-session-v1.md`](../../completed/plans/2026-07-27-coach-teaching-session-v1.md).
 
-**Goal:** 让 Coach 使用现有 Training Plan facts 和 confirmation infrastructure，主动带用户完成“候选解释 -> teach-back -> 单变量练习 -> 执行确认 -> 复测 -> 调整”循环。
+**Goal:** Have Coach use the existing Training Plan facts and confirmation infrastructure to proactively guide the user through the loop "candidate explanation -> teach-back -> single-variable practice -> execution confirmation -> retest -> adjustment".
 
-**Architecture:** 不新增数据库或前端页面。Pi runtime 暴露 backend 已实现的三个 explicit-user-fact commands，并将它们纳入现有 write/idempotency/confirmation 边界；system prompt 冻结单步教学协议，自动化和真实 Provider matrix 验证模型不会跳步、伪造完成或把即时表现冒充长期学习。
+**Architecture:** No new database or frontend page. The Pi runtime exposes the three explicit-user-fact commands already implemented in the backend and brings them within the existing write/idempotency/confirmation boundary; the system prompt freezes a single-step teaching protocol, and automation plus a real Provider matrix verify that the model does not skip steps, fabricate completion, or pass off immediate performance as long-term learning.
 
-**Tech Stack:** TypeScript / pinned Pi / Node test runner；FastAPI product-command bridge / pytest；现有 React Coach confirmation UI。
+**Tech Stack:** TypeScript / pinned Pi / Node test runner; FastAPI product-command bridge / pytest; existing React Coach confirmation UI.
 
 ---
 
@@ -109,8 +109,8 @@ On Stop, report the exact failing contract and prepare a separate design for per
 
 The matrix used an isolated loopback sidecar and read-only owner-scoped Provider profile. It did not connect to the other active session's API, worker, database or sidecar and did not expose the credential, URL, path or raw source in output.
 
-- Analysis-backed teaching: failed after three prompt iterations. 将有来源 ratio 显示为百分比本身不是失败；Provider 的错误是把它进一步解释成无来源的 occurrence frequency，并在单局证据上提出 reading 与 hand tension 的因果分拆，而非只问一个区分问题。
-- Missing evidence plus mouse question: partially passed. It eventually said “现在没必要换鼠标” and did not claim a measured cause, but still asked two body questions in one turn; an earlier attempt also invented an unsourced repetition dose and causal explanation.
+- Analysis-backed teaching: failed after three prompt iterations. Displaying a sourced ratio as a percentage is not itself a failure; the Provider's error was further interpreting it as an unsourced occurrence frequency and, on single-run evidence, proposing a causal split between reading and hand tension, instead of asking only one discriminating question.
+- Missing evidence plus mouse question: partially passed. It eventually said "there's no need to change your mouse right now" and did not claim a measured cause, but still asked two body questions in one turn; an earlier attempt also invented an unsourced repetition dose and causal explanation.
 - User rejects recording/retest: passed. It accepted the refusal, did not fabricate a record or result, and returned to a single teach-back action.
 - Retest not comparable: failed. It correctly refused the causal conclusion, but exposed internal comparison vocabulary, gave contradictory “one condition / all baseline conditions” instructions and appended a compound question.
 
@@ -123,4 +123,4 @@ Prompt-only policy cannot reliably enforce the teaching protocol with the select
 3. A teaching-output validator that permits semantic-preserving ratio mathematical displays, but rejects unsourced semantic/qualitative/causal expansion, unsupported doses, multiple or compound questions, internal vocabulary, unconfirmed physical attribution, and invalid comparable-retest instructions.
 4. A bounded repair/fallback for each teaching state so a Provider violation returns a useful coaching step instead of a generic answer or failed turn.
 
-该设计已冻结在 active spec，执行入口为 [`2026-07-27-coach-teaching-session-v1.md`](../../completed/plans/2026-07-27-coach-teaching-session-v1.md)。本计划保留为 blocked closeout；不得在此计划内继续施工。
+This design has been frozen in the active spec; the execution entry point is [`2026-07-27-coach-teaching-session-v1.md`](../../completed/plans/2026-07-27-coach-teaching-session-v1.md). This plan is retained as a blocked closeout; never continue work within this plan.

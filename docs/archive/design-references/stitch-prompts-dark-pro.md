@@ -1,11 +1,11 @@
-# Aiming Cookie — Stitch 提示词（深色专业工具方向）
+# Aiming Cookie — Stitch Prompts (Dark Professional Tool Direction)
 
-> 7 个界面的完整 Stitch 提示词。喂给 Stitch 时：每次把 **System Brief** 放最前面，再接对应界面的 Screen Brief。
-> Stitch 出 HTML 后交给 Claude 做统一化和调整。
+> Complete Stitch prompts for 7 screens. When feeding Stitch: always put the **System Brief** first, then append the Screen Brief for the corresponding screen.
+> Once Stitch outputs HTML, hand it to Claude for unification and adjustments.
 
 ---
 
-## System Brief（每个界面都要附在最前面）
+## System Brief (must be prepended to every screen)
 
 ```
 DESIGN SYSTEM — Aiming Cookie (use this for every screen)
@@ -74,7 +74,7 @@ Mono label chip: JetBrains Mono 11px UPPERCASE, bg #1c1b18, border #272520,
 
 ---
 
-## Screen 1 — Landing Page（营销/入口页）
+## Screen 1 — Landing Page (marketing/entry page)
 
 ```
 [SYSTEM BRIEF ABOVE]
@@ -87,7 +87,7 @@ does in 5 seconds, then drive them to "Start analyzing" (upload page).
 Fixed, 64px tall, bg #0d0d0c, 1px bottom border.
 Left: wordmark "Aiming Cookie" in Inter weight 600, #f3f0ea.
 Right: nav links in JetBrains Mono 12px UPPERCASE — "DOCS" "GITHUB" — then
-a primary CTA button "开始分析 →" (accent orange).
+a primary CTA button "Start analyzing →" (accent orange).
 
 === HERO SECTION ===
 Centered, max-width 720px, padding-top 140px.
@@ -100,12 +100,12 @@ H1 (Inter 64px weight 500 tracking -0.035em, color #f3f0ea, two lines):
   Read your aim."
 
 Subtext (Inter 17px weight 400 color #807d72, max-width 480px, centered,
-line-height 1.65): "上传 KovaaK's 录像，AI 教练解析减速段张力、目标获取速度
-与微校正模式，给出个性化诊断。"
+line-height 1.65): "Upload a KovaaK's recording, and the AI Coach analyzes deceleration-phase tension, target acquisition speed
+and micro-correction patterns to deliver a personalized diagnosis."
 
 CTA row (margin-top 40px, centered, flex gap 12px):
-- Primary: "开始分析 →" orange button (large: padding 14px 32px)
-- Secondary: "查看示例报告" outline button
+- Primary: "Start analyzing →" orange button (large: padding 14px 32px)
+- Secondary: "View sample report" outline button
 
 === FEATURE STRIP ===
 Horizontal row of 3 cards below hero (margin-top 96px), full-width, 12-col
@@ -115,32 +115,32 @@ padding 28px 24px.
 Card 1:
   Icon: simple line SVG of a velocity curve (no fills, #f54e00 stroke).
   Label chip: "DECEL ANALYSIS"
-  Heading (Inter 18px weight 600): "减速段公平指标"
-  Body (Inter 15px #807d72): "SPARC 平滑度 / Fitts Throughput / decel_frac —
-  跨距离公平，不刷高速。"
+  Heading (Inter 18px weight 600): "Fair deceleration-phase metrics"
+  Body (Inter 15px #807d72): "SPARC smoothness / Fitts Throughput / decel_frac —
+  fair across distances, no rewarding raw speed."
 
 Card 2:
   Icon: simple line target/crosshair SVG, #f54e00 stroke.
   Label chip: "AI DIAGNOSIS"
-  Heading: "三层根因诊断"
-  Body: "症状 → 物理原因 → 训练原因。不是说你哪里不好，是告诉你为什么。"
+  Heading: "Three-layer root-cause diagnosis"
+  Body: "Symptom → physical cause → training cause. Not just telling you what's wrong, but why."
 
 Card 3:
   Icon: simple chat bubble with a small spark, #f54e00 stroke.
   Label chip: "COACH CHAT"
-  Heading: "和教练对话"
-  Body: "点击视频里的时间戳，教练直接跳到那一帧讲解。"
+  Heading: "Talk with the Coach"
+  Body: "Click a timestamp in the video and the Coach jumps straight to that frame to explain."
 
 === HOW IT WORKS ===
 Section heading (Inter 22px weight 600, centered, margin-top 96px):
-"三步开始"
+"Get started in three steps"
 
 Below: horizontal 3-step flow, connected by a hairline (#272520).
 Each step: number badge (JetBrains Mono 11px in a 28px circle, border #272520)
 + label.
-  1 — 上传录像 + CSV
-  2 — 等待分析 (~2 min)
-  3 — 读取诊断 + 和教练对话
+  1 — Upload recording + CSV
+  2 — Wait for analysis (~2 min)
+  3 — Read the diagnosis + talk with the Coach
 
 === FOOTER ===
 Border-top 1px #272520, padding 32px 0.
@@ -158,7 +158,7 @@ Critical design notes:
 
 ---
 
-## Screen 2 — Upload Page（应用入口）
+## Screen 2 — Upload Page (app entry)
 
 ```
 [SYSTEM BRIEF ABOVE]
@@ -167,7 +167,7 @@ Design the upload page for Aiming Cookie. This is where users start an
 analysis: upload a KovaaK's recording + Stats CSV + enter calibration params.
 
 === HEADER ===
-Same as landing page header. CTA button replaced with "历史记录" link.
+Same as landing page header. CTA button replaced with "History" link.
 
 === MAIN LAYOUT ===
 Two-column grid (desktop), max-width 1200px, padding 96px 24px:
@@ -176,9 +176,9 @@ Right column (5/12): Config card
 
 LEFT COLUMN:
   Eyebrow: "FLICKING ANALYSIS" (mono label, orange)
-  H1 (Inter 52px weight 500 tracking -0.035em): "分析你的 flicking 张力"
-  Subtext (Inter 16px #807d72): "上传录像和 KovaaK Stats CSV，系统提取 flick
-  减速段，生成个性化诊断。"
+  H1 (Inter 52px weight 500 tracking -0.035em): "Analyze your flicking tension"
+  Subtext (Inter 16px #807d72): "Upload a recording and a KovaaK Stats CSV; the system extracts flick
+  deceleration phases and generates a personalized diagnosis."
 
   Video dropzone (margin-top 40px):
     bg #131210, border 1.5px dashed #272520, border-radius 8px,
@@ -186,34 +186,34 @@ LEFT COLUMN:
     Hover state: border-color #f54e00, bg #131210 (border only changes).
     Content (centered, flex-col, gap 12px):
       Upload icon (line SVG, 40px, color #4a4845)
-      Primary text (Inter 16px weight 500 #f3f0ea): "拖入 MP4 录像，或点击选择"
-      Secondary text (Inter 13px #807d72): "上限 100MB · 推荐 1080p / 60fps"
+      Primary text (Inter 16px weight 500 #f3f0ea): "Drop an MP4 recording here, or click to select"
+      Secondary text (Inter 13px #807d72): "Max 100MB · 1080p / 60fps recommended"
     Filled state (file selected):
       Show filename in JetBrains Mono 14px #f3f0ea, filesize in #807d72,
       a "×" remove button top-right.
 
 RIGHT COLUMN:
   Config card (bg #131210, border 1px #272520, radius 8px, padding 32px):
-    Heading (Inter 16px weight 600 UPPERCASE letter-spacing 0.04em): "分析配置"
+    Heading (Inter 16px weight 600 UPPERCASE letter-spacing 0.04em): "Analysis Config"
     Hairline divider below heading.
 
-    Field 1: "KOVAAK STATS CSV（必填）"
+    Field 1: "KOVAAK STATS CSV (REQUIRED)"
       Mono label 11px above field.
       Custom file input: full-width, border 1px #272520, radius 4px,
-      padding 10px 12px, flex row: filename text + "选择文件" small button.
+      padding 10px 12px, flex row: filename text + "Choose file" small button.
 
     Field 2: "CM / 360"
       Mono label above. Underline-only input (no box), JetBrains Mono font,
       default value "48", right-aligned. Helper text below in 11px #4a4845:
-      "后端从 CSV 自动算，可手填覆盖"
+      "Auto-computed by the backend from the CSV; can be overridden manually"
 
     Field 3: "FOV"
       Same style as cm/360. Default "103".
-      If CSV auto-fills this: show "✓ CSV 已读" in green 11px mono.
+      If CSV auto-fills this: show "✓ Read from CSV" in green 11px mono.
 
-    Primary CTA: "开始分析 →" full-width orange button, margin-top 24px.
+    Primary CTA: "Start analyzing →" full-width orange button, margin-top 24px.
     Disabled state: opacity 40%, cursor not-allowed.
-    Loading state: show "提交中…" with a small spinner (no color change).
+    Loading state: show "Submitting..." with a small spinner (no color change).
 
     Error state: a red text line below CTA, Inter 13px #ef4444.
 
@@ -244,10 +244,10 @@ Status pill (centered, top):
   Wrapped in: bg #131210, border 1px #272520, radius 99px, padding 6px 14px.
 
 H1 (Inter 52px weight 500 tracking -0.035em, centered, margin-top 32px):
-  "正在构建你的教练报告"
+  "Building your Coach report"
 
 Subtext (Inter 16px #807d72, centered, max-width 480px):
-  "AI 正在解析录像与 CSV，提取 flick 减速段，并生成个性化诊断。"
+  "The AI is parsing the recording and CSV, extracting flick deceleration phases, and generating a personalized diagnosis."
 
 === PIPELINE (margin-top 64px) ===
 Horizontal 4-step pipeline, full-width, connected by hairline track.
@@ -264,10 +264,10 @@ Each step (4 columns):
   Sublabel (JetBrains Mono 11px UPPERCASE #807d72)
 
   Steps:
-    1. PARSING — 数据解析
-    2. TRAJECTORY — 轨迹追踪
-    3. KINEMATICS — 运动学建模
-    4. NARRATION — 生成报告
+    1. PARSING — Data parsing
+    2. TRAJECTORY — Trajectory tracking
+    3. KINEMATICS — Kinematic modeling
+    4. NARRATION — Generating report
 
 === COACH TIP CARD (margin-top 64px, max-width 520px, centered) ===
   bg #131210, border-left 3px solid #f54e00, border (other sides) 1px #272520,
@@ -276,7 +276,7 @@ Each step (4 columns):
   Tag chip above body: JetBrains Mono 11px UPPERCASE, bg #1c1b18 border
   #272520 — e.g. "BECKER 2020"
   Body text (Inter 15px #807d72 line-height 1.65):
-    "flick 减速段是命中成败最强的预测信号——爆发靠本能，命中靠刹车。"
+    "The flick deceleration phase is the strongest predictor of hit or miss — explosiveness comes from instinct, hits come from braking."
   (Tips rotate; show static in design)
 
 === PROGRESS BAR (margin-top 48px, centered) ===
@@ -285,7 +285,7 @@ Each step (4 columns):
   Status text below: JetBrains Mono 11px UPPERCASE #4a4845 — "RUNNING…"
 
 === CANCEL LINK (bottom) ===
-  "取消分析" — plain text link, Inter 13px #4a4845, no button style,
+  "Cancel analysis" — plain text link, Inter 13px #4a4845, no button style,
   centered below progress bar.
 
 No countdown timers. No spinning loaders. No fabricated ETAs.
@@ -293,7 +293,7 @@ No countdown timers. No spinning loaders. No fabricated ETAs.
 
 ---
 
-## Screen 4 — Coach Report Page（核心价值交付）
+## Screen 4 — Coach Report Page (core value delivery)
 
 ```
 [SYSTEM BRIEF ABOVE]
@@ -306,7 +306,7 @@ scrolling.
 
 === HEADER ===
 Sticky, 64px. Left: "Aiming Cookie" wordmark + separator + "Coach Report
-· #42" in mono. Right: "← 返回" link text.
+· #42" in mono. Right: "← Back" link text.
 
 === HERO CARD (full-width, margin-top 32px) ===
 bg #131210, border 1px #272520, radius 8px, padding 32px.
@@ -316,16 +316,16 @@ Left side (60%):
   Eyebrow chip (JetBrains Mono 11px UPPERCASE, bg #1c1b18 border #272520):
     "PLAYER ARCHETYPE"
   H1 (Inter 52px weight 500 tracking -0.035em, color #f3f0ea, margin-top 12px):
-    archetype label, e.g. "减速抖动型 / Decel Jitter"
+    archetype label, e.g. "Decel Jitter / Decel Jitter"
   Secondary tags (flex-wrap, gap 8px, margin-top 16px):
     Each tag: JetBrains Mono 11px, border 1px #272520, #807d72, padding 3px 10px
-    radius 99px. e.g. "长减速" "张力释放不平滑"
+    radius 99px. e.g. "Long deceleration" "Unsmooth tension release"
   Meta line (JetBrains Mono 11px #4a4845, margin-top 16px, flex gap 16px):
     "48 CM/360 · 60 FPS · 1W6TS · 2026-07-05"
 
 Right side (40%):
   Top-right aligned:
-    Small label "匹配度" JetBrains Mono 11px UPPERCASE #807d72
+    Small label "Match" JetBrains Mono 11px UPPERCASE #807d72
     Large number (JetBrains Mono 48px weight 600 #f54e00): "82%"
 
 === BENTO GRID (margin-top 24px, 12-col 24px gap) ===
@@ -333,10 +333,10 @@ Right side (40%):
 Section A — COACHING NARRATION (col-span 8):
   Card: bg #131210, border 1px #272520, border-left 3px #f54e00, radius 0 8px 8px 0.
   Padding 32px.
-  Header row: icon spark/AI (#f54e00 16px) + label chip "AI 教练" + section
-  heading "教练讲解" Inter 18px weight 600.
+  Header row: icon spark/AI (#f54e00 16px) + label chip "AI Coach" + section
+  heading "Coach Explanation" Inter 18px weight 600.
   Body: Inter 17px #f3f0ea line-height 1.75, the LLM narration text.
-  Fallback (no narration): gray bordered info box "讲解生成失败，请参考下方诊断。"
+  Fallback (no narration): gray bordered info box "Failed to generate the explanation; please refer to the diagnosis below."
 
 Section B — RADAR CHART (col-span 4):
   Card: bg #131210, border 1px #272520, radius 8px, padding 24px.
@@ -344,7 +344,7 @@ Section B — RADAR CHART (col-span 4):
   Plotly radar chart embedded below (dark bg, orange trace).
 
 Section C — PRIORITIZED ISSUES (col-span 7, below A+B):
-  Section heading row: "诊断细节 / Issues by Priority" Inter 18px weight 600
+  Section heading row: "Diagnosis Details / Issues by Priority" Inter 18px weight 600
   + "(3 issues)" mono chip.
   Stack of issue cards, each (bg #131210, border 1px #272520, radius 8px,
   padding 24px, margin-bottom 12px):
@@ -355,12 +355,12 @@ Section C — PRIORITIZED ISSUES (col-span 7, below A+B):
 
     Root cause chain (margin-top 16px, border-left 2px #272520, padding-left 16px):
       Each layer row:
-        Level label (JetBrains Mono 11px UPPERCASE #4a4845, fixed width 72px): "症状"
+        Level label (JetBrains Mono 11px UPPERCASE #4a4845, fixed width 72px): "Symptom"
         Text (Inter 14px #807d72)
-      Layers: 症状 → 物理原因 → 训练原因
+      Layers: Symptom → Physical cause → Training cause
 
     Prescription chips (margin-top 16px):
-      Label "训练处方" JetBrains Mono 11px UPPERCASE #4a4845.
+      Label "Training Prescription" JetBrains Mono 11px UPPERCASE #4a4845.
       Each chip: Inter 13px #f3f0ea, border 1px #272520, padding 4px 12px,
       radius 99px, hover border-color #f54e00 hover text #f54e00. title attr = reason.
 
@@ -377,17 +377,17 @@ Inner content: max-width 1200px centered, padding 16px 24px, flex justify-betwee
 
 Left (desktop only):
   Label "NEXT STEP" mono 11px #4a4845
-  Text "和教练对话 · 训练计划 · 复测" Inter 14px #807d72
+  Text "Talk with the Coach · Training plan · Retest" Inter 14px #807d72
 
 Right row (flex gap 12px):
-  "导出 PDF" — secondary outline button (disabled / opacity 40%)
-  "复测" — secondary outline button (disabled / opacity 40%)
-  "和教练对话 →" — primary orange CTA button
+  "Export PDF" — secondary outline button (disabled / opacity 40%)
+  "Retest" — secondary outline button (disabled / opacity 40%)
+  "Talk with the Coach →" — primary orange CTA button
 ```
 
 ---
 
-## Screen 5 — Coach Dialogue Page（视频 + 聊天分屏）
+## Screen 5 — Coach Dialogue Page (video + chat split-pane)
 
 ```
 [SYSTEM BRIEF ABOVE]
@@ -399,7 +399,7 @@ Full-viewport-height, no scroll.
 
 === TOP HEADER (64px, same as other pages) ===
 Left: "Aiming Cookie" wordmark + "Coach Dialogue · #42" breadcrumb.
-Right: "← 返回报告" text link.
+Right: "← Back to report" text link.
 
 === LEFT PANE (65% width, bg #0d0d0c, border-right 1px #272520) ===
 Padding 24px. Flex-col.
@@ -433,16 +433,16 @@ Padding 24px. Flex-col.
 
   Chat header (shrink-0, border-bottom 1px #272520, padding 12px 16px):
     Left: avatar circle (32px, bg #2a1500, "AI" mono text or spark icon #f54e00) +
-    "AI 教练 · 减速抖动型 专项" Inter 13px weight 600 #f3f0ea.
+    "AI Coach · Decel Jitter Focus" Inter 13px weight 600 #f3f0ea.
     Right: close "×" icon link (returns to report).
 
   Message thread (flex-grow, overflow-y auto, padding 16px, gap 16px):
-    Empty state: centered text "和你的 AI 教练对话" Inter 14px #807d72.
+    Empty state: centered text "Talk to your AI Coach" Inter 14px #807d72.
 
     Starter chips (when no messages yet, flex-wrap gap 8px):
       Each chip: Inter 12px #807d72, border 1px #272520, padding 4px 12px,
       radius 99px, hover border #f54e00 text #f54e00.
-      E.g. "减速段分析" "握持建议" "我的反向修正太多?"
+      E.g. "Deceleration phase analysis" "Grip advice" "Do I make too many reverse corrections?"
 
     User message bubble:
       Right-aligned, max-width 85%.
@@ -459,7 +459,7 @@ Padding 24px. Flex-col.
 
   Pinned-frame bar (above input, if active):
     Full-width strip, border-top 1px #272520, padding 6px 16px.
-    Flex row: pin icon (#f54e00 12px) + "已锁定 0:23 (点击取消)" Inter 11px #807d72.
+    Flex row: pin icon (#f54e00 12px) + "Locked 0:23 (click to cancel)" Inter 11px #807d72.
     Click → clear pin.
 
   Input area (shrink-0, border-top 1px #272520, padding 12px 16px):
@@ -473,7 +473,7 @@ Padding 24px. Flex-col.
 
 ---
 
-## Screen 6 — History Page（历史记录列表）
+## Screen 6 — History Page (history list)
 
 ```
 [SYSTEM BRIEF ABOVE]
@@ -482,15 +482,15 @@ Design the History page. User sees all past analysis sessions, listed most
 recent first. Each row links to the report. No trend charts (Phase 2).
 
 === HEADER ===
-Same as other pages. Page breadcrumb: "历史记录".
+Same as other pages. Page breadcrumb: "History".
 
 === MAIN CONTENT (max-width 1200px, padding 64px 24px) ===
 
 Page heading row (flex, justify-between, align-center):
-  Left: H1 "历史记录" Inter 32px weight 600 #f3f0ea
-  Right: "新建分析 →" orange CTA button
+  Left: H1 "History" Inter 32px weight 600 #f3f0ea
+  Right: "New analysis →" orange CTA button
 
-Subheading: "共 N 次分析" JetBrains Mono 11px UPPERCASE #4a4845,
+Subheading: "N analyses total" JetBrains Mono 11px UPPERCASE #4a4845,
 margin-top 8px.
 
 Hairline divider (1px #272520, margin-top 24px).
@@ -509,19 +509,19 @@ density). Each row:
     Scenario chip (JetBrains Mono 11px UPPERCASE, bg #1c1b18 border #272520
     #807d72): "1W6TS"
     Archetype label (Inter 16px weight 500 #f3f0ea, margin-left 12px):
-    "减速抖动型 / Decel Jitter"
+    "Decel Jitter / Decel Jitter"
     Meta (JetBrains Mono 11px #4a4845, margin-top 4px): "48 cm/360 · 60fps"
 
   Right:
     P1 severity badge (fix/watch/info style)
-    P1 signal (Inter 13px #807d72): "decel_frac 偏高"
+    P1 signal (Inter 13px #807d72): "decel_frac high"
     Arrow icon "→" (#4a4845, hover #f3f0ea)
 
 Empty state (no sessions yet):
   Centered card, bg #131210 border #272520, padding 48px, text-center.
   Icon: simple upload line icon, #4a4845, 32px.
-  Text "还没有分析记录" Inter 16px #807d72.
-  CTA: "上传第一个录像 →" orange button.
+  Text "No analysis records yet" Inter 16px #807d72.
+  CTA: "Upload your first recording →" orange button.
 ```
 
 ---
@@ -541,60 +541,60 @@ Same minimal header. No nav links in auth state.
 
 State A — Email input:
   Wordmark "Aiming Cookie" (Inter 20px weight 600 #f3f0ea, centered, mb 32px).
-  H2 (Inter 24px weight 600 tracking -0.02em): "登录 / 注册"
-  Subtext (Inter 14px #807d72, margin-top 8px): "输入邮箱，我们发送 6 位验证码"
+  H2 (Inter 24px weight 600 tracking -0.02em): "Log in / Sign up"
+  Subtext (Inter 14px #807d72, margin-top 8px): "Enter your email and we'll send a 6-digit verification code"
 
   Card (bg #131210, border 1px #272520, radius 8px, padding 32px, margin-top 32px):
-    Field label: "邮箱地址" JetBrains Mono 11px UPPERCASE #807d72
+    Field label: "Email address" JetBrains Mono 11px UPPERCASE #807d72
     Input (full-width, bg transparent, border-bottom 1px #3a3632, padding 12px 0,
     Inter 16px #f3f0ea, placeholder "you@example.com", focus border-bottom #f54e00)
-    Primary CTA: "发送验证码 →" full-width orange button, margin-top 24px.
+    Primary CTA: "Send code →" full-width orange button, margin-top 24px.
     Below CTA, small text (Inter 12px #4a4845, centered, margin-top 16px):
-    "登录即同意《服务条款》和《隐私政策》"
+    "By logging in, you agree to the "Terms of Service" and "Privacy Policy""
 
 State B — OTP input (after email sent):
   Same wordmark + H2.
-  Subtext: "验证码已发送至 player@example.com"
-  Below: a "更换邮箱" plain text link, Inter 12px #807d72, hover #f54e00.
+  Subtext: "Verification code sent to player@example.com"
+  Below: a "Change email" plain text link, Inter 12px #807d72, hover #f54e00.
 
   Card:
-    Field label: "验证码" JetBrains Mono 11px UPPERCASE #807d72
+    Field label: "Verification code" JetBrains Mono 11px UPPERCASE #807d72
     6-digit OTP input: 6 separate boxes (48px × 56px each), bg transparent,
     border 1px #272520, border-radius 6px, centered single digit in
     JetBrains Mono 24px #f3f0ea. Active box: border #f54e00.
-    Primary CTA: "登录 →" full-width orange button, margin-top 24px.
+    Primary CTA: "Log in →" full-width orange button, margin-top 24px.
     Below CTA (Inter 12px #4a4845, centered, margin-top 16px):
-    "59s 后可重新发送" with a "重新发送" link (#807d72 → #f54e00 on hover,
+    "Resend available in 59s" with a "Resend" link (#807d72 → #f54e00 on hover,
     disabled while counting down).
 
 Error states:
-  Invalid email: red text below input "邮箱格式不正确" Inter 12px #ef4444.
-  Wrong OTP: red text below boxes "验证码错误" Inter 12px #ef4444,
+  Invalid email: red text below input "Invalid email format" Inter 12px #ef4444.
+  Wrong OTP: red text below boxes "Incorrect verification code" Inter 12px #ef4444,
     boxes border #ef4444.
 
-Loading state: CTA shows "发送中…" / "验证中…" with small spinner.
+Loading state: CTA shows "Sending..." / "Verifying..." with small spinner.
 ```
 
 ---
 
-## 喂给 Stitch 的操作建议
+## Tips for feeding prompts to Stitch
 
-- **每次喂一个 screen**（含 System Brief），不要一次塞多个，否则 Stitch 容易混乱。
-- **如果 Stitch 出的设计跑偏**（出现紫色/蓝色渐变、装饰插图、glass blur），加一句约束：
+- **Feed one screen at a time** (including the System Brief); don't cram several in at once, or Stitch easily gets confused.
+- **If Stitch's design drifts off course** (purple/blue gradients, decorative illustrations, glass blur appear), add this constraint:
   `warm near-black background #0d0d0c, NO purple/blue gradients, NO decorative illustrations, NO glass blur/vibrancy, flat surfaces only.`
-- **Report 页（Screen 4）内容多**，如果 Stitch 出得太挤，分两次喂：
-  先 hero + narration + radar（上半），再 issue cards + decel curve + sticky bar（下半）。
-- **Coach 页（Screen 5）是分屏**，建议喂的时候强调"split-pane, no scroll, full viewport height"。
-- **字体**：Stitch 可能默认用 system fonts，明确要求 `Inter + JetBrains Mono from Google Fonts`。
+- **The Report page (Screen 4) has a lot of content**; if Stitch's output is too cramped, feed it in two passes:
+  first hero + narration + radar (top half), then issue cards + decel curve + sticky bar (bottom half).
+- **The Coach page (Screen 5) is a split-pane**; when feeding it, emphasize "split-pane, no scroll, full viewport height".
+- **Fonts**: Stitch may default to system fonts; explicitly require `Inter + JetBrains Mono from Google Fonts`.
 
-## 给我（Claude）的统一化任务（Stitch 出 HTML 后）
+## Unification tasks for me (Claude) (after Stitch outputs HTML)
 
-Stitch 经常前后不一致，需要我统一的地方：
+Stitch is often inconsistent across outputs; areas I need to unify:
 
-1. **颜色 token**：所有 HTML 的颜色必须严格匹配 System Brief 的 token，不能有近似值。
-2. **字体加载**：每个 HTML 都要有 Google Fonts 的 Inter + JetBrains Mono link。
-3. **border-radius 一致性**：卡片 8px、按钮 6px、chip 4px 或 99px（pill）——不能混用。
-4. **spacing 节律**：section 间距 64px，card padding 24px/32px，不能任意值。
-5. **橙色使用克制**：每个 screen 检查橙色只出现在 CTA / P1 badge / active state / eyebrow label。
-6. **mono label 格式**：UPPERCASE + letter-spacing 0.08em 统一。
-7. **无装饰**：去掉 Stitch 可能加的渐变背景、装饰 SVG、emoji 图标。
+1. **Color tokens**: all HTML colors must strictly match the System Brief tokens; no approximate values allowed.
+2. **Font loading**: every HTML file must include the Google Fonts link for Inter + JetBrains Mono.
+3. **border-radius consistency**: cards 8px, buttons 6px, chips 4px or 99px (pill) — no mixing.
+4. **Spacing rhythm**: section spacing 64px, card padding 24px/32px; no arbitrary values.
+5. **Restrained use of orange**: on every screen, check that orange appears only in CTA / P1 badge / active state / eyebrow label.
+6. **Mono label format**: unify as UPPERCASE + letter-spacing 0.08em.
+7. **No decoration**: remove gradient backgrounds, decorative SVGs and emoji icons that Stitch may add.

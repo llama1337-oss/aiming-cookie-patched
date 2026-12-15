@@ -1,10 +1,10 @@
-# Aiming Cookie — 产品与工程路线图
+# Aiming Cookie — Product and Engineering Roadmap
 
-> **定位：未来顺序与放行条件。** 产品范围以 [`PRD.md`](PRD.md) 为准，系统合同以 [`ARCHITECTURE.md`](ARCHITECTURE.md) 为准，当前完成度以 [`PROGRESS.md`](PROGRESS.md) 为准。本文不维护逐日流水、commit 列表或测试数字。
+> **Positioning: future sequencing and release conditions.** Product scope is defined by [`PRD.md`](PRD.md), system contracts by [`ARCHITECTURE.md`](ARCHITECTURE.md), and current completion status by [`PROGRESS.md`](PROGRESS.md). This document does not maintain a day-by-day log, commit lists, or test counts.
 
-## 1. 当前发布定义
+## 1. Current Release Definition
 
-当前目标是逐步达到 **可由用户实际完成的 Desktop 完整 Coach 闭环**：
+The current goal is to progressively reach **a complete Desktop Coach loop that users can actually complete**:
 
 ```text
 process-gated Raw + KovaaK window capture → post-hoc Run finalization / selection
@@ -12,202 +12,202 @@ process-gated Raw + KovaaK window capture → post-hoc Run finalization / select
 → bounded evidence-backed Coach → local history, plan, and retest
 ```
 
-现阶段为**内测进行中**（v0.1.7 起向内测用户发布，2026-09-13 当前版本 v1.0.1，已内置自动更新链路）。Capture Coordinator、KovaaK 窗口录制、Stats/Performance 事后 Run finalization、待分析选择与 Run-owned 存储管理已形成实现和自动化/字段验证基础；Raw Input 1000 Hz canonical 归一化已完成自动化与实测；2026-09-06 起数据采集核心通路新增外部遥测三通道（RPM 目标/相机 + OS Raw Input）伴生常驻托管，Raw/窗口录制主链路本身未改动。真实 Tauri 打包/发版链路已由 v0.1.10–v0.1.15 与 v1.0.0、v1.0.1 的实际发布验证（installer + NSIS + updater 三件套 + 落地页切换）；仍开放的工程 Gate 是 Tracking 时延与 AMD/Intel 支持（v1 不把 AMD/Intel 物理验证设为发布阻塞）。完整 Coach 的后端统一时间、场景、证据、专项 analyzer、画像/计划/复测和正式前端 Task 1–7 已形成并通过当前自动化/Focused Desktop 验证；input-native 是正式但有界的降级路径（CV 视频档已退役，见 PRD §14），真实现场与发布 Gate 仍单独维护。Static、Dynamic、Tracking 与 Switching 当前各有一个 active exact scenario，但单机 NVIDIA 证据不构成 AMD/Intel 支持承诺。
+The project is currently in **closed beta** (released to beta users starting with v0.1.7; as of 2026-09-13 the current version is v1.0.1, with a built-in auto-update pipeline). Capture Coordinator, KovaaK window recording, post-hoc Stats/Performance Run finalization, pending-analysis selection, and Run-owned storage management have an implementation and automated/field verification foundation; Raw Input 1000 Hz canonical normalization has been completed with automated and real-world testing; starting 2026-09-06, the core data capture path added three external telemetry channels (RPM target/camera + OS Raw Input) as persistent companion-hosted processes, while the Raw/window recording main path itself is unchanged. The real Tauri packaging/release pipeline has been validated by the actual releases of v0.1.10–v0.1.15 and v1.0.0, v1.0.1 (installer + NSIS + updater trio + landing page switchover); the engineering Gates still open are Tracking latency and AMD/Intel support (v1 does not make AMD/Intel physical validation a release blocker). For the complete Coach, the backend unified time, scenarios, evidence, dedicated analyzers, profile/plan/retest, and the formal frontend Tasks 1–7 have been built and pass current automated/Focused Desktop verification; input-native is a formal but bounded degraded path (the CV video tier has been retired, see PRD §14), and real-world field and release Gates are still maintained separately. Static, Dynamic, Tracking, and Switching each currently have one active exact scenario, but single-machine NVIDIA evidence does not constitute a commitment to AMD/Intel support.
 
-完整 v1 以 PRD 的 static/dynamic clicking、continuous tracking 与 target switching 为 launch scope；movement aiming 缺少玩家移动遥测时保持 outcome-only。产品保留不可跳过的 Provider + 采集授权 onboarding、本地长期 History、Coach、通知、失败处理、导入导出与透明联盟商业化；本地诊断闭环不需要产品账号。商业化形态以 PRD 2026-09-06 修订为准（官方托管套餐 + BYOK 双轨，套餐/注册/订阅/支付页为自建售卖链路，见「当前优先级」）。
+The complete v1 takes the PRD's static/dynamic clicking, continuous tracking, and target switching as launch scope; movement aiming remains outcome-only when player movement telemetry is missing. The product retains the non-skippable Provider + capture authorization onboarding, local long-term History, Coach, notifications, failure handling, import/export, and transparent affiliate monetization; the local diagnostics loop does not require a product account. The monetization model follows the PRD 2026-09-06 revision (official hosted plans + BYOK dual track; the plan/registration/subscription/payment pages are a self-built sales pipeline, see "Current Priorities").
 
-当前分析策略是 Coach 自动选择 `telemetry_multimodal > input_native`（2026-10-24 起本地 CV 视频档 `multimodal`/`video_fallback` 退役，见 PRD §14 同日决策条）。telemetry_multimodal 表示遥测真值优先（配对外部遥测 + KovaaK stats + canonical window），input_native 表示输入证据优先（Stats + Raw Input + canonical window）；真值口径以配对 KovaaK 遥测为权威，MP4 只保留给人看的直观回放与问题定位，不再是任何分析路径的输入。不提供用户 mode selector。两档均不可用时不创建 Analysis，由 Coach 说明缺失来源和修复动作。安装前已有的 Stats/Performance 文件可导入、展示为历史 Run（不满足任何分析档）。
+The current analysis strategy is for Coach to automatically select `telemetry_multimodal > input_native` (starting 2026-10-24 the local CV video tiers `multimodal`/`video_fallback` are retired, see the same-day decision entry in PRD §14). telemetry_multimodal means telemetry ground truth first (paired external telemetry + KovaaK stats + canonical window), and input_native means input evidence first (Stats + Raw Input + canonical window); paired KovaaK telemetry is authoritative for ground truth, and MP4 is kept only as an intuitive replay for humans and for locating problems, and is no longer an input to any analysis path. No user mode selector is provided. When neither tier is available, no Analysis is created, and Coach explains the missing sources and remediation actions. Stats/Performance files that existed before installation can be imported and displayed as historical Runs (which do not satisfy any analysis tier).
 
-## 2. 当前施工优先级
+## 2. Current Work Priorities
 
-### 已拍板排期（2026-09-13，1.0.1 发版后执行）
+### Signed-Off Schedule (2026-09-13, to execute after the 1.0.1 release)
 
-1. **测试投资（发版后立即启动，两项同批）**：前端约 759 条源码正则测试逐步改写为行为级测试；补写审计确认的覆盖缺口（重点：`reoffset.py`、`lib/desktop.ts`+`lib/updater.ts`、calibration 路由，全清单见 `.zcode/audit-2026-09-13/test-health.md` §三）。
-2. **下次产品更新**：启动扫尾时序——先向壳报就绪，旧会话扫尾转后台执行（改动小，须真机验证）。
-3. **服务器就绪后**：官方托管服务 HTTPS（客户端仅改一行地址，前置条件是服务端配域名与证书）。
+1. **Test investment (start immediately after release, both items in the same batch)**: progressively rewrite the roughly 759 frontend source-regex tests into behavior-level tests; fill the coverage gaps confirmed by the audit (focus: `reoffset.py`, `lib/desktop.ts`+`lib/updater.ts`, calibration routes; full list in `.zcode/audit-2026-09-13/test-health.md` §3).
+2. **Next product update**: startup cleanup sequencing — report readiness to the shell first, then move old-session cleanup to background execution (small change, must be verified on a real machine).
+3. **Once the server is ready**: HTTPS for the official hosted service (the client only changes one line of address; prerequisite is configuring the domain and certificate on the server).
 
-### 已拍板待排期（2026-09-14 点点决策，时点未定）
+### Signed Off, Pending Scheduling (2026-09-14 Diandian decision, timing TBD)
 
-1. **发版更新公告**：每次发新版后，应用内弹「本次更新了什么」公告弹窗（按版本只弹一次、可关闭），落地页同步增加更新公告/更新日志区块；内容随版本号走单一事实源，纳入发版流程一起产出与验证。
+1. **Release update announcement**: after each new release, the app shows a "What's new in this update" announcement dialog (shown only once per version, dismissible), and the landing page adds a matching update announcement/changelog section; content follows a single source of truth keyed to the version number and is produced and verified as part of the release process.
 
-### 当前优先级（2026-09-06 快照，1.0.0 后未复核；完成项移入 PROGRESS）
+### Current Priorities (2026-09-06 snapshot, not re-reviewed after 1.0.0; completed items move to PROGRESS)
 
-1. **内测循环**：两位内测用户复测「官方托管服务 + AC 搭配」（v0.1.14 上下文治理已换 microcompact）＋ 新版本经自动更新触达的验证；
-2. **Coach 收尾接线**：usage 面板与 Composer next_turn 触发（后端合同与 API 函数已就绪，前端入口未做）；新工具（bash/grep/find 等）前端中文标签补齐；
-3. **设置页**：右侧 7 分区 layout 提案拍板后施工（Provider 主从 + 四步向导已发布）；
-4. **营销**：B站口播定稿进入拍摄（录屏基准 v0.1.14）；HyperFrames hook 工作台推进（本地独立工程）；
-5. **售卖链路**（拍板为不急）：官方托管套餐 + BYOK 双轨的完整售卖流程；
-6. Tracking 时延 Gate 与跨厂商（AMD/Intel）验证维持既有定位：v1 不阻塞。
+1. **Beta loop**: two beta users retest "official hosted service + AC combination" (v0.1.14 context governance switched to microcompact) + verification that the new version reaches users via auto-update;
+2. **Coach wrap-up wiring**: usage panel and Composer next_turn trigger (backend contract and API functions are ready, frontend entry not done); fill in Chinese frontend labels for new tools (bash/grep/find, etc.);
+3. **Settings page**: build after the right-side 7-section layout proposal is signed off (Provider master-detail + four-step wizard already released);
+4. **Marketing**: Bilibili voiceover script finalized and moving into filming (screen-recording baseline v0.1.14); advance the HyperFrames hook workbench (local standalone project);
+5. **Sales pipeline** (signed off as not urgent): complete sales flow for the official hosted plans + BYOK dual track;
+6. The Tracking latency Gate and cross-vendor (AMD/Intel) validation keep their existing positioning: not blocking v1.
 
-### P0 — 完整 Coach launch 闭环
+### P0 — Complete Coach Launch Loop
 
-1. 保持已合入且已实测的自动采集、Run finalization、pending Run、Run-owned evidence 生命周期与 Raw Input 1000 Hz canonical 归一化；继续以真实 product-path 和当前声明支持的 NVIDIA 路径决定发布放行；AMD/Intel 保持未验证且不承诺支持；
-2. 冻结并实现 canonical time、ScenarioProfile、私有 signal/evidence artifact、完整动作级 processed event table 与 bounded Coach evidence broker；broker 必须支持固定的精确读取、排序、筛选、聚合、共同出现、时序和反例比较，不能只暴露代表片段；
-3. 建立 input-native / multimodal / video-fallback 的 versioned AnalysisResult 和 evidence provenance，并让 MP4 只在本地确定性预处理为数值证据；
-4. 分别完成 static clicking、dynamic clicking、continuous tracking 与 target switching 的专项 analyzer、质量 Gate、知识/处方、画像、计划和复测；movement aiming 无移动遥测时只保留 outcome-only；
-5. 已冻结的 Provider/model/auth、Training Plan、History/Analysis command、confirmation、audit/idempotency 与 Python↔Pi 边界由现有合同和回归保护；非硬阻断的额外真实数据/E2E 不再作为正式前端启动前置；
-6. 让自动 MP4 成为 Run-owned 直观回放与视觉 evidence；multimodal 仍只用 Raw 计算运动学，录像失败时保留满足条件的 native 结果；
-7. 在 Settings 显示分类存储占用，并允许用户分别手动管理 Run-owned 自动 MP4、Raw trace 和未完成采集数据；不启用静默自动清理；
-8. 保持 native import、managed storage、launch token、runtime lifecycle、KovaaK watcher 和 Raw Input opt-in 的既有能力；Windows Steam 多库发现、50-file bound 与 launch-token descendant isolation 已完成自动化和本机 Gate；
-9. 保持已完成的正式前端应用骨架、不可跳过的 Provider + Windows 采集授权 onboarding、分析工作区、Coach sidebar 与 Settings；继续用真实 product-path Gate 验证其消费的 capability，Provider 失效时保留可恢复状态并引导 Settings；
-10. Frontend reconstruction Task 1–7 已完成并归档；后续 UI 功能或发布改动按当前任务、稳定 capability 和真实 product-path Gate 推进，UI 仍不反向定义后端合同。
-11. 完成有限 KovaaK 训练项目的本地手动成绩同步、去身份 Coach 摘要和重建后的 guided teaching（`teaching/session.json` 状态 + `teaching` skill + `teaching_session.update` native 写命令）的较低阶段→matched retest→较高阶段建议接线；本地已连接账号可供后续手动刷新，Coach 可做不持久化的单回合临时查询。前端按当前任务实现 onboarding / Settings 输入和最小成绩视图，不建立独立 Benchmark 页面，也不在用户侧突出外部作者、课程代号或阶段体系。
+1. Maintain the merged and field-tested automatic capture, Run finalization, pending Run, Run-owned evidence lifecycle, and Raw Input 1000 Hz canonical normalization; continue to decide release approval based on the real product-path and the currently declared supported NVIDIA path; AMD/Intel remain unverified and support is not promised;
+2. Freeze and implement canonical time, ScenarioProfile, private signal/evidence artifacts, a complete action-level processed event table, and a bounded Coach evidence broker; the broker must support fixed exact reads, sorting, filtering, aggregation, co-occurrence, temporal, and counterexample comparisons, and must not expose only representative segments;
+3. Establish versioned AnalysisResult and evidence provenance for input-native / multimodal / video-fallback, and ensure MP4 is only preprocessed locally and deterministically into numerical evidence;
+4. Complete dedicated analyzers, quality Gates, knowledge/prescriptions, profiles, plans, and retests separately for static clicking, dynamic clicking, continuous tracking, and target switching; movement aiming remains outcome-only without movement telemetry;
+5. The frozen Provider/model/auth, Training Plan, History/Analysis command, confirmation, audit/idempotency, and Python↔Pi boundaries are protected by existing contracts and regression tests; non-hard-blocking additional real data/E2E is no longer a prerequisite for starting the formal frontend;
+6. Make automatic MP4 a Run-owned intuitive replay and visual evidence; multimodal still computes kinematics only from Raw, and when recording fails, qualifying native results are retained;
+7. Show categorized storage usage in Settings, and let users separately manage Run-owned automatic MP4, Raw traces, and incomplete capture data manually; do not enable silent automatic cleanup;
+8. Maintain the existing capabilities of native import, managed storage, launch token, runtime lifecycle, KovaaK watcher, and Raw Input opt-in; Windows Steam multi-library discovery, the 50-file bound, and launch-token descendant isolation have completed automated and local-machine Gates;
+9. Maintain the completed formal frontend app skeleton, non-skippable Provider + Windows capture authorization onboarding, analysis workspace, Coach sidebar, and Settings; continue to verify the capabilities they consume with real product-path Gates, and when the Provider fails, preserve a recoverable state and guide users to Settings;
+10. Frontend reconstruction Tasks 1–7 are complete and archived; subsequent UI features or release changes proceed according to current tasks, stable capabilities, and real product-path Gates, and the UI still does not define backend contracts in reverse.
+11. Complete local manual score sync for a limited set of KovaaK training items, de-identified Coach summaries, and the wiring of lower stage → matched retest → higher stage recommendations for the rebuilt guided teaching (`teaching/session.json` state + `teaching` skill + `teaching_session.update` native write command); a locally connected account can be used for later manual refreshes, and Coach can perform non-persisted single-turn ad-hoc queries. The frontend implements onboarding / Settings input and a minimal score view per current tasks, does not build a standalone Benchmark page, and does not highlight external authors, course codenames, or stage systems on the user side.
 
-### P0 — 冻结本地数据可靠性合同
+### P0 — Freeze Local Data Reliability Contracts
 
-在继续扩大功能前，分别冻结并实现：
+Before further expanding features, separately freeze and implement:
 
-- import 中断/崩溃后的 partial workspace 与 stale session 恢复；
-- DB transaction 与文件删除的可回滚/tombstone/reconciliation 顺序；
-- Desktop CSV/FOV 的单一事实源；
-- KovaaKRun source unavailable、重复发现、Run/trace 删除与 Analysis 引用关系；
-- Raw Input 授权、禁用、未关联 buffer 清理、trace retention 与 orphan reconciliation；
-- Raw Input / Performance / Stats / MP4 的时间对齐、证据冲突和 fallback 结果；
-- Capture Coordinator 的 process gate、GPU-resident 硬件编码、300 秒有界回放缓冲、延迟文件、暂停局 fail-closed、事后 Run finalization 与幂等补全；
-- Run-owned 自动 MP4 / Raw trace 的 storage accounting、用户手动删除、引用失效和崩溃恢复；
-- runtime crash 后的 restart、fatal-state 或重建策略；
-- launch token 对子进程的环境隔离。
+- partial workspace and stale session recovery after import interruption/crash;
+- rollback-capable/tombstone/reconciliation ordering for DB transactions and file deletion;
+- a single source of truth for Desktop CSV/FOV;
+- KovaaKRun source unavailable, duplicate discovery, Run/trace deletion, and Analysis reference relationships;
+- Raw Input authorization, disabling, unassociated buffer cleanup, trace retention, and orphan reconciliation;
+- time alignment, evidence conflicts, and fallback results across Raw Input / Performance / Stats / MP4;
+- Capture Coordinator's process gate, GPU-resident hardware encoding, 300-second bounded replay buffer, delayed files, fail-closed for paused runs, post-hoc Run finalization, and idempotent backfill;
+- storage accounting, user manual deletion, reference invalidation, and crash recovery for Run-owned automatic MP4 / Raw traces;
+- restart, fatal-state, or rebuild strategy after a runtime crash;
+- environment isolation of the launch token for child processes.
 
-这些涉及状态机、安全和数据保留，必须先明确设计决策、影响范围和验证方式；不要求使用 superpowers 的 spec/plan 流程。
+These involve state machines, security, and data retention, so design decisions, scope of impact, and verification methods must be clarified first; using the superpowers spec/plan process is not required.
 
-### P0 — 既有后端前置硬终点（已到达；新主路径例外）
+### P0 — Existing Backend Prerequisite Hard Endpoint (Reached; New Main Path Excepted)
 
-Versioned Knowledge Registry、Analysis deletion/reconciliation、Windows developer/runtime compatibility、Steam 多库 KovaaK bounded discovery 与 launch-token descendant isolation 已完成。自 2026-07-16 起，只有以下四类问题可中断正式前端施工：启动或构建阻断、核心路径不可用、数据损坏、安全泄漏。2026-07-17 新确认的统一自动采集属于“核心路径变更”，因此 Capture Coordinator / Run Finalizer 是明确例外，不代表重新开放无边界后端审计。
+Versioned Knowledge Registry, Analysis deletion/reconciliation, Windows developer/runtime compatibility, Steam multi-library KovaaK bounded discovery, and launch-token descendant isolation are complete. Since 2026-07-16, only the following four categories of issues may interrupt formal frontend work: startup or build blockers, core path unavailable, data corruption, and security leaks. The unified automatic capture newly confirmed on 2026-07-17 is a "core path change," so Capture Coordinator / Run Finalizer is an explicit exception and does not mean reopening unbounded backend audits.
 
-其他已知缺口统一记录为 deferred，不再通过新增后端审计扩大正式前端前置范围。runtime restart/fatal-state、Raw Input 前台约束和更完整的跨进程真实数据 E2E 仍是发布或对应用户路径启用前 Gate，但不阻止 Frontend Task 2 建立 token、theme 与 primitives。Raw Input 1000 Hz canonical 输出与负载已完成实测，不再列为当前缺口。
+Other known gaps are uniformly recorded as deferred, and the scope of formal frontend prerequisites is no longer expanded through new backend audits. runtime restart/fatal-state, Raw Input foreground constraints, and more complete cross-process real-data E2E remain Gates before release or before enabling the corresponding user path, but do not block Frontend Task 2 from establishing tokens, theme, and primitives. Raw Input 1000 Hz canonical output and load have been field-tested and are no longer listed as current gaps.
 
-### P1 — 预览与发布工程
+### P1 — Preview and Release Engineering
 
-已完成发版工程成果（OpenDesign 桌面设计与 Frontend reconstruction Task 1–7、Raw Input 1000 Hz canonical 归一化、落地页与 SEO/D1 stats Worker、真实截图与演示 MP4、installer/NSIS 打包链、自动更新三件套、v0.1.10–v0.1.15 与 v1.0.0、v1.0.1 的实际发版验证）已并入 [`PROGRESS.md`](PROGRESS.md)，本文不重复维护。发布工程剩余：
+Completed release engineering deliverables (OpenDesign desktop design and Frontend reconstruction Task 1–7, Raw Input 1000 Hz canonical normalization, landing page and SEO/D1 stats Worker, real screenshots and demo MP4, installer/NSIS packaging chain, the auto-update trio, and actual release verification of v0.1.10–v0.1.15, v1.0.0 and v1.0.1) have been merged into [`PROGRESS.md`](PROGRESS.md) and are not maintained again in this document. Remaining release engineering work:
 
-- supervisor/structured logs/运行指标；
-- 完整 browser/Desktop E2E 与真实素材 Gate 常态化；
-- Windows 生命周期与 CI（若进入首发范围）。
+- supervisor/structured logs/runtime metrics;
+- full browser/Desktop E2E and making the real-material Gate routine;
+- Windows lifecycle and CI (if they enter the initial release scope).
 
-Worker/stale-job 恢复、Coach 对话继续/停止/失败轮次隔离均按已完成能力回归保护；OAuth/device-code 和 AMD/Intel 支持延后，不阻塞当前发布范围。Browser 通过不替代 Tauri 或 Windows release Gate。
+Worker/stale-job recovery and Coach conversation continue/stop/failed-turn isolation are all protected by regression as completed capabilities; OAuth/device-code and AMD/Intel support are deferred and do not block the current release scope. Passing in Browser does not replace the Tauri or Windows release Gate.
 
-### P1 — 产品闭环质量
+### P1 — Product Loop Quality
 
-- Windows Raw Input 设置、采集状态、隐私说明和非 Windows 降级体验；
-- 自动采集待命/采集/整理/完成/失败状态与可关闭的低干扰悬浮/托盘提示；
-- Run 列表/详情、待分析训练、来源完整度、source unavailable 和 Run-owned 视频回放；
-- 输入轨迹、事件锚点与视频视觉证据的对照视图；
-- History 待分析区、趋势、对比、筛选、导入导出；
-- 完成通知、明确失败态、重试和恢复反馈；
-- Coach 长上下文、表现档案、用户级产品命令、解释链与训练计划；
-- 首次 Provider onboarding、完整 Provider/model/auth Settings、未配置/需重新认证/连接失败状态和 secret-safe credential 管理；
-- Landing 在下载前说明 Coach 价值、Provider 成本、Provider-first 数据边界和恢复方式，并提供带字幕/文字步骤的教学；
-- 窄窗口、空状态、错误状态和 Provider/Coach runtime 不可用状态；
-- 视觉 token 在新前端中的可执行落点。
+- Windows Raw Input settings, capture status, privacy notice and the non-Windows degraded experience;
+- automatic capture standby/capturing/organizing/completed/failed states, plus dismissible low-distraction overlay/tray notifications;
+- Run list/details, runs pending analysis, source completeness, source unavailable and Run-owned video playback;
+- comparison view of input trace, event anchors and video visual evidence;
+- History pending-analysis area, trends, comparison, filtering, import/export;
+- completion notifications, explicit failure states, retry and recovery feedback;
+- Coach long context, performance profile, user-level product commands, explanation chain and training plan;
+- first-run Provider onboarding, full Provider/model/auth Settings, not-configured/needs-reauthentication/connection-failed states and secret-safe credential management;
+- Landing explains Coach value, Provider cost, the Provider-first data boundary and recovery methods before download, and provides tutorials with subtitles/text steps;
+- narrow window, empty state, error state and Provider/Coach runtime unavailable state;
+- executable landing points for visual tokens in the new frontend.
 
-### P2 — 验证后的扩展
+### P2 — Post-Validation Extensions
 
-- 本地档案的显式导出 / 导入、迁移与恢复；
-- 经验证的外设目录、推荐解释、商业披露和联盟链接治理；
-- 未来视觉模型、跨平台/通用采集、手部摄像头等远期能力。
+- explicit export / import, migration and recovery of local profiles;
+- verified peripheral catalog, recommendation explanations, commercial disclosure and affiliate link governance;
+- long-term capabilities such as future vision models, cross-platform/generic capture and hand cameras.
 
-### P3 — Aim Lab 接入（2026-10-12 拍板，动作学全量档）
+### P3 — Aim Lab Integration (signed off 2026-10-12, full kinematics tier)
 
-多游戏从远期非目标改为 Aim Lab 先行纳入，定位动作学全量档（目标轨迹 + 玩家相机轨迹 + 事件流）；真值来源为 Aim Lab 本地只读文件（成绩 SQLite + 每局 replay avro），逆向已通（报告 `.zcode/aimlab-re-1012/aimlab-re-report-20261012.md`），数据合同按既有 R08 触发式迁移（versioned `run_ref` + `source_kind`、独立 source adapter，不塞进 KovaaK parser）。不阻塞 v1 首发；Aim Lab 之外的其它游戏仍在远期。施工顺序（Spike 1 真机新局验证 → source adapter → 新 family Gate）待排期时细化。
+Multi-game support changes from a long-term non-goal to bringing in Aim Lab first, positioned as the full kinematics tier (target trajectory + player camera trajectory + event stream); the source of truth is Aim Lab's local read-only files (score SQLite + per-run replay avro), reverse engineering is done (report `.zcode/aimlab-re-1012/aimlab-re-report-20261012.md`), and the data contract follows the existing R08 trigger-based migration (versioned `run_ref` + `source_kind`, an independent source adapter, not stuffed into the KovaaK parser). Does not block the v1 initial release; games other than Aim Lab remain long-term. The work order (Spike 1 real-machine new-run verification → source adapter → new family Gate) will be refined when scheduled.
 
-## 3. 下一可执行切片
+## 3. Next Executable Slice
 
-当前可参考的 implementation plans（非强制流程）：
+Currently referenceable implementation plans (not a mandatory process):
 
-- [`archive/superpowers/plans/2026-07-20-complete-coach-analysis-context-v1.md`](archive/superpowers/plans/2026-07-20-complete-coach-analysis-context-v1.md)：完整 Coach 的 Run facts、processed event tables、visual producer、跨 family analyzer、Knowledge Registry v2、画像/计划/复测与 release Gate；
-- [`archive/superpowers/plans/2026-07-13-reflek-capability-adoption.md`](archive/superpowers/plans/2026-07-13-reflek-capability-adoption.md)：Analysis/evidence correctness、Run/trace 与 Coach 结构化能力；
-- [`archive/superpowers/plans/2026-07-13-coach-productization-provider-management.md`](archive/superpowers/plans/2026-07-13-coach-productization-provider-management.md)：解释/处方合同、input-native 核心指标、Pi provider/model/auth、用户级 Coach 命令与 Provider Settings；
+- [`archive/superpowers/plans/2026-07-20-complete-coach-analysis-context-v1.md`](archive/superpowers/plans/2026-07-20-complete-coach-analysis-context-v1.md): complete Coach Run facts, processed event tables, visual producer, cross-family analyzer, Knowledge Registry v2, profile/plan/retest and release Gate;
+- [`archive/superpowers/plans/2026-07-13-reflek-capability-adoption.md`](archive/superpowers/plans/2026-07-13-reflek-capability-adoption.md): Analysis/evidence correctness, Run/trace and Coach structured capabilities;
+- [`archive/superpowers/plans/2026-07-13-coach-productization-provider-management.md`](archive/superpowers/plans/2026-07-13-coach-productization-provider-management.md): explanation/prescription contract, input-native core metrics, Pi provider/model/auth, user-level Coach commands and Provider Settings;
 
-下一切片建议遵守：
+Recommendations for the next slice:
 
-1. RefleK Task 6A backend History/evidence read model 与 comparability 已完成；Task 6B 与正式 frontend 继续 deferred；
-2. Pi coding-agent capability 已大规模采纳（2026-09，v0.1.14）：pi harness 直连、原版 fs 工具（read/write/ls/edit/grep/find/bash）、pi compaction + microcompact 上下文治理、usage 统计端点；上游 Windows 失败仅剩 `skills-loading` 一项已知既有问题，不挡发版；
-3. Frontend reconstruction Task 1–7 已完成并归档；新的 UI、Landing 或发布工程按当前任务、相关合同和测试推进，不能直接复用已归档结论；
-4. Analysis deletion/reconciliation Task 1–3 已完成并归档；terminal Analysis 的本地文件删除（删 `sessions/{id}.json`、`analyses/{id}/` 输出目录与 workspace）、managed workspace cleanup 与 startup/API Gate 已闭合；
-5. Windows Desktop pre-frontend Task 1–2 已完成并归档；后续切片按当前任务和验证结果决定；
-6. 保持每次改动范围小且可验证；新增数据可靠性工作先明确合同和测试，再直接按当前任务施工。
-7. 自动采集局部合同已由 [`archive/superpowers/specs/2026-07-17-automatic-run-capture-design.md`](archive/superpowers/specs/2026-07-17-automatic-run-capture-design.md) 冻结；Capture Coordinator、Run Finalizer、Run-owned evidence、pending Run readiness 与 Storage/recovery 的实施证据见 completed [`archive/completed/plans/2026-07-19-automatic-run-finalization-v1.md`](archive/completed/plans/2026-07-19-automatic-run-finalization-v1.md)。AMD/Intel 保持未验证且不在 v1 承诺支持；正式前端已实现的 capability 消费继续由合同测试和真实 product-path Gate 保护。
-8. 完整 Coach 的设计材料可用于核对采集集成、上游文档和状态索引；先补 processed event table 的 Coach 消费与真实 event/segment comparison，再进入 visual producer 和其它 family analyzer，具体切片按当前任务和验证结果决定。
+1. RefleK Task 6A backend History/evidence read model and comparability are complete; Task 6B and the formal frontend remain deferred;
+2. Pi coding-agent capabilities have been adopted at scale (2026-09, v0.1.14): direct pi harness connection, stock fs tools (read/write/ls/edit/grep/find/bash), pi compaction + microcompact context governance, and a usage statistics endpoint; the only remaining upstream Windows failure is the known pre-existing `skills-loading` issue, which does not block release;
+3. Frontend reconstruction Task 1–7 is complete and archived; new UI, Landing or release engineering work proceeds according to the current task, relevant contracts and tests, and must not directly reuse archived conclusions;
+4. Analysis deletion/reconciliation Task 1–3 is complete and archived; local file deletion for terminal Analysis (deleting `sessions/{id}.json`, the `analyses/{id}/` output directory and the workspace), managed workspace cleanup and the startup/API Gate are closed out;
+5. Windows Desktop pre-frontend Task 1–2 is complete and archived; subsequent slices are decided by the current task and verification results;
+6. Keep every change small in scope and verifiable; for new data reliability work, define the contract and tests first, then build directly according to the current task.
+7. The local contract for automatic capture has been frozen by [`archive/superpowers/specs/2026-07-17-automatic-run-capture-design.md`](archive/superpowers/specs/2026-07-17-automatic-run-capture-design.md); implementation evidence for the Capture Coordinator, Run Finalizer, Run-owned evidence, pending Run readiness and Storage/recovery is in the completed [`archive/completed/plans/2026-07-19-automatic-run-finalization-v1.md`](archive/completed/plans/2026-07-19-automatic-run-finalization-v1.md). AMD/Intel remain unverified and are not committed as supported in v1; capability consumption already implemented in the formal frontend continues to be protected by contract tests and the real product-path Gate.
+8. The complete Coach design materials can be used to cross-check capture integration, upstream docs and the status index; first add Coach consumption of the processed event table and real event/segment comparison, then move on to the visual producer and other family analyzers, with specific slices decided by the current task and verification results.
 
 ## 4. Desktop Complete Coach Go/No-Go Gates
 
-### Part A — 内测 Gate
+### Part A — Internal Beta Gate
 
-**产品闭环**
+**Product Loop**
 
-- 自动采集在 KovaaK 进程 gate 内获得 Raw 与仅 KovaaK 窗口的 300 秒硬件编码回放缓冲，并在 Stats/Performance 到达后把连续 Challenge 事后切成独立 Run；normal/timescale-only 生成永久 MP4，`Pause Count > 0` 的暂停局 fail closed；
-- 单局默认选中并等待确认，多局要求选择一条；其余 Run 保留在 History 顶部待分析，不进入 Tasks、不合并、不自动删除；
-- 满足 telemetry-multimodal、完整 multimodal、input-native 或 video-fallback 任一路径的 Run 可由 Coach 自动创建对应 Analysis；用户不选择模式；
-- input-native 与 video-fallback 都必须明确显示缺失来源、适用范围和修复建议，不能被描述为完整多源结果；
-- processing 可离开页面，完成/失败状态可被重新找到；
-- 报告显示 input mode、evidence provenance 和缺失范围，不把 Raw Input 解释成目标视觉测量；
-- 有 MP4 时 managed video 可播放、seek，并作为直观回放/视觉 evidence 与诊断、数据和 Coach 引用联动；
-- History 可查看待分析 Run、其它训练记录、来源完整度和 terminal analysis；
-- 首次启动无需产品账号，但必须完成 Provider 连接测试与 Raw Input/窗口回放采集授权；不能跳过进入本地分析；
-- Provider 可在 Settings 修复或新增；后续 Provider 失败由 Coach 对话报错，不把用户打回 onboarding，也不转为 Provider-less 分析；
-- 第一次分析完成且 Provider 可用时自动展开 Coach；Coach 能把指标转成证据、白话解释、训练 cue、预期变化与复测，并可调用本地 profile 拥有的产品命令。
-- static clicking 有通过完整 Gate 的 launch scenario；dynamic clicking、continuous tracking 与 target switching 标记为即将支持；movement aiming 无移动遥测时只显示 outcome-only。
-- Coach 可读取 bounded L1-L3 规范化 facts/evidence/diagnosis，包括整局完整动作级 processed event table 的固定查询结果；不可读取 Raw、MP4、原始 CSV/protobuf、私有 parser payload 或未知字段。Coach 能检查支持证据和反例后独立综合候选诊断；当前目标侧数值证据由本地确定性预处理器或配对外部遥测 producer 生成，遥测可用时优先走真值投影，MP4/CV 为回退与行为细节来源。
+- Automatic capture, within the KovaaK process gate, obtains Raw and a 300-second hardware-encoded replay buffer of only the KovaaK window, and after Stats/Performance arrives, retroactively slices consecutive Challenges into independent Runs; normal/timescale-only runs produce a permanent MP4, and paused runs with `Pause Count > 0` fail closed;
+- A single run is selected by default and awaits confirmation; multiple runs require selecting one; the remaining Runs stay at the top of History pending analysis, and are not entered into Tasks, not merged, and not auto-deleted;
+- A Run satisfying any of the telemetry-multimodal, full multimodal, input-native or video-fallback paths can have the corresponding Analysis created automatically by Coach; the user does not choose a mode;
+- Both input-native and video-fallback must clearly display missing sources, applicable scope and remediation suggestions, and must not be described as complete multi-source results;
+- The user can leave the page during processing, and the completed/failed state can be found again;
+- The report shows input mode, evidence provenance and missing scope, and does not interpret Raw Input as a visual measurement of the target;
+- When an MP4 exists, the managed video can be played and seeked, and is linked, as intuitive replay/visual evidence, with the diagnosis, data and Coach references;
+- History can show Runs pending analysis, other training records, source completeness and terminal analyses;
+- First launch requires no product account, but the Provider connection test and Raw Input/window replay capture authorization must be completed; it cannot be skipped to enter local analysis;
+- Providers can be fixed or added in Settings; subsequent Provider failures are reported in the Coach conversation, without sending the user back to onboarding or switching to Provider-less analysis;
+- When the first analysis completes and a Provider is available, Coach expands automatically; Coach can turn metrics into evidence, plain-language explanations, training cues, expected changes and retests, and can invoke product commands owned by the local profile.
+- static clicking has a launch scenario that passes the full Gate; dynamic clicking, continuous tracking and target switching are marked as coming soon; movement aiming shows outcome-only when there is no movement telemetry.
+- Coach can read bounded L1-L3 normalized facts/evidence/diagnosis, including fixed query results from the full-run, action-level processed event table; it cannot read Raw, MP4, raw CSV/protobuf, private parser payloads or unknown fields. Coach can check supporting evidence and counterexamples and then independently synthesize candidate diagnoses; current target-side numeric evidence is generated by a local deterministic preprocessor or a paired external telemetry producer; when telemetry is available, ground-truth projection is preferred, with MP4/CV serving as the fallback and source of behavioral detail.
 
-**数据可靠性**
+**Data Reliability**
 
-- uploading/importing/running 崩溃后重启能恢复到可用状态；
-- watcher 重启、重复发现和 Stats/Performance 后到补全保持幂等；
-- 删除 terminal analysis 不删除用户源文件，也不删除 Coach 历史；
-- 本地 profile/ownership 边界在 Desktop/Web 各自成立，不依赖产品账号、session/JWT 或 entitlement。
+- After a crash during uploading/importing/running, a restart recovers to a usable state;
+- Watcher restarts, duplicate discovery and late-arriving Stats/Performance completion remain idempotent;
+- Deleting a terminal analysis does not delete user source files, nor Coach history;
+- Local profile/ownership boundaries hold independently on Desktop/Web, without relying on product accounts, session/JWT or entitlement.
 
-**安全与运行**
+**Security and Operations**
 
-- Desktop API 仅 loopback；
-- Raw Input 默认关闭、显式 opt-in，只在 KovaaK process gate 内采集相对鼠标输入；
-- Raw Input trace、MP4、原始 CSV/protobuf 和私有 parser payload 只留在本地，不进入 Coach 请求或普通日志；L1-L3 bounded normalized context 在用户启用 Coach 并选择 Provider 后可作为普通 Coach turn 数据；
-- 自动录像只捕获 KovaaK 窗口，不捕获完整桌面、其它应用或系统通知；
-- shell 退出或 runtime crash 不留下孤儿进程；
-- secrets 与敏感路径不进入普通响应和日志。
+- Desktop API is loopback-only;
+- Raw Input is off by default, explicit opt-in, and captures relative mouse input only within the KovaaK process gate;
+- Raw Input traces, MP4, raw CSV/protobuf and private parser payloads stay local only and never enter Coach requests or regular logs; L1-L3 bounded normalized context can be used as regular Coach turn data after the user enables Coach and selects a Provider;
+- Automatic recording captures only the KovaaK window, not the full desktop, other applications or system notifications;
+- Shell exit or runtime crash leaves no orphan processes;
+- Secrets and sensitive paths never enter regular responses or logs.
 
-**构建与验证**
+**Build and Verification**
 
-- 相关 core/backend/frontend/Rust 测试通过；
-- frontend production build 与 Desktop compile/test 通过；
-- Windows 实机验证 Raw Input 注册、持续采集、进程 gate、启停、快照更新和退出清理；
-- 在当前声明支持的 NVIDIA 硬件上验证 GPU capture/encode、1080p60、CPU/GPU 占用、回放缓冲上限和硬件不可用降级；
-- AMD/Intel 明确标为未验证且 v1 不承诺支持，不作为内测 No-Go 条件；
-- 至少一条真实素材端到端路径通过；
-- 至少验证单局 normal、multimodal、video fallback 和手动 fallback 四条核心路径。
+- Relevant core/backend/frontend/Rust tests pass;
+- Frontend production build and Desktop compile/test pass;
+- Real-machine Windows verification of Raw Input registration, continuous capture, process gate, start/stop, snapshot updates and exit cleanup;
+- On currently declared supported NVIDIA hardware, verify GPU capture/encode, 1080p60, CPU/GPU usage, replay buffer cap and degradation when hardware is unavailable;
+- AMD/Intel are explicitly marked as unverified and not committed as supported in v1, and are not an internal beta No-Go condition;
+- At least one real-material end-to-end path passes;
+- At least the four core paths of single-run normal, multimodal, video fallback and manual fallback are verified.
 
-### Part B — 正式发布 Gate
+### Part B — Official Release Gate
 
-以下 Gate 在内测后、正式发布前需满足。
+The following Gates must be met after the internal beta and before the official release.
 
-**产品闭环**
+**Product Loop**
 
-- deterministic report 在无 LLM 时完整。
+- The deterministic report is complete without an LLM.
 
-**数据可靠性**
+**Data Reliability**
 
-- source file moved/deleted、Raw Input 缺失和多源时间对齐失败有确定状态与 fallback；
-- delayed Stats/Performance、窗口录制失败、切窗失败、partial finalization 和重复 watcher observation 有确定状态与幂等恢复；
-- Run metadata、mouse trace、Analysis 引用的删除和 reconciliation 合同已冻结并实现；
-- DB 与 workspace 删除失败后可 reconciliation；
-- 低磁盘、超限、损坏文件和重复操作有确定结果；
-- Storage 可显示总量与分类占用，用户手动移除 Run-owned evidence 时保留 Run/Analysis metadata 并正确更新 unavailable 引用。
+- Source file moved/deleted, missing Raw Input and multi-source time alignment failure have defined states and fallbacks;
+- Delayed Stats/Performance, window recording failure, window switch failure, partial finalization and duplicate watcher observations have defined states and idempotent recovery;
+- The deletion and reconciliation contract for Run metadata, mouse traces and Analysis references is frozen and implemented;
+- Reconciliation is possible after DB and workspace deletion failures;
+- Low disk, over-limit, corrupted files and repeated operations have defined outcomes;
+- Storage can display total and per-category usage; when the user manually removes Run-owned evidence, Run/Analysis metadata is retained and unavailable references are correctly updated.
 
-**安全与运行**
+**Security and Operations**
 
-- 所有受保护接口验证 launch token；token 不持久化、不泄露日志、不传播给无关子进程；
-- Web 预览只在 VPN、SSO 或可信代理等环境访问边界后开放；该边界不是 Aiming Cookie 产品账号。
+- All protected endpoints verify the launch token; the token is not persisted, not leaked to logs, and not propagated to unrelated child processes;
+- Web preview is only opened behind an environment access boundary such as VPN, SSO or a trusted proxy; this boundary is not an Aiming Cookie product account.
 
-**构建与验证**
+**Build and Verification**
 
-- 真实 4K/8K 鼠标输入下验证 canonical 运动输出不超过 1000 Hz、每毫秒 X/Y 净位移与按钮边沿保持、ring buffer、snapshot I/O、内存和分析时延；
-- browser 与 Desktop 的关键交互有自动化或明确手工 Gate；
-- installer/签名/公证/更新达到目标平台的发布要求。
+- Under real 4K/8K mouse input, verify that canonical motion output does not exceed 1000 Hz, that per-millisecond X/Y net displacement and button edges are preserved, and verify the ring buffer, snapshot I/O, memory and analysis latency;
+- Key browser and Desktop interactions have automated or explicit manual Gates;
+- installer/signing/notarization/updates meet the release requirements of the target platforms.
 
-内测阶段只需满足 Part A Gate。未满足 Part A 时不发布内测。Part B Gate 在正式发布前满足。
+The internal beta stage only needs to satisfy the Part A Gate. If Part A is not satisfied, the internal beta is not released. The Part B Gate must be satisfied before the official release.
 
-## 5. 维护规则
+## 5. Maintenance Rules
 
-- Roadmap 只写未来优先级、里程碑和 Gate；完成后把结果写入 Progress，并将 plan 归档。
-- 日期只有在存在真实外部承诺时才进入 Roadmap；探索性内部目标优先写顺序和 Gate。
-- 新工作必须先核对 PRD/Architecture；发生产品冲突时先更新 PRD，而不是在 Roadmap 绕过。
-- Roadmap 描述优先级和 Gate，不是必须遵循的 superpowers 施工流程；实际范围以当前任务、代码和测试为准。
+- The Roadmap only records future priorities, milestones and Gates; once completed, write the results into Progress and archive the plan.
+- Dates only go into the Roadmap when there is a real external commitment; for exploratory internal goals, prefer recording order and Gates.
+- New work must first be checked against the PRD/Architecture; when a product conflict arises, update the PRD first rather than bypassing it in the Roadmap.
+- The Roadmap describes priorities and Gates; it is not a superpowers work-order process that must be followed; actual scope is determined by the current task, code and tests.

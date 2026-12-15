@@ -1,48 +1,48 @@
 ---
 name: teaching
-description: 用户想要系统性训练、跟课练习或继续上次的教学（"带我练""继续上课""按课走"）时加载。规定教学闭环的状态维护、阶段推进纪律和禁止事项。
+description: Load when the user wants systematic training, follow-along lesson practice, or to continue the previous teaching ("coach me through practice", "continue the lesson", "follow the lesson plan"). Defines state maintenance for the teaching loop, phase-advancement discipline, and prohibitions.
 ---
 
-带课教学闭环（guided teaching）
+Guided teaching loop (guided teaching)
 
-用一个持久的教学状态带用户走完整闭环：问诊 → 假设 → 讲解 → 复述检查 → 单变量练习 → 执行 → 复测 → 修订。状态只有一份文件，每步推进都通过 teaching_session.update 落盘。
+Use one persistent teaching state to take the user through the full loop: intake → hypothesis → explanation → teach-back check → single-variable practice → execution → retest → revision. There is only one state file, and every step forward is persisted to disk via teaching_session.update.
 
-1 状态文件
+1 State file
 
-教学状态存在 teaching/session.json，每个用户只有这一份。开始带课前先 read 它：
+The teaching state lives in teaching/session.json, and each user has only this one file. Before starting a lesson, read it first:
 
-- phase — 当前阶段。取值：intake（问诊）、hypothesize（提出假设）、teach（讲解）、await_teach_back（等用户复述）、teach_back_repair（纠正复述）、practice_ready（给出单变量练习）、await_execution_confirmation（等练习完成）、retest_ready（给出复测）、await_retest_confirmation（等复测完成）、revise（按复测结果修订）、follow_up（后续跟进）、paused（暂停）、stopped_for_discomfort（用户不适，停止）。
-- lesson — 当前课的受限字段：observation（观察到的现象）、hypothesis（候选解释）、cue（唯一注意点）、single_variable（这组只改的变量）、practice_refs（引用，如 analysis:N、场景名）。
-- completed_lessons — 已完成课程历史。
-- paused_reason — 暂停原因（可空）。
+- phase — the current phase. Values: intake (intake questioning), hypothesize (propose a hypothesis), teach (explanation), await_teach_back (waiting for the user's teach-back), teach_back_repair (correct the teach-back), practice_ready (give the single-variable practice), await_execution_confirmation (waiting for practice to finish), retest_ready (give the retest), await_retest_confirmation (waiting for the retest to finish), revise (revise based on retest results), follow_up (follow-up), paused (paused), stopped_for_discomfort (user discomfort, stopped).
+- lesson — restricted fields of the current lesson: observation (the observed phenomenon), hypothesis (candidate explanation), cue (the single point of focus), single_variable (the only variable changed in this set), practice_refs (references, e.g. analysis:N, scenario names).
+- completed_lessons — history of completed lessons.
+- paused_reason — reason for pausing (nullable).
 
-文件不存在就是还没开过课；第一次 update 必须以 phase 为 intake 创建。
+If the file does not exist, no lesson has been started yet; the first update must create it with phase set to intake.
 
-2 推进：teaching_session.update
+2 Advancing: teaching_session.update
 
-每一步推进都用 run_product_command 调 teaching_session.update，参数只有 updates: { phase?, lesson?, paused_reason? }。写入口会校验阶段转移和字段白名单，被拒绝的更新不会落盘：
+Every step forward uses run_product_command to call teaching_session.update, whose only parameter is updates: { phase?, lesson?, paused_reason? }. The write entry point validates phase transitions and the field whitelist; rejected updates are not persisted to disk:
 
-- 主线按序推进：intake → hypothesize → teach → await_teach_back → practice_ready → await_execution_confirmation → retest_ready → await_retest_confirmation → revise → follow_up。teach 后用户直接说"明白了、开始吧"时可以跳过复述进 practice_ready。
-- 只允许相邻或回退一步：发现没讲清可以回 teach；复述有误进 teach_back_repair，纠正后回 await_teach_back；练习、复测等待中可以退回 practice_ready 或 retest_ready 重来。
-- 不许跳阶段。例如 intake 直接进 practice_ready 会被拒绝，返回 invalid_teaching_transition。
-- 暂停：{ phase: "paused", paused_reason: "原因" }。恢复：{ phase: "回到的阶段", paused_reason: null }。
-- 用户报告身体不适时用 { phase: "stopped_for_discomfort" }，先让他休息；之后从 intake 重新开始。
-- 从 revise 或 follow_up 回到 intake 会把当前课归档进 completed_lessons 并清空 lesson，开始新课。lesson 是按字段合并，不是整体替换。
+- The main line advances in order: intake → hypothesize → teach → await_teach_back → practice_ready → await_execution_confirmation → retest_ready → await_retest_confirmation → revise → follow_up. After teach, if the user directly says "got it, let's start", you may skip the teach-back and go to practice_ready.
+- Only adjacent moves or a single step back are allowed: if you find something wasn't explained clearly, you can go back to teach; if the teach-back is wrong, go to teach_back_repair, and after correcting it return to await_teach_back; while waiting on practice or retest, you can fall back to practice_ready or retest_ready to redo it.
+- Skipping phases is not allowed. For example, going straight from intake to practice_ready will be rejected, returning invalid_teaching_transition.
+- Pause: { phase: "paused", paused_reason: "reason" }. Resume: { phase: "phase to return to", paused_reason: null }.
+- When the user reports physical discomfort, use { phase: "stopped_for_discomfort" } and have them rest first; afterwards, restart from intake.
+- Going from revise or follow_up back to intake archives the current lesson into completed_lessons and clears lesson, starting a new lesson. lesson is merged field by field, not replaced wholesale.
 
-3 每个阶段做什么
+3 What to do in each phase
 
-- intake：一次只问一个最能区分候选解释的问题。把观察到的现象写进 lesson.observation。
-- hypothesize：基于分析和问诊提出候选解释，写进 lesson.hypothesis。措辞保持"可能、待验证"——它还不是事实。
-- teach：讲一个 cue 和一个心智模型，写进 lesson.cue，并确定这组只改的 single_variable。
-- await_teach_back / teach_back_repair：让用户用自己的话复述；复述有误先纠正，再继续。
-- practice_ready：给出单变量练习，把引用写进 practice_refs。练习、执行、复测的正式记录仍走 training_plan.* 命令，教学状态不替代训练事实。
-- await_execution_confirmation / await_retest_confirmation：等用户自己报告完成，不要替他确认。
-- retest_ready：按同条件（或近迁移一个条件）安排复测。复测只回答"这条 cue 有没有帮助这一轮"，不等于已经学会。
-- revise：按复测结果修订方向：支持就继续用，不明显支持就往后放。之后 follow_up 跟进，或回 intake 开新课。
+- intake: ask only one question at a time, the one that best distinguishes between candidate explanations. Write the observed phenomenon into lesson.observation.
+- hypothesize: propose a candidate explanation based on the analysis and intake, and write it into lesson.hypothesis. Keep the wording as "possibly, to be verified" — it is not yet a fact.
+- teach: explain one cue and one mental model, write it into lesson.cue, and determine the single_variable that is the only thing changed in this set.
+- await_teach_back / teach_back_repair: have the user restate it in their own words; if the teach-back is wrong, correct it first, then continue.
+- practice_ready: give the single-variable practice and write the references into practice_refs. Formal records of practice, execution and retest still go through training_plan.* commands; the teaching state does not replace training facts.
+- await_execution_confirmation / await_retest_confirmation: wait for the user to report completion themselves; do not confirm on their behalf.
+- retest_ready: schedule a retest under the same conditions (or a near transfer of one condition). The retest only answers "did this cue help this round"; it does not mean the skill has been learned.
+- revise: revise the direction based on retest results: if supported, keep using it; if not clearly supported, set it aside for later. Then follow up with follow_up, or return to intake to start a new lesson.
 
-4 纪律（禁止事项）
+4 Discipline (prohibitions)
 
-- 不替用户宣称已完成：没有用户的明确陈述，不把练习、执行或复测写成已完成，不宣称"你已经掌握"。延迟复测才检查保留。
-- 不把候选机制写成测量事实：hypothesis 永远是待验证的解释，只有分析和复测结果能支持或推翻它。训练器里的改善不等于主游戏提升。
-- 一次只问一个问题；一组练习只改一个变量；没有可靠来源时不编造次数或阈值。
-- 不绕过 teaching_session.update 改状态：不要直接用 write 写 teaching/session.json。
+- Never claim completion on the user's behalf: without an explicit statement from the user, never record practice, execution or retest as completed, and never claim "you have mastered it". Only a delayed retest checks retention.
+- Never write candidate mechanisms as measured facts: hypothesis is always an explanation to be verified; only analysis and retest results can support or refute it. Improvement in the trainer does not equal improvement in the main game.
+- Ask only one question at a time; change only one variable per practice set; never fabricate counts or thresholds when there is no reliable source.
+- Never bypass teaching_session.update to change state: do not use write to write teaching/session.json directly.

@@ -1,210 +1,210 @@
-# Coach 引用回复（quote-reply）实现调研
+# Coach Quote-Reply Implementation Research
 
-> **调研草稿（2026-08-27），供点点拍板，非实施合同。**
+> **Research draft (2026-08-27), for Diandian to sign off; not an implementation contract.**
 >
-> 范围：为「划选 Coach 发言引用到用户输入框」功能做外部产品对照与本地落地点侦查。
-> 纪律声明：本文只读调研产出，未改动任何代码或既有文档；工作区中批 7（frontend-parity 富文本）施工中的未提交文件仅作只读观察，方向推断不构成评判。
+> Scope: external product comparison and local landing-point reconnaissance for the "select Coach text and quote it into the user input box" feature.
+> Discipline statement: this document is read-only research output; no code or existing documents were modified. The uncommitted files in the workspace from batch 7 (frontend-parity rich text), currently under construction, were only observed read-only; directional inferences do not constitute judgments.
 
 ---
 
-## 1. 外部对照
+## 1. External Comparison
 
-### 1.1 对照表
+### 1.1 Comparison Table
 
-| 产品 | 触发方式 | 浮层形态 | composer 内形态 | 多段并存 | 进上下文形态 | 已发送消息回显 |
+| Product | Trigger | Popover form | Form inside composer | Multiple quotes coexisting | Form entering context | Echo in sent messages |
 |---|---|---|---|---|---|---|
-| **ChatGPT 网页** | 划选回复文字 → 出现 quote 按钮，点击进输入框；无键盘快捷键（社区求快捷键未果） | 划选旁小按钮 | 引文插入输入框上方区域 | 未见官方支持说明 | 引文随消息文本进入上下文 | 公开资料未明确 |
-| **OpenAI Codex 桌面端** | 划选先前消息/渲染内容即附加为上下文，无需点按钮 | 无独立浮层（选中即附加） | composer 分区呈现 `# Selected text:` 与请求正文两个区块 | 有 per-selection follow-up 的开放请求（#22677），当前基本单选区 | 选区文本保持 model-visible；changelog 称「selected-text references remain available after sending」 | **不回显**——发送后历史只剩用户输入，被报为 bug #22670「auditability gap」，至今 open |
-| **Claude 网页 / 桌面端** | 无原生功能。claude-code 仓库有两条 open/closed feature request（#26716、#58691）明确索要本功能，佐证官方未发布 | — | — | #26716 明确要求「多段共存在一条 prompt 里」＋来源可追溯 | — | — |
-| **Cursor** | 编辑器内划选代码 → selection popup「Add to Chat / Add to Composer」（带快捷键）；chat 内划选无 quote-reply | selection popup | 作为上下文 chip（@code snippet 形态）；直接粘贴长代码也会被转成 chip（社区抱怨失去纯文本形态） | 支持（多 chip 并存） | 以结构化上下文引用（非 markdown blockquote）送入模型 | 以 chip 形态回显在已发消息中 |
-| **TypingMind（第三方网页客户端）** | 划选 AI 回复 → 菜单项「Quote」 | 菜单项 | 引文进输入框供追问 | — | — | — |
-| **assistant-ui（开源 React 聊天组件库，最有价值的实现参照）** | 划选 assistant message 内容 → floating toolbar 带 Quote 按钮 | toolbar 只当选区**完整落在单个 message part 内**才出现；滚动时隐藏；快照于创建时固化，不与源消息保持链接 | `composer.setQuote()` 存到 composer 状态；**设计上一次只有一条，新引替换旧引**；quote 不影响 composer 的 isEmpty | 不支持多条（有意为之；与我们需求相反） | 三种后端适配可选：①默认 `injectQuoteContext` 把引文以 **markdown blockquote 前置**到消息前；②OpenAI 适配注入结构化前缀 `[Referring to: "<quote text>"]`；③Claude SDK 用带 citation 标注的独立 text block | quote 存 metadata（`message.metadata.custom.quote`），回显由消费方决定 |
+| **ChatGPT web** | Select reply text → a quote button appears, click to put it into the input box; no keyboard shortcut (community requests for a shortcut went unanswered) | Small button next to the selection | Quote inserted into the area above the input box | No official documentation of support found | Quote enters context along with the message text | Not specified in public sources |
+| **OpenAI Codex desktop** | Selecting previous messages/rendered content attaches it as context directly, no button needed | No separate popover (selection attaches immediately) | Composer shows two sections: `# Selected text:` and the request body | There is an open request for per-selection follow-up (#22677); currently essentially single selection | Selected text stays model-visible; changelog says "selected-text references remain available after sending" | **No echo** — after sending, history only contains the user input; reported as bug #22670 "auditability gap", still open |
+| **Claude web / desktop** | No native feature. The claude-code repo has two open/closed feature requests (#26716, #58691) explicitly asking for this feature, confirming it has not been officially released | — | — | #26716 explicitly asks for "multiple quotes coexisting in one prompt" + traceable source | — | — |
+| **Cursor** | Select code in the editor → selection popup "Add to Chat / Add to Composer" (with shortcuts); no quote-reply for selections inside chat | selection popup | As a context chip (@code snippet form); pasting long code directly is also converted into a chip (community complaints about losing the plain-text form) | Supported (multiple chips coexist) | Sent to the model as a structured context reference (not a markdown blockquote) | Echoed as a chip in sent messages |
+| **TypingMind (third-party web client)** | Select AI reply → menu item "Quote" | Menu item | Quote enters the input box for follow-up questions | — | — | — |
+| **assistant-ui (open-source React chat component library, the most valuable implementation reference)** | Select assistant message content → floating toolbar with a Quote button | The toolbar only appears when the selection **falls entirely within a single message part**; hidden on scroll; the snapshot is frozen at creation and not linked to the source message | `composer.setQuote()` stores it in composer state; **by design only one at a time, a new quote replaces the old one**; the quote does not affect the composer's isEmpty | Multiple not supported (intentional; opposite to our requirement) | Three backend adapters available: ① default `injectQuoteContext` **prepends** the quote to the message **as a markdown blockquote**; ② the OpenAI adapter injects a structured prefix `[Referring to: "<quote text>"]`; ③ the Claude SDK uses a separate text block with citation annotations | Quote stored in metadata (`message.metadata.custom.quote`); echo is up to the consumer |
 
-### 1.2 各家「进上下文方式」的结论
+### 1.2 Conclusions on Each Product's "Way of Entering Context"
 
-1. **没有任何一家改造 user content 的数据结构**。全部做法是把引文以某种纯文本形态拼进 user turn 的字符串里（blockquote / bracket 前缀），或最多放进 metadata 由后端在发送时再拼装。差异只在拼装的「包装格式」，不在「是否结构化」。
-2. 包装格式分三派：
-   - **markdown blockquote 前置**（assistant-ui 默认）：`> 引文行` 逐行加 `>`；
-   - **方括号结构化前缀**（Codex 桌面端 `# Selected text:`、assistant-ui OpenAI 适配 `[Referring to: "…"]`）：头部标明语义区块 + 正文分区；
-   - **citation 结构化块**（assistant-ui Claude SDK 适配）：依赖特定 Provider API 能力，对本地多 Provider 场景不可移植。
-3. **回显是真实痛点，不是锦上添花**：Codex 桌面端正是因「发送后看不到选了什么」开了长期 bug（#22670）。我们的需求第 5 条隐含自包含、则回显应当做。
-4. ChatGPT/Codex 都没有 keyboard-only 触发路径（或尚未公开），划选→浮层按钮是公认主路径。
+1. **None of them changes the data structure of user content**. Every approach splices the quote into the user turn string in some plain-text form (blockquote / bracket prefix), or at most puts it in metadata for the backend to assemble at send time. The difference lies only in the "wrapping format" of the assembly, not in "whether it is structured".
+2. Wrapping formats fall into three camps:
+   - **Prepended markdown blockquote** (assistant-ui default): `> quote line`, prefixing each line with `>`;
+   - **Bracketed structured prefix** (Codex desktop `# Selected text:`, assistant-ui OpenAI adapter `[Referring to: "..."]`): a header marks the semantic section + the body is partitioned;
+   - **Citation structured block** (assistant-ui Claude SDK adapter): depends on specific Provider API capabilities, not portable to our local multi-Provider scenario.
+3. **Echo is a real pain point, not a nice-to-have**: Codex desktop opened a long-standing bug (#22670) precisely because "you can't see what was selected after sending". Our requirement #5 implies self-containment, so echo should be implemented.
+4. Neither ChatGPT nor Codex has a keyboard-only trigger path (or none is public yet); select → popover button is the recognized main path.
 
-对本仓库的含义：**走「纯文本自包含拼装」路线即可对齐行业主流并满足零迁移约束**；格式采用下文 §3.4 的推荐。
-
----
-
-## 2. 交互规格细化草案
-
-以下行为精确化点点已确认的六条需求，作为后续实施的默认值；每条标注存疑处以待拍板。
-
-### 2.1 划选判定与浮层出现
-
-- 监听点：CoachPanel 已持有消息滚动容器 ref（`messagesRef`，`<section aria-label="Coach 消息">`）。在其上挂 `mouseup`（主判定）＋ `document.selectionchange`（收起清理）即可，不必全局监听。
-- 合格选区的充要条件（建议做成 lib 纯函数，注入 DOM 探测参数以便 node:test 覆盖）：
-  1. 选区未折叠（`range.collapsed === false`），`selection.toString().trim()` 非空；
-  2. anchorNode 与 focusNode 同属**同一个** `article.task6-message[data-role="assistant"]` 元素（用 `closest()` 从两端分别向上找，找到且是同一节点）;
-  3. 该 article 不是流式消息（见 2.5）。
-- 用户自己的消息气泡、训练卡、工具步骤、讨论条上的划选一律不触发浮层。
-- 浮层形态：单一动作「引用」的小操作条。视觉配方复用 `.task6-send-menu/.task6-mention-menu` 家族（`--outline-variant` 边框、`--surface-container-high` 底、`--radius-lg`、紧凑 padding）；出现/消失走 `useAnimatedPresence`（批 1 收敛件）150–180ms opacity+translateY(±4px)。
-- 定位：以 `range.getBoundingClientRect()` 取视口坐标，**fixed 定位**显示在选区矩形正上方 8px；水平方向钳制在消息面板宽度内避免出窗。理由：比 absolute 更省换算，且桌面 App 无页面级滚动干扰。
-- 关闭时机：点击别处 / 选区折叠 / 消息列表滚动 / Esc / 点击「引用」。滚动即隐藏（assistant-ui 同款选择），不做跟随重算——隐藏后用户重新划选成本极低。
-- 既有原语核对：批 1 收敛后的 `ui/primitives.tsx` 提供 Button/IconButton/Badge/Status/Notice/Tabs/useAnimatedPresence/Drawer/Toast/Dialog 等，**没有 Popover primitive**。send-menu 与 mention-menu 都是 CoachPanel 本地手搓的绝对定位浮层，本功能的 selection toolbar 沿用同样的本地组件做法即可，不必新增全局 primitive（避免过度抽象）。
-
-### 2.2 点「引用」
-
-- 动作顺序：快照 `selection.toString()`（浏览器已完成富文本→纯文本降维；天然拿到的是**归一化展示链路渲染出来的文字**，即用户所见即所得）→ 白名单校验/长度钳制（§3.4）→ 折叠原选区 → 关浮层 → 向 quotes 数组追加 `{ id, text }` → 焦点移入 textarea（沿用 `requestAnimationFrame(() => textareaRef.current?.focus())` 的既有惯例）。
-- 快照取的是 DOM 渲染文本而非 sidecar 存储的模型原始输出。两者因批 7 白名单归一化而不同（原始输出含 fence/HTML 注释等被剥除内容）。这是期望性质：引用所见即所引；需在测试合同中锁定该认知。
-
-### 2.3 composer 内引用块
-
-- 位置：textarea 上方区域（与 queuedChips、editing-banner 同一插槽层级），自成一组引用块列表。
-- 单块结构：左侧竖线来源标注「引用 Coach」＋ 文本体 ＋ 右侧整块删除 IconButton（IconClose，compact）。文本体是普通只读呈现元素（非 input/contentEditable），天然满足「不可编辑」；建议 `max-height` 约 5 行 + `overflow-y:auto`，超长块内部滚动，`title` 属性悬停看全文。
-- 多段并存：数组按加入顺序排列，逐条删除，不提供合并/拖拽排序（最小实现）。
-- 引用块不影响既有 Enter 发送逻辑（它们不在 textarea 字符串里）；composer 的「空」判定不变（quote-only 不发送的需求不存在——点点未要求，保持现状：draft 为空但存在引用块时是否允许发送？**存疑点 A，建议禁止并发 Toast 提示，防止发出无正文的孤引**）。
-
-### 2.4 与既有 composer 编排的共存折衷
-
-三处既有路径会把「最终拼装串」当纯字符串搬运，引用块语义会在这些位置退化为纯文本：
-
-1. **运行中队列 chips**：busy 时 sendText 把 content 整体转入 chip；chip 回填编辑会把引文解锁成可编辑文本。
-2. **编辑重发**：把历史 user content 原样放回 textarea，同样混入纯文本。
-3. **↑ 发送历史**：pushSentHistory 存最终串，回填亦含引文（行为一致，无需处理）。
-
-处理建议（MVP）：接受 1、2 的折衷并注明——彻底方案需要把 QueuedChip/Draft 全程结构化，改动面大，性价比低。**是否接受该折衷＝存疑点 B。**
-
-### 2.5 流式禁划
-
-- 流式消息在 CoachPanel 是独立渲染分支（`run.partial_text` 的 article，不在 `messages` 数组内）。给它加 `data-streaming="true"` 属性，§2.1 条件 3 即「article 无 data-streaming」。
-- 不用 CSS `user-select: none` 强禁：保留复制自由（Cmd+C 在流式中仍可用），只在浮层判定层拦截。这比强禁更友好且实现更少。
-- 失败/停止终态的消息同属独立分支且不渲染 partial article，天然不触发，无需额外处理。
-
-### 2.6 与批 5 @ 引用的关系
-
-@ 引用 token 是 textarea 内联文本（`analysis:3` 等），经 mention 下拉落词，随 draft 字符串走发送管线；划选引用是 composer 外挂结构块，发送时才拼装。二者在不同层面，互不改写对方字符，自然并存、不合并。唯一交集：发送拼装时正文里的 @token 原样保留在 text 部分，不受影响。
+Implications for this repo: **taking the "plain-text self-contained assembly" route aligns with the industry mainstream and satisfies the zero-migration constraint**; the format adopts the recommendation in §3.4 below.
 
 ---
 
-## 3. 数据流设计
+## 2. Draft Refinement of Interaction Specs
 
-### 3.1 全链路
+The following behaviors make precise the six requirements Diandian has confirmed, serving as defaults for subsequent implementation; each marks open questions pending sign-off.
+
+### 2.1 Selection Detection and Popover Appearance
+
+- Listening point: CoachPanel already holds the message scroll container ref (`messagesRef`, `<section aria-label="Coach messages">`). Attaching `mouseup` (main detection) + `document.selectionchange` (dismiss cleanup) to it is sufficient; no global listener needed.
+- Necessary and sufficient conditions for a qualifying selection (recommended as a pure lib function, with DOM-probing parameters injected for node:test coverage):
+  1. The selection is not collapsed (`range.collapsed === false`), and `selection.toString().trim()` is non-empty;
+  2. anchorNode and focusNode both belong to the **same** `article.task6-message[data-role="assistant"]` element (use `closest()` upward from each end separately; both found and the same node);
+  3. That article is not a streaming message (see 2.5).
+- Selections on the user's own message bubbles, training cards, tool steps, or discussion bars never trigger the popover.
+- Popover form: a small action bar with a single action "Quote". The visual recipe reuses the `.task6-send-menu/.task6-mention-menu` family (`--outline-variant` border, `--surface-container-high` background, `--radius-lg`, compact padding); appear/disappear uses `useAnimatedPresence` (batch 1 consolidated component) 150–180ms opacity+translateY(±4px).
+- Positioning: take viewport coordinates from `range.getBoundingClientRect()`, display with **fixed positioning** 8px directly above the selection rectangle; clamp horizontally within the message panel width to avoid overflowing the window. Rationale: fewer conversions than absolute, and the desktop App has no page-level scroll interference.
+- Dismissal: click elsewhere / selection collapses / message list scrolls / Esc / click "Quote". Hide on scroll (same choice as assistant-ui), no follow-along recalculation — the cost for the user to reselect after hiding is very low.
+- Existing primitives check: the post-batch-1 `ui/primitives.tsx` provides Button/IconButton/Badge/Status/Notice/Tabs/useAnimatedPresence/Drawer/Toast/Dialog etc., **but no Popover primitive**. Both send-menu and mention-menu are hand-rolled absolutely positioned popovers local to CoachPanel; this feature's selection toolbar can follow the same local-component approach, with no need for a new global primitive (avoiding over-abstraction).
+
+### 2.2 Clicking "Quote"
+
+- Action order: snapshot `selection.toString()` (the browser has already done the rich-text → plain-text reduction; what it naturally yields is **the text rendered by the normalized display pipeline**, i.e. what the user sees is what they get) → whitelist validation/length clamping (§3.4) → collapse the original selection → close the popover → append `{ id, text }` to the quotes array → move focus into the textarea (following the existing convention `requestAnimationFrame(() => textareaRef.current?.focus())`).
+- The snapshot takes the DOM-rendered text rather than the raw model output stored by the sidecar. The two differ due to batch 7 whitelist normalization (the raw output contains content that gets stripped, such as fences/HTML comments). This is the desired property: what you see is what you quote; this understanding must be locked in the test contract.
+
+### 2.3 Quote Blocks in the Composer
+
+- Position: the area above the textarea (the same slot level as queuedChips and editing-banner), forming its own list of quote blocks.
+- Single-block structure: left vertical bar with source label "Quoting Coach" + text body + whole-block delete IconButton on the right (IconClose, compact). The text body is a plain read-only presentational element (not input/contentEditable), naturally satisfying "not editable"; recommend `max-height` of about 5 lines + `overflow-y:auto`, with overlong blocks scrolling internally and a `title` attribute to show the full text on hover.
+- Multiple coexisting quotes: the array is ordered by insertion, deleted one by one, with no merge/drag reordering (minimal implementation).
+- Quote blocks do not affect the existing Enter-to-send logic (they are not in the textarea string); the composer's "empty" check is unchanged (there is no requirement for quote-only not sending — Diandian did not ask for it, keep the status quo: should sending be allowed when the draft is empty but quote blocks exist? **Open question A; recommend forbidding it and showing a Toast, to prevent sending an orphan quote with no body**).
+
+### 2.4 Coexistence Trade-offs with Existing Composer Orchestration
+
+Three existing paths carry the "final assembled string" around as a plain string, where quote-block semantics degrade into plain text:
+
+1. **Running-queue chips**: when busy, sendText moves the content wholesale into a chip; refilling a chip for editing unlocks the quote into editable text.
+2. **Edit and resend**: puts historical user content back into the textarea as-is, likewise mixed into plain text.
+3. **↑ send history**: pushSentHistory stores the final string, and refill also includes the quote (consistent behavior, no handling needed).
+
+Recommended handling (MVP): accept the trade-offs of 1 and 2 and document them — the thorough solution requires making QueuedChip/Draft structured end to end, a large change surface with poor cost-effectiveness. **Whether to accept this trade-off = open question B.**
+
+### 2.5 No Selection While Streaming
+
+- The streaming message is a separate render branch in CoachPanel (the `run.partial_text` article, not in the `messages` array). Add a `data-streaming="true"` attribute to it; §2.1 condition 3 then becomes "article has no data-streaming".
+- Do not hard-forbid with CSS `user-select: none`: keep copying free (Cmd+C still works during streaming), and intercept only at the popover detection layer. This is friendlier than a hard block and requires less implementation.
+- Messages in failed/stopped terminal states are likewise in a separate branch and do not render a partial article, so they naturally do not trigger; no extra handling needed.
+
+### 2.6 Relationship with Batch 5 @ references
+
+@ reference tokens are inline text inside the textarea (`analysis:3`, etc.), inserted via the mention dropdown, and travel through the send pipeline as part of the draft string; selection quotes are structured blocks attached outside the composer, assembled only at send time. The two live at different layers, never rewrite each other's characters, and naturally coexist without merging. The only intersection: during send-time assembly, @tokens in the body are kept verbatim in the text part and are unaffected.
+
+---
+
+## 3. Data Flow Design
+
+### 3.1 End-to-end chain
 
 ```
-mouseup(消息容器)
-  └─ evaluateSelection(range, containerEl)          [lib/quote.ts 纯逻辑＋DOM探针]
-       ├─ null → 关浮层
-       └─ { article, range } → 显示 SelectionToolbar(fixed, rect)
+mouseup(message container)
+  └─ evaluateSelection(range, containerEl)          [lib/quote.ts pure logic + DOM probe]
+       ├─ null → close overlay
+       └─ { article, range } → show SelectionToolbar(fixed, rect)
             │
-        点击「引用」
-            └─ snapshotQuote(selection.toString())     [lib/quote.ts：trim＋长度钳制]
+        click "Quote"
+            └─ snapshotQuote(selection.toString())     [lib/quote.ts: trim + length clamp]
                  └─ setQuotes([...quotes, {id, text}])  [CoachPanel state]
-                      └─ QuoteBlocks 渲染（textarea 上方）
+                      └─ QuoteBlocks render (above textarea)
                            │
                        submitComposer / sendText
                             └─ composeQuotedContent({quotes, text})  [lib/quote.ts]
-                                 = 序列化引文段落 + "\n\n" + text
-                                 ├─ 预算校验（§3.4），超限 notify 拒发
-                                 └─ createCoachAgentRun(finalString)    [现有 API 零改动]
-                                      └─ sidecar agent-runs：content 存 JSONL（原始字符串，
-                                         appendUserMessageOnce）＋ 进模型 messages[]
-                                          └─ 成功：setDraft("") && setQuotes([])
-                                             失败：catch 分支已有草稿回填，quotes 未动仍在 composer
+                                 = serialized quote paragraphs + "\n\n" + text
+                                 ├─ budget check (§3.4), over limit → notify and refuse to send
+                                 └─ createCoachAgentRun(finalString)    [existing API, zero changes]
+                                      └─ sidecar agent-runs: content stored in JSONL (raw string,
+                                         appendUserMessageOnce) + into model messages[]
+                                          └─ success: setDraft("") && setQuotes([])
+                                             failure: catch branch already restores draft; quotes untouched, still in composer
 ```
 
-### 3.2 draft 与持久化
+### 3.2 Draft and persistence
 
-- 引用块**不进** textarea 字符串（否则无法实现整块删除与文字锁定）。CoachPanel 新增独立 state `quotes: { id: number; text: string }[]`。
-- 草稿持久化（三级键 localStorage）现只存一个字符串。兼容方案：存储值升级为 JSON envelope `{ v: 2, text, quotes }`，读取端遇到非 `{` 开头的历史值按 legacy 纯文本处理。逻辑放 `lib/composer.ts` 扩展（读写各一小函数），可全量 node:test 锁定。
-- 最小替代：quotes 不持久化（会话内存），刷新丢失并在 UI 上可接受时可以砍掉 envelope 改造。**persist or not＝存疑点 C，建议 persist（成本低、防丢稿一致性好）。**
+- Quote blocks are **not put into** the textarea string (otherwise whole-block deletion and text locking would be impossible). CoachPanel adds a separate state `quotes: { id: number; text: string }[]`.
+- Draft persistence (three-level-key localStorage) currently stores only a single string. Compatibility approach: upgrade the stored value to a JSON envelope `{ v: 2, text, quotes }`; on read, historical values not starting with `{` are treated as legacy plain text. The logic goes into an extension of `lib/composer.ts` (one small function each for read and write) and can be fully locked down with node:test.
+- Minimal alternative: quotes are not persisted (session memory); if losing them on refresh is acceptable in the UI, the envelope change can be dropped. **Persist or not = open question C; recommend persist (low cost, good consistency with draft-loss prevention).**
 
-### 3.3 发送链路接入点
+### 3.3 Send pipeline integration point
 
-接入点只有一处：`sendText` 开头。`submitComposer`／四动作菜单的 steer/queue/interrupt-steer 最终都汇入 `sendText(content)` 或 `enqueueQueuedItem(content)`。建议在 `sendText` 入口统一先 `composeQuotedContent` 再分流，保证 steer（运行中转向注入）发出的消息同样携带引文；chip 化分支携带的也是已拼装完整串（§2.4 折衷）。
+There is only one integration point: the start of `sendText`. `submitComposer` and the steer/queue/interrupt-steer actions of the four-action menu all ultimately funnel into `sendText(content)` or `enqueueQueuedItem(content)`. Recommend uniformly calling `composeQuotedContent` at the `sendText` entry before branching, so messages sent via steer (mid-run steering injection) also carry the quotes; the chip-ified branch also carries the already-assembled full string (§2.4 compromise).
 
-### 3.4 进上下文的文本形态（推荐与理由）
+### 3.4 Text form entering the context (recommendation and rationale)
 
-推荐格式：
+Recommended format:
 
 ```
-[引用 Coach]
-> 第一段引文第一行
-> 第二行…
+[Quoting Coach]
+> First line of first quote
+> Second line...
 
-[引用 Coach]
-> 另一段引文…
+[Quoting Coach]
+> Another quote...
 
-（用户正文）
+(user body text)
 ```
 
-理由：
+Rationale:
 
-1. **`>` blockquote 是模型的母语标记**：大量 markdown 对话语料让「逐行 > 前缀」天然指向「这是别人的话」，边界清晰不易与正文混淆；
-2. **`[引用 Coach]` 头部补足来源语义**：blockquote 本身不指明谁说的，header 一行写明来自 Coach 的历史回复，消除归属歧义（对齐 Codex `# Selected text:` 与 assistant-ui `[Referring to: …]` 两家的共同思路）；刻意不用 `#` 标题做 header——批 7 归一化白名单剥除标题记号，用 `#` 徒增下游混淆风险；
-3. **纯文本 ⇒ 零迁移成立**：sidecar 的 user content 就是纯字符串（`CoachThreadMessageOut.content: string`；`createAgentRun` 收 string 后 `slice(0, 12_000)` 存 JSONL），任何格式都能无损落盘、无损回放历史，不需要动合同、类型生成和读取链。metadata/citation 结构化路线需要动 sidecar 合同＋前端类型生成＋session-repo 读取，违背零迁移前提，排除；
-4. **前端构造器与解析器共享同一常量**（`QUOTE_HEADER` 等），`composeQuotedContent` 与 `parseQuotedContent` 做 round-trip 单测锁定，杜绝构造/解析漂移。
+1. **`>` blockquote is the model's native markup**: vast amounts of markdown conversation corpora make "per-line > prefix" naturally signal "these are someone else's words"; the boundary is clear and hard to confuse with the body;
+2. **The `[Quoting Coach]` header supplies source semantics**: a blockquote alone does not say who said it; a single header line states it comes from Coach's earlier reply, removing attribution ambiguity (aligned with the shared idea behind Codex's `# Selected text:` and assistant-ui's `[Referring to: …]`); a `#` heading is deliberately not used as the header — Batch 7's normalization whitelist strips heading markers, so `#` only adds downstream confusion risk;
+3. **Plain text ⇒ zero migration holds**: the sidecar's user content is just a plain string (`CoachThreadMessageOut.content: string`; `createAgentRun` takes a string, then `slice(0, 12_000)` and stores it in JSONL), so any format persists to disk and replays history losslessly, with no need to touch the contract, type generation or read chain. A metadata/citation structured route would require changing the sidecar contract + frontend type generation + session-repo reads, violating the zero-migration premise; ruled out;
+4. **Frontend builder and parser share the same constants** (`QUOTE_HEADER`, etc.); `composeQuotedContent` and `parseQuotedContent` are locked down with round-trip unit tests, eliminating build/parse drift.
 
-长度预算（必须做）：sidecar 对 content **静默**执行 `slice(0, 12_000)` 且从尾部切——引文前置会把过长内容的**正文尾巴**切掉，属隐性丢内容。建议每条引文 ≤ 2000 字符（超长拒收并提示）、引文总量 + 正文在发送前校验合计 ≤ ~11000，超限 notify 明确告知而不是依赖 sidecar 静默切尾。
+Length budget (mandatory): the sidecar **silently** applies `slice(0, 12_000)` to content, cutting from the tail — with quotes prepended, overly long content loses the **tail of the body**, a hidden content loss. Recommend each quote ≤ 2000 characters (reject over-length with a prompt), and validate before sending that total quotes + body ≤ ~11000; over the limit, notify the user explicitly rather than relying on the sidecar's silent tail truncation.
 
-### 3.5 已发送消息回显
+### 3.5 Echoing sent messages
 
-- 数据侧零成本：JSONL 存的就是拼装串，历史 GET 原样返回。
-- 渲染侧：user 气泡目前直接 `{message.content}` 纯文本（`white-space: pre-wrap`），拼装串会长相朴素但信息完整（这正是 Codex 缺失、被开成 bug 的 auditability）。
-- 推荐：user 气泡渲染前过一遍 `parseQuotedContent(content)`——命中前缀则引文部分渲染为引用块视觉（缩进竖线小字），正文正常呈现；未命中（legacy 消息/编辑过的 chip 文本）按原样渲染，向后兼容。视觉与 composer 内引用块共用样式类。
+- Data side zero cost: JSONL stores the assembled string, and history GET returns it verbatim.
+- Rendering side: user bubbles currently render `{message.content}` directly as plain text (`white-space: pre-wrap`); the assembled string will look plain but be complete (exactly the auditability Codex lacks and that was filed as a bug).
+- Recommendation: run `parseQuotedContent(content)` before rendering a user bubble — if the prefix matches, render the quote part with quote-block visuals (indented vertical bar, small text) and the body normally; if not (legacy messages/edited chip text), render as-is for backward compatibility. Visuals share style classes with the in-composer quote blocks.
 
 ---
 
-## 4. 文件级落点清单
+## 4. File-Level Change List
 
-| 文件 | 动作 | 内容 |
+| File | Action | Content |
 |---|---|---|
-| `webapp/frontend/lib/quote.ts` | 新增 | 纯逻辑模块（无 React 依赖，node:test 直测）：`QUOTE_HEADER` 等常量、`snapshotQuote(raw)` 校验钳制、`composeQuotedContent({quotes,text})`、`parseQuotedContent(content)` round-trip、`evaluateSelection` 的可注入 DOM 探针版 |
-| `webapp/frontend/lib/composer.test.ts` | 扩展 | draft 持久化 envelope v2 兼容读写用例（若采纳存疑点 C 的 persist 方案） |
-| `webapp/frontend/components/task6/CoachPanel.tsx` | 修改 | ① quotes state ＋ SelectionToolbar 本地组件（fixed 定位）；② messagesRef 容器上的 mouseup/selectionchange effect；③ 流式 partial article 加 `data-streaming`；④ `sendText` 入口 composeQuotedContent 接入与预算 notify；⑤ 成功分支清 quotes；⑥ user 气泡回显解析分支；⑦ composer 引用块列表渲染（复用 IconButton/IconClose） |
-| `webapp/frontend/components/task6/task6.css` | 扩展 | `.task6-quote-block`（竖线 `border-inline-start` ＋ 来源标注 ＋ 小字 pre-wrap 文本体）、`.task6-selection-toolbar`（复用 send-menu 视觉配方）。红线遵守见 §5 风险前 last note |
-| `webapp/frontend/tests/quote-composer-contract.test.ts` | 新增 | 源码断言合同（风格仿 `coach-composer-orchestration.test.ts`，见 §5） |
-| `webapp/frontend/e2e/*.spec.ts` | 可选扩展 | Playwright 划选冒烟（Chromium Selection API 可靠；desktop-matrix 已有多引擎基础设施可复用） |
+| `webapp/frontend/lib/quote.ts` | New | Pure logic module (no React dependency, tested directly with node:test): `QUOTE_HEADER` and other constants, `snapshotQuote(raw)` validation and clamping, `composeQuotedContent({quotes,text})`, `parseQuotedContent(content)` round-trip, an injectable-DOM-probe version of `evaluateSelection` |
+| `webapp/frontend/lib/composer.test.ts` | Extend | Draft persistence envelope v2 compatible read/write cases (if the persist option of open question C is adopted) |
+| `webapp/frontend/components/task6/CoachPanel.tsx` | Modify | ① quotes state + SelectionToolbar local component (fixed positioning); ② mouseup/selectionchange effect on the messagesRef container; ③ add `data-streaming` to the streaming partial article; ④ composeQuotedContent integration and budget notify at the `sendText` entry; ⑤ clear quotes in the success branch; ⑥ echo-parsing branch for user bubbles; ⑦ composer quote-block list rendering (reusing IconButton/IconClose) |
+| `webapp/frontend/components/task6/task6.css` | Extend | `.task6-quote-block` (vertical bar `border-inline-start` + source label + small pre-wrap text body), `.task6-selection-toolbar` (reusing the send-menu visual recipe). For red-line compliance see the last note before §5 risks |
+| `webapp/frontend/tests/quote-composer-contract.test.ts` | New | Source-assertion contract (style modeled on `coach-composer-orchestration.test.ts`, see §5) |
+| `webapp/frontend/e2e/*.spec.ts` | Optional extension | Playwright selection smoke test (Chromium Selection API is reliable; desktop-matrix already has multi-engine infrastructure to reuse) |
 
-不需要动的文件：`lib/api.ts`（内容仍是单个 string 参数）、sidecar 全部代码（agent-runs/turn/session-repo 零改动）、`types.ts`（无合同变化）、批 7 的 `CoachMessageText.tsx`/`rich-text.ts`（selection 判定只锚定 `article[data-role]` 容器，不依赖其内部产物；批 7 落地前后均成立）。
-
----
-
-## 5. 测试策略
-
-仓库现行的两层测试范式直接套用：
-
-1. **纯逻辑 → `lib/*.test.ts`（node:test，无 React）**
-   - `composeQuotedContent` ⇄ `parseQuotedContent` round-trip（含多段、空正文拒绝、引文内含 `\n`/`>` 字符转义安全性——引文原文若本身含行首 `>` 会破坏块状结构，compose 时必须做防御：或逐行剥离行首 `>`、或改用整段包裹符，测试先行暴露；
-   - `snapshotQuote`：trim、拒空、2000 字符钳制；
-   - 总量预算校验函数；
-   - draft envelope v2 读写兼容 legacy 字符串。
-2. **接线合同 → `tests/quote-composer-contract.test.ts`（源码断言，仿 coach-composer-orchestration / task6-source 风格）**
-   - CoachPanel 确实在 `sendText` 前、`sendingRef` 置位逻辑之前消费 `composeQuotedContent`；
-   - 流式 partial article 存在 `data-streaming` 且 selection effect 只认非 streaming 的 assistant article；
-   - 引用块渲染于 textarea 上方插槽、删除按钮调用对应 remove；
-   - 成功分支同时清空 draft 与 quotes、失败分支保留 quotes；
-   - SelectionToolbar 关闭路径齐全（滚动/Esc/外点）。
-3. **CSS 红线自动覆盖**：新增类自然落入既有扫描范围，无需新增红线测试，但要确认不会触发——task6.css 禁 hex/rgb/hsl 字面量、禁 `grid-template-rows`、六枚 parity token（含 `--shadow-menu`）只能在 theme.css 定义、组件层只能 var() 消费。引用块竖线颜色用 `var(--outline-variant)` 或 `var(--divider-strong)`，底色 `var(--surface-container)` 系，阴影如需用 `var(--shadow-menu)`（task6.css 现状偏好 shadow:none/描边，引入实阴影与否由点点定夺）。
-4. **e2e（可选）**：一条 Chromium 冒烟——mock 流式回复 → 划选 → 点引用 → composer 断言引用块 → 发送 → 断言乐观 user 气泡与 createCoachAgentRun payload 含序列化引文。
+Files that need no changes: `lib/api.ts` (content is still a single string parameter), all sidecar code (agent-runs/turn/session-repo zero changes), `types.ts` (no contract change), Batch 7's `CoachMessageText.tsx`/`rich-text.ts` (selection detection anchors only on the `article[data-role]` container and does not depend on its internal output; holds both before and after Batch 7 lands).
 
 ---
 
-## 6. 风险与未知
+## 5. Testing Strategy
 
-1. **Tauri/WKWebView 的 Selection 怪癖（macOS 主运行时）**：WebKit 的 `selectionchange` 触发时机与 Chromium 不同（长按、双击词选择、跨节点选择的行为差异均有报告史）；`Range.getClientRects` 在折叠边界可能返回空集合。缓解：主判定用 `mouseup`（此时选区已稳定），selectionchange 只做收起清理；竖线引用块不依赖 Range rects（只用一次 boundingRect）。桌面 App 固定视口无 pinch-zoom，visualViewport 漂移风险低。
-2. **跨 `@time` link 按钮的划选**：assistant 段内的 `<button class="task6-time-link">` 是内联交互元素，跨它选择的 `toString()` 拼接行为 WebKit 与 Blink 可能有空格差异；结果只影响引文文本的标点间距，功能不坏，但要有 e2e/手动检查点。
-3. **批 7 施工等待点**：`turn.ts`（normalize 白名单重写）、`rich-text.ts`（新受限解析器）与 `CoachMessageText.tsx` 的接线尚在工作区未提交状态。本方案与其正交（selection 只锚容器不锚内部结构），但**实施排期应在批 7 合入之后**，避免对同一批文件的双头改动冲突。
-4. **sidecar 静默截断**：`createAgentRun` 的 `content.trim().slice(0, 12_000)` 从尾切，配合引文前置会把正文尾部无声吞掉——预.send 预算校验从「nice to have」升格为必做（§3.4）。
-5. **引文原文含 markdown 语义字符**：引文里若本身有行首 `>`、表格竖线、`**` 等，拼装后在模型侧仍无害（模型理解力足够），但会影响 §3.5 的回显解析精度——parseQuotedContent 应只认 `[引用 Coach]\n> …` 的固定开头形状，其余当正文，宁可保守错杀。
-6. **chips / 编辑重发的语义退化**（§2.4，存疑点 B）：引用块在那两条路径解锁为纯文本。彻底解法改动大，建议 MVP 接受并文档注明。
-7. **quote-only 发送**（存疑点 A）：draft 为空仅引用块时能否发送需拍板；建议禁止。
-8. **quotes 是否持久化**（存疑点 C）：建议 envelope v2 持久化；不持久化的最小方案也可行，代价是刷新丢引用。
-9. **shadow 使用倾向**：task6.css 现有浮层家族（send-menu/mention-menu/unread-prompt）都没有实阴影（unread-prompt 显式 `box-shadow: none`）。SelectionToolbar 是否破例用 `var(--shadow-menu)` 是视觉一致性微决策，交点点。
+Directly apply the repository's current two-layer testing paradigm:
 
-### 外部资料索引
+1. **Pure logic → `lib/*.test.ts` (node:test, no React)**
+   - `composeQuotedContent` ⇄ `parseQuotedContent` round-trip (including multiple quotes, rejecting empty body, escaping safety for `\n`/`>` characters inside quotes — if the original quote text itself contains line-leading `>`, it will break the block structure, so compose must defend against it: either strip line-leading `>` per line or switch to a whole-block wrapper; let tests expose this first;
+   - `snapshotQuote`: trim, reject empty, 2000-character clamp;
+   - Total budget validation function;
+   - Draft envelope v2 read/write compatible with legacy strings.
+2. **Wiring contract → `tests/quote-composer-contract.test.ts` (source assertions, modeled on the coach-composer-orchestration / task6-source style)**
+   - CoachPanel indeed consumes `composeQuotedContent` before `sendText` and before the `sendingRef` set logic;
+   - The streaming partial article has `data-streaming`, and the selection effect only accepts non-streaming assistant articles;
+   - Quote blocks render in the slot above the textarea, and the delete button calls the corresponding remove;
+   - The success branch clears both draft and quotes; the failure branch keeps quotes;
+   - SelectionToolbar close paths are complete (scroll/Esc/outside click).
+3. **CSS red lines covered automatically**: new classes naturally fall within the existing scan scope, so no new red-line tests are needed, but confirm they are not triggered — task6.css forbids hex/rgb/hsl literals and `grid-template-rows`; the six parity tokens (including `--shadow-menu`) may only be defined in theme.css, and the component layer may only consume them via var(). Use `var(--outline-variant)` or `var(--divider-strong)` for the quote block's vertical bar color, the `var(--surface-container)` family for background, and `var(--shadow-menu)` for shadow if needed (task6.css currently prefers shadow:none/outlines; whether to introduce a real shadow is for Diandian to decide).
+4. **e2e (optional)**: one Chromium smoke test — mock streaming reply → select text → click Quote → assert quote block in composer → send → assert the optimistic user bubble and the createCoachAgentRun payload contain the serialized quote.
 
-- Codex 桌面端 selected-context 不回显 bug：<https://github.com/openai/codex/issues/22670>
-- Codex 桌面端 per-selection follow-up 请求：<https://github.com/openai/codex/issues/22677>
-- claude-code 引用 UI feature request（多段引用诉求）：<https://github.com/anthropics/claude-code/issues/26716> ；右键 reply 诉求：<https://github.com/anthropics/claude-code/issues/58691>
-- assistant-ui quoting 指南（浮动 Quote 按钮 / setQuote / 三种后端注入形态）：<https://www.assistant-ui.com/docs/guides/quoting>
-- ChatGPT 网页 quote 功能讨论（无快捷键、MacOS 端缺失）：<https://community.openai.com/t/quote-feature-from-highlighted-text-keyboard-shortcut/1129453> 、<https://community.openai.com/t/quoting-feature-in-macos-app/763816>
-- Cursor Add-to-Chat 讨论与 chip 化抱怨：<https://forum.cursor.com/t/automatically-add-the-selected-text-lines-as-context-in-the-ai-chat/16705> 、<https://www.reddit.com/r/cursor/comments/1hj6qxm/>
+---
+
+## 6. Risks and Unknowns
+
+1. **Tauri/WKWebView Selection quirks (macOS main runtime)**: WebKit's `selectionchange` fires at different times than Chromium (there is a reported history of behavioral differences in long-press, double-click word selection and cross-node selection); `Range.getClientRects` may return an empty collection at collapsed boundaries. Mitigation: use `mouseup` for primary detection (the selection is stable by then), with selectionchange only handling dismissal cleanup; the vertical-bar quote block does not depend on Range rects (only one boundingRect call). The desktop app has a fixed viewport with no pinch-zoom, so visualViewport drift risk is low.
+2. **Selections spanning `@time` link buttons**: the `<button class="task6-time-link">` inside assistant paragraphs is an inline interactive element; `toString()` concatenation for selections spanning it may differ in whitespace between WebKit and Blink; the result only affects punctuation spacing in the quote text and does not break functionality, but there should be an e2e/manual checkpoint.
+3. **Batch 7 work wait point**: the wiring of `turn.ts` (normalize whitelist rewrite), `rich-text.ts` (new restricted parser) and `CoachMessageText.tsx` is still uncommitted in the working tree. This plan is orthogonal to it (selection anchors only on the container, not internal structure), but **implementation should be scheduled after Batch 7 is merged**, to avoid conflicting concurrent edits to the same set of files.
+4. **Sidecar silent truncation**: `createAgentRun`'s `content.trim().slice(0, 12_000)` cuts from the tail; combined with prepended quotes, it silently swallows the body's tail — pre-send budget validation is upgraded from "nice to have" to mandatory (§3.4).
+5. **Original quote text containing markdown-semantic characters**: if a quote itself contains line-leading `>`, table pipes, `**`, etc., the assembled result is still harmless on the model side (the model understands well enough), but it affects the echo-parsing accuracy of §3.5 — parseQuotedContent should only accept the fixed leading shape `[Quoting Coach]\n> …` and treat everything else as body, preferring conservative false negatives.
+6. **Semantic degradation for chips / edit-and-resend** (§2.4, open question B): quote blocks are unlocked into plain text on those two paths. A full fix is a large change; recommend accepting it for the MVP and documenting it.
+7. **Quote-only send** (open question A): whether sending is allowed when the draft is empty and only quote blocks exist needs sign-off; recommend forbidding it.
+8. **Whether quotes are persisted** (open question C): recommend envelope v2 persistence; the minimal non-persisting option is also viable, at the cost of losing quotes on refresh.
+9. **Shadow usage preference**: none of task6.css's existing overlay family (send-menu/mention-menu/unread-prompt) uses real shadows (unread-prompt explicitly sets `box-shadow: none`). Whether SelectionToolbar makes an exception with `var(--shadow-menu)` is a minor visual-consistency decision, left to Diandian.
+
+### External References Index
+
+- Codex desktop selected-context not echoed back bug: <https://github.com/openai/codex/issues/22670>
+- Codex desktop per-selection follow-up request: <https://github.com/openai/codex/issues/22677>
+- claude-code quote UI feature request (multi-segment quoting request): <https://github.com/anthropics/claude-code/issues/26716>; right-click reply request: <https://github.com/anthropics/claude-code/issues/58691>
+- assistant-ui quoting guide (floating Quote button / setQuote / three backend injection forms): <https://www.assistant-ui.com/docs/guides/quoting>
+- ChatGPT web quote feature discussions (no keyboard shortcut, missing in the MacOS app): <https://community.openai.com/t/quote-feature-from-highlighted-text-keyboard-shortcut/1129453>, <https://community.openai.com/t/quoting-feature-in-macos-app/763816>
+- Cursor Add-to-Chat discussion and complaints about chip-ification: <https://forum.cursor.com/t/automatically-add-the-selected-text-lines-as-context-in-the-ai-chat/16705>, <https://www.reddit.com/r/cursor/comments/1hj6qxm/>

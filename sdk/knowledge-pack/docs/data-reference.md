@@ -1,131 +1,131 @@
-# Aiming Cookie 数据说明（知识库作者版）
+# Aiming Cookie Data Reference (Knowledge Base Author Edition)
 
-> 版本：2026-09-20 · 读者：知识库包作者（教练 / UP 主 / 高手）
-> 作用：解释你的包所消费的每一类数据"从哪来、怎么采集、反映什么、分析管线怎么用它"。理解了数据，你才知道自己写的每条规则、每段解释站不站得住。
-> **数据边界声明（红线）**：本文只描述**本机数据**——全部采集、解析、分析都发生在用户自己的电脑上。本文不包含、产品也不存在任何出网/上传数据链路；Coach 的 LLM 请求只携带第 8 节描述的投影层摘要，不携带任何原始数据本体。
-> 事实核准基准：`kovaak_tracker/` 分析管线代码、`docs/PRD.md` §5.7、`docs/ARCHITECTURE.md`。
+> Version: 2026-09-20 · Audience: knowledge base pack authors (coaches / content creators / top players)
+> Purpose: explains, for every category of data your pack consumes, "where it comes from, how it is captured, what it reflects, and how the analysis pipeline uses it." Only once you understand the data can you tell whether each rule and each explanation you write actually holds up.
+> **Data boundary statement (red line)**: this document describes **local data only** — all capture, parsing and analysis happen on the user's own computer. This document contains no outbound/upload data path, and none exists in the product; Coach's LLM requests carry only the projection-layer summaries described in Section 8 and never carry any raw data itself.
+> Fact-verification baseline: the `kovaak_tracker/` analysis pipeline code, `docs/PRD.md` §5.7, `docs/ARCHITECTURE.md`.
 
 ---
 
-## 0. 一次练习的数据旅程（总览）
+## 0. The data journey of one practice session (overview)
 
-玩家在 KovaaK's 里跑完一局，Aiming Cookie 按下面顺序把数据变成知识：
+After the player finishes a run in KovaaK's, Aiming Cookie turns the data into knowledge in the following order:
 
 ```text
-游戏运行中（KovaaK 进程 gate 内）          游戏结束后
-├─ Raw Input 鼠标输入流（1）              ├─ Stats CSV 到达（2）→ 场景身份 + outcome
-├─ MP4 回放缓冲滚动记录（4）              ├─ Performance .perf 到达（3）→ 事件流 + UTC 锚
-                                          ├─ 时间对齐：三者锚定到同一个"挑战窗口"
-                                          ├─ 视觉预处理（5，可选）：MP4 → 目标/准星数值证据
-                                          ├─ 外部遥测导入（6，可选）：目标轨迹侧补充证据
+While the game is running (inside the KovaaK process gate)          After the game ends
+├─ Raw Input mouse input stream (1)              ├─ Stats CSV arrives (2) → scenario identity + outcome
+├─ MP4 replay buffer rolling recording (4)              ├─ Performance .perf arrives (3) → event stream + UTC anchor
+                                          ├─ Time alignment: all three anchored to the same "challenge window"
+                                          ├─ Visual preprocessing (5, optional): MP4 → target/crosshair numeric evidence
+                                          ├─ External telemetry import (6, optional): supplementary target-trajectory-side evidence
                                           ▼
-                              派生指标计算（7）：输入运动学 / 家族指标
+                              Derived metric computation (7): input kinematics / family metrics
                                           ▼
-                              分析投影 L1-L3（8）：overview / metrics / events / evidence
+                              Analysis projection L1-L3 (8): overview / metrics / events / evidence
                                           ▼
-                              信号与观察（9）：mapping 规则匹配 + registry 知识标注
+                              Signals and observations (9): mapping rule matching + registry knowledge annotation
                                           ▼
-                              Coach 讲解 / 诊断 / 训练推荐
+                              Coach explanation / diagnosis / training recommendations
 ```
 
-括号编号对应下文九类数据。
+The numbers in parentheses correspond to the nine data categories below.
 
 ---
 
-## 1. Raw Input trace（鼠标原始输入流）
+## 1. Raw Input trace (raw mouse input stream)
 
-- **来源**：Windows Raw Input API，由桌面端 native 层采集。
-- **怎么采集**：仅当 KovaaK 处于前台运行（进程 gate）且用户明确开启该功能后采集；只记录相对位移 `dx/dy`、时间戳 `timestamp_ms` 和鼠标按钮 `buttons`——**不采集键盘、不采集桌面绝对坐标**。Raw Input 默认关闭，首次开启必须明确告知用户采集范围、用途和关闭方式。
-- **归一化口径（ACRI v2，2026-08-04 冻结）**：无论鼠标硬件以何种 polling rate 上报，canonical 运动时间粒度固定为 1 ms、最高 1000 Hz——同一毫秒内的 `dx/dy` 分别求和为至多一条运动记录，不生成补零记录；鼠标按钮按下/抬起边沿不受该上限约束并保持顺序。该归一化保留每毫秒 X/Y 净位移，**有意不保留亚毫秒路径形状**；产品不把它描述为硬件 polling rate 测量或亚毫秒运动证据。
-- **反映什么**：玩家手部运动的唯一事实源——输入运动学。速度、加速度、减速占比（decel_frac）、平滑度（SPARC）、路径效率等全部输入侧指标的原始分母。
-- **管线怎么用**：分析时按半开区间 `[start_ms, end_ms)` 切出挑战窗口（`kovaak_tracker/time_alignment.py`），窗口内逐条回放轨迹点；各分析器（如 `kovaak_tracker/native_flicking_analysis.py`）在轨迹上切分单次 flick 并计算运动学指标。没有 Raw Input 的 Run 走降级路径（见第 10 节证据档位），不能产出输入侧结论。
+- **Source**: the Windows Raw Input API, captured by the desktop app's native layer.
+- **How it is captured**: captured only while KovaaK is running in the foreground (process gate) and the user has explicitly enabled the feature; only relative displacement `dx/dy`, timestamps `timestamp_ms` and mouse buttons `buttons` are recorded — **no keyboard capture, no absolute desktop coordinates**. Raw Input is off by default; when first enabled, the user must be clearly told the capture scope, purpose and how to turn it off.
+- **Normalization convention (ACRI v2, frozen 2026-08-04)**: regardless of the polling rate at which the mouse hardware reports, the canonical motion time granularity is fixed at 1 ms, up to 1000 Hz — `dx/dy` within the same millisecond are each summed into at most one motion record, and no zero-filled records are generated; mouse button press/release edges are not subject to this cap and keep their order. This normalization preserves the net X/Y displacement per millisecond and **intentionally does not preserve sub-millisecond path shape**; the product does not describe it as a hardware polling rate measurement or as sub-millisecond motion evidence.
+- **What it reflects**: the single source of truth for the player's hand movement — input kinematics. It is the raw denominator for all input-side metrics such as velocity, acceleration, deceleration fraction (decel_frac), smoothness (SPARC) and path efficiency.
+- **How the pipeline uses it**: during analysis, the challenge window is sliced out as the half-open interval `[start_ms, end_ms)` (`kovaak_tracker/time_alignment.py`), and trace points within the window are replayed one by one; each analyzer (e.g. `kovaak_tracker/native_flicking_analysis.py`) segments individual flicks on the trace and computes kinematic metrics. Runs without Raw Input take the degraded path (see the evidence tiers in Section 10) and cannot produce input-side conclusions.
 
-## 2. KovaaK Stats CSV（结果统计）
+## 2. KovaaK Stats CSV (outcome statistics)
 
-- **来源**：KovaaK's 游戏自己导出的 stats 文件；产品自动发现，也支持手动导入。
-- **怎么采集**：文件监听；KovaaK 写出后由产品解析（`kovaak_tracker/csv_parser.py`）。
-- **内容结构**：单个 CSV，含四个区块——
-  1. **击杀表**：每行一次击杀，固定 13 列（Kill #、Timestamp、Bot、Weapon、TTK、Shots、Hits、Accuracy、Damage Done/Possible、Efficiency、OverShots、Cheated）；
-  2. **武器汇总行**：按武器的全程射击/命中/伤害聚合；
-  3. **总结块**：`Key:Value` 整局聚合（Kills、Deaths、Avg TTK、Total Overshots 等），其中 **Challenge Start 是壁钟锚点**——把击杀表里的 `HH:MM:SS.mmm` 时间戳换算成场景内相对秒数全靠它；
-  4. **输入配置块**：FOV、DPI、Sens、分辨率等。
-- **反映什么**：outcome 层事实——每一击的结果（打没打死、用了几秒、命中率、过射），以及场景身份与玩家设置。
-- **管线怎么用**：击杀表提供 TTK 分布、命中率、过射等 outcome 指标与时间序列；总结块的 Challenge Start 参与时间对齐；输入配置进入设置上下文（如 `settings` 通道的 `cm_per_360`）。Bot/Weapon 名称属不可信文本，只做分组展示，不用于诊断。
+- **Source**: the stats file exported by KovaaK's itself; the product discovers it automatically and also supports manual import.
+- **How it is captured**: file watching; after KovaaK writes it out, the product parses it (`kovaak_tracker/csv_parser.py`).
+- **Content structure**: a single CSV containing four blocks —
+  1. **Kill table**: one kill per row, fixed 13 columns (Kill #, Timestamp, Bot, Weapon, TTK, Shots, Hits, Accuracy, Damage Done/Possible, Efficiency, OverShots, Cheated);
+  2. **Weapon summary rows**: per-weapon aggregates of shots/hits/damage over the whole run;
+  3. **Summary block**: `Key:Value` whole-run aggregates (Kills, Deaths, Avg TTK, Total Overshots, etc.), in which **Challenge Start is the wall-clock anchor** — converting the kill table's `HH:MM:SS.mmm` timestamps into in-scenario relative seconds depends entirely on it;
+  4. **Input configuration block**: FOV, DPI, Sens, resolution, etc.
+- **What it reflects**: outcome-layer facts — the result of every shot (whether it killed, how many seconds it took, accuracy, overshots), plus scenario identity and player settings.
+- **How the pipeline uses it**: the kill table provides TTK distribution, accuracy, overshots and other outcome metrics and time series; the summary block's Challenge Start participates in time alignment; the input configuration enters the settings context (e.g. `cm_per_360` in the `settings` channel). Bot/Weapon names are untrusted text and are used only for grouped display, never for diagnosis.
 
-## 3. KovaaK Performance（.perf 事件流）
+## 3. KovaaK Performance (.perf event stream)
 
-- **来源**：KovaaK's 导出的 `.perf` 性能文件；与 Stats 一样自动发现。
-- **怎么采集**：文件监听；产品内自带的解析器（`kovaak_tracker/performance_parser.py`）直接读取二进制 protobuf（字段映射改编自 RefleK 的 GPL-3.0 实现），未知字段跳过以保证前向兼容。
-- **反映什么**：事件层事实——按时间顺序的射击 / 命中 / 击杀 / 分数增量流，以及场景名、场景 hash 和 **`challenge_start_utc`**（canonical 时间窗的 UTC 锚）。
-- **管线怎么用**：与 Stats 的 Challenge Start 互为校验，共同把 Raw Input、视频、事件对齐到同一个挑战窗口；事件流是"哪一枪失误、什么时候目标变化"这类逐事件证据的来源，也是家族分析（动态点击 / 追踪 / 转火）逐行证据表的骨架。
+- **Source**: the `.perf` performance file exported by KovaaK's; discovered automatically just like Stats.
+- **How it is captured**: file watching; the product's built-in parser (`kovaak_tracker/performance_parser.py`) reads the binary protobuf directly (field mapping adapted from RefleK's GPL-3.0 implementation), and unknown fields are skipped to ensure forward compatibility.
+- **What it reflects**: event-layer facts — a chronological stream of shots / hits / kills / score increments, plus the scenario name, scenario hash and **`challenge_start_utc`** (the UTC anchor of the canonical time window).
+- **How the pipeline uses it**: it cross-validates with Stats' Challenge Start, and together they align Raw Input, video and events to the same challenge window; the event stream is the source of per-event evidence such as "which shot missed, when the target changed," and is also the backbone of the per-row evidence tables in family analyses (dynamic clicking / tracking / target switching).
 
-## 4. Run-owned MP4（受管回放视频）
+## 4. Run-owned MP4 (managed replay video)
 
-- **来源**：Windows Graphics Capture，只捕获 KovaaK 窗口。
-- **怎么采集**：进程 gate 内持续录制（GPU 硬件编码路径，带三级降级合同），维护**最近 300 秒的有界缓冲**——不是无限录屏；Stats / Performance 到达后按时间对齐结果**事后切窗**，只保留挑战窗口对应的片段。仅 `Pause Count = 0` 的局才生成永久 MP4（暂停过的局时间线不可信，不进入证据链）。
-- **反映什么**：屏幕上实际发生了什么——直观回放、问题定位的视觉证据。
-- **管线怎么用**：两个用途。其一，用户可点击回放、定位某次失误；其二，作为第 5 类本地视觉预处理的输入。视频是**辅助**证据：基础运动学以 Raw Input 为事实源，视频不参与输入运动学计算。
+- **Source**: Windows Graphics Capture, capturing only the KovaaK window.
+- **How it is captured**: recorded continuously within the process gate (GPU hardware encoding path, with a three-tier degradation contract), maintaining a **bounded buffer of the most recent 300 seconds** — not unlimited screen recording; after Stats / Performance arrive, the video is **windowed after the fact** according to the time alignment result, keeping only the segment corresponding to the challenge window. A permanent MP4 is generated only for runs with `Pause Count = 0` (the timeline of a paused run is untrustworthy and does not enter the evidence chain).
+- **What it reflects**: what actually happened on screen — intuitive replay and visual evidence for locating problems.
+- **How the pipeline uses it**: two purposes. First, the user can click to replay and locate a specific miss; second, it serves as input to the Category 5 local visual preprocessing. Video is **auxiliary** evidence: basic kinematics use Raw Input as the source of truth, and video does not participate in input kinematics computation.
 
-## 5. 本地确定性视觉信号（CV 预处理）
+## 5. Local deterministic visual signals (CV preprocessing)
 
-- **来源**：Run-owned MP4，经本地确定性算法预处理。
-- **怎么采集**：本地 CV 管线（`kovaak_tracker/vision.py`、`kovaak_tracker/visual_signals.py`）——**无模型、确定性算法**：目标检测、准星检测、目标-准星相对误差、事件数值化。每一步带质量 Gate：低置信度、遮挡、帧缺失等情形会显式标注（对应词汇表里的 `low_confidence_or_occluded`、`target_occlusion`、`target_identity_unresolved` 等 limitation tokens），而不是硬算一个数。
-- **反映什么**：目标相对几何（误差多少像素）、命中关联、目标身份与速度——这些是输入数据拿不到的"屏幕上"事实。
-- **管线怎么用**：只在**精确审核过的场景**（场景 registry 的 exact reviewed hash 条目）上全量开放；其余场景保留降级档并挂质量 limitations。作者须知：词汇表 `limitation_tokens` 里大量视觉类 token（如 `click_geometry_visible_radius_conditioned`）就是这条管线的诚实标注——家族规则的 `blocking_limitations` 常用它们做"证据质量不够就别下结论"的闸门。
+- **Source**: the Run-owned MP4, preprocessed by local deterministic algorithms.
+- **How it is captured**: the local CV pipeline (`kovaak_tracker/vision.py`, `kovaak_tracker/visual_signals.py`) — **model-free, deterministic algorithms**: target detection, crosshair detection, target-to-crosshair relative error, and event quantification. Every step has a quality Gate: low confidence, occlusion, missing frames and similar situations are explicitly annotated (corresponding to limitation tokens in the vocabulary such as `low_confidence_or_occluded`, `target_occlusion`, `target_identity_unresolved`) rather than forcing a number out.
+- **What it reflects**: target relative geometry (how many pixels of error), hit association, target identity and velocity — "on-screen" facts that input data cannot provide.
+- **How the pipeline uses it**: fully enabled only on **exactly reviewed scenarios** (exact reviewed hash entries in the scenario registry); other scenarios stay on the degraded tier with quality limitations attached. Note for authors: the many visual tokens in the vocabulary's `limitation_tokens` (e.g. `click_geometry_visible_radius_conditioned`) are this pipeline's honest annotations — family rules' `blocking_limitations` often use them as a gate of "don't draw a conclusion if evidence quality is insufficient."
 
-## 6. ExternalTelemetryRun（外部遥测导入，可选通道）
+## 6. ExternalTelemetryRun (external telemetry import, optional channel)
 
-- **来源**：用户自行运行的外部 RPM（ReadProcessMemory）采样管线产出的数据。
-- **怎么采集**：用户主动配置一个本地 watch 根目录后，产品**只读导入**清洗产物（`cleaned/round_NN.jsonl`）；产品做轮次切分与轨道重建，导入产物是 `external_run.v1` 格式（合同见 `docs/EXTERNAL_TELEMETRY_IMPORT.md`，清洗器在 `telemetry_capture/cleaner.py`）。该通道默认未配置，不影响主链路。
-- **反映什么**：目标轨迹侧的补充证据——T2K（target-to-crosshair）分布、目标生成/死亡/超时（spawns/deaths/timeouts）等。
-- **管线怎么用**：为追踪/转火类场景补充"目标在动什么"的测量；其场景标签仅是 proposal（建议），不直接进入已审核场景 registry。没有这个通道，相关结论按不可用处理并标注。
+- **Source**: data produced by an external RPM (ReadProcessMemory) sampling pipeline that the user runs themselves.
+- **How it is captured**: after the user actively configures a local watch root directory, the product **imports read-only** the cleaned artifacts (`cleaned/round_NN.jsonl`); the product performs round segmentation and track reconstruction, and the imported artifacts are in `external_run.v1` format (contract in `docs/EXTERNAL_TELEMETRY_IMPORT.md`, cleaner in `telemetry_capture/cleaner.py`). This channel is unconfigured by default and does not affect the main pipeline.
+- **What it reflects**: supplementary evidence on the target-trajectory side — T2K (target-to-crosshair) distribution, target spawns/deaths/timeouts, etc.
+- **How the pipeline uses it**: supplements tracking/target switching scenarios with measurements of "what the target is doing"; its scenario labels are only proposals and do not directly enter the reviewed scenario registry. Without this channel, related conclusions are treated as unavailable and annotated as such.
 
-## 7. 派生指标（分析器输出词汇）
+## 7. Derived metrics (analyzer output vocabulary)
 
-- **来源**：上述 1-6 类原始数据，经各家族分析器（`static_clicking` / `continuous_tracking` 家族 / `target_switching` / `dynamic_clicking`）的确定性 Python 管线计算。
-- **怎么采集**：不是独立采集，而是计算产物。每个指标携带 `metric_version`（算法版本）、provenance（来源链）、`availability`（是否可用）、`limitations`（局限标注）。
-- **反映什么**：中间层测量事实。主要家族词汇：
-  - `static_clicking.*`：decel_frac、SPARC、path_efficiency、reverse_ratio、peak_position_pct、submovement_overlap 等（flick 运动学）；
-  - `continuous_tracking.*`：phase_lag_ms、loss_count、reacquisition_latency_ms、sparc、time_in_radius_ratio 等（追踪）；
-  - `target_switching.*`：transition_time_ms、settle_duration_ms、terminal_correction_ratio 等（转火）；
-  - `dynamic_clicking.*`：normalized_click_error、acquisition_time_ms、relative_velocity 等（动态点击）。
-  完整清单即官方词汇表的 `metric_keys`（`knowledge/mapping/vocabulary.v1.json`）。
-- **管线怎么用**：这层就是你包的**输入**。静态规则的 `summary` 通道形如 `{指标名: {med: 中位数, metric_version: 版本}}`；家族规则对比的 `metrics` / `baseline_metrics` 也来自这层。指标的中文显示名与中性描述由 `kovaak_tracker/metric_definitions.py` 提供——它是**纯显示字典**，不含好坏方向，好坏方向的声明永远属于你的知识条目（带 claim_level）。
+- **Source**: the raw data of Categories 1-6 above, computed by the deterministic Python pipelines of each family analyzer (`static_clicking` / `continuous_tracking` family / `target_switching` / `dynamic_clicking`).
+- **How it is captured**: not captured independently, but a computed product. Each metric carries `metric_version` (algorithm version), provenance (source chain), `availability` (whether usable) and `limitations` (limitation annotations).
+- **What it reflects**: intermediate-layer measured facts. Main family vocabularies:
+  - `static_clicking.*`: decel_frac, SPARC, path_efficiency, reverse_ratio, peak_position_pct, submovement_overlap, etc. (flick kinematics);
+  - `continuous_tracking.*`: phase_lag_ms, loss_count, reacquisition_latency_ms, sparc, time_in_radius_ratio, etc. (tracking);
+  - `target_switching.*`: transition_time_ms, settle_duration_ms, terminal_correction_ratio, etc. (target switching);
+  - `dynamic_clicking.*`: normalized_click_error, acquisition_time_ms, relative_velocity, etc. (dynamic clicking).
+  The complete list is the `metric_keys` of the official vocabulary (`knowledge/mapping/vocabulary.v1.json`).
+- **How the pipeline uses it**: this layer is your pack's **input**. The `summary` channel of static rules looks like `{metric_name: {med: median, metric_version: version}}`; the `metrics` / `baseline_metrics` compared by family rules also come from this layer. Metrics' Chinese display names and neutral descriptions are provided by `kovaak_tracker/metric_definitions.py` — it is a **pure display dictionary** with no good/bad direction; declarations of good/bad direction always belong to your knowledge entries (with claim_level).
 
-## 8. L1-L3 投影（Coach 可见层）
+## 8. L1-L3 projections (Coach-visible layer)
 
-- **来源**：上述全部数据的分析产物。
-- **怎么采集**：分析完成后，产品把结果写成版本化、字段白名单、预算受限的投影文件（`webapp/backend/analysis_output.py`）：`analyses/<id>/` 下的 `overview.json`（诊断总览，含信号、知识引用）、`metrics.json`（指标汇总）、`events.json`（事件）、`evidence.json`（证据定位）。
-- **反映什么**：分析的**结论与证据索引**，而不是原始数据本体。
-- **管线怎么用**：Coach（LLM）与前端只消费这层投影。**L0（Raw trace 原文、原始 CSV/protobuf、MP4 字节、文件路径）永不进入 Provider 请求**。作者视角的含义：你的 mapping 规则匹配到的信号、你的 registry 条目被引用的方式，都发生在投影层；包内容进入 Coach 上下文的也只有条目正文与索引，不是任何原始数据。
+- **Source**: analysis products of all the data above.
+- **How it is captured**: after analysis completes, the product writes the results into versioned, field-allowlisted, budget-limited projection files (`webapp/backend/analysis_output.py`): under `analyses/<id>/`, `overview.json` (diagnostic overview, including signals and knowledge references), `metrics.json` (metric summary), `events.json` (events), and `evidence.json` (evidence locations).
+- **What it reflects**: the **conclusions and evidence index** of the analysis, not the raw data itself.
+- **How the pipeline uses it**: Coach (LLM) and the frontend consume only this projection layer. **L0 (Raw trace originals, raw CSV/protobuf, MP4 bytes, file paths) never enters Provider requests**. What this means from an author's perspective: the signals your mapping rules match and the way your registry entries are cited all happen at the projection layer; the only pack content that enters the Coach context is entry body text and indexes, never any raw data.
 
-## 9. 信号与观察词汇表（产品的稳定合同）
+## 9. Signal and observation vocabulary (the product's stable contract)
 
-- **来源**：产品定义，随代码冻结导出（`knowledge/mapping/vocabulary.v1.json`）。
-- **内容**：`signals`（"decel_frac high"、"sparc low" 等现象名）、`metric_keys`（指标键）、`observation_refs`（"metric.terminal_control"、"event.switch_chain" 等观察对象）——这三个集合对作者**只加不改不删**（硬合同）；`limitation_tokens`、`row_fields` 等（产品拥有，改名算 breaking）。
-- **反映什么**：测量侧与知识侧的**匹配语言**。mapping 规则发出的 signal、registry 条目声明的 signals/metric_refs、诊断标注写的 observation_ref，全靠同一套词汇才能对上。
-- **管线怎么用**：导入校验强制你的包落在这套词汇内（SPEC 第 5 节规则 4）；运行时按 signal/metric/observation 把"测量到的现象"与"知识条目的解释"接起来。你写包之前先通读一遍词汇表，基本就知道产品"看得见"什么。
+- **Source**: defined by the product, exported frozen along with the code (`knowledge/mapping/vocabulary.v1.json`).
+- **Contents**: `signals` (phenomenon names such as "decel_frac high", "sparc low"), `metric_keys` (metric keys), `observation_refs` (observation objects such as "metric.terminal_control", "event.switch_chain") — for authors, these three sets are **add-only: never modified, never removed** (hard contract); `limitation_tokens`, `row_fields`, etc. (owned by the product; renaming counts as breaking).
+- **What it reflects**: the **matching language** between the measurement side and the knowledge side. The signals emitted by mapping rules, the signals/metric_refs declared by registry entries, and the observation_ref written in diagnostic annotations can only line up because they all use the same vocabulary.
+- **How the pipeline uses it**: import validation forces your pack to stay within this vocabulary (SPEC section 5, rule 4); at runtime, "measured phenomena" are connected to "knowledge entry explanations" by signal/metric/observation. Read through the vocabulary once before writing your pack, and you will basically know what the product "can see".
 
 ---
 
-## 10. 证据档位语义（每档能/不能声明什么）
+## 10. Evidence tier semantics (what each tier can/cannot claim)
 
-每次分析按**最高可用**的证据档位自动选择路径，用户不手动选择；档位决定该次分析**有权声明什么结论**：
+Each analysis automatically selects its path based on the **highest available** evidence tier; the user does not choose manually. The tier determines **which conclusions that analysis is entitled to claim**:
 
-| 档位 | 数据构成 | 能声明 | 不能声明 |
+| Tier | Data composition | Can claim | Cannot claim |
 |---|---|---|---|
-| `multimodal` | Stats + Performance + Raw Input + managed MP4 + canonical window | 输入运动学结论 + 视觉证据 + 完整 Coach 消费 | ——（最高档） |
-| `input_native` | Stats + Performance + Raw Input + canonical window（无视频） | 全部输入侧结论 | 任何视觉证据：不得声称目标相对误差、视觉反应时刻、视频证据 |
-| `video_fallback` | Stats + managed MP4（无 Raw Input；含导入的历史 KovaaK 数据） | outcome 层观察、直观回放 | 任何输入运动学结论 |
+| `multimodal` | Stats + Performance + Raw Input + managed MP4 + canonical window | Input kinematics conclusions + visual evidence + full Coach consumption | — (highest tier) |
+| `input_native` | Stats + Performance + Raw Input + canonical window (no video) | All input-side conclusions | Any visual evidence: must not claim target-relative error, visual reaction moments, or video evidence |
+| `video_fallback` | Stats + managed MP4 (no Raw Input; includes imported historical KovaaK data) | Outcome-layer observations, visual replay | Any input kinematics conclusions |
 
-底线口径：**低层路径只能声明其来源实际支撑的结论**；任一档都不允许伪造目标相对误差、视觉反应时刻或视频证据。这就是词汇表 `limitation_tokens` 存在的原因——每次降级、每个质量缺口都有显式标注，而你的家族规则可以用 `blocking_limitations` 引用这些标注，把"证据不足"变成"这条规则不触发"。
+Baseline rule: **lower-tier paths may only claim conclusions actually supported by their sources**; no tier is allowed to fabricate target-relative error, visual reaction moments, or video evidence. This is why the vocabulary's `limitation_tokens` exist — every downgrade and every quality gap is explicitly annotated, and your family rules can reference these annotations via `blocking_limitations`, turning "insufficient evidence" into "this rule does not fire".
 
-## 11. "阈值未经产品校准"声明（作者必读）
+## 11. "Thresholds not calibrated by the product" disclaimer (required reading for authors)
 
-产品对静态点击阈值族（THRESHOLDS，如 `decel_frac > 0.65`、`sparc < -5.0`、`cm_per_360 < 25`）的诚实口径是：**这些数字来自初始研究草稿的启发式，不是经过产品数据校准的健康区间**（`kovaak_tracker/advice.py` 的 THRESHOLDS 注释与 `_finalize_uncalibrated_findings`）。
+The product's honest position on the static click threshold family (THRESHOLDS, e.g. `decel_frac > 0.65`, `sparc < -5.0`, `cm_per_360 < 25`) is: **these numbers come from heuristics in early research drafts, not health ranges calibrated against product data** (see the THRESHOLDS comments in `kovaak_tracker/advice.py` and `_finalize_uncalibrated_findings`).
 
-对作者的三点实际含义：
+Three practical implications for authors:
 
-1. **不要假设绝对健康区间**。官方规则全部带 `threshold_requires_product_calibration` limitation；任何"低于 X 就是不达标"的绝对化表述都不成立。阈值应当被表述为"触发一次受控实验的假设"。
-2. **当前运行时会统一收尾静态信号**。静态规则的求值结果无论声明什么 severity / claim_level，当前都会被统一改为 `severity=info`、`claim_level=experimental`、`limitations=[threshold_requires_product_calibration]`（SPEC 6.7 第 3 条）。你的阈值声明要如实写并保留 limitation——它们在校准放开后才会生效。
-3. **官方规则与你的包走同一引擎、同一收尾**。参照官方包 `knowledge/mapping/official.v1.json` 的写法：诊断句里写清"该阈值仍需真实产品数据校准"，把绝对判定留给复测。
+1. **Do not assume absolute health ranges**. All official rules carry the `threshold_requires_product_calibration` limitation; any absolute statement like "below X means not up to standard" does not hold. Thresholds should be framed as "hypotheses that trigger a controlled experiment".
+2. **The current runtime uniformly finalizes static signals**. Regardless of the severity / claim_level declared, static rule evaluation results are currently all rewritten to `severity=info`, `claim_level=experimental`, `limitations=[threshold_requires_product_calibration]` (SPEC 6.7, item 3). Write your threshold declarations truthfully and keep the limitation — they will only take effect once calibration is unlocked.
+3. **Official rules and your pack go through the same engine and the same finalization**. Follow the style of the official pack `knowledge/mapping/official.v1.json`: state clearly in the diagnostic sentence that "this threshold still requires calibration with real product data", and leave absolute judgments to retesting.

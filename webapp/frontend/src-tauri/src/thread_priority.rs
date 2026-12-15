@@ -1,10 +1,12 @@
-//! 采集链路线程让路：AC 在后台打 KovaaK's 时，采集线程（WGC worker /
-//! MP4 mux / replay 导出）此前与前台游戏以同等优先级抢 CPU。这里把线程
-//! 降到 BELOW_NORMAL 并挂 MMCSS "Capture" 任务画像，让调度器在游戏与
-//! 采集之间明确偏向游戏。任何一步失败只落 dlog，绝不阻断线程启动——
-//! 让路是优化，拿不到就退回默认调度，录像行为不变。
+//! Capture-pipeline threads yield: while AC runs in the background during KovaaK's play, capture
+//! threads (WGC worker / MP4 mux / replay export) previously competed for CPU with the foreground
+//! game at equal priority. Here we lower those threads to BELOW_NORMAL and attach the MMCSS
+//! "Capture" task profile, so the scheduler explicitly favors the game over capture. Any failed
+//! step only writes to dlog and never blocks thread startup -
+//! yielding is an optimization; if unavailable we fall back to default scheduling, and recording
+//! behavior is unchanged.
 
-/// WGC worker / MP4 writer / replay 导出线程：降优先级 + 挂 MMCSS。
+/// WGC worker / MP4 writer / replay export threads: lower priority + attach MMCSS.
 pub fn apply_capture_thread_priority() {
     #[cfg(windows)]
     {
@@ -20,8 +22,9 @@ pub fn apply_capture_thread_priority() {
     }
 }
 
-/// Raw input 线程：只挂 MMCSS、不降优先级——它的 SyncSender 满即丢，
-/// 数据完整性依赖泵速，降优先级会直接放大丢包（已拍板收窄）。
+/// Raw input thread: only attach MMCSS, do not lower priority - its SyncSender drops when full, so
+/// data integrity depends on pump speed; lowering priority would directly amplify packet loss
+/// (scope narrowed, decision final).
 pub fn apply_mmcss_capture_characteristics() {
     #[cfg(windows)]
     {
@@ -40,7 +43,7 @@ pub fn apply_mmcss_capture_characteristics() {
 
 #[cfg(test)]
 mod tests {
-    // 测试环境无游戏/无 MMCSS 也必须不 panic：失败路径只落 dlog。
+    // Must not panic in test environments without a game/MMCSS: failure paths only write to dlog.
     #[test]
     fn apply_capture_thread_priority_does_not_panic() {
         super::apply_capture_thread_priority();

@@ -2,7 +2,7 @@
 
 > **For Claude:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
 
-> **Status:** completed. Task 1-3 与实机 normal/timescale/Restart 证据已进入当前实现；Complete Coach 对 source precision、presence 与 frozen window 的新增 correctness 要求由新的 active plan Task 1 承接。
+> **Status:** completed. Tasks 1-3 and the real-device normal/timescale/Restart evidence have landed in the current implementation; the new correctness requirements of Complete Coach for source precision, presence and the frozen window are carried over to Task 1 of the new active plan.
 
 **Goal:** Replace the unsafe Performance-only Raw trace window with a versioned, testable resolver that can prepare the desktop capture path for QPC/MP4 field validation.
 

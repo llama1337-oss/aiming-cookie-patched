@@ -1,6 +1,6 @@
 # Viscose S2 Sync and Coach Progression Design
 
-> Status: active. Approved by 点点 on 2026-07-29. This spec narrows v1 Benchmark scope and extends the existing teaching loop; it does not authorize a second Coach, plan, scenario registry or score store.
+> Status: active. Approved by Diandian on 2026-07-29. This spec narrows v1 Benchmark scope and extends the existing teaching loop; it does not authorize a second Coach, plan, scenario registry or score store.
 
 ## 1. User outcome
 

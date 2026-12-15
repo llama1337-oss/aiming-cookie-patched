@@ -1,48 +1,48 @@
-# 会员前端设计稿 · 登录页（2026-09-18）
+# Member Frontend Design Mockups · Login Page (2026-09-18)
 
-状态：**等点点拍板**。配色严格取自 `webapp/frontend/ui/tokens.ts` / `DESIGN-cursor.md` 语义 token，两版均为纯静态单文件（仅引 Google Fonts，实现时按零依赖约束处理字体）。
+Status: **awaiting sign-off from Diandian**. Colors are strictly taken from the semantic tokens in `webapp/frontend/ui/tokens.ts` / `DESIGN-cursor.md`; both versions are pure static single files (only Google Fonts is referenced; during implementation, fonts will be handled under the zero-dependency constraint).
 
-## 先看哪个
+## Which One to Look at First
 
-| 文件 | 版本 | 一句话 |
+| File | Version | In One Sentence |
 |---|---|---|
-| `login-v1-split.html` | 分栏编辑式 | 左纸面表单 + 右深色品牌视觉板（参考 Open Design 登录页的左右分栏） |
-| `login-v2-card.html` | 居中单卡式 | 暖纸画布上一张卡片，最克制、最贴现有页面骨架 |
+| `login-v1-split.html` | Split editorial style | Paper-surface form on the left + dark brand visual panel on the right (inspired by the left-right split of the Open Design login page) |
+| `login-v2-card.html` | Centered single-card style | A single card on a warm paper canvas; the most restrained and closest to the existing page skeleton |
 
-两版右上角都有「主题」按钮：亮 / 暗 / 跟随系统，三种都点一遍看效果。页面内可以走完 邮箱 → 验证码 → 成功 三步（纯演示，不发请求）。
+Both versions have a "Theme" button in the top-right corner: Light / Dark / Follow System; click through all three to see the effect. You can walk through the three steps Email → Verification Code → Success within the page (demo only, no requests are sent).
 
-## 功能骨架（两版一致，来自现有 login-page.ts，实现时一条不丢）
+## Functional Skeleton (identical in both versions, taken from the existing login-page.ts; not a single item may be dropped during implementation)
 
-- 邮箱 + 验证码两步，同一按钮两态（获取验证码 → 登录）；「重新发送」在验证码步出现
-- 成功态文案：带 `?dc=` 时「正在返回 Aiming Cookie…」并唤起 `aimingcookie://`；浏览器直访（无 dc）登录后**跳账号中心**（设计清单 B 项）
-- dev 模式验证码回显、消息行 ok/err、全部零前端依赖
+- Two steps, email + verification code, with one button in two states (Get Code → Log In); "Resend" appears in the verification code step
+- Success-state copy: with `?dc=`, show "Returning to Aiming Cookie..." and invoke `aimingcookie://`; on direct browser access (no dc), **redirect to the Account Center** after login (design checklist item B)
+- Verification code echo in dev mode, ok/err message line, zero frontend dependencies throughout
 
-## 已踩过的坑（别复发）
+## Pitfalls Already Hit (don't repeat them)
 
-上一版被否的直接原因：自创配色（蓝黑 + `#f5a623`）。这次全部颜色、圆角、字号都来自 AC token 表，主行动色只有焦橙一个，深色主题为 `#ff8a5c`。
+The direct reason the previous version was rejected: a self-invented color scheme (blue-black + `#f5a623`). This time all colors, corner radii and font sizes come from the AC token table; there is only one primary action color, burnt orange, which is `#ff8a5c` in the dark theme.
 
 ---
 
-## 附：Open Design 账号体系观察笔记（供账号中心/购买页/定价区稿复用）
+## Appendix: Observation Notes on the Open Design Account System (for reuse in Account Center / Purchase Page / Pricing Section mockups)
 
-2026-09-18 实操走查 open-design.ai 全部账号相关页面，记录内容块构成。
+2026-09-18 hands-on walkthrough of all account-related pages on open-design.ai, recording the composition of content blocks.
 
-### 补充轮：桌面端 onboarding 与设置页（点点指出"还没学完"后补学）
+### Supplementary Round: Desktop Onboarding and Settings Pages (studied additionally after Diandian pointed out "you haven't finished learning yet")
 
-11. **Onboarding 欢迎页**（od://app/onboarding）：左右分栏（右整幅油画），左侧留白极多——超大标题「登录 OpenDesign」+ 一句话价值主张 + **黑色大主按钮「登录 OpenDesign」**+ 下方并排两个次入口「**本地 Agent**」或「**使用自己的 Key**」+ 左下语言切换与版权。**登录页就明示"不登录也有路走"**。
-12. **BYOK 配置页**（「使用自己的 Key」）：「← 上一步」+ 大标题 + 安全感副标题「使用自己的 API Key，安全连接你偏好的模型服务商」；浅灰大卡「API 提供商」（右上「拉取模型」「测试」）；提供商 pill 单选（选中态黑描边）；快速填充下拉；API Key 密码框（带「显示」）；Base URL；模型下拉；**绿色成功条（已拉取 50 个模型）+ 红色错误条（完整透传上游 503 详情含 request id）**；右下固定「继续」。
-13. **本地 Agent 页**：同款骨架；「本机 CLI」卡 + 右上「重新扫描」「测试」；**两列 CLI 选择卡**（图标+名称+版本号，选中态灰底描边）；模型下拉；右下「继续」。
-14. **继续 = 连通性实测**：先实测选中 CLI（提示「Claude Code 在 5102 毫秒内响应—'ok'」）通过才放行，主界面以**骨架屏**淡入。
-15. **本地态主界面**：本地 Agent 模式下左下角**回归「登录即可享受云端协作」按钮**——云端登录是叠加在引擎之上的可选增强。引擎来源（云/本地/BYOK）与账号是**两层**。
-16. **应用内设置页**：左侧二级导航（模型与提供商/通用/实验室/指令与规则/记忆/媒体生成/MCP/隐私/关于）；「**本机 CLI | API 提供商**」分段控件切执行模式；**绿色账户横幅**「使用 OpenDesign Cloud——登录后可启用团队空间、共享项目、成员权限和审计大盘」+「登录 / 注册」按钮插在引擎设置上方；CLI 卡列表（官方推荐徽标+多种模型 chip+测试按钮+模型下拉）；折叠区（高级代理/Memory/可安装）。
+11. **Onboarding welcome page** (od://app/onboarding): left-right split (full-bleed oil painting on the right), with lots of whitespace on the left — an oversized title "Log in to OpenDesign" + a one-line value proposition + **a large black primary button "Log in to OpenDesign"** + two secondary entry points side by side below, "**Local Agent**" or "**Use Your Own Key**" + language switcher and copyright at the bottom left. **The login page itself makes clear that "there's a way forward without logging in"**.
+12. **BYOK configuration page** ("Use Your Own Key"): "← Back" + large title + reassuring subtitle "Use your own API Key to securely connect to your preferred model provider"; large light-gray card "API Provider" ("Fetch Models" and "Test" at top right); provider pill single-select (selected state with black outline); quick-fill dropdown; API Key password field (with "Show"); Base URL; model dropdown; **green success bar (50 models fetched) + red error bar (fully passes through the upstream 503 details including request id)**; fixed "Continue" at bottom right.
+13. **Local Agent page**: same skeleton; "Local CLI" card + "Rescan" and "Test" at top right; **two-column CLI selection cards** (icon + name + version number, selected state with gray background and outline); model dropdown; "Continue" at bottom right.
+14. **Continue = live connectivity test**: the selected CLI is tested live first (prompt "Claude Code responded within 5102 ms — 'ok'") and only allowed through on success; the main interface fades in with a **skeleton screen**.
+15. **Local-mode main interface**: in Local Agent mode, the bottom-left corner **brings back the "Log in to enjoy cloud collaboration" button** — cloud login is an optional enhancement layered on top of the engine. Engine source (cloud/local/BYOK) and account are **two separate layers**.
+16. **In-app settings page**: secondary navigation on the left (Models & Providers / General / Labs / Instructions & Rules / Memory / Media Generation / MCP / Privacy / About); a "**Local CLI | API Provider**" segmented control switches execution mode; **green account banner** "Use OpenDesign Cloud — log in to enable team spaces, shared projects, member permissions and the audit dashboard" + "Log In / Sign Up" button placed above the engine settings; CLI card list (officially recommended badge + multiple model chips + test button + model dropdown); collapsible sections (Advanced Proxy / Memory / Installable).
 
-### 对 AC 的映射结论（两轮合计）
+### Mapping Conclusions for AC (both rounds combined)
 
-- **登录页/Onboarding（最核心的启示）**：把「登录会员」做主 CTA 的同时，**明示免费出路**——AC 版对应：主按钮「登录 / 注册」+ 次入口「先不用，直接 BYOK 免费用」。登录是增强不是门槛。
-- **AC 设置页账号区** ≈ Open Design 设置页的绿色账户横幅：「登录 Aiming Cookie——解锁云端 AI 教练与跨设备同步」+ 登录按钮，插在引擎/账号设置上方。
-- **AC BYOK 设置区** ≈ BYOK 配置页：Key 输入（带显隐）+ Base URL + 拉取模型/测试 + 绿成功/红错误双反馈条。
-- **账号中心三态卡** ≈ 云控制台概览页「订阅横幅 + 黑色余额条」结构：金卡（会员）/灰卡（免费 BYOK）/未登录，横幅右侧升级按钮。
-- **购买页 /pay** ≈ 登录页分栏骨架收窄 + 单一套餐卡（¥10/月），不需要四列。
-- **定价区** ≈ 定价弹窗「价格卡 + FAQ」两段式塞进落地页区块；「免费版永久可用」写在 Free 卡大字位。
-- **客户端左下角** ≈ workspace 切换器 + 余额 chip 合体：账号行（头像+打码邮箱+会员角标）点击弹小卡片；**未登录态常驻**（变「登录以解锁云端教练」）。
-- 引擎（云会员/本地/BYOK）与账号登录分两层设计，任何状态下都不锁死用户进产品的路。
+- **Login page / Onboarding (the most important takeaway)**: while making "Log in as member" the primary CTA, **explicitly show the free path** — AC's counterpart: primary button "Log In / Sign Up" + secondary entry "Not now, use BYOK for free". Login is an enhancement, not a barrier.
+- **AC settings page account section** ≈ the green account banner on the Open Design settings page: "Log in to Aiming Cookie — unlock the cloud AI Coach and cross-device sync" + login button, placed above the engine/account settings.
+- **AC BYOK settings section** ≈ BYOK configuration page: Key input (with show/hide) + Base URL + Fetch Models/Test + dual green-success/red-error feedback bars.
+- **Account Center three-state card** ≈ the "subscription banner + black balance bar" structure of the cloud console overview page: gold card (member) / gray card (free BYOK) / logged out, with an upgrade button on the right of the banner.
+- **Purchase page /pay** ≈ the login page split skeleton narrowed + a single plan card (¥10/month); four columns are not needed.
+- **Pricing section** ≈ the two-part "price cards + FAQ" of the pricing modal fitted into a landing page block; "The free version is available forever" written in the large-text position of the Free card.
+- **Client bottom-left corner** ≈ workspace switcher + balance chip combined: account row (avatar + masked email + member badge) opens a small card on click; **always present in logged-out state** (becomes "Log in to unlock the cloud Coach").
+- Engine (cloud member/local/BYOK) and account login are designed as two layers; in no state is the user's path into the product locked.

@@ -125,7 +125,7 @@ spacing:
   hero-gap: 96px
 ---
 
-> **状态**：设计参考资产，不是视觉方向、设计 token 或前端实现的事实源。视觉语义见 [`../DESIGN-cursor.md`](../DESIGN-cursor.md)，实现治理见 [`../docs/design-system.md`](../docs/design-system.md)，当前可执行状态以现有前端代码为准。
+> **Status**: Design reference asset; not the source of truth for visual direction, design tokens, or frontend implementation. For visual semantics see [`../DESIGN-cursor.md`](../DESIGN-cursor.md), for implementation governance see [`../docs/design-system.md`](../docs/design-system.md); the current executable state is defined by the existing frontend code.
 
 ## Brand & Style
 

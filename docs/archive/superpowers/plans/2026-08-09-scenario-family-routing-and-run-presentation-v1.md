@@ -1,6 +1,6 @@
 # Scenario Family Routing And Run Presentation v1 Implementation Plan
 
-> **Status: active for Tasks 1-4.** 点点已明确授权修复新场景不可分析、优先自动识别，并移除用户侧的 `Run N` / `analysis:N` 文案。完成前不得重打内测包。
+> **Status: active for Tasks 1-4.** Diandian has explicitly authorized fixing new scenarios being unanalyzable, prioritizing automatic recognition, and removing the user-facing `Run N` / `analysis:N` copy. Do not rebuild the beta build before this is complete.
 
 **Goal:** A new KovaaK scenario is automatically routed to a safely limited family analysis when local evidence supports a family, while every user-facing record and Coach context uses a scenario-and-time label rather than an internal identifier.
 

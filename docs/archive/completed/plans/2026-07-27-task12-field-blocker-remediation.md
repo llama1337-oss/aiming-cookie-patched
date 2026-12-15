@@ -1,12 +1,12 @@
 # Task 12 Field Blocker Remediation - Implementation Plan
 
-> **状态：implementation complete / Task 12 release Gate remains active（2026-07-27）。** 点点已授权 Task 1–5 分配给 terra-xhigh subagents 并行执行；本计划不提交、不推送，不修改 PRD / Architecture。
+> **Status: implementation complete / Task 12 release Gate remains active (2026-07-27).** Diandian has authorized Task 1–5 to be assigned to terra-xhigh subagents for parallel execution; this plan does not commit, does not push, and does not modify the PRD / Architecture.
 
-**Goal:** 收敛 Task 12 真实 `Run 479` 暴露的 Analysis Data、video-fallback、Tasks 读模型、capture 长运行日志与 Tracking CV 调度问题，不改变已验证的分析结果。
+**Goal:** Converge the Analysis Data, video-fallback, Tasks read model, capture long-run logging and Tracking CV scheduling issues exposed by the real Task 12 `Run 479`, without changing the verified analysis results.
 
-**Architecture:** 数据页通过 owner-scoped `frontend_analysis_data.v1` 只读投影消费 immutable evidence，仅暴露相对时间、聚合事件和不可逆的目标相对误差序列。video-fallback 的视频可用性与 EvidenceSegment 是否存在分离；Tasks 和 capture 只修正已有状态机的错误分类/生命周期。OpenCV 只在 secret-free 一次性 visual child 内限制为不超过逻辑核心数且最多 16 线程，不修改 detector、CSRT、帧率、采样或产物合同。此前 8 / 16 线程的失败 preflight 实际使用了 Python 3.9 / OpenCV 4.13，与 production runtime 不一致，不能据此归因于线程数；恢复 production `.venv` 的 Python 3.11 / OpenCV 5.0 后，16 线程三轮均恢复 reference 字节 parity。
+**Architecture:** The Data page consumes immutable evidence through the owner-scoped `frontend_analysis_data.v1` read-only projection, exposing only relative times, aggregated events and an irreversible target-relative error series. video-fallback video availability is decoupled from whether an EvidenceSegment exists; Tasks and capture only fix misclassification/lifecycle in the existing state machines. OpenCV is limited, only inside the secret-free one-shot visual child, to no more than the logical core count and at most 16 threads, without modifying the detector, CSRT, frame rate, sampling or artifact contracts. The earlier failed 8 / 16-thread preflights actually used Python 3.9 / OpenCV 4.13, inconsistent with the production runtime, so the failure cannot be attributed to thread count; after restoring the production `.venv` with Python 3.11 / OpenCV 5.0, 16 threads restored reference byte parity across all three runs.
 
-**Tech Stack:** FastAPI / Pydantic / SQLite / pytest，Next.js / React / TypeScript / Playwright，Tauri / Rust，OpenCV。
+**Tech Stack:** FastAPI / Pydantic / SQLite / pytest, Next.js / React / TypeScript / Playwright, Tauri / Rust, OpenCV.
 
 ---
 
@@ -32,18 +32,18 @@
 
 ### Tests first
 
-1. 写失败合同测试：`frontend_analysis_data.v1` 必须 owner-scoped、path-free，不含 Raw trace、完整 processed rows、原始 samples、screen/capture coordinates、artifact path/ref 或 secret。
-2. 用 Tracking artifact 验证非空 `event_markers` / `event_distribution`；marker 最多 128 个，只含 stable kind/ref 与 challenge-relative `relative_ms`。
-3. 投影最多 120 点的 `target_relative_error_radius` 序列；值由 crosshair/target/radius 在后端派生、归一化与量化，不返回原坐标。缺 channel 时返回明确 unavailable reason，不猜值。
-4. analysis-scope limitations 只在页面显示一次；metric 行只保留其独有 limitation。已知英文技术限制转为中文主文案，原文最多放在单个可展开技术区。
-5. Data 使用真实 distribution 和 error series；点击事件切到 Video 并 seek 到同一相对时间。
-6. 从 Analysis Data 删除固定 Trend 空模块；History 既有 comparability 路径保持不变。无安全轨迹时只显示紧凑局部原因，不渲染大号伪图。
+1. Write failing contract tests: `frontend_analysis_data.v1` must be owner-scoped and path-free, and must not contain the Raw trace, complete processed rows, raw samples, screen/capture coordinates, artifact path/ref or secrets.
+2. Use a Tracking artifact to verify non-empty `event_markers` / `event_distribution`; at most 128 markers, containing only stable kind/ref and challenge-relative `relative_ms`.
+3. Project a `target_relative_error_radius` series of at most 120 points; values are derived from crosshair/target/radius on the backend, normalized and quantized, and the original coordinates are not returned. When a channel is missing, return an explicit unavailable reason; do not guess values.
+4. Analysis-scope limitations are shown only once on the page; metric rows keep only their own unique limitations. Known English technical limitations are converted into Chinese primary copy, with the original text placed in at most a single expandable technical section.
+5. Data uses the real distribution and error series; clicking an event switches to Video and seeks to the same relative time.
+6. Remove the fixed empty Trend module from Analysis Data; the existing History comparability path stays unchanged. When there is no safe trace, show only a compact local reason; do not render a large fake chart.
 
 ### Stop rule
 
-- 需要暴露 screen/capture coordinates、Raw Input points、原始 CSV/protobuf、完整 processed rows 或 artifact 路径；
-- 需要创建通用图表框架、新数据仓库或把 History trend 复制回 Analysis；
-- 投影无法在已提交 artifact revision 与 owner 绑定下验证。
+- It requires exposing screen/capture coordinates, Raw Input points, raw CSV/protobuf, complete processed rows or artifact paths;
+- It requires creating a generic charting framework, a new data repository, or copying the History trend back into Analysis;
+- The projection cannot be verified under binding to the committed artifact revision and owner.
 
 ## Task 2 - Decouple managed video playback from EvidenceSegment presence
 
@@ -66,7 +66,7 @@
 
 ### Stop rule
 
-- 需要暴露 Run 绝对路径、放宽 owner 校验或把 artifact 损坏伪装成空 segments。
+- It requires exposing the Run absolute path, relaxing owner validation, or disguising artifact corruption as empty segments.
 
 ## Task 3 - Repair Tasks failure domain and terminal timestamp consistency
 
@@ -90,7 +90,7 @@
 
 ### Stop rule
 
-- 需要扩大冻结 failure-domain enum，改写已成功的历史 Analysis，或针对隔离 DB 中的手工测试值添加通用 migration。
+- It requires expanding the frozen failure-domain enum, rewriting successful historical Analyses, or adding a generic migration targeting manual test values in an isolated DB.
 
 ## Task 4 - Long-run capture log correctness and isolated OpenCV scheduling
 
@@ -115,7 +115,7 @@
 
 ### Stop rule
 
-- 需要降低帧率、隔帧插值、改 detector/CSRT/ROI、更改任何度量结果，或抑制真实 native failure。
+- It requires lowering the frame rate, interpolating skipped frames, changing the detector/CSRT/ROI, changing any metric result, or suppressing a real native failure.
 
 ## Task 5 - Integrated gates and documentation closeout
 
@@ -135,14 +135,14 @@
 
 ### Stop rule
 
-- 任一 privacy/owner/artifact-parity Gate 失败；
-- 实机验证需要新采集、改变冻结产品语义或提交私人 Raw/MP4/Stats/Performance。
+- Any privacy/owner/artifact-parity Gate fails;
+- Real-machine verification requires a new capture, changing frozen product semantics, or committing private Raw/MP4/Stats/Performance.
 
 ## 2026-07-27 execution closeout
 
-- Task 1：`frontend_analysis_data.v1`、真实 event distribution 与 120 点目标相对误差已接入；limitations 去重/中文化，内部 metric/source code 不再直接显示，unavailable 指标折叠保留检查入口。Run 479 的 1280x820 / 960x640 页面无横向滚动。
-- Task 2：video-fallback 可在无 EvidenceSegment 时播放 managed MP4；artifact owner/revision/integrity 失败继续 fail-closed，缺失媒体保持局部 HTTP 410。
-- Task 3：Tasks failure domain、真实写入时间、attempt 历史与精确 v19 migration 已通过回归。
-- Task 4：production Python 3.11 / OpenCV 5.0 三轮为 `147.242s / 151.134s / 148.039s`，中位数 `148.039s`；三轮 artifact 均与 reference SHA-256 `11e0d312...43ea439` 字节一致，quality `accepted`、3,600 observations、coverage `99.944% / 100%`。`<=130s` 目标未达到。真实 Tauri 产品节奏 40/40 capture status available，正常关闭四类错误计数均为 0；50ms 人工压力的 `1/120` transient unavailable 保留为非阻塞残余。
-- Task 5：Python `1301 passed, 5 skipped`；Coach `75 passed`；Frontend adapter/source/Browser 为 `7 / 44 / 47 passed`（3 Desktop-conditional skipped），14 张 screenshot baseline 通过；MSVC Rust `73 passed, 7 ignored`，fmt/check/clippy 通过。真实 Tauri READY、path-free managed media 410、Settings 与进程/端口清理通过。
-- 本 remediation plan 可视为完成，但 Task 12 仍因 Static / Dynamic / Switching、高 polling-rate、AMD/Intel、真实 Provider/OAuth、真实 worker restart 与发布工程保持 No-Go。
+- Task 1: `frontend_analysis_data.v1`, the real event distribution and the 120-point target-relative error are wired in; limitations are deduplicated/localized to Chinese, internal metric/source codes are no longer displayed directly, and unavailable metrics are collapsed while keeping an inspection entry point. Run 479 pages at 1280x820 / 960x640 have no horizontal scrolling.
+- Task 2: video-fallback can play the managed MP4 without an EvidenceSegment; artifact owner/revision/integrity failures still fail closed, and missing media stays a local HTTP 410.
+- Task 3: Tasks failure domain, real write time, attempt history and the precise v19 migration have passed regression.
+- Task 4: production Python 3.11 / OpenCV 5.0 three runs were `147.242s / 151.134s / 148.039s`, median `148.039s`; all three artifacts are byte-identical to the reference SHA-256 `11e0d312...43ea439`, quality `accepted`, 3,600 observations, coverage `99.944% / 100%`. The `<=130s` target was not met. At real Tauri product cadence, capture status was available 40/40, and all four error counts were 0 on normal shutdown; the `1/120` transient unavailable under 50ms artificial stress is retained as a non-blocking residual.
+- Task 5: Python `1301 passed, 5 skipped`; Coach `75 passed`; Frontend adapter/source/Browser `7 / 44 / 47 passed` (3 Desktop-conditional skipped), 14 screenshot baselines passed; MSVC Rust `73 passed, 7 ignored`, fmt/check/clippy passed. Real Tauri READY, path-free managed media 410, Settings and process/port cleanup passed.
+- This remediation plan can be considered complete, but Task 12 remains No-Go due to Static / Dynamic / Switching, high polling-rate, AMD/Intel, real Provider/OAuth, real worker restart and release engineering.

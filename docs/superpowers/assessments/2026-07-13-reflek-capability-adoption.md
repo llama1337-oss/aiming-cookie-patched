@@ -1,12 +1,12 @@
 # RefleK Capability Adoption — Assessment
 
-> 状态：assessment（2026-07-13）
-> 参考仓库：`/Users/clickist/Projects/refleks`，`dev` 分支，commit `1f31c96`
-> 本文记录采纳判断，不直接授权业务代码实现。文中的“建议纳入”不表示已实现、已排期或已授权；实现入口以 active implementation plan 为准。
+> Status: assessment (2026-07-13)
+> Reference repository: `/Users/clickist/Projects/refleks`, `dev` branch, commit `1f31c96`
+> This document records adoption decisions and does not directly authorize business code implementation. "Recommended for inclusion" in this document does not mean implemented, scheduled or authorized; the active implementation plan is the authoritative entry point for implementation.
 
-## 1. 决策摘要
+## 1. Decision Summary
 
-Aiming Cookie 不再把 RefleK 视为只提供 Raw Input 片段的参考项目，而把它视为一套值得系统吸收的产品能力参考：
+Aiming Cookie no longer treats RefleK as a reference project that only provides Raw Input snippets, but as a product capability reference worth absorbing systematically:
 
 ```text
 KovaaK Run facts
@@ -18,39 +18,39 @@ KovaaK Run facts
   → optional training execution / benchmark enrichment
 ```
 
-采纳目标是**能力和数据语义对齐**，不是复制 RefleK 的 Wails/Go 实现，也不是把 RefleK 的全部代码直接搬入本仓库。
+The adoption goal is **alignment of capabilities and data semantics**, not copying RefleK's Wails/Go implementation, nor moving all of RefleK's code directly into this repository.
 
-RefleK 的 GPL-3.0 许可证意味着：
+RefleK's GPL-3.0 license means:
 
-- 只借鉴产品行为、信息架构和公开算法思想，不等于可以复制代码；
-- 若复用具体源码、算法实现或资源文件，必须先完成许可证、归属、隔离和发布义务审查；
-- 本 assessment 不授权未经审查的 GPL 源码复制。
+- Drawing only on product behavior, information architecture and public algorithmic ideas does not mean code may be copied;
+- If specific source code, algorithm implementations or resource files are reused, a review of licensing, attribution, isolation and distribution obligations must be completed first;
+- This assessment does not authorize copying GPL source code without review.
 
-## 2. 采纳矩阵
+## 2. Adoption Matrix
 
-| RefleK 能力 | Aiming Cookie 决策 | 采纳边界 |
+| RefleK capability | Aiming Cookie decision | Adoption boundary |
 |---|---|---|
-| KovaaK Stats/Performance 自动发现 | 建议纳入下一阶段冻结范围并加固 | 稳定配对、可重试、source unavailable、reconciliation |
-| Windows Raw Input | 建议纳入下一阶段冻结范围并加固 | 默认关闭、KovaaK gate、相对 dx/dy、不可云同步 |
-| Run window / trace persistence | 建议纳入下一阶段冻结范围并重做合同 | 退出后 grace period、trace quality、版本化 artifact |
-| Stats/Performance/trace lazy loading | 建议纳入下一阶段冻结范围 | list 轻量，详情和 trace 按需加载 |
-| Run ↔ Analysis 关联 | 建议纳入下一阶段冻结范围 | Run 独立存在，Analysis 引用 Run，不反向拥有 |
-| Stats/Performance 事件层 | 建议纳入下一阶段冻结范围 | 不能只存 summary/count，必须可重建/可追溯 |
-| Raw dx/dy → derived trajectory | 建议纳入下一阶段冻结范围 | 原始 dx/dy 保留；累计坐标是版本化派生数据 |
-| Trace replay / click markers / evidence highlight | P0/P1 候选，前置合同完成后采纳 | 作为证据回放，不把推断目标当真实 telemetry |
-| Stats 时间线、准确率、TTK、间隔统计 | P0/P1 候选，先修正语义 | 首项 gap 不伪造为 0；显示样本量与 coverage |
-| overshoot/undershoot/optimal heuristic | 实验性保留 | 不进入当前 deterministic report 或 Coach 默认上下文 |
-| targetInference | 暂不采纳 | 无真实目标 telemetry，不能伪装成测量 |
-| History inspector / Run compare | 采纳交互骨架 | 先冻结可比性和 input mode；不复制临时 session ID |
-| Overview / streak / recent summary | 适配采纳 | 放入 History 顶部摘要；不恢复独立 Dashboard，除非 PRD 另行修改 |
-| Benchmark catalog / rank / playlist | 独立产品域，后置 | 外部 provider、版本、身份、缓存、失败和许可合同独立冻结 |
-| Scenario / playlist deep-link | 窄桥接采纳 | Tauri command，结构化失败；不假设 Run 已产生 |
-| Settings / welcome | 适配采纳 | 分离 consent、runtime status、UI preference；不使用单体 JSON 双写 |
-| Autostart / background resident | 后置 | 必须分离用户意图、平台能力和 OS 实际状态 |
-| RefleK updater | 不直接采纳 | 只有签名发布链成熟后重新设计 |
-| RefleK cloud sync of run files | 不采纳当前边界 | Raw trace 不进入云端、Coach 或普通日志 |
+| KovaaK Stats/Performance auto-discovery | Recommended for inclusion in the next-phase frozen scope, with hardening | Stable pairing, retryable, source unavailable, reconciliation |
+| Windows Raw Input | Recommended for inclusion in the next-phase frozen scope, with hardening | Off by default, KovaaK gate, relative dx/dy, no cloud sync |
+| Run window / trace persistence | Recommended for inclusion in the next-phase frozen scope, with the contract redone | Grace period after exit, trace quality, versioned artifact |
+| Stats/Performance/trace lazy loading | Recommended for inclusion in the next-phase frozen scope | Lightweight list; details and trace loaded on demand |
+| Run ↔ Analysis association | Recommended for inclusion in the next-phase frozen scope | Run exists independently; Analysis references Run and does not own it in reverse |
+| Stats/Performance event layer | Recommended for inclusion in the next-phase frozen scope | Must not store only summary/count; must be reconstructible/traceable |
+| Raw dx/dy → derived trajectory | Recommended for inclusion in the next-phase frozen scope | Raw dx/dy retained; cumulative coordinates are versioned derived data |
+| Trace replay / click markers / evidence highlight | P0/P1 candidate, adopted after prerequisite contracts are complete | Serves as evidence replay; inferred targets are not treated as real telemetry |
+| Stats timeline, accuracy, TTK, interval statistics | P0/P1 candidate, fix semantics first | The first gap is not faked as 0; display sample size and coverage |
+| overshoot/undershoot/optimal heuristic | Retained as experimental | Not included in the current deterministic report or default Coach context |
+| targetInference | Not adopted for now | No real target telemetry; must not masquerade as measurement |
+| History inspector / Run compare | Adopt the interaction skeleton | Freeze comparability and input mode first; do not copy temporary session IDs |
+| Overview / streak / recent summary | Adopted with adaptation | Placed in the summary at the top of History; do not restore a standalone Dashboard unless the PRD is separately amended |
+| Benchmark catalog / rank / playlist | Separate product domain, deferred | External provider, version, identity, caching, failure and licensing contracts frozen independently |
+| Scenario / playlist deep-link | Adopted as a narrow bridge | Tauri command, structured failures; does not assume a Run has been produced |
+| Settings / welcome | Adopted with adaptation | Separate consent, runtime status and UI preference; no monolithic JSON double-writing |
+| Autostart / background resident | Deferred | Must separate user intent, platform capability and actual OS state |
+| RefleK updater | Not adopted directly | Redesign only once the signed release pipeline is mature |
+| RefleK cloud sync of run files | Not adopted within current boundary | Raw trace never enters the cloud, Coach or ordinary logs |
 
-## 3. 数据进入 Aiming Cookie 的目标链路
+## 3. Target Pipeline for Data Entering Aiming Cookie
 
 ### 3.1 Source facts
 
@@ -76,98 +76,98 @@ Run + optional MP4
   → versioned AnalysisResult
 ```
 
-支持三种模式：
+Three modes are supported:
 
-- `input_native`：Stats/Performance + Raw Input，不依赖 MP4；
-- `multimodal`：input-native + MP4，用于视觉校验和增强；
-- `video_fallback`：MP4 + Stats，无 Raw Input 时仍可用。
+- `input_native`: Stats/Performance + Raw Input, no dependency on MP4;
+- `multimodal`: input-native + MP4, used for visual verification and enhancement;
+- `video_fallback`: MP4 + Stats, still usable without Raw Input.
 
-每个结果必须能回答：
+Every result must be able to answer:
 
-- 哪些输入存在；
-- 哪些输入实际被使用；
-- 时间窗如何对齐；
-- 哪些指标是 measured/source fact；
-- 哪些指标是 versioned derivation；
-- 哪些证据缺失或不可靠；
-- 哪些结论不能生成。
+- Which inputs exist;
+- Which inputs were actually used;
+- How the time windows are aligned;
+- Which metrics are measured/source facts;
+- Which metrics are versioned derivations;
+- Which evidence is missing or unreliable;
+- Which conclusions cannot be generated.
 
 ### 3.3 Coach context
 
-Coach 默认只接收：
+By default, Coach receives only:
 
-- 用户可见的 deterministic diagnosis；
-- AnalysisResult 的结构化 summary；
-- Run/History 的可比较趋势；
-- evidence provenance、coverage 和 warnings；
-- 用户明确选择的局部证据引用。
+- User-visible deterministic diagnosis;
+- The structured summary of AnalysisResult;
+- Comparable trends from Run/History;
+- Evidence provenance, coverage and warnings;
+- Local evidence references explicitly selected by the user.
 
-Coach 默认不接收：
+By default, Coach does not receive:
 
-- Raw Input 原始 trace；
-- 任意本地路径；
-- 未标注的 targetInference；
-- 未验证的 overshoot/undershoot/sensitivity heuristic；
-- 外部 benchmark 数据中未标注 provider/version 的字段。
+- Raw Input raw traces;
+- Arbitrary local paths;
+- Unlabeled targetInference;
+- Unvalidated overshoot/undershoot/sensitivity heuristics;
+- Fields in external benchmark data without a labeled provider/version.
 
-## 4. 当前高优先级实现缺口
+## 4. Current High-Priority Implementation Gaps
 
-### P0 — 数据正确性
+### P0 — Data Correctness
 
-1. KovaaK 进程退出后，当前 Rust 线程会清空 Raw Input buffer；Performance 文件通常稍后才被 watcher 发现，可能导致 trace 永久丢失。
-2. watcher 在异步 ingestion 成功前标记 emitted；解析、DB、snapshot 任一失败后，同一 runtime 不会重试。
-3. Stats/Performance 跨目录 discovery 通过 stem COALESCE 合并，缺少明确 pair identity 和配对状态。
-4. Run 先 commit、trace 后写入，崩溃可留下 Run 无 trace 或孤儿 trace。
-5. Raw Input capture thread 每秒复制并同步写出整个 rolling buffer，和 WM_INPUT 共用 mutex；高 polling rate 下会产生高 I/O、长临界区和无声丢点。
-6. 时间窗口缺少 clock source、offset、guard window、coverage 和 confidence。
-7. Rust/Python codec 没有跨语言 golden fixtures，也没有资源上限和语义校验。
+1. After the KovaaK process exits, the current Rust thread clears the Raw Input buffer; the Performance file is usually discovered by the watcher only later, which can cause the trace to be permanently lost.
+2. The watcher marks emitted before asynchronous ingestion succeeds; if any of parsing, DB or snapshot fails, the same runtime will not retry.
+3. Cross-directory discovery of Stats/Performance merges via stem COALESCE, lacking an explicit pair identity and pairing state.
+4. The Run is committed first and the trace written afterward; a crash can leave a Run without a trace or an orphan trace.
+5. The Raw Input capture thread copies and synchronously writes out the entire rolling buffer every second, sharing a mutex with WM_INPUT; at high polling rates this produces heavy I/O, long critical sections and silent point loss.
+6. The time window lacks clock source, offset, guard window, coverage and confidence.
+7. The Rust/Python codecs have no cross-language golden fixtures, nor resource limits or semantic validation.
 
-### P0 — 跨层合同
+### P0 — Cross-Layer Contracts
 
-1. `AnalysisResult v1` 尚未表达 `analysis_id`、`analysis_type`、`input_mode`、`kovaak_run_id`、evidence provenance、availability、warnings/errors。
-2. artifact manifest 仍然只理解 video + CSV，没有 Performance、Raw Input、Run 和 alignment artifact。
-3. `sessions` 没有 `kovaak_run_id`、input mode 和 evidence relation。
-4. 当前 worker 仍固定执行 `video + csv → run_analysis`。
-5. 当前 API 将绝对源路径作为 Run DTO 字段返回，UI/Coach 不能依赖 stable artifact ID。
+1. `AnalysisResult v1` does not yet express `analysis_id`, `analysis_type`, `input_mode`, `kovaak_run_id`, evidence provenance, availability, or warnings/errors.
+2. The artifact manifest still only understands video + CSV, with no Performance, Raw Input, Run or alignment artifacts.
+3. `sessions` has no `kovaak_run_id`, input mode or evidence relation.
+4. The current worker still always executes `video + csv → run_analysis`.
+5. The current API returns absolute source paths as Run DTO fields; the UI/Coach cannot rely on a stable artifact ID.
 
-### P1 — 产品能力
+### P1 — Product Capabilities
 
-1. 没有用户可达的 Run → Analysis 创建路径。
-2. 没有 Run/Analysis History 的轻量列表、详情 lazy loading 和 source availability。
-3. 没有 Stats/Performance/Raw Input/MP4 evidence view。
-4. 没有 trace replay、kill/event highlight、诊断到证据定位。
-5. 没有同类 input mode 下的可比 baseline、趋势和 compare。
-6. Coach 只有受限 analysis summary 工具，未能读取 Run、History、趋势和 evidence 状态。
+1. There is no user-reachable Run → Analysis creation path.
+2. There is no lightweight Run/Analysis History list, detail lazy loading or source availability.
+3. There is no Stats/Performance/Raw Input/MP4 evidence view.
+4. There is no trace replay, kill/event highlight, or diagnosis-to-evidence navigation.
+5. There is no comparable baseline, trend or compare within the same input mode.
+6. Coach only has a restricted analysis summary tool and cannot read Run, History, trends or evidence state.
 
-### 条件性扩展
+### Conditional Extensions
 
-- Benchmark catalog/rank/score/playlist 是新产品域，不应成为 input-native P0 的硬依赖；
-- 独立 Dashboard 与当前 PRD/UI 冲突，暂采用 History 内摘要；若坚持独立 Dashboard，必须先更新 PRD 和 UI contract；
-- 外部 Steam/KovaaK identity、远端 progress、缓存和同步必须另立合同。
+- Benchmark catalog/rank/score/playlist is a new product domain and should not become a hard dependency of input-native P0;
+- A standalone Dashboard conflicts with the current PRD/UI, so a summary within History is adopted for now; if a standalone Dashboard is insisted upon, the PRD and UI contract must be updated first;
+- External Steam/KovaaK identity, remote progress, caching and sync require a separate contract.
 
-## 5. 不直接迁移的 RefleK 算法
+## 5. RefleK Algorithms Not Migrated Directly
 
-RefleK 的下列能力可作为研究和 UX 参考，但不能直接进入当前正式报告：
+The following RefleK capabilities may serve as research and UX references, but must not go directly into the current formal report:
 
-- targetInference：没有真实 target telemetry，是推测重建；
-- overshoot/undershoot/optimal：kill endpoint 被当成 target proxy，且阈值未标定；
-- `px` 命名：实际是 raw counts / virtual coordinate，不是屏幕像素；
-- confidence：规则分数，不是校准概率；
-- sensitivity suggestion：经验型比例调整，不是验证后的处方；
-- scenarioAnalysis 中把第一条 inter-kill gap 固定为 0，会污染平均 TTK、KPM 和相关性。
+- targetInference: there is no real target telemetry; it is a speculative reconstruction;
+- overshoot/undershoot/optimal: the kill endpoint is treated as a target proxy, and thresholds are uncalibrated;
+- `px` naming: actually raw counts / virtual coordinates, not screen pixels;
+- confidence: a rule-based score, not a calibrated probability;
+- sensitivity suggestion: an empirical proportional adjustment, not a validated prescription;
+- scenarioAnalysis fixes the first inter-kill gap at 0, which contaminates average TTK, KPM and correlations.
 
-可进入 deterministic report 的第一批指标应限于：
+The first batch of metrics allowed into the deterministic report should be limited to:
 
-- source facts、coverage、alignment status；
-- total kills/shots/hits/accuracy；
-- 可靠的 event timeline；
-- trace point count、duration、button transitions；
-- 经过版本化并验证的 trajectory path length、straightness、velocity/acceleration、movement timing；
-- 带 sample count、unit、evidence 和 quality 的 aggregation。
+- source facts, coverage, alignment status;
+- total kills/shots/hits/accuracy;
+- A reliable event timeline;
+- trace point count, duration, button transitions;
+- Versioned and validated trajectory path length, straightness, velocity/acceleration, movement timing;
+- Aggregations carrying sample count, unit, evidence and quality.
 
-## 6. 许可证和第三方边界
+## 6. License and Third-Party Boundaries
 
-- RefleK repository 标记为 GPL-3.0；
-- 本项目可以研究其行为、数据流和交互；
-- 具体源码、复制粘贴、改写后仍可能产生许可义务；
-- 在许可证审查完成前，implementation plan 只允许新写代码和独立实现，不允许直接复制 RefleK 源文件或大段实现。
+- The RefleK repository is marked GPL-3.0;
+- This project may study its behavior, data flow and interactions;
+- Specific source code, copy-pasting, or rewriting may still incur license obligations;
+- Until the license review is complete, the implementation plan permits only newly written code and independent implementation; directly copying RefleK source files or large portions of implementation is not allowed.

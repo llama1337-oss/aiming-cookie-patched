@@ -1,290 +1,290 @@
-> ⚠️ **时间勘误（2026-07-09 核实 git 史）**：本报告 D-4 称 narrator「17 个月内从未被使用」系 subagent hallucination。实际：narrator.py 2026-06-28 引入、agent.py 2026-07-05 引入并替代、narrator 退役约 4 天。代码事实属实。07-09 已决策：删 narrator。
+> ⚠️ **Timeline erratum (git history verified 2026-07-09)**: This report's D-4 claim that narrator "was never used in 17 months" is a subagent hallucination. Actual: narrator.py was introduced 2026-06-28, agent.py was introduced 2026-07-05 and replaced it, so narrator was retired after about 4 days. The code facts are accurate. Decided 07-09: delete narrator.
 
-# YAGNI / 推后项 Review
+# YAGNI / Deferred Items Review
 
-> **日期** 2026-07-08 · **reviewer** YAGNI reviewer · **scope** `kovaak_tracker/` + `webapp/`
-> **基准** `docs/PRD.md` §7 功能边界（v1 / B / C / 远期）+ §11 非目标 + CLAUDE.md
+> **Date** 2026-07-08 · **reviewer** YAGNI reviewer · **scope** `kovaak_tracker/` + `webapp/`
+> **Baseline** `docs/PRD.md` §7 feature boundaries (v1 / B / C / long-term) + §11 non-goals + CLAUDE.md
 
-## 健康度：A-（零硬 YAGNI 违规；主要欠账是"过期原型未清理"）
+## Health: A- (zero hard YAGNI violations; the main debt is "stale prototypes not cleaned up")
 
-点点在 v1 scope 内克制得很好——PRD 划为 B / C / 远期的功能（云端 history 同步、付费墙 / credits、pynput/mss 采集、Tauri/Electron 打包、④ 训练计划前端、多游戏抽象、tracking 前端入口）**没有一项被提前误做**。前端只有 4 个屏（upload / processing / report / coach），全部 v1 scope；后端 LLM budget 是防滥用运营控制，不是付费墙。
+Diandian has shown good restraint within v1 scope — of the features the PRD assigns to B / C / long-term (cloud history sync, paywall / credits, pynput/mss capture, Tauri/Electron packaging, ④ training plan frontend, multi-game abstraction, tracking frontend entry), **not a single one was mistakenly built early**. The frontend has only 4 screens (upload / processing / report / coach), all within v1 scope; the backend LLM budget is an anti-abuse operational control, not a paywall.
 
-主要问题是 v1 早期迭代留下的**原型代码未清理**：旧 flicking pipeline（静止间隙切分 + `decel_smoothness`）在 PROGRESS [A] 完成后已被公平指标 pipeline 替代，但 `extract_flicks` / `compute_metrics` / `analyze_flicks` / `run_flicking_analysis` / 整个 `aligner.py` / `pan_tracker.analyze_flicking_video` 全链 ~470 行死代码仍在 `__all__` 导出，CLAUDE.md 还把它列为产物（`flicking_metrics.json` / `flicking_segments.csv`）。同类问题：`coach/narrator.py`（150 行）作为 manual fallback 保留，但运行时只走 `agent.py`，导致 `providers.py` 三个 backend 的 `generate()` 方法也跟着成为事实死代码。
+The main problem is **prototype code left uncleaned** from early v1 iterations: the old flicking pipeline (stationary-gap segmentation + `decel_smoothness`) was replaced by the fair-metrics pipeline after PROGRESS [A] completed, yet the whole chain — `extract_flicks` / `compute_metrics` / `analyze_flicks` / `run_flicking_analysis` / the entire `aligner.py` / `pan_tracker.analyze_flicking_video` — ~470 lines of dead code is still exported in `__all__`, and CLAUDE.md still lists its outputs (`flicking_metrics.json` / `flicking_segments.csv`). Same kind of issue: `coach/narrator.py` (150 lines) is kept as a manual fallback, but the runtime only goes through `agent.py`, which makes the `generate()` methods of the three backends in `providers.py` de facto dead code as well.
 
 ---
 
-## 1. PRD 推后项检查（YAGNI 违规清单）
+## 1. PRD Deferred Items Check (YAGNI Violation List)
 
-**0 条违规。** 逐项核查：
+**0 violations.** Item-by-item check:
 
-| PRD 推后项 | 阶段 | 仓库内是否提前做 | 验证方法 |
+| PRD deferred item | Phase | Built early in repo? | Verification method |
 |---|---|---|---|
-| 云端 history 同步 | B | ❌ 未做 | `Grep "cloud_sync\|sync_to_cloud\|remote_history"` 零命中；`progress.py` 只写本地 JSONL（`output/history/sessions.jsonl`），webapp 把 history 放 SQLite（本地 dev db），无云端推送 |
-| 付费墙 / credits | B | ❌ 未做 | `Grep "stripe\|lemonsqueezy\|paywall\|subscription\|credits"` 仅命中 docs + `globals.css`（样式表无语义）；`llm_budget.py` 是日预算防滥用，不卡用户付钱（v1 免费） |
-| 录屏 / 鼠标采集（pynput / mss） | 远期 | ❌ 未做 | `Grep "pynput\|mss\|pyautogui\|keyboard\|mouse_event\|screen_capture"` 零命中 |
-| 桌面打包 Tauri / Electron | 另 spec | ❌ 未做 | `Grep "tauri\|electron"` 在 `package.json` / `package-lock.json` / `tsconfig.json` 零命中；Next.js 仍按 dev/server 模式跑 |
-| ④ 训练计划前端 | B | ❌ 未做 | `planning.py` 后端已实现（PRD §4 价值点 4，OK）；前端 `Grep "Plan\|training_plan"` 在 `webapp/frontend/**` 零命中——正确推迟到 B 阶段 |
-| Tracking 前端入口 | C | ❌ 未做 | `advice_tracking.py` v1 接通 coach 是设计接受的（task spec 明确不算提前）；前端 upload 页只收 mp4 + KovaaK CSV，无 tracking 视频上传路径 |
-| 多游戏支持 | 非目标 | ❌ 未做 | 无 `game_type` / `game_id` / 抽象 game 层；`csv_parser.GAME_YAW` 是 KovaaK's CSV 的 Sens Scale 查表（cm/360 算式需要），不是多游戏抽象 |
-| 社交登录 | 非目标（国际化再加） | ❌ 未做 | 无 Apple/Google/GitHub SDK 痕迹 |
-| Dashboard 独立页 | 非目标（合并进 history） | ❌ 未做 | 见 §4，dashboard.py 已 Phase 1B 删除 |
+| Cloud history sync | B | ❌ Not built | `Grep "cloud_sync\|sync_to_cloud\|remote_history"` zero hits; `progress.py` only writes local JSONL (`output/history/sessions.jsonl`), webapp keeps history in SQLite (local dev db), no cloud push |
+| Paywall / credits | B | ❌ Not built | `Grep "stripe\|lemonsqueezy\|paywall\|subscription\|credits"` only hits docs + `globals.css` (stylesheet, no semantics); `llm_budget.py` is a daily anti-abuse budget, does not gate users on payment (v1 is free) |
+| Screen recording / mouse capture (pynput / mss) | Long-term | ❌ Not built | `Grep "pynput\|mss\|pyautogui\|keyboard\|mouse_event\|screen_capture"` zero hits |
+| Desktop packaging Tauri / Electron | Separate spec | ❌ Not built | `Grep "tauri\|electron"` zero hits in `package.json` / `package-lock.json` / `tsconfig.json`; Next.js still runs in dev/server mode |
+| ④ Training plan frontend | B | ❌ Not built | `planning.py` backend is implemented (PRD §4 value point 4, OK); frontend `Grep "Plan\|training_plan"` zero hits in `webapp/frontend/**` — correctly deferred to phase B |
+| Tracking frontend entry | C | ❌ Not built | `advice_tracking.py` being wired to coach in v1 is accepted by design (task spec explicitly says it does not count as early); frontend upload page only accepts mp4 + KovaaK CSV, no tracking video upload path |
+| Multi-game support | Non-goal | ❌ Not built | No `game_type` / `game_id` / abstract game layer; `csv_parser.GAME_YAW` is the Sens Scale lookup table for KovaaK's CSV (needed for the cm/360 formula), not a multi-game abstraction |
+| Social login | Non-goal (add with internationalization) | ❌ Not built | No trace of Apple/Google/GitHub SDKs |
+| Standalone Dashboard page | Non-goal (merged into history) | ❌ Not built | See §4, dashboard.py was deleted in Phase 1B |
 
 ---
 
-## 2. Dead Code 清单
+## 2. Dead Code List
 
-### D-1 · `flicking.py` 旧 pipeline 全链（~280 行，可删）
+### D-1 · `flicking.py` entire old pipeline chain (~280 lines, deletable)
 
-**位置**：
-- `kovaak_tracker/flicking.py:35-262` — `FlickSegment` / `FlickMetrics` / `FlickAnalysis` 数据类 + `extract_flicks` / `compute_metrics` / `analyze_flicks` 函数
-- `kovaak_tracker/flicking.py:303-318` — `_summarize`（仅供 `analyze_flicks` 用）
+**Location**:
+- `kovaak_tracker/flicking.py:35-262` — `FlickSegment` / `FlickMetrics` / `FlickAnalysis` dataclasses + `extract_flicks` / `compute_metrics` / `analyze_flicks` functions
+- `kovaak_tracker/flicking.py:303-318` — `_summarize` (used only by `analyze_flicks`)
 - `kovaak_tracker/flicking.py:321-374` — `export_flicking` + `run_flicking_analysis`
-- `kovaak_tracker/flicking.py:613-621` — `__all__` 旧条目
+- `kovaak_tracker/flicking.py:613-621` — old `__all__` entries
 
-**验证无引用**：ripgrep 全仓库 `extract_flicks|compute_metrics|analyze_flicks|run_flicking_analysis|export_flicking|FlickSegment|FlickMetrics\b|FlickAnalysis\b` 的非 docs / 非本文件命中 = 0。运行时（`webapp/backend/worker.py`）走 `analyze_flicking_fair_summary`（公平指标 pipeline）。
+**Verified unreferenced**: repo-wide ripgrep for `extract_flicks|compute_metrics|analyze_flicks|run_flicking_analysis|export_flicking|FlickSegment|FlickMetrics\b|FlickAnalysis\b` outside docs / this file = 0 hits. Runtime (`webapp/backend/worker.py`) goes through `analyze_flicking_fair_summary` (fair-metrics pipeline).
 
-**为什么还留着**：PROGRESS [A]（commit 5c3aef8, 2026-06-28）切换了主线入口但没删旧 chain；docs（`flicking-aim-coach.md` §7、`PROGRESS.md`）把它标为"历史入口，不再推荐"，但代码层未回收。
+**Why it's still here**: PROGRESS [A] (commit 5c3aef8, 2026-06-28) switched the main entry point but did not delete the old chain; docs (`flicking-aim-coach.md` §7, `PROGRESS.md`) mark it as "historical entry, no longer recommended", but it was never reclaimed at the code level.
 
-**连带可删**：
-- `kovaak_tracker/flicking.py:29` `from .aligner import Alignment, align` 这行 import 也成为孤儿
-- `kovaak_tracker/pan_tracker.py:31-36` 的 `run_flicking_analysis` 导入（仅供下面的 D-2 用）
+**Also deletable as a consequence**:
+- The `from .aligner import Alignment, align` import at `kovaak_tracker/flicking.py:29` also becomes orphaned
+- The `run_flicking_analysis` import at `kovaak_tracker/pan_tracker.py:31-36` (used only by D-2 below)
 
-**建议**：删。v1 scope 完全用不到。"历史入口"的语义已在 docs 留底，代码层不留墓碑。
-
----
-
-### D-2 · `pan_tracker.analyze_flicking_video`（~50 行，可删）
-
-**位置**：`kovaak_tracker/pan_tracker.py:199-245`（含 docstring）；`__all__` 条目 line 481。
-
-**验证无引用**：`Grep "analyze_flicking_video\b"` 全仓库非 docs 命中 = 0；唯一引用是 `pan_tracker.py:14` 自己的 docstring。
-
-**为什么还留着**：它是 D-1 旧 chain 的对外入口，D-1 不删它就不会被引用。
-
-**建议**：删。连带可把 `pan_tracker.py:34` 的 `run_flicking_analysis` import 也清掉。
+**Recommendation**: Delete. Completely unused in v1 scope. The "historical entry" semantics are already recorded in docs; leave no tombstones in the code.
 
 ---
 
-### D-3 · `aligner.py` 整个文件（159 行，可删）
+### D-2 · `pan_tracker.analyze_flicking_video` (~50 lines, deletable)
 
-**位置**：`kovaak_tracker/aligner.py:1-159` 全部（`AlignedKill` / `Alignment` / `align` / `coverage_report`）。
+**Location**: `kovaak_tracker/pan_tracker.py:199-245` (including docstring); `__all__` entry at line 481.
 
-**验证无引用**：`Grep "from .aligner|from kovaak_tracker.aligner|align\(|Alignment\b|AlignedKill|coverage_report"` 全仓库命中只在 `flicking.py:29`（D-1 的 import）+ `aligner.py` 自己 + 0 个测试。无 runtime 调用，无测试覆盖。
+**Verified unreferenced**: `Grep "analyze_flicking_video\b"` repo-wide outside docs = 0 hits; the only reference is `pan_tracker.py:14`, its own docstring.
 
-**为什么还留着**：D-1 旧 chain 唯一消费者，D-1 删了它就成孤儿。
+**Why it's still here**: It is the public entry point of the D-1 old chain; as long as D-1 isn't deleted, it stays — yet nothing references it.
 
-**建议**：删。整个文件清空。
-
----
-
-### D-4 · `coach/narrator.py`（150 行，判断为"该重新决定"）
-
-**位置**：`kovaak_tracker/coach/narrator.py:1-151` 全部。
-
-**验证**：`Grep "narrator"` 命中很多，但**运行时引用**只有：
-- `coach/__init__.py:4` docstring 提及（惰性 import 不拖累纯逻辑模块，不是导入 narrator）
-- `coach/agent.py:17-18` docstring 注释："narrator.py 保留作 manual fallback，未在运行时被本模块调用"
-- `coach/providers.py:30` 注释："Existing LLMBackend.generate stays for narrator.py fallback compatibility"
-
-实际**调用 narrator 函数的只有** `tests/coach/test_narrator.py`（自证测试）。runtime（`report.py`、`routes.py`、`worker.py`）全走 `agent.py` 的 `narrate_diagnosis / narrate_progress / narrate_plan / chat_with_coach`。
-
-**核心问题**：design spec（`2026-07-05-aiming-coach-agent-design.md` §9）原定"删整个 narrator.py"，实现修正改"保留作 manual fallback"。但 manual fallback 从未定义触发路径——没有 CLI 入口、没有 flag、没有 env 切换。"fallback" 实际是**未删除的同义词**。代价：`agent.py` 和 `narrator.py` 两套 prompt + 两套 payload 序列化逻辑并存（同 diagnosis 的 `build_user_prompt` 与 `_serialize_diagnosis` 各写一遍），每次改 prompt 都要同步两处。
-
-**判断**：**倾向删**。若真要保留 manual fallback，正确做法是（a）独立 CLI `python -m kovaak_tracker.coach.narrator <diagnosis.json>`，或（b）在 `report.build_report` 加显式 `use_agent: bool = True` 开关。当前"保留但不接"是最坏情况——既不删，也不真用。
-
-**如删则连带**：
-- `tests/coach/test_narrator.py`（155 行）
-- `coach/providers.py` 三个 backend 的 `generate()` 方法（见 D-5）
-- `LLMBackend` Protocol（D-5）
+**Recommendation**: Delete. The `run_flicking_analysis` import at `pan_tracker.py:34` can be cleaned up along with it.
 
 ---
 
-### D-5 · `providers.py.LLMBackend.generate()` 三个实现（~30 行）
+### D-3 · The entire `aligner.py` file (159 lines, deletable)
 
-**位置**：`kovaak_tracker/coach/providers.py:23-24`（`LLMBackend` Protocol）+ `AnthropicBackend.generate` (line 105-110) + `OpenAICompatBackend.generate` (line 192-198) + `DeepSeekBackend.generate` (line 365-371)。
+**Location**: all of `kovaak_tracker/aligner.py:1-159` (`AlignedKill` / `Alignment` / `align` / `coverage_report`).
 
-**验证无引用**：`Grep "\.generate\("` 在非测试代码命中 = `narrator.py:65, 105, 134`（D-4 的三条入口）+ `tests/coach/test_narrator.py` 的 fake backend。Runtime（agent loop）走 `messages_create`。
+**Verified unreferenced**: `Grep "from .aligner|from kovaak_tracker.aligner|align\(|Alignment\b|AlignedKill|coverage_report"` repo-wide only hits `flicking.py:29` (D-1's import) + `aligner.py` itself + 0 tests. No runtime calls, no test coverage.
 
-**为什么还留着**：和 D-4 一体。providers.py line 30 注释明确："Existing LLMBackend.generate stays for narrator.py fallback compatibility."
+**Why it's still here**: Its only consumer is the D-1 old chain; once D-1 is deleted, it becomes an orphan.
 
-**建议**：随 D-4 一起决定。删 narrator 则这层也清；保留 narrator 则继续保留。
-
----
-
-### D-6 · `video.py.save_uploaded_video`（~5 行）
-
-**位置**：`kovaak_tracker/video.py:20-23`。
-
-**验证无引用**：`Grep "save_uploaded_video"` 全仓库命中 = 只有本文件 + CLAUDE.md（描述模块时列了它）。无调用者。
-
-**为什么还留着**：早期 Streamlit app（`app.py`）现在用 `tempfile.NamedTemporaryFile` 直接写（line 47-49），不再走这个 helper；可能更早的 dashboard 版本用过。
-
-**建议**：删。CLAUDE.md 那行描述也同步删掉。
+**Recommendation**: Delete. Remove the entire file.
 
 ---
 
-### D-7 · `flicking.FlickFairMetrics.direction_deg`（~6 行）
+### D-4 · `coach/narrator.py` (150 lines, assessed as "needs a fresh decision")
 
-**位置**：`kovaak_tracker/flicking.py:420`（字段定义）+ `flicking.py:583-584`（计算）+ `flicking.py:608`（写入 dataclass）。
+**Location**: all of `kovaak_tracker/coach/narrator.py:1-151`.
 
-**验证无引用**：
-- `_summarize_reference`（`pan_tracker.py:266-270`）的 `names` 元组**不含** `direction_deg` → 永远不进 summary
-- `advice.compare_table`（`advice.py:223-227`）的 metrics 列表也不含 → 永远不进对比
-- `advice.advise` 无 `direction` finding
-- `progress.TREND_METRICS` 不含
+**Verification**: `Grep "narrator"` has many hits, but the only **runtime references** are:
+- `coach/__init__.py:4` docstring mention (lazy import so pure-logic modules aren't burdened; it does not import narrator)
+- `coach/agent.py:17-18` docstring comment: "narrator.py is kept as a manual fallback and is not called at runtime by this module"
+- `coach/providers.py:30` comment: "Existing LLMBackend.generate stays for narrator.py fallback compatibility"
 
-也就是说 `direction_deg` 在每 flick 上算了，塞进 `FlickFairMetrics`，但**从来没有任何下游消费**。06-theory-flicking.md §12 已独立发现这点。
+The **only callers of narrator functions** are in `tests/coach/test_narrator.py` (self-validating tests). Runtime (`report.py`, `routes.py`, `worker.py`) entirely uses `agent.py`'s `narrate_diagnosis / narrate_progress / narrate_plan / chat_with_coach`.
 
-**建议**：删。同类`path_length_deg` / `endpoint_peak` 还在 summary 里参与对比，属于"惰性但消费中"，不在本条 scope。
+**Core problem**: The design spec (`2026-07-05-aiming-coach-agent-design.md` §9) originally called for "deleting the whole narrator.py"; the implementation revised this to "keep as manual fallback". But the manual fallback never had a defined trigger path — no CLI entry, no flag, no env switch. "Fallback" is effectively **a synonym for "not deleted"**. Cost: `agent.py` and `narrator.py` keep two sets of prompts + two sets of payload serialization logic side by side (for the same diagnosis, `build_user_prompt` and `_serialize_diagnosis` each implement it separately), so every prompt change must be synced in two places.
 
----
+**Assessment**: **Lean toward deleting**. If a manual fallback is truly wanted, the right approach is (a) a standalone CLI `python -m kovaak_tracker.coach.narrator <diagnosis.json>`, or (b) an explicit `use_agent: bool = True` switch in `report.build_report`. The current "kept but not wired" state is the worst case — neither deleted nor actually used.
 
-### D-8 · `agent_tools.make_get_comparison` 多余 `trend` 参数（小）
-
-**位置**：`kovaak_tracker/coach/agent_tools.py:323` `def make_get_comparison(trend: dict, comparison: list[dict])` — 函数体只用 `comparison`，不用 `trend`。
-
-**为什么还留着**：签名上为了和 `make_get_trend(trend)` 对称，看起来像一组。
-
-**建议**：删 `trend` 参数（callers 都传两个，要同步改 `build_progress_tools` line 402）。
+**If deleted, also remove**:
+- `tests/coach/test_narrator.py` (155 lines)
+- The `generate()` methods of the three backends in `coach/providers.py` (see D-5)
+- The `LLMBackend` Protocol (D-5)
 
 ---
 
-### D-9 · `__pycache__/dashboard_data.cpython-39.pyc`（孤儿缓存）
+### D-5 · The three implementations of `providers.py.LLMBackend.generate()` (~30 lines)
 
-**位置**：`kovaak_tracker/__pycache__/dashboard_data.cpython-39.pyc`
+**Location**: `kovaak_tracker/coach/providers.py:23-24` (`LLMBackend` Protocol) + `AnthropicBackend.generate` (line 105-110) + `OpenAICompatBackend.generate` (line 192-198) + `DeepSeekBackend.generate` (line 365-371).
 
-**验证**：`find . -name "dashboard*"` 只命中这一个 .pyc，**无对应 .py 源**。CLAUDE.md 说 dashboard.py 在 Phase 1B 删除；这个缓存是当时遗留。`.gitignore` 应已忽略 `__pycache__/`，但磁盘上仍占空间。
+**Verified unreferenced**: `Grep "\.generate\("` hits in non-test code = `narrator.py:65, 105, 134` (D-4's three entry points) + the fake backend in `tests/coach/test_narrator.py`. Runtime (agent loop) uses `messages_create`.
 
-**建议**：本地 `rm` 即可（属 CLAUDE.md §5 例外：可再生的 cache）；无需纳入代码变更。
+**Why it's still here**: Tied to D-4. The comment at providers.py line 30 states explicitly: "Existing LLMBackend.generate stays for narrator.py fallback compatibility."
 
----
-
-## 3. 过度工程清单
-
-### O-1 · narrator + agent 双轨维护（最大）
-
-**位置**：`coach/narrator.py` 全文 vs `coach/agent.py` 的 `_serialize_diagnosis` / `DIAGNOSIS_SYSTEM_PROMPT` 等。
-
-**问题**：同一职责（diagnosis → 中文讲解 prompt 构造 + 序列化）有两套实现并行存在。`narrator.build_user_prompt` 和 `agent._serialize_diagnosis` 字段选择、JSON 结构几乎一致；`BASE_SYSTEM_PROMPT` 和 `DIAGNOSIS_SYSTEM_PROMPT` 文本 90% 重叠。任何 prompt 调整、字段增减、措辞修正都要同步两处，否则 fallback 与主路径行为漂移。
-
-**判断**：narrator"fallback"既未接也不打算接，是**名义 fallback，实质死代码**（见 D-4）。建议合并到 agent.py 单轨。
+**Recommendation**: Decide together with D-4. If narrator is deleted, clean this layer too; if narrator is kept, keep this as well.
 
 ---
 
-### O-2 · `advice_tracking.advise_tracking` 接受未用参数
+### D-6 · `video.py.save_uploaded_video` (~5 lines)
 
-**位置**：`kovaak_tracker/advice_tracking.py:66-82`
+**Location**: `kovaak_tracker/video.py:20-23`.
 
-**问题**：签名是 `(self_summary, reference_summary=None, cm_per_360=None, ball_w=None)`。但：
-- `reference_summary` 函数体一次都不读
-- `cm_per_360` 函数体一次都不读
-- docstring 解释："v1 is self-only (no reference comparison; sensitivity note is handled by flicking advice when shared meta is provided)"
+**Verified unreferenced**: `Grep "save_uploaded_video"` repo-wide hits = only this file + CLAUDE.md (listed when describing the module). No callers.
 
-这是**为未来 B 阶段（reference 对比）占位的 API surface**。当前 v1 自参考就够了，参数空挂着。属轻度 YAGNI——单看每条 1-2 行，但累积起来让接口语义模糊（caller 会以为传了会有效果）。
+**Why it's still here**: The early Streamlit app (`app.py`) now writes directly via `tempfile.NamedTemporaryFile` (line 47-49) and no longer uses this helper; an even earlier dashboard version may have used it.
 
-**判断**：可接受（docstring 明确标了未用）；若想更干净，砍掉这两个参数，等真做 reference 对比时再加。
+**Recommendation**: Delete. Remove the corresponding line in CLAUDE.md as well.
 
 ---
 
-### O-3 · `agent_kb.KnowledgeChunk.signal` 字段无查询入口
+### D-7 · `flicking.FlickFairMetrics.direction_deg` (~6 lines)
 
-**位置**：`kovaak_tracker/coach/agent_kb.py:11-19`（TypedDict 定义）+ 大量 chunk 填了 `signal` 值（如 `"sparc low"` / `"two_stage"`）。
+**Location**: `kovaak_tracker/flicking.py:420` (field definition) + `flicking.py:583-584` (computation) + `flicking.py:608` (written into the dataclass).
 
-**问题**：chunk 上有 `signal` 字段，每个 chunk 都填了值；但 `_build_indexes()` 只构建 `BY_TOPIC: dict[str, list[KnowledgeChunk]]`（line 599-604），**没有 `BY_SIGNAL` 索引**。所有 retrieval（`_make_fetch_by_source` line 276-289）按 topic 查。`signal` 字段是纯元数据，不参与任何查询。
+**Verified unreferenced**:
+- The `names` tuple in `_summarize_reference` (`pan_tracker.py:266-270`) **does not include** `direction_deg` → never enters the summary
+- The metrics list in `advice.compare_table` (`advice.py:223-227`) doesn't include it either → never enters comparison
+- `advice.advise` has no `direction` finding
+- `progress.TREND_METRICS` doesn't include it
 
-PROGRESS.md 2026-07-05 续二记录了"BY_SIGNAL 已删"，所以**当前 state 是已知设计**——但每个 chunk 还在写 signal 值，形成"半死元数据"：填字段不报错，但代码不读。
+In other words, `direction_deg` is computed per flick and stuffed into `FlickFairMetrics`, but **never has any downstream consumer**. 06-theory-flicking.md §12 independently found this as well.
 
-**判断**：可接受（文档化的未来索引扩展位，留着等真做 signal-based retrieval）。轻微过度。若长期不做，应删字段简化 TypedDict。
-
----
-
-### O-4 · 前端"待接通"占位按钮（合法）
-
-**位置**：
-- `webapp/frontend/app/page.tsx:284-292` — footer 的 Privacy / Terms / Contact 三个 disabled 按钮
-- `webapp/frontend/app/sessions/[id]/report/ReportView.tsx:199-211` — "导出 PDF" / "复测" 两个 disabled 按钮（title="待接通(切片 4)"）
-- `webapp/frontend/app/sessions/[id]/coach/CoachView.tsx:452-460` — "A-B 循环(占位)" 按钮
-
-**判断**：**不算过度工程**。这些是 UI 上的未来路径占位，明确标注"待接通 / 占位"，不是隐藏的复杂度。PRD §6.1 onboarding 流程明确要做"教学时刻"，这些按钮起到预告作用。保留。
+**Recommendation**: Delete. The similar `path_length_deg` / `endpoint_peak` still participate in comparison via the summary; they are "lazy but consumed" and outside the scope of this item.
 
 ---
 
-### O-5 · `routes.py` X-User-Id header（合法占位）
+### D-8 · Redundant `trend` parameter in `agent_tools.make_get_comparison` (minor)
 
-**位置**：`webapp/backend/routes.py:31, 47` + `webapp/frontend/lib/api.ts:24-26`
+**Location**: `kovaak_tracker/coach/agent_tools.py:323` `def make_get_comparison(trend: dict, comparison: list[dict])` — the function body only uses `comparison`, not `trend`.
 
-**判断**：**不算过度工程**。注释明确："切片 1 占位，切片 3 加 Clerk 后换 session"。这是分阶段实现的明示占位，v1 dev 用 "dev" 字符串作 user_id，生产换 Clerk。属合理演进路径，不是猜测性抽象。
+**Why it's still here**: The signature mirrors `make_get_trend(trend)` for symmetry, making them look like a pair.
 
----
-
-## 4. 已弃用保留项判断
-
-### R-1 · `tracking.py` CSRT 混合追踪 — **留**
-
-**位置**：`kovaak_tracker/tracking.py` 全文（CSRT tracker 为主，HSV 检测为回退）。
-
-**判断**：CLAUDE.md 已说明 flicking 弃用 CSRT，但 **tracking 仍用**。`app.py`（Streamlit 校准 UI）line 19, 158-171 调 `run_tracking_analysis`；`calibrate.py` CLI 也调它。PRD 把 tracking coach 列为 C 阶段接通，但 v1 的 advice_tracking + calibration_cli 工具链保留 CLI-runnable 是合理演进。**留**。
+**Recommendation**: Remove the `trend` parameter (callers all pass two arguments; `build_progress_tools` line 402 must be updated accordingly).
 
 ---
 
-### R-2 · `coach/narrator.py` — **倾向删**（见 D-4）
+### D-9 · `__pycache__/dashboard_data.cpython-39.pyc` (orphaned cache)
 
-理由见 D-4 / O-1。"保留作 manual fallback"在 17 个月内从未被使用过一次（runtime 100% 走 agent），且 spec 原本就要删。当前 state = 维护双轨 prompt/序列化的成本 + 零收益。
+**Location**: `kovaak_tracker/__pycache__/dashboard_data.cpython-39.pyc`
 
----
+**Verification**: `find . -name "dashboard*"` only hits this one .pyc, **with no corresponding .py source**. CLAUDE.md says dashboard.py was deleted in Phase 1B; this cache is a leftover from then. `.gitignore` should already ignore `__pycache__/`, but it still takes up disk space.
 
-### R-3 · `dashboard.py` — **已确认删**（无残留源）
-
-CLAUDE.md 说 Phase 1B 删了；`find . -name "dashboard*"` 在 `kovaak_tracker/` / `webapp/` / 根目录下**只有 `__pycache__/dashboard_data.cpython-39.pyc` 这一个孤儿缓存**，无 .py 源。`webapp/frontend` 用 Next.js 4 屏（upload/processing/report/coach），不再有 dashboard 页。
-
-**残留清理**：仅本地 .pyc（见 D-9），删不删代码无影响。
+**Recommendation**: A local `rm` is enough (falls under the CLAUDE.md §5 exception: regenerable cache); no need to include it in a code change.
 
 ---
 
-### R-4 · 根目录脚本（`app.py` / `Analyze.py` / `calibrate.py`）— **留**
+## 3. Over-Engineering List
 
-CLAUDE.md 把它们标为"tracking 时代，CLI 仍可跑"。PRD v1 scope 不要求 tracking 前端，但保留 CLI 工具链是合理演进（tracking 重构 v2 时仍可用）。所有脚本都是薄包装（`Analyze.py` 25 行、`calibrate.py` 25 行），不是过度。
+### O-1 · Dual-track maintenance of narrator + agent (the biggest)
 
-**留**。
+**Location**: all of `coach/narrator.py` vs `coach/agent.py`'s `_serialize_diagnosis` / `DIAGNOSIS_SYSTEM_PROMPT`, etc.
 
----
+**Problem**: The same responsibility (diagnosis → Chinese explanation prompt construction + serialization) has two implementations existing in parallel. `narrator.build_user_prompt` and `agent._serialize_diagnosis` have nearly identical field selection and JSON structure; the texts of `BASE_SYSTEM_PROMPT` and `DIAGNOSIS_SYSTEM_PROMPT` overlap by 90%. Any prompt tweak, field addition/removal or wording fix must be synced in two places, or the fallback and main path will drift in behavior.
 
-### R-5 · `coach/providers.py` 多 provider config — **留**
-
-`providers.json` 有 6 个 provider（anthropic / openai / deepseek / openrouter / groq / local）。看似多，但：
-- DeepSeek 是 PRD §9.1 默认（`LLM_PROVIDER=deepseek`）
-- Anthropic 是 spec 设计的备选（`docs/superpowers/specs/2026-07-05-aiming-coach-agent-design.md`）
-- local（Ollama）是 dev 测试用
-- openrouter / groq 是 config 占位（未测但配置在）
-
-**判断**：保留。这是合理的 provider 抽象，load_backend 的 switch 一行加一个，不是过度。
+**Assessment**: The narrator "fallback" is neither wired nor planned to be wired; it is **a nominal fallback, effectively dead code** (see D-4). Recommend merging into agent.py as a single track.
 
 ---
 
-## 5. 总评
+### O-2 · `advice_tracking.advise_tracking` accepts unused parameters
 
-| 维度 | 评级 | 说明 |
+**Location**: `kovaak_tracker/advice_tracking.py:66-82`
+
+**Problem**: The signature is `(self_summary, reference_summary=None, cm_per_360=None, ball_w=None)`. However:
+- `reference_summary` is never read in the function body
+- `cm_per_360` is never read in the function body
+- The docstring explains: "v1 is self-only (no reference comparison; sensitivity note is handled by flicking advice when shared meta is provided)"
+
+This is **API surface reserved for the future phase B (reference comparison)**. Self-reference is sufficient for v1 right now, so the parameters just hang there unused. Mild YAGNI — each is only 1-2 lines on its own, but cumulatively they blur the interface semantics (callers may assume passing them has an effect).
+
+**Assessment**: Acceptable (the docstring clearly marks them as unused); for a cleaner result, cut these two parameters and add them back when reference comparison is actually built.
+
+---
+
+### O-3 · `agent_kb.KnowledgeChunk.signal` field has no query entry point
+
+**Location**: `kovaak_tracker/coach/agent_kb.py:11-19` (TypedDict definition) + many chunks fill in a `signal` value (e.g. `"sparc low"` / `"two_stage"`).
+
+**Problem**: Chunks have a `signal` field, and every chunk fills it in; but `_build_indexes()` only builds `BY_TOPIC: dict[str, list[KnowledgeChunk]]` (line 599-604), **with no `BY_SIGNAL` index**. All retrieval (`_make_fetch_by_source` line 276-289) queries by topic. The `signal` field is pure metadata and takes part in no query.
+
+PROGRESS.md 2026-07-05 continuation 2 records "BY_SIGNAL deleted", so **the current state is a known design** — but every chunk still writes a signal value, creating "half-dead metadata": filling the field raises no error, but the code never reads it.
+
+**Assessment**: Acceptable (a documented slot for future index extension, kept until signal-based retrieval is actually built). Slightly excessive. If it stays unbuilt long-term, the field should be removed to simplify the TypedDict.
+
+---
+
+### O-4 · Frontend "to be wired" placeholder buttons (legitimate)
+
+**Location**:
+- `webapp/frontend/app/page.tsx:284-292` — the three disabled Privacy / Terms / Contact buttons in the footer
+- `webapp/frontend/app/sessions/[id]/report/ReportView.tsx:199-211` — two disabled buttons "Export PDF" / "Retest" (title="To be wired (slice 4)")
+- `webapp/frontend/app/sessions/[id]/coach/CoachView.tsx:452-460` — "A-B loop (placeholder)" button
+
+**Assessment**: **Not over-engineering**. These are UI placeholders for future paths, clearly labeled "to be wired / placeholder", not hidden complexity. The PRD §6.1 onboarding flow explicitly calls for "teaching moments", and these buttons serve as previews. Keep.
+
+---
+
+### O-5 · `routes.py` X-User-Id header (legitimate placeholder)
+
+**Location**: `webapp/backend/routes.py:31, 47` + `webapp/frontend/lib/api.ts:24-26`
+
+**Assessment**: **Not over-engineering**. The comment states explicitly: "Slice 1 placeholder; switch to session after Clerk is added in slice 3". This is an explicit placeholder for phased implementation: v1 dev uses the string "dev" as user_id, and production switches to Clerk. It's a reasonable evolution path, not speculative abstraction.
+
+---
+
+## 4. Assessment of Deprecated-but-Retained Items
+
+### R-1 · `tracking.py` CSRT hybrid tracking — **Keep**
+
+**Location**: the entirety of `kovaak_tracker/tracking.py` (CSRT tracker as the primary, HSV detection as the fallback).
+
+**Verdict**: CLAUDE.md already states that flicking dropped CSRT, but **tracking still uses it**. `app.py` (Streamlit calibration UI) lines 19, 158-171 call `run_tracking_analysis`; the `calibrate.py` CLI also calls it. The PRD lists the tracking coach for Phase C hookup, but keeping v1's advice_tracking + calibration_cli toolchain CLI-runnable is a reasonable evolution. **Keep**.
+
+---
+
+### R-2 · `coach/narrator.py` — **lean toward deleting** (see D-4)
+
+For the rationale, see D-4 / O-1. "Kept as a manual fallback" has not been used even once in 17 months (runtime goes 100% through the agent), and the spec originally called for deleting it. Current state = the cost of maintaining dual-track prompt/serialization + zero benefit.
+
+---
+
+### R-3 · `dashboard.py` — **confirmed deleted** (no leftover source)
+
+CLAUDE.md says it was deleted in Phase 1B; `find . -name "dashboard*"` under `kovaak_tracker/` / `webapp/` / the root directory finds **only the single orphaned cache `__pycache__/dashboard_data.cpython-39.pyc`**, with no .py source. `webapp/frontend` uses Next.js with 4 screens (upload/processing/report/coach) and no longer has a dashboard page.
+
+**Leftover cleanup**: only the local .pyc (see D-9); deleting it or not has no effect on the code.
+
+---
+
+### R-4 · Root-directory scripts (`app.py` / `Analyze.py` / `calibrate.py`) — **keep**
+
+CLAUDE.md marks them as "tracking era, CLI still runnable". The PRD v1 scope does not require a tracking frontend, but keeping the CLI toolchain is a reasonable evolution (still usable during the v2 tracking refactor). All scripts are thin wrappers (`Analyze.py` 25 lines, `calibrate.py` 25 lines), not excessive.
+
+**Keep**.
+
+---
+
+### R-5 · `coach/providers.py` multi-provider config — **keep**
+
+`providers.json` has 6 providers (anthropic / openai / deepseek / openrouter / groq / local). That looks like a lot, but:
+- DeepSeek is the PRD §9.1 default (`LLM_PROVIDER=deepseek`)
+- Anthropic is the alternative designed in the spec (`docs/superpowers/specs/2026-07-05-aiming-coach-agent-design.md`)
+- local (Ollama) is for dev testing
+- openrouter / groq are config placeholders (untested but configured)
+
+**Verdict**: keep. This is a reasonable provider abstraction; each one adds a single line to the load_backend switch, which is not excessive.
+
+---
+
+## 5. Overall Assessment
+
+| Dimension | Rating | Notes |
 |---|---|---|
-| PRD scope 克制 | **A** | 0 条 B/C/远期 功能被提前误做；前端 4 屏严格在 v1 内 |
-| Dead code 清理 | **C+** | ~470 行旧 flicking chain + 150 行 narrator 双轨未回收；docs 已标"历史入口"但代码层没清 |
-| 过度工程 | **A-** | 只有 narrator 双轨是显著问题；其他都是文档化的演进占位 |
-| 弃用判断 | **B+** | dashboard 已删，tracking 保留合理；narrator 判断需要明确决定（当前悬置） |
+| PRD scope restraint | **A** | 0 B/C/long-term features mistakenly built ahead of time; the 4 frontend screens are strictly within v1 |
+| Dead code cleanup | **C+** | ~470 lines of the old flicking chain + 150 lines of narrator dual-track not reclaimed; docs already mark them as "historical entry points" but the code layer has not been cleaned |
+| Over-engineering | **A-** | Only the narrator dual-track is a significant issue; everything else is documented evolutionary placeholders |
+| Deprecation judgment | **B+** | dashboard already deleted, keeping tracking is reasonable; narrator needs an explicit decision (currently pending) |
 
-### 最值得清理的 3 项（按 ROI 排序）
+### Top 3 items most worth cleaning up (sorted by ROI)
 
-1. **D-1 + D-2 + D-3 一起删**（~470 行）—— 旧 flicking pipeline + aligner.py + analyze_flicking_video，零 runtime 引用、零测试覆盖、零 API 暴露。删了 CLAUDE.md / docs 同步修一行即可。**最高 ROI**。
+1. **Delete D-1 + D-2 + D-3 together** (~470 lines) — old flicking pipeline + aligner.py + analyze_flicking_video, with zero runtime references, zero test coverage, zero API exposure. After deleting, just fix one line each in CLAUDE.md / docs to match. **Highest ROI**.
 
-2. **D-4 narrator.py + D-5 providers.generate + test_narrator.py**（~340 行）—— 消除双轨维护。但需要明确决定"manual fallback 不要了"，比 D-1 决策成本高。
+2. **D-4 narrator.py + D-5 providers.generate + test_narrator.py** (~340 lines) — eliminates dual-track maintenance. But it requires an explicit decision that "we no longer want the manual fallback", so the decision cost is higher than D-1.
 
-3. **D-6 + D-7 + D-8 + D-9 零散清理**（~20 行 + 1 个 .pyc）—— 单条价值小，但顺手做能让仓库更紧。
+3. **D-6 + D-7 + D-8 + D-9 miscellaneous cleanup** (~20 lines + 1 .pyc) — each item has little value on its own, but doing them along the way keeps the repo tighter.
 
-### 关键文件路径
+### Key File Paths
 
-- 旧 flicking chain: `C:\Users\袜子\Desktop\Tension-Aware-Aim-Analyzer\kovaak_tracker\flicking.py:35-374`
-- aligner.py: `C:\Users\袜子\Desktop\Tension-Aware-Aim-Analyzer\kovaak_tracker\aligner.py`
-- analyze_flicking_video: `C:\Users\袜子\Desktop\Tension-Aware-Aim-Analyzer\kovaak_tracker\pan_tracker.py:199-245`
-- narrator: `C:\Users\袜子\Desktop\Tension-Aware-Aim-Analyzer\kovaak_tracker\coach\narrator.py`
-- providers.generate: `C:\Users\袜子\Desktop\Tension-Aware-Aim-Analyzer\kovaak_tracker\coach\providers.py:23-24, 105-110, 192-198, 365-371`
-- save_uploaded_video: `C:\Users\袜子\Desktop\Tension-Aware-Aim-Analyzer\kovaak_tracker\video.py:20-23`
-- direction_deg: `C:\Users\袜子\Desktop\Tension-Aware-Aim-Analyzer\kovaak_tracker\flicking.py:420`
-- 孤儿 .pyc: `C:\Users\袜子\Desktop\Tension-Aware-Aim-Analyzer\kovaak_tracker\__pycache__\dashboard_data.cpython-39.pyc`
+- Old flicking chain: `C:\Users\Wazi\Desktop\Tension-Aware-Aim-Analyzer\kovaak_tracker\flicking.py:35-374`
+- aligner.py: `C:\Users\Wazi\Desktop\Tension-Aware-Aim-Analyzer\kovaak_tracker\aligner.py`
+- analyze_flicking_video: `C:\Users\Wazi\Desktop\Tension-Aware-Aim-Analyzer\kovaak_tracker\pan_tracker.py:199-245`
+- narrator: `C:\Users\Wazi\Desktop\Tension-Aware-Aim-Analyzer\kovaak_tracker\coach\narrator.py`
+- providers.generate: `C:\Users\Wazi\Desktop\Tension-Aware-Aim-Analyzer\kovaak_tracker\coach\providers.py:23-24, 105-110, 192-198, 365-371`
+- save_uploaded_video: `C:\Users\Wazi\Desktop\Tension-Aware-Aim-Analyzer\kovaak_tracker\video.py:20-23`
+- direction_deg: `C:\Users\Wazi\Desktop\Tension-Aware-Aim-Analyzer\kovaak_tracker\flicking.py:420`
+- Orphaned .pyc: `C:\Users\Wazi\Desktop\Tension-Aware-Aim-Analyzer\kovaak_tracker\__pycache__\dashboard_data.cpython-39.pyc`

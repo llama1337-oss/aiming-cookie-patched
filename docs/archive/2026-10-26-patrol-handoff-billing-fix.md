@@ -1,25 +1,25 @@
-# 给巡检 session 的提示词（点点复制带过去）
+# Prompt for the patrol session (Diandian, copy this over)
 
-> 背景：今天（10-26）我做了"会员余额显示虚高"事故的修复，全链已上线。巡检从今天起请把以下三处纳入观察清单，出现异常按 P0 叫我。
+> Background: Today (10-26) I fixed the "inflated member balance display" incident, and the full chain is now live. Starting today, the patrol should add the following three items to its watch list; if anything abnormal shows up, page me as P0.
 
-## 今天上了什么（巡检须知）
+## What went live today (patrol must-know)
 
-1. **new-api 侧**：459 个 ac- 令牌 `unlimited_quota` 1→0（备份 `/root/unlimited-backup-20261026.tsv`）。发货脚本 `/opt/new-api/ac-member.sh` 已更新为 unlimited=0 标准语义（备份 `ac-member.sh.bak-20261026-unlimited`），并补齐了订阅令牌 expired_time 参数（与仓库版对齐）。
-2. **accounts Worker**（版本 dc610acd）：`buildPools` 余量显示兜底改为「发放行比快照新才算真续费窗显示 100%，否则照实显示陈旧快照」。用户可见变化：App 关闭/心跳断几分钟后，余量显示最后同步值，不再跳 100%。
-3. **验证已做**：标准计费端点 `/v1/dashboard/billing/subscription` 恢复真值（测试号 $25.12）；生产 `/api/me` 陈旧窗不再假满额；订阅池烧穿+有加油包的用户网关切池实弹验证通过（真实 AI 请求 200、boost 记账正确）。
+1. **new-api side**: 459 ac- tokens had `unlimited_quota` changed 1→0 (backup at `/root/unlimited-backup-20261026.tsv`). The fulfillment script `/opt/new-api/ac-member.sh` has been updated to the standard unlimited=0 semantics (backup `ac-member.sh.bak-20261026-unlimited`), and the missing expired_time parameter for subscription tokens has been added (aligned with the repo version).
+2. **accounts Worker** (version dc610acd): the `buildPools` remaining-quota display fallback was changed to "show 100% only for a genuine renewal window when the grant row is newer than the snapshot; otherwise show the stale snapshot as-is". User-visible change: after the App is closed or the heartbeat drops for a few minutes, the remaining quota shows the last synced value and no longer jumps to 100%.
+3. **Verification done**: the standard billing endpoint `/v1/dashboard/billing/subscription` returns true values again (test account $25.12); production `/api/me` no longer shows a fake full quota during stale windows; live verification passed for gateway pool switching for users whose subscription pool is exhausted and who have a boost pack (real AI requests return 200, boost accounting is correct).
 
-## 巡检新增观察点
+## New patrol watch points
 
-- **切池路径首日观察**：订阅池烧穿（sub 令牌 remain≤0）且有 boost 的用户，以前靠合并钱包烧 boost，现在走网关标准 403→切池。观察 `journalctl -u ac-gateway` 里 `trying next pool` 后是否 200 成功；若出现切池后仍 403/500 聚集，P0 叫我。
-- **usage_pusher 水位**：翻旗不改变推送判据（只读 remain/accessed_time），但首日留意 `无变化（N 用户在线）` 日志是否正常、有没有推送报错。
-- **充值/续费窗口显示**：新购买用户应显示 100%（真续费窗）；如果有人刚买完显示的不是 100% 或一直是旧数字超过 10 分钟，P0 叫我（续费窗判定逻辑的新边界）。
+- **Day-one watch on the pool-switching path**: users whose subscription pool is exhausted (sub token remain≤0) and who have boost used to burn boost via the merged wallet; they now go through the gateway's standard 403→pool switch. Check in `journalctl -u ac-gateway` whether `trying next pool` is followed by a 200 success; if 403/500 errors cluster after pool switching, page me as P0.
+- **usage_pusher watermark**: Flipping the flag does not change the push criteria (it only reads remain/accessed_time), but on day one keep an eye on whether the `No change (N users online)` log looks normal and whether there are any push errors.
+- **Top-up/renewal window display**: newly purchasing users should show 100% (genuine renewal window); if someone who just purchased does not show 100%, or keeps showing an old number for more than 10 minutes, page me as P0 (new boundary of the renewal-window detection logic).
 
-## 回滚开关（万一出事）
+## Rollback switches (in case something goes wrong)
 
-- 令牌旗：`UPDATE tokens SET unlimited_quota=1 WHERE name LIKE "ac-%"`（备份文件里有原始状态）。
-- 脚本：`cp /opt/new-api/ac-member.sh.bak-20261026-unlimited /opt/new-api/ac-member.sh`。
-- Worker：wrangler rollback 到上一版本即可。
+- Token flag: `UPDATE tokens SET unlimited_quota=1 WHERE name LIKE "ac-%"` (the backup file contains the original state).
+- Script: `cp /opt/new-api/ac-member.sh.bak-20261026-unlimited /opt/new-api/ac-member.sh`.
+- Worker: just wrangler rollback to the previous version.
 
-## 一句话总结
+## One-line summary
 
-计费/显示链路已回归 new-api 标准语义；观察重点是切池路径第一天和续费窗显示边界；备份齐备，任何一步可回滚。
+The billing/display chain has returned to new-api standard semantics; the watch focus is day one of the pool-switching path and the renewal-window display boundary; backups are complete, and every step can be rolled back.

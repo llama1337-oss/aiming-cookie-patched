@@ -1,98 +1,98 @@
-# 2026-08-20 架构可维护性与测试债评审
+# 2026-08-20 Architecture Maintainability and Test Debt Review
 
-> **状态：只读评审快照，非当前合同。** 本文记录 2026-08-20 对当前代码的真实架构、耦合热点与测试债的核查结论。产品范围以 `PRD.md`、系统合同以 `ARCHITECTURE.md`、当前状态以 `PROGRESS.md` 为准。本文不构成实施授权，修复决策由点点单独批准。
+> **Status: read-only review snapshot, not a current contract.** This document records the findings of a 2026-08-20 inspection of the current code's actual architecture, coupling hotspots and test debt. Product scope is governed by `PRD.md`, the system contract by `ARCHITECTURE.md`, and current status by `PROGRESS.md`. This document does not constitute implementation authorization; fix decisions are approved separately by Diandian.
 
-## 1. 范围与方法
+## 1. Scope and Method
 
-- 范围：`webapp/backend/`、`webapp/coach-runtime/`、`webapp/frontend/`、`kovaak_tracker/`、`webapp/frontend/src-tauri/`，对照 `docs/ARCHITECTURE.md` 与 `docs/DEVELOPMENT.md`。
-- 方法：并行只读 scout 分域核查 + 主会话对关键证据逐条重读代码核实。所有行号均为核查当日事实，不是「应该是什么」。
-- 已排除：2026-08-20 之前已修复并在前一批提交的项（Coach 丢回复、raw 坏 buffer 隔离+monitor 健康重启、CV 假设集 grab/retrieve、run 列表批量 count、process_one 不再每 job recover）。
+- Scope: `webapp/backend/`, `webapp/coach-runtime/`, `webapp/frontend/`, `kovaak_tracker/`, `webapp/frontend/src-tauri/`, checked against `docs/ARCHITECTURE.md` and `docs/DEVELOPMENT.md`.
+- Method: parallel read-only scouts inspecting by domain + the main session re-reading the code to verify key evidence item by item. All line numbers are facts as of the inspection date, not "what they should be".
+- Excluded: items already fixed and committed in the previous batch before 2026-08-20 (Coach dropped replies, raw bad buffer isolation + monitor health restart, CV hypothesis set grab/retrieve, run list batch count, process_one no longer recovering on every job).
 
-## 2. 真实运行时拓扑（与文档对照）
+## 2. Actual Runtime Topology (Compared Against Docs)
 
 ```text
 Tauri
-  ├─ Capture Coordinator / Raw Input / WGC replay buffer（Rust）
-  ├─ Python Analysis runtime（loopback FastAPI + worker，同进程）
-  │    Run    = runs/{id}/meta.json + run-owned evidence（kovaak_run_store）
-  │    Session= sessions/{id}.json（queue 持有 lease/claim/terminal result）
-  │    渐进披露 = analyses/{session_id}/（analysis_output）
-  │    CV 在 visual_worker_process 子进程隔离执行
-  └─ Node Coach sidecar（Pi AgentHarness，loopback）
-       直连 UI；read/ls/write @ app-data
-       product commands 大多 native；仅创建分析出站打 Python
-       会话 = conversations/--coach--/*.jsonl（Pi JsonlSessionRepo）
+  ├─ Capture Coordinator / Raw Input / WGC replay buffer (Rust)
+  ├─ Python Analysis runtime (loopback FastAPI + worker, same process)
+  │    Run    = runs/{id}/meta.json + run-owned evidence (kovaak_run_store)
+  │    Session= sessions/{id}.json (queue holds lease/claim/terminal result)
+  │    Progressive disclosure = analyses/{session_id}/ (analysis_output)
+  │    CV executes isolated in the visual_worker_process child process
+  └─ Node Coach sidecar (Pi AgentHarness, loopback)
+       Direct to UI; read/ls/write @ app-data
+       product commands mostly native; only analysis creation calls out to Python
+       session = conversations/--coach--/*.jsonl (Pi JsonlSessionRepo)
 ```
 
-结论：五职责域边界（Domain Core / Local Analysis Runtime / Coach Agent Runtime / Client Surfaces / Online Surfaces）与 `ARCHITECTURE.md` §1.1 基本一致，本轮文档治理已把 §5 Coach 合同（受限 fs 工具、知识物化检索）对齐到实现。
+Conclusion: the five responsibility-domain boundaries (Domain Core / Local Analysis Runtime / Coach Agent Runtime / Client Surfaces / Online Surfaces) are broadly consistent with `ARCHITECTURE.md` §1.1; this round of doc governance has aligned the §5 Coach contract (restricted fs tools, materialized knowledge retrieval) with the implementation.
 
-## 3. 可维护性债（有代码证据，未修复）
+## 3. Maintainability Debt (Backed by Code Evidence, Unfixed)
 
-### 3.1 worker 神模块 + 环依赖（最高优先）
+### 3.1 worker god module + circular dependency (highest priority)
 
-- `worker.py` 3416 行、`kovaak_run_store.py` 2138 行、`routes.py` 1219 行、`visual_signals.py` 3803 行。
-- `worker_family_analysis.py:162/303` 与 `visual_worker_process.py:75/84/129` 反向 `from . import worker` / `from .worker import _parse_frozen_stats_for_visual, run_visual_preprocessing`——Domain/Runtime 依赖方向要求单向，实际是环。
-- 现象：拆分文件后仍然互相调用 `_` 私有符号，等于「拆文件没拆边界」。
+- `worker.py` 3416 lines, `kovaak_run_store.py` 2138 lines, `routes.py` 1219 lines, `visual_signals.py` 3803 lines.
+- `worker_family_analysis.py:162/303` and `visual_worker_process.py:75/84/129` reversely do `from . import worker` / `from .worker import _parse_frozen_stats_for_visual, run_visual_preprocessing` — the Domain/Runtime dependency direction is required to be one-way, but in practice it is a cycle.
+- Symptom: after splitting files they still call each other's `_` private symbols, which amounts to "splitting files without splitting boundaries".
 
-### 3.2 store 门面穿墙
+### 3.2 Store facade breached
 
-- `analysis_service.py:93` 调 `kovaak_run_store._get_analysis_count_for_run`；`queue.py` / `analysis_output.py` 直调 `run_store._load_run`、`file_store._sanitize`、`evidence_store._artifact_file` 等私有符号（BackendArchScout 记录）。
-- `kovaak_run_store.py` 再导出 projection/evidence/codec 私有符号，projection 模块又回调 run_store `_*`——模块边界模糊，伪拆分。
+- `analysis_service.py:93` calls `kovaak_run_store._get_analysis_count_for_run`; `queue.py` / `analysis_output.py` directly call private symbols such as `run_store._load_run`, `file_store._sanitize`, `evidence_store._artifact_file` (recorded by BackendArchScout).
+- `kovaak_run_store.py` re-exports projection/evidence/codec private symbols, and the projection module in turn calls back into run_store `_*` — module boundaries are blurred, a pseudo-split.
 
-### 3.3 Domain 私有符号被 Runtime 直接 import
+### 3.3 Domain private symbols imported directly by Runtime
 
-- `analysis_service.py:261-264`：`from kovaak_tracker.scenario_profiles import _FAMILY_BASELINE_LIMITATIONS, _family_baseline_resolution`。Domain 稳定公开面被穿透。
+- `analysis_service.py:261-264`: `from kovaak_tracker.scenario_profiles import _FAMILY_BASELINE_LIMITATIONS, _family_baseline_resolution`. The Domain's stable public surface is bypassed.
 
-### 3.4 前端手写镜像 schema
+### 3.4 Frontend hand-written mirror schema
 
-- `lib/types.ts` 1294 行、`lib/contracts.ts` 984 行，手写镜像 Python `analysis_result.v2` / session / run 形状；`lib/api.ts` 全量 `(await res.json()) as T`，无运行时校验。后端 schema 变更时漂移无保护。
-- `lib/contracts.ts` 内嵌英文后端字符串 → 中文呈现映射（DIAGNOSIS/LIMITATION 等），与 `metric_definitions.py` 单事实源原则存在双源风险。
+- `lib/types.ts` 1294 lines, `lib/contracts.ts` 984 lines, hand-mirroring the Python `analysis_result.v2` / session / run shapes; `lib/api.ts` uses `(await res.json()) as T` throughout with no runtime validation. Drift is unprotected when the backend schema changes.
+- `lib/contracts.ts` embeds English backend string → Chinese display mappings (DIAGNOSIS/LIMITATION, etc.), creating a dual-source risk against the `metric_definitions.py` single-source-of-truth principle.
 
-### 3.5 Coach 确认面是假的
+### 3.5 The Coach confirmation surface is fake
 
-- `agent-runs.ts:559-566`：`decideConfirmation` 恒 `return null`（注释「Confirmations are not used in the file-based architecture」）。
-- 但 HTTP 路由 `/v1/confirmations/:ref/decision` 与前端 `CoachConfirmationV1` 类型仍存在；`contracts.ts:13-16` 的 `FORBIDDEN_TOOL_NAMES` 含 `read/write` 却全仓零引用。
-- `ARCHITECTURE.md` §5.1 推断性 consequential 操作需确认的合同仍在——实现与合同差距已记入 PROGRESS，未改合同。
+- `agent-runs.ts:559-566`: `decideConfirmation` always does `return null` (comment "Confirmations are not used in the file-based architecture").
+- But the HTTP route `/v1/confirmations/:ref/decision` and the frontend `CoachConfirmationV1` type still exist; `FORBIDDEN_TOOL_NAMES` in `contracts.ts:13-16` contains `read/write` yet has zero references across the repo.
+- The `ARCHITECTURE.md` §5.1 contract requiring confirmation for inferential consequential operations is still in place — the gap between implementation and contract has been recorded in PROGRESS; the contract was not changed.
 
-### 3.6 残留死路径
+### 3.6 Leftover dead paths
 
-- `tool_bridge.v1` 仍在 turn 合同与 validateBridge 中，产品路径不传 bridge（agent-runs 路径 bridge=null），bridge 未覆盖的命令直接失败——死分支误导。
-- `contracts.ts` `FORBIDDEN_TOOL_NAMES`（含 read/write）与实装 fs 工具矛盾，零引用。
+- `tool_bridge.v1` is still in the turn contract and validateBridge, the product path does not pass a bridge (bridge=null on the agent-runs path), and commands not covered by the bridge fail outright — a misleading dead branch.
+- `contracts.ts` `FORBIDDEN_TOOL_NAMES` (containing read/write) contradicts the implemented fs tools, with zero references.
 
-## 4. 测试债（有代码证据）
+## 4. Test Debt (Backed by Code Evidence)
 
-### 4.1 source 断言规模
+### 4.1 Scale of source assertions
 
-- 前端 `*-source` 系列实测 **644 条** `assert.match|doesNotMatch`（`task6` 199、`task3` 135、`task5` 133、`task7` 46、`task4` 35 等，2026-08-20 `grep -c` 实计）。
-- 模式：本地复制 `async function source()` ×9 文件；钉 JSX 标识符、CSS 字面、中文文案、精确选择器、负向死符号（`CoachSidebar`）。
+- The frontend `*-source` series measures **644** `assert.match|doesNotMatch` assertions (`task6` 199, `task3` 135, `task5` 133, `task7` 46, `task4` 35, etc., actual counts via `grep -c` on 2026-08-20).
+- Pattern: locally copied `async function source()` ×9 files; pinning JSX identifiers, CSS literals, Chinese copy, exact selectors, negative dead symbols (`CoachSidebar`).
 
-### 4.2 最死板文件
+### 4.2 Most rigid files
 
-1. `task6-source.test.ts` ~199 钉：Coach/Settings/CSS/文案/fixture 自测
-2. `task5-source.test.ts` ~133 钉：独立 Analysis 页组件——路由已 `redirect("/history")`（`app/analysis/*/page.tsx`），组件未挂载，测的是卸下来的实现
-3. `task3-source.test.ts` ~135 钉：AppShell/onboarding 实现细节
-4. `coach-runtime/test/teaching-policy.test.ts`：整份 TeachingTurnContract 合同，产品路径已是 `teaching/session.json`
-5. `coach-runtime/test/knowledge-registry.test.ts`：锁死 v1–v5 历史 registry 正文，现物化路径 v8
+1. `task6-source.test.ts` ~199 pins: Coach/Settings/CSS/copy/fixture self-tests
+2. `task5-source.test.ts` ~133 pins: standalone Analysis page components — the route already does `redirect("/history")` (`app/analysis/*/page.tsx`), the components are not mounted, so it tests an unmounted implementation
+3. `task3-source.test.ts` ~135 pins: AppShell/onboarding implementation details
+4. `coach-runtime/test/teaching-policy.test.ts`: the entire TeachingTurnContract contract, while the product path is already `teaching/session.json`
+5. `coach-runtime/test/knowledge-registry.test.ts`: locks down the v1–v5 historical registry bodies, while the current materialized path is v8
 
-### 4.3 合同已变仍在测旧 IA
+### 4.3 Contract changed but still testing the old IA
 
-- `analysis-auto-teach.test.ts:53-56` 钉 AnalysisWorkspace 活体 done→event；主路径是 AppShell 列表转换。
-- `task4-source.test.ts:45` 正断言 `data-coach-open="true"` CSS，而 `task3-source` 禁 `data-coach-open`、AppShell 无该属性——测死 CSS。
-- `e2e/interaction-polish.spec.ts` 仍 `goto /analysis/42` + coach-open localStorage（旧 IA）。
-- `test_worker.py:2153+` 多处仍在 process_one 场景 patch `recover_stale_jobs`——样板耦合（合同本身已对齐，见 `:1167`）。
-- `test_capability_contracts.py:720-773` 仍测 `/api/tasks`，前端已把 Tasks 页 redirect。
+- `analysis-auto-teach.test.ts:53-56` pins the AnalysisWorkspace live done→event; the main path is the AppShell list transition.
+- `task4-source.test.ts:45` positively asserts the `data-coach-open="true"` CSS, while `task3-source` forbids `data-coach-open` and AppShell has no such attribute — testing dead CSS.
+- `e2e/interaction-polish.spec.ts` still does `goto /analysis/42` + coach-open localStorage (old IA).
+- `test_worker.py:2153+` still patches `recover_stale_jobs` in multiple places in process_one scenarios — boilerplate coupling (the contract itself is already aligned, see `:1167`).
+- `test_capability_contracts.py:720-773` still tests `/api/tasks`, while the frontend has already redirected the Tasks page.
 
-## 5. 修复优先级建议（未执行）
+## 5. Suggested Fix Priorities (Not Executed)
 
-1. 断 `worker` ↔ `worker_family_analysis` ↔ `visual_worker_process` 环：公开一组 child-process/family 的稳定 API，禁止 `_` 私有 import。
-2. 收 `kovaak_run_store` 门面：projection/evidence/codec 私有符号收敛，调用方走公开函数。
-3. 前端：删已下线 Analysis 页相关镜像（task5 页级）；schema 漂移先加启动期/CI 契约校验，再考虑代码生成；不一步到位。
-4. Coach：删 `/v1/confirmations` 假面与 `FORBIDDEN_TOOL_NAMES`，或恢复确认实现——两者择一，不留双轨。
-5. 测试：source 测试只留路由/安全负向；UI 改行为测试；删 task5-source 整页、TeachingTurn 双轨、knowledge 历史 registry 缩成 migrate 烟测。
+1. Break the `worker` ↔ `worker_family_analysis` ↔ `visual_worker_process` cycle: expose a set of stable child-process/family APIs and forbid `_` private imports.
+2. Tighten the `kovaak_run_store` facade: consolidate projection/evidence/codec private symbols, with callers going through public functions.
+3. Frontend: delete the mirrors related to the retired Analysis page (task5 page-level); for schema drift, first add startup/CI contract validation, then consider code generation; do not do it all in one step.
+4. Coach: delete the `/v1/confirmations` fake surface and `FORBIDDEN_TOOL_NAMES`, or restore the confirmation implementation — pick one, no dual track.
+5. Tests: keep source tests only for routing/security negatives; convert UI to behavior tests; delete the whole task5-source page, the TeachingTurn dual track, and shrink the knowledge historical registry tests into a migrate smoke test.
 
-## 6. 已在本评审同批完成的文档治理（独立提交）
+## 6. Doc Governance Completed in the Same Batch as This Review (Separate Commit)
 
-- 归档 `2026-08-13-architecture-rewrite.md` → `archive/completed/plans/`；`docs/README.md` 不再把 ARCHITECTURE 标成历史参考。
-- `ARCHITECTURE.md` §5 对齐：受限 app-data 文件工具、知识物化 index 检索、受管状态走 product command。
-- `DEVELOPMENT.md` 代码入口补 `webapp/coach-runtime/`、`knowledge/`、`analysis_output.py`、`capture_coordinator.rs`，删除不存在的 `provider_store.py`。
-- `PROGRESS.md` 记 2026-08-20 文档快照；未改 PRD，PROGRESS「安装前 Stats 不导入」与 ARCHITECTURE/ROADMAP「可导入为历史 Run」的产品冲突未在本评审重开。
+- Archived `2026-08-13-architecture-rewrite.md` → `archive/completed/plans/`; `docs/README.md` no longer marks ARCHITECTURE as historical reference.
+- `ARCHITECTURE.md` §5 aligned: restricted app-data file tools, materialized knowledge index retrieval, managed state goes through product commands.
+- `DEVELOPMENT.md` code entry points add `webapp/coach-runtime/`, `knowledge/`, `analysis_output.py`, `capture_coordinator.rs`, and remove the nonexistent `provider_store.py`.
+- `PROGRESS.md` records the 2026-08-20 doc snapshot; PRD unchanged; the product conflict between PROGRESS "Stats from before installation are not imported" and ARCHITECTURE/ROADMAP "can be imported as historical Runs" was not reopened in this review.

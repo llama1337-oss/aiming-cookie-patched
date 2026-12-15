@@ -37,7 +37,7 @@ All other VideoCapture sites in the codebase have try/finally (verified):
 - `tracking.py:51-141` — has try/finally
 - `video.py:63-72` (read_frame) — has try/finally
 
-The 07-07 fix ("VideoCapture try/finally, 5 处") applied to tracking-module files but **missed pan_tracker.py**.
+The 07-07 fix ("VideoCapture try/finally, 5 sites") applied to tracking-module files but **missed pan_tracker.py**.
 
 **Impact**: On Windows, an unreleased VideoCapture locks the video file. If `detect_targets` raises on a corrupt frame (possible with truncated H.264 streams), the file remains locked until process exit, preventing the user from re-running analysis or deleting the file.
 

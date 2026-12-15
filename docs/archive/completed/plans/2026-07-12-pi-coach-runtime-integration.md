@@ -1,71 +1,71 @@
-# Pi Coach Runtime 接入 — 可执行施工图（线 B 薄切片）
+# Pi Coach Runtime Integration — Executable Construction Plan (Line B Thin Slice)
 
-> **状态：active。点点 2026-07-12 授权开干；可改系统提示词与产品化裁剪。**  
-> **目标**：`/coach` 对话默认走 **Pi Agent loop**，对话权威仍在 SQLite `coach_*`；旧 Python `chat_with_coach` 仅作 fallback。  
-> **上游**：assessment CONDITIONAL GO、`docs/superpowers/assessments/2026-07-11-pi-assessment-decision.md`、Spike `spikes/pi-coach-runtime/`、线 A 已完成数据归属。  
-> **明确不做（本 plan）**：Desktop 打包、可信 SSO、文件 TTL/quota、browser E2E gate、多 thread、Pi 跟随上游升级。
+> **Status: active. Diandian authorized starting work on 2026-07-12; system prompt and productization trimming may be changed.**  
+> **Goal**: `/coach` conversations go through the **Pi Agent loop** by default; conversation authority remains in SQLite `coach_*`; the old Python `chat_with_coach` serves only as fallback.  
+> **Upstream**: assessment CONDITIONAL GO, `docs/superpowers/assessments/2026-07-11-pi-assessment-decision.md`, Spike `spikes/pi-coach-runtime/`, Line A data ownership completed.  
+> **Explicitly out of scope (this plan)**: Desktop packaging, trusted SSO, file TTL/quota, browser E2E gate, multiple threads, Pi following upstream upgrades.
 
-## 0. Executor 口令
+## 0. Executor Instructions
 
-每次只做一个 Task。开工回显 Task / Allowed files / Tests first / Frozen / Stop rule。  
-不得 commit/push 除非点点要求。不得重写 agent loop。不得把 coding shell/file tools 暴露给教练。
+Do only one Task at a time. At start, echo back Task / Allowed files / Tests first / Frozen / Stop rule.  
+Do not commit/push unless Diandian requests it. Do not rewrite the agent loop. Do not expose coding shell/file tools to the Coach.
 
 ---
 
-## 1. Goal（用户可感知）
+## 1. Goal (user-perceivable)
 
 ```text
-用户在 /coach 发消息
-  → FastAPI 写入 coach_messages(user)
-  → 启动/调用 Node Coach Runtime（Pi）
-  → Pi Agent + Aiming Cookie 系统提示词 +（可选）分析摘要工具/上下文
-  → 经 OpenAI-compatible LLM（现有 key/env）
-  → 返回 assistant 文本
-  → FastAPI 写入 coach_messages(assistant)
+User sends a message in /coach
+  → FastAPI writes coach_messages(user)
+  → Start/invoke Node Coach Runtime (Pi)
+  → Pi Agent + Aiming Cookie system prompt + (optional) analysis summary tool/context
+  → Via OpenAI-compatible LLM (existing key/env)
+  → Return assistant text
+  → FastAPI writes coach_messages(assistant)
 ```
 
-成功标准：
+Success criteria:
 
-1. `COACH_RUNTIME=pi` 时，primary messages **不调用** `chat_with_coach`；
-2. 回复来自真实 `@earendil-works/pi-agent-core` `Agent`（从 `third_party/pi` 加载）；
-3. 系统提示词为 Aiming Cookie 教练文案，可改、不在 Pi 上游硬编码 coding prompt；
-4. 无 bash/read/write/edit 等 coding tools；
-5. `COACH_RUNTIME=python` 仍可回退旧路径；
-6. 删分析不丢消息（线 A 不回归）。
+1. When `COACH_RUNTIME=pi`, primary messages **do not call** `chat_with_coach`;
+2. Replies come from the real `@earendil-works/pi-agent-core` `Agent` (loaded from `third_party/pi`);
+3. The system prompt is Aiming Cookie Coach copy, editable, and not the coding prompt hardcoded in Pi upstream;
+4. No coding tools such as bash/read/write/edit;
+5. `COACH_RUNTIME=python` can still fall back to the old path;
+6. Deleting an analysis does not lose messages (no Line A regression).
 
 ---
 
 ## 2. Frozen decisions
 
-### 2.1 源码
+### 2.1 Source
 
-| 项 | 冻结值 |
+| Item | Frozen value |
 |---|---|
-| 来源 | `https://github.com/earendil-works/pi.git` |
+| Source | `https://github.com/earendil-works/pi.git` |
 | commit | `3ea064ea2a0f01965923ce32e1bd17466c502b23` |
-| 落盘 | 仓库内 **`third_party/pi/`**（完整树；可审计） |
-| 不提交 | `node_modules`、构建缓存 |
-| 运行时只用 | `packages/ai` + `packages/agent` |
-| 默认删除/禁用 | coding tools、TUI、CLI main、project trust、任意 extension 加载、orchestrator 进 runtime |
+| Persisted to disk | In-repo **`third_party/pi/`** (full tree; auditable) |
+| Not committed | `node_modules`, build caches |
+| Runtime uses only | `packages/ai` + `packages/agent` |
+| Removed/disabled by default | coding tools, TUI, CLI main, project trust, arbitrary extension loading, orchestrator in runtime |
 
-本地已有 checkout 时可用 `/tmp/aiming-cookie-pi-assessment` 作拷贝源，但 **identity 必须与 commit 一致**；不一致则停止。
+If a local checkout already exists, `/tmp/aiming-cookie-pi-assessment` may be used as the copy source, but **its identity must match the commit**; stop if it does not.
 
-### 2.2 进程边界
+### 2.2 Process Boundary
 
-- 新增产品目录：`webapp/coach-runtime/`（Node/TS，**不是** spike 目录）。
-- Python FastAPI **每轮对话** `subprocess` 调用：
+- New product directory: `webapp/coach-runtime/` (Node/TS, **not** the spike directory).
+- Python FastAPI invokes via `subprocess` **per conversation turn**:
 
   ```bash
   node --import <tsx-or-native> webapp/coach-runtime/dist-or-src/run-turn.js
   ```
 
-  stdin/stdout：**一行请求 JSON + 一行结果 JSON**（或 NDJSON 进度可选；本 plan 第一刀可只要最终 reply）。
-- **不**在本 plan 做长期 daemon（可后置）。
-- Pi JSONL 若落盘：仅 `webapp` 运行时 temp 目录，**不是** canonical 对话；canonical 仍 `coach_store`。
+  stdin/stdout: **one line of request JSON + one line of result JSON** (NDJSON progress optional; the first cut of this plan may require only the final reply).
+- **No** long-running daemon in this plan (can be deferred).
+- If Pi JSONL is persisted to disk: only in the `webapp` runtime temp directory; it is **not** the canonical conversation; canonical remains `coach_store`.
 
-### 2.3 请求/响应合同（产品 v0，非 Spike 假协议名）
+### 2.3 Request/Response Contract (product v0, not the Spike's placeholder protocol name)
 
-Request `coach_runtime_turn.v0`：
+Request `coach_runtime_turn.v0`:
 
 ```json
 {
@@ -74,7 +74,7 @@ Request `coach_runtime_turn.v0`：
   "user_id": "dev",
   "messages": [{"role": "user|assistant|system", "content": "..."}],
   "analysis_summary": null,
-  "system_prompt": "……Aiming Cookie 教练……",
+  "system_prompt": "...Aiming Cookie Coach...",
   "model": {
     "base_url": "https://api.deepseek.com",
     "api_key_env": "DEEPSEEK_API_KEY",
@@ -83,60 +83,60 @@ Request `coach_runtime_turn.v0`：
 }
 ```
 
-- `analysis_summary`：由 Python 从 done session 的 deterministic 诊断 **序列化成短文本/JSON 字符串** 注入；Node **不直连 SQLite**。
-- `system_prompt`：Python 或 runtime 默认文件提供；**允许产品改**，不得使用 Pi coding-agent 默认 system prompt。
+- `analysis_summary`: Python **serializes into a short text/JSON string** from the deterministic diagnosis of the done session and injects it; Node **does not connect to SQLite directly**.
+- `system_prompt`: provided by Python or a runtime default file; **the product may change it**; the Pi coding-agent default system prompt must not be used.
 
-Response：
+Response:
 
 ```json
 {
   "schema_version": "coach_runtime_turn.v0",
   "ok": true,
-  "reply": "助手最终文本",
+  "reply": "Assistant final text",
   "error": null,
   "notes": []
 }
 ```
 
-失败：`ok: false`，`error: { category, code, message, retryable }` 形状对齐现有 error 习惯即可。
+Failure: `ok: false`, `error: { category, code, message, retryable }`; the shape just needs to align with existing error conventions.
 
-### 2.4 系统提示词（产品所有，可改）
+### 2.4 System Prompt (product-owned, editable)
 
-默认要点（实现落在 `webapp/coach-runtime/prompts/coach-system.md` 或 `.ts` 常量）：
+Default key points (implemented in `webapp/coach-runtime/prompts/coach-system.md` or a `.ts` constant):
 
-- 你是 Aiming Cookie 瞄准教练，说中文，简洁、可执行；
-- **deterministic 诊断/指标是事实源**，不得编造数字或改写诊断结论；
-- 没有分析上下文时承认没有指标，给通用训练建议；
-- 不执行代码、不读用户磁盘、不给 shell 命令当工具；
-- 处方可引用社区经验，但不得伪装成传感器测量。
+- You are the Aiming Cookie aim Coach; speak Chinese, be concise and actionable;
+- **Deterministic diagnoses/metrics are the source of truth**; never fabricate numbers or rewrite diagnostic conclusions;
+- When there is no analysis context, acknowledge there are no metrics and give general training advice;
+- Do not execute code, do not read the user's disk, do not offer shell commands as tools;
+- Prescriptions may cite community experience, but must not masquerade as sensor measurements.
 
 ### 2.5 Tools
 
-本切片 **最多 1 个只读 tool**：`get_analysis_summary`  
-- 实现：返回本轮 request 里已带的 `analysis_summary`（或“无分析”）；  
-- **禁止** Node 读视频/CSV/DB。  
-若首轮用 system 消息直接塞摘要也能通过测试，tool 可仍注册以证明 Pi tool path，但不得侧写文件系统。
+This slice has **at most 1 read-only tool**: `get_analysis_summary`  
+- Implementation: return the `analysis_summary` already carried in this turn's request (or "no analysis");  
+- **Forbidden**: Node reading video/CSV/DB.  
+If stuffing the summary directly into a system message on the first turn also passes tests, the tool may still be registered to prove the Pi tool path, but must not write to the file system as a side effect.
 
 ### 2.6 LLM
 
-- `streamFn`：OpenAI-compatible **streaming** chat/completions（或 Pi 已支持的等价 API）。
-- Key **只从环境变量读**，不进仓库、不进日志。
-- 无 key / 调用失败：返回 ok:false；Python 层记 notes，**可**按 flag 回退 python（Task 4 写清：默认 pi 失败是否 fallback——冻结为 **`COACH_RUNTIME_FALLBACK_PYTHON=1` 默认开启** 预览期）。
+- `streamFn`: OpenAI-compatible **streaming** chat/completions (or an equivalent API already supported by Pi).
+- Key is **read only from environment variables**, never in the repo, never in logs.
+- No key / call failure: return ok:false; the Python layer records notes and **may** fall back to python per flag (Task 4 spells out whether default pi failure falls back — frozen as **`COACH_RUNTIME_FALLBACK_PYTHON=1` enabled by default** during preview).
 
-### 2.7 配置
+### 2.7 Configuration
 
-| env | 含义 | 默认 |
+| env | Meaning | Default |
 |---|---|---|
-| `COACH_RUNTIME` | `pi` \| `python` | `pi`（测无 key 时可 python） |
-| `COACH_RUNTIME_FALLBACK_PYTHON` | pi 失败是否回退 | `1` |
-| `PI_SOURCE_DIR` | 可选覆盖；默认仓库 `third_party/pi` | `third_party/pi` |
-| 现有 LLM env | DeepSeek 等 | 与现网一致 |
+| `COACH_RUNTIME` | `pi` \| `python` | `pi` (python may be used when testing without a key) |
+| `COACH_RUNTIME_FALLBACK_PYTHON` | Whether to fall back on pi failure | `1` |
+| `PI_SOURCE_DIR` | Optional override; defaults to repo `third_party/pi` | `third_party/pi` |
+| Existing LLM env | DeepSeek, etc. | Same as production |
 
-### 2.8 许可
+### 2.8 Licensing
 
-- 保留 `third_party/pi/LICENSE`；
-- 根或 `third_party/pi/PROVENANCE.md` 记录 URL+commit+日期；
-- 本 plan **不做**完整 SBOM/法务结论；只做技术 provenance。
+- Keep `third_party/pi/LICENSE`;
+- Root or `third_party/pi/PROVENANCE.md` records URL+commit+date;
+- This plan **does not produce** a full SBOM/legal conclusion; only technical provenance.
 
 ---
 
@@ -146,20 +146,20 @@ Response：
 
 ## Goal
 
-把冻结 commit 的 Pi 源码落入 `third_party/pi/`，可审计，不含 node_modules。
+Persist the Pi source at the frozen commit into `third_party/pi/`, auditable, without node_modules.
 
 ## Allowed files
 
-- `third_party/pi/**`（源码树）
-- `third_party/pi/PROVENANCE.md`（或 `third_party/README.md`）
-- `.gitignore`（仅当需忽略 `third_party/pi/**/node_modules` 等）
+- `third_party/pi/**` (source tree)
+- `third_party/pi/PROVENANCE.md` (or `third_party/README.md`)
+- `.gitignore` (only if `third_party/pi/**/node_modules` etc. need to be ignored)
 
 ## Tests first / evidence
 
 ```bash
 test -d third_party/pi/.git || test -f third_party/pi/package.json
-# 若保留 .git：rev-parse 必须等于冻结 commit
-# 若不保留 .git：PROVENANCE 必须写死 commit 且用源文件校验（package version 0.80.6）
+# If .git is kept: rev-parse must equal the frozen commit
+# If .git is not kept: PROVENANCE must hardcode the commit and verify via source files (package version 0.80.6)
 node -e 'const p=require("./third_party/pi/packages/agent/package.json"); console.log(p.name,p.version)'
 # expect @earendil-works/pi-agent-core 0.80.6
 ls third_party/pi/packages/ai third_party/pi/packages/agent
@@ -168,88 +168,88 @@ test ! -d third_party/pi/node_modules || (echo 'do not commit node_modules' && e
 
 ## Steps
 
-1. 从已验证 checkout 或 shallow clone 拷贝到 `third_party/pi`（优先 rsync 源码，**不要**带 node_modules）。
-2. 写 PROVENANCE.md。
-3. 更新 `.gitignore`。
-4. **不要**在 Task 1 改 webapp 业务。
+1. Copy from a verified checkout or shallow clone into `third_party/pi` (prefer rsync of source; **do not** bring node_modules).
+2. Write PROVENANCE.md.
+3. Update `.gitignore`.
+4. **Do not** change webapp business logic in Task 1.
 
 ## Acceptance
 
-- commit identity 正确；agent package 在树内；无 node_modules；报告 status 停止。
+- Commit identity correct; agent package is in the tree; no node_modules; report status and stop.
 
 ## Stop
 
-- checkout commit 不符且无法在不改冻结值下修复。
+- Checkout commit does not match and cannot be fixed without changing the frozen value.
 
 ---
 
-# Task 2 — `webapp/coach-runtime` 单轮 Pi turn
+# Task 2 — `webapp/coach-runtime` single Pi turn
 
 ## Depends on
 
-Task 1。
+Task 1.
 
 ## Allowed files
 
-- `webapp/coach-runtime/**`（新建）
-- 可参考但 **不要修改** `spikes/pi-coach-runtime/**`（只读抄思路）
+- `webapp/coach-runtime/**` (new)
+- May reference but **do not modify** `spikes/pi-coach-runtime/**` (read-only, borrow ideas)
 
 ## Tests first
 
-在 `webapp/coach-runtime` 用 Node test（tsx loader 指向 third_party 已装依赖 **或** 在 coach-runtime 装最小 devDep——优先：在 `third_party/pi` 本地 `npm install` **仅开发机**，不提交 lock 外的脏 node_modules；测试用 `PI_SOURCE_DIR=third_party/pi`）。
+In `webapp/coach-runtime`, use Node test (tsx loader pointing to dependencies already installed in third_party **or** install a minimal devDep in coach-runtime — preferred: local `npm install` in `third_party/pi` **on the dev machine only**, do not commit dirty node_modules beyond the lock; tests use `PI_SOURCE_DIR=third_party/pi`).
 
-最少测试：
+Minimum tests:
 
-1. 加载真实 `Agent` from third_party（identity check）。
-2. fake/local streamFn 驱动一轮，返回非空 reply（可 mock fetch）。
-3. system prompt 来自产品文件，断言 coding-agent 默认 prompt 字符串不出现。
-4. tools 列表不含 bash/read/write。
+1. Load the real `Agent` from third_party (identity check).
+2. Drive one turn with a fake/local streamFn, returning a non-empty reply (fetch may be mocked).
+3. System prompt comes from the product file; assert the coding-agent default prompt string does not appear.
+4. Tools list does not contain bash/read/write.
 
 ## Implementation
 
-- `run-turn.ts`：读 stdin JSON → Agent.prompt → stdout JSON。
-- `prompts/coach-system.md` + 加载器。
-- `stream-openai-compatible.ts`：真流式 + 可注入 mock。
-- `package.json`：私有包名 `@aiming-cookie/coach-runtime`，Node `>=22`。
+- `run-turn.ts`: read stdin JSON → Agent.prompt → stdout JSON.
+- `prompts/coach-system.md` + loader.
+- `stream-openai-compatible.ts`: true streaming + injectable mock.
+- `package.json`: private package name `@aiming-cookie/coach-runtime`, Node `>=22`.
 
 ## Verification
 
 ```bash
-# 安装仅限 third_party/pi 或 coach-runtime 本地，不提交 node_modules
+# Install only locally in third_party/pi or coach-runtime; do not commit node_modules
 cd /Users/clickist/Projects/Aiming-cookie
 PI_SOURCE_DIR=$PWD/third_party/pi node --import ... --test webapp/coach-runtime/test/*.test.ts
 ```
 
 ## Stop
 
-- 需要改 FastAPI / schema / frontend → 停。
-- 启用 coding tools → 停。
+- Need to change FastAPI / schema / frontend → stop.
+- Enabling coding tools → stop.
 
 ---
 
-# Task 3 — Python subprocess 客户端
+# Task 3 — Python subprocess client
 
 ## Depends on
 
-Task 2。
+Task 2.
 
 ## Allowed files
 
-- `webapp/backend/coach_runtime.py`（新建）
-- `webapp/backend/config.py`（仅 COACH_RUNTIME* 与路径配置）
-- `webapp/tests/test_coach_runtime.py`（新建）
+- `webapp/backend/coach_runtime.py` (new)
+- `webapp/backend/config.py` (only COACH_RUNTIME* and path config)
+- `webapp/tests/test_coach_runtime.py` (new)
 
 ## Tests first
 
-1. mock subprocess：pi 路径返回 ok reply。
-2. subprocess 失败 / ok:false → 抛错或结构化错误。
-3. 超时可配置（默认 120s）。
+1. Mock subprocess: pi path returns ok reply.
+2. subprocess failure / ok:false → raise or structured error.
+3. Timeout configurable (default 120s).
 
 ## Implementation
 
 - `run_pi_coach_turn(messages, analysis_summary, system_prompt=None) -> str`
-- 组装 `coach_runtime_turn.v0`，调 node run-turn。
-- 从 diagnosis 对象生成 **analysis_summary 短文本** 的 helper（只读字段，不改诊断算法）。
+- Assemble `coach_runtime_turn.v0`, invoke node run-turn.
+- Helper that generates **analysis_summary short text** from the diagnosis object (read-only fields, does not change the diagnosis algorithm).
 
 ## Verification
 
@@ -260,31 +260,31 @@ python -m pytest webapp/tests/test_coach_runtime.py -q
 
 ---
 
-# Task 4 — 接通 `POST /api/coach/primary/messages`（+ session chat 兼容）
+# Task 4 — Wire up `POST /api/coach/primary/messages` (+ session chat compatibility)
 
 ## Depends on
 
-Task 3。
+Task 3.
 
 ## Allowed files
 
-- `webapp/backend/routes.py`（`_execute_coach_chat_turn` 及必要 helper）
+- `webapp/backend/routes.py` (`_execute_coach_chat_turn` and necessary helpers)
 - `webapp/tests/test_routes_coach.py`
 - `webapp/tests/test_routes_chat.py`
-- `webapp/backend/config.py`（若 Task3 未完成 flag）
+- `webapp/backend/config.py` (if Task3 did not finish the flag)
 
 ## Tests first
 
-1. `COACH_RUNTIME=python`：行为与现网一致（可 mock chat_with_coach）。
-2. `COACH_RUNTIME=pi`：mock `run_pi_coach_turn` 被调用，`chat_with_coach` 不被调用。
-3. pi 失败且 fallback=1：回退 python。
-4. 消息仍写入 coach_messages。
+1. `COACH_RUNTIME=python`: behavior matches production (chat_with_coach may be mocked).
+2. `COACH_RUNTIME=pi`: mock `run_pi_coach_turn` is called, `chat_with_coach` is not called.
+3. pi fails and fallback=1: falls back to python.
+4. Messages are still written to coach_messages.
 
 ## Implementation
 
-- 在 `_execute_coach_chat_turn` 分支 runtime。
-- 构建 messages 列表给 Pi（含历史）。
-- analysis_summary 来自 diagnosis。
+- Branch on runtime in `_execute_coach_chat_turn`.
+- Build the messages list for Pi (including history).
+- analysis_summary comes from diagnosis.
 
 ## Verification
 
@@ -295,23 +295,23 @@ python -m pytest webapp/tests -q
 
 ## Stop
 
-- 改前端大面积 / 改删除语义 / vendor 范围外文件。
+- Large-scale frontend changes / changing deletion semantics / files outside vendor scope.
 
 ---
 
-# Task 5 — 回归 + 文档收口
+# Task 5 — Regression + documentation wrap-up
 
 ## Depends on
 
-Task 4。
+Task 4.
 
 ## Allowed files
 
 - `docs/PROGRESS.md`
-- `docs/ROADMAP.md`（仅状态）
+- `docs/ROADMAP.md` (status only)
 - `docs/superpowers/plans/README.md`
-- `docs/superpowers/assessments/2026-07-11-pi-assessment-decision.md`（补「线 B 已开工/切片完成」一句）
-- 失败则最小修测试/接线
+- `docs/superpowers/assessments/2026-07-11-pi-assessment-decision.md` (add one sentence: "Line B started / slice complete")
+- If failing, minimally fix tests/wiring
 
 ## Verification
 
@@ -320,16 +320,16 @@ python -m pytest -q
 cd webapp/frontend && npx tsc --noEmit
 ```
 
-可选：有 key 时手工 `/coach` 一轮（记在 PROGRESS，无 key 不阻塞）。
+Optional: with a key, manually run one `/coach` turn (record in PROGRESS; no key does not block).
 
 ---
 
-## 4. 成功后的产品状态（白话）
+## 4. Product State After Success (plain language)
 
-教练大脑换成 Pi；提示词我们自己管；分析数据仍是我们的；旧引擎可回退。  
-还没做：完整云代理账单、Desktop 沙箱、浏览器 E2E。
+The Coach brain is swapped to Pi; we manage the prompts ourselves; analysis data is still ours; the old engine can be fallen back to.  
+Not yet done: full cloud proxy billing, Desktop sandbox, browser E2E.
 
-## 5. 与点点确认的自由裁量（已授权）
+## 5. Discretion Confirmed with Diandian (authorized)
 
-- 可改系统提示词与摘要注入方式（tool vs system 消息），以「能测绿 + 不丢产品铁律」为准。
-- 可在 `third_party/pi` 内做 **最小** 产品补丁（必须写进 PROVENANCE patch 列表）；优先不改上游、只在 `webapp/coach-runtime` 适配。
+- May change the system prompt and summary injection method (tool vs system message), judged by "tests go green + no product iron rule lost".
+- May make **minimal** product patches inside `third_party/pi` (must be recorded in the PROVENANCE patch list); prefer not changing upstream and adapting only in `webapp/coach-runtime`.

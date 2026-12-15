@@ -1,6 +1,6 @@
 # Internal Beta E2E Remediation v1 Implementation Plan
 
-> **Status: active for Tasks 1-4.** 点点于 2026-08-08 明确授权“全修”；各 Task 可按文件边界并行施工，但必须在 Task 4 汇总验证后才能重打内测包。
+> **Status: active for Tasks 1-4.** Diandian explicitly authorized "fix everything" on 2026-08-08; Tasks may be implemented in parallel along file boundaries, but the internal-test package must not be rebuilt until the aggregate verification in Task 4 is complete.
 
 **Goal:** Repair every confirmed installed-product E2E failure in Coach data access, product-command execution, process supervision, Analysis presentation, and production navigation before producing a replacement unsigned Windows internal-test installer.
 

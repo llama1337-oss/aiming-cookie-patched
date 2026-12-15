@@ -1,128 +1,128 @@
-# 2026-07-09 全量 Review（代码 + 测试 + 理论 + 产品）
+# 2026-07-09 Full Review (Code + Tests + Theory + Product)
 
-> 9 agent 并行 review。距上次（07-08）仅 1 天，代码只动了 1 个修复 commit（5a5bb84，4 处低风险）。所以本次定位≠重复昨天，而是：**验证昨天修复 / 复查必修未修项 / 深挖遗漏 / 补昨天缺的维度（测试质量 + 安全纵深）**。各分报告在同目录。
+> 9 agents reviewed in parallel. Only 1 day since the last review (07-08), and the code changed by only 1 fix commit (5a5bb84, 4 low-risk spots). So this review is positioned ≠ repeating yesterday's, but rather: **verify yesterday's fixes / re-check must-fix items still unfixed / dig into omissions / fill in dimensions missing yesterday (test quality + security in depth)**. Sub-reports are in the same directory.
 
-## 总览
+## Overview
 
-| # | Agent | 健康度 | C | H | M | L |
+| # | Agent | Health | C | H | M | L |
 |---|---|---|---|---|---|---|
-| 01 | coach 运行时 | B+ | 0 | 0 | 3 | 4 |
-| 02 | coach 报告链 | A- | 0 | 0 | 0 | 3 |
-| 03 | flicking 主线 | 黄绿 | 0 | 3 | 3 | 3 |
+| 01 | coach runtime | B+ | 0 | 0 | 3 | 4 |
+| 02 | coach report chain | A- | 0 | 0 | 0 | 3 |
+| 03 | flicking main line | Yellow-green | 0 | 3 | 3 | 3 |
 | 04 | tracking+CV+CLI | B- | 0 | 3 | 4 | 4 |
-| 05 | webapp 后端+安全 | **C** | 2 | 4 | 7 | 6 |
-| 06 | webapp 前端 | B+ | 1 | 1 | 6 | 4 |
-| 07 | 测试质量+回归 | C | 1 | 3 | 6 | 4 |
-| 08 | 理论一致性 | 8.5/10 | 0(实现bug) | — | —(4命名债) | — |
-| 09 | 产品/PRD/YAGNI | A | 0偏差 | — | — | — |
+| 05 | webapp backend + security | **C** | 2 | 4 | 7 | 6 |
+| 06 | webapp frontend | B+ | 1 | 1 | 6 | 4 |
+| 07 | test quality + regression | C | 1 | 3 | 6 | 4 |
+| 08 | theory consistency | 8.5/10 | 0 (implementation bugs) | — | — (4 naming debts) | — |
+| 09 | product/PRD/YAGNI | A | 0 deviations | — | — | — |
 
-**代码+测试维度合计：~4C / 14H / 29M / 28L**（理论/产品维度无 C/H，不阻塞）
+**Code + test dimensions total: ~4C / 14H / 29M / 28L** (theory/product dimensions have no C/H, non-blocking)
 
-## ⚠️ 核心结论：不是回归，是"昨天必修没修完 + 审查更深"
+## ⚠️ Core conclusion: not a regression, but "yesterday's must-fixes not finished + deeper review"
 
-对比 07-08（0C/11H/27M/29L）→ 07-09（~4C/14H/29M/28L），C/H 看似上升，但根因是三件事，**不是代码恶化**：
+Compared with 07-08 (0C/11H/27M/29L) → 07-09 (~4C/14H/29M/28L), C/H appear to rise, but the root cause is three things, **not code deterioration**:
 
-1. **昨天"必修 5 项"只执行了 2 项**（5a5bb84 修了低风险的 sys.exit + profiles ROOT_CAUSES）。真正高风险的 **IDOR / pan_tracker try/finally / CSV NaN 一直没动**——这次重新确认并升级。
-2. **昨天 tracking 域几个 M 经深入分析升级为 H**（VideoWriter 泄漏 / cross_x NaN 传播 / HSV 环绕失效），07-08 修了 video.py 那处，但这 3 处昨天判 M 今天判 H。
-3. **两个新维度**（07 测试质量、05 安全纵深）是昨天没有的 agent，暴露了昨天没审的盲区（IDOR 无测试、TOCTOU、rate limit、stale job 等）。
+1. **Of yesterday's "5 must-fix items", only 2 were done** (5a5bb84 fixed the low-risk sys.exit + profiles ROOT_CAUSES). The truly high-risk **IDOR / pan_tracker try/finally / CSV NaN were never touched** — reconfirmed and escalated this time.
+2. **Several of yesterday's tracking-domain Ms were escalated to H after deeper analysis** (VideoWriter leak / cross_x NaN propagation / HSV wraparound failure); 07-08 fixed the one in video.py, but these 3 were rated M yesterday and H today.
+3. **Two new dimensions** (07 test quality, 05 security in depth) are agents that didn't exist yesterday, exposing blind spots not reviewed yesterday (IDOR without tests, TOCTOU, rate limit, stale job, etc.).
 
-**无回归**：昨天修的 4 处（5a5bb84）全部验证通过；07-07 的修复也都还在；基线 tests/ 127 + webapp/ 47 passed。
+**No regressions**: all 4 fixes from yesterday (5a5bb84) verified; the 07-07 fixes are all still in place; baseline tests/ 127 + webapp/ 47 passed.
 
-## 昨天必修 5 项执行情况（关键信号）
+## Status of yesterday's 5 must-fix items (key signal)
 
-| # | 昨天(07-08)必修项 | 今天状态 | 备注 |
+| # | Yesterday's (07-08) must-fix item | Today's status | Notes |
 |---|---|---|---|
-| 1 | webapp IDOR（H-3，必修#1） | ❌ **未修 → 升级 C-1** | 阻塞点明确：`queue.py` 不返回 user_id |
-| 2 | analysis.py sys.exit(1)（H-3） | ✅ **已修**（5a5bb84） | 验证通过 |
-| 3 | VideoCapture 2 处遗漏（H-1/H-2） | 🟡 **半修** | video.py ✅；**pan_tracker.py:141-184 仍未修**（03 H-1） |
-| 4 | 零消灭 CSV NaN 崩溃（H-2） | ❌ **未修**（03 H-2） | `math.ceil(NaN)` ValueError，有效场景崩溃 |
-| 5 | profiles ROOT_CAUSES 缺 decel_frac low（H1） | ✅ **已修**（5a5bb84） | 三层根因链完整 |
+| 1 | webapp IDOR (H-3, must-fix #1) | ❌ **Unfixed → escalated to C-1** | Clear blocker: `queue.py` doesn't return user_id |
+| 2 | analysis.py sys.exit(1) (H-3) | ✅ **Fixed** (5a5bb84) | Verified |
+| 3 | VideoCapture 2 missed spots (H-1/H-2) | 🟡 **Half fixed** | video.py ✅; **pan_tracker.py:141-184 still unfixed** (03 H-1) |
+| 4 | Zero-kill CSV NaN crash (H-2) | ❌ **Unfixed** (03 H-2) | `math.ceil(NaN)` ValueError, crashes on valid scenarios |
+| 5 | profiles ROOT_CAUSES missing decel_frac low (H1) | ✅ **Fixed** (5a5bb84) | Three-layer root-cause chain complete |
 
-**必修 5 项完成 2/5（40%）**，且未完成的都是高风险项。这是本次 review 最该行动的信号。
+**2/5 must-fix items completed (40%)**, and the unfinished ones are all high-risk. This is the signal from this review that most demands action.
 
-## 跨领域 pattern（共性问题）
+## Cross-domain patterns (common issues)
 
-1. **资源管理（VideoCapture/VideoWriter）始终没闭环** —— 07-07 修 5 处，07-08 发现漏 2 处（pan_tracker + video），07-08 修 video、今天发现还有 **pan_tracker.compute_pan_trajectory（03 H-1，仍未修）+ calibration_cli VideoWriter（04 H-1，新发现）+ app.py:85（04 L-1）**。"VideoCapture 全覆盖"三轮 review 没彻底完成，建议改成统一的 `_open_video` context manager 一次性收口（昨天 README 已提此建议）。
+1. **Resource management (VideoCapture/VideoWriter) has never been closed out** — 07-07 fixed 5 spots, 07-08 found 2 missed (pan_tracker + video), 07-08 fixed video, and today found **pan_tracker.compute_pan_trajectory (03 H-1, still unfixed) + calibration_cli VideoWriter (04 H-1, newly found) + app.py:85 (04 L-1)**. "Full VideoCapture coverage" hasn't been fully achieved across three review rounds; recommend switching to a unified `_open_video` context manager to close it out in one go (yesterday's README already proposed this).
 
-2. **测试盲区与必修未修项完全重合** —— IDOR 无测试（07 C）、CSV 全 miss 无测试（07 H）、pan_tracker try/finally 无测试（07 H）。5a5bb84 的 4 处修复仅 1 处有间接测试。**测试套件未能暴露任何昨天标必修的 bug**，说明测试策略需补"跨用户越权 / 边界条件 / 资源管理"三个维度。CV/vision/analysis/pan_tracker 几乎无单元测试。
+2. **Test blind spots coincide exactly with unfixed must-fix items** — IDOR has no tests (07 C), CSV all-miss has no tests (07 H), pan_tracker try/finally has no tests (07 H). Of the 4 fixes in 5a5bb84, only 1 has indirect tests. **The test suite failed to expose any bug marked must-fix yesterday**, meaning the test strategy needs three added dimensions: "cross-user privilege escalation / boundary conditions / resource management". CV/vision/analysis/pan_tracker have almost no unit tests.
 
-3. **budget 计费机制多处不一致** —— chat 路径 `reply=None` 但 LLM 已调时漏记 cost（05 H-1）+ 硬编码 DeepSeek 单价切 provider 失准（05 M-4）+ 长历史低估 input tokens（05 L-4）+ chat/analyze 两处 TOCTOU（05 H-2/H-3）。计费这面墙在 B 阶段 freemium 前必须整体修，不能打补丁。
+3. **Budget billing mechanism is inconsistent in multiple places** — the chat path misses recording cost when `reply=None` but the LLM was already called (05 H-1) + hardcoded DeepSeek unit price becomes inaccurate when switching provider (05 M-4) + long history underestimates input tokens (05 L-4) + TOCTOU in both chat/analyze (05 H-2/H-3). The billing wall must be fixed as a whole before Phase B freemium, not patched.
 
-4. **命名债 4 项已充分标记，诊断规则安全** —— submovement_overlap（已修）/ PTC / speed_mismatch / accel_mismatch，全部 threshold=None 或 severity=info/watch，不触发硬诊断（08）。理论层 0 实现 bug，flicking 公平指标 8 个全部验证符合学术锚点。
+4. **The 4 naming debts are well marked and diagnostic rules are safe** — submovement_overlap (fixed) / PTC / speed_mismatch / accel_mismatch, all threshold=None or severity=info/watch, never triggering hard diagnoses (08). The theory layer has 0 implementation bugs; all 8 flicking fairness metrics verified to match academic anchors.
 
-5. **架构分工保持干净** —— kovaak_tracker 对 webapp.backend 零依赖、worker 纯函数无 FastAPI/DB 耦合、依赖全部真用无冗余、无死参数（09）。印证 PRD §9"既有资产演进不浪费"。
+5. **Architectural separation remains clean** — kovaak_tracker has zero dependency on webapp.backend, worker is pure functions with no FastAPI/DB coupling, all dependencies are actually used with no redundancy, no dead parameters (09). Confirms PRD §9 "evolve existing assets without waste".
 
-## 最该修 Top（按影响 × 紧迫）
+## Top items to fix (by impact × urgency)
 
-### 🔴 必修（v1 开放注册前）
-1. **webapp IDOR**（05 C-1）—— 所有 `/api/sessions/{id}/...` 无 ownership 校验，session_id 可枚举读他人视频/诊断/chat + 消耗他人 budget。**阻塞点：`queue.py:111-112` SELECT 不含 user_id 列**，需先改 queue.py 返回 user_id，再各端点加 `if s["user_id"] != x_user_id: raise 403`。
-2. **pan_tracker try/finally**（03 H-1，昨天必修#3）—— `compute_pan_trajectory` Windows 异常锁文件。5 行修。
-3. **CSV 全 miss NaN 崩溃**（03 H-2，昨天必修#4）—— `math.ceil(NaN)` ValueError，有效 KovaaK 场景崩溃。6 行修。
-4. **calibration_cli VideoWriter 泄漏**（04 H-1）—— `writer.release()` 在 finally 外，异常时锁 calibration_check.mp4。2 行修。
+### 🔴 Must fix (before v1 open registration)
+1. **webapp IDOR** (05 C-1) — no `/api/sessions/{id}/...` endpoint has an ownership check; session_id can be enumerated to read others' videos/diagnoses/chat + consume others' budget. **Blocker: the SELECT at `queue.py:111-112` doesn't include the user_id column**; first change queue.py to return user_id, then add `if s["user_id"] != x_user_id: raise 403` to each endpoint.
+2. **pan_tracker try/finally** (03 H-1, yesterday's must-fix #3) — `compute_pan_trajectory` locks the file on Windows exceptions. 5-line fix.
+3. **CSV all-miss NaN crash** (03 H-2, yesterday's must-fix #4) — `math.ceil(NaN)` ValueError, crashes on valid KovaaK scenarios. 6-line fix.
+4. **calibration_cli VideoWriter leak** (04 H-1) — `writer.release()` is outside finally; on exception it locks calibration_check.mp4. 2-line fix.
 
-### 🟡 计费/并发（B 阶段 freemium 立墙前）
-5. **budget 记账不一致**（05 H-1）—— chat 路径改为"backend 非 None 即记 cost"。
-6. **TOCTOU ×2**（05 H-2/H-3）—— chat 加 per-user `asyncio.Lock`；analyze 用 `BEGIN IMMEDIATE` 包 check+enqueue。
-7. **DB_PATH 默认相对路径**（05 H-4）—— web/worker 启动目录不同会连不同 DB，改绝对路径。
-8. **worker stale job + 无超时**（05 M-1/M-2）—— 崩溃后 job 卡 running 永久锁死用户；坏视频卡死整个 worker。加超时 + stale 回收。
+### 🟡 Billing/concurrency (before Phase B freemium wall goes up)
+5. **Budget accounting inconsistency** (05 H-1) — change the chat path to "record cost whenever backend is not None".
+6. **TOCTOU ×2** (05 H-2/H-3) — add a per-user `asyncio.Lock` to chat; wrap check+enqueue in `BEGIN IMMEDIATE` for analyze.
+7. **DB_PATH defaults to a relative path** (05 H-4) — web/worker started from different directories connect to different DBs; switch to an absolute path.
+8. **Worker stale job + no timeout** (05 M-1/M-2) — after a crash the job stays stuck in running and permanently locks the user; a bad video hangs the entire worker. Add timeout + stale reclamation.
 
-### 🟠 防御性（新发现 H，低成本）
-9. **analysis.py cross_x NaN 传播**（04 H-2）—— `load_tracking_data` 只过滤 ball_x，cross_x 为 None 时全指标被 NaN 污染。1 行修（加 `& df["cross_x"].notna()`）。
-10. **vision.py HSV 环绕失效**（04 H-3）—— `get_hsv_range` 永不产生环绕区间，`_make_mask` 环绕分支是 dead code，红色目标检测召回低。5 行修。
-11. **flicking peak_v=0 除零**（03 H-3）—— `peak_v <= 0` 守卫。1 行修。
+### 🟠 Defensive (newly found H, low cost)
+9. **analysis.py cross_x NaN propagation** (04 H-2) — `load_tracking_data` only filters ball_x; when cross_x is None all metrics are polluted by NaN. 1-line fix (add `& df["cross_x"].notna()`).
+10. **vision.py HSV wraparound failure** (04 H-3) — `get_hsv_range` never produces a wraparound range, the wraparound branch of `_make_mask` is dead code, and red target detection has low recall. 5-line fix.
+11. **flicking peak_v=0 division by zero** (03 H-3) — `peak_v <= 0` guard. 1-line fix.
 
-### 🟢 文档诚实（不阻塞）
-12. **tracking-coach spec §1.1-1.3 修正**（04 M-3 + 08）—— spec 用"逐帧采样≠常量"否认 CLAUDE.md 的 v_c=0，但 08 用数学证伪（Savitzky-Golay 不向常量注入噪声、`np.gradient` 对常量严格返回 0、`advice_tracking.py:155` 注释也承认 v_rel 主导项是目标速度）。**CLAUDE.md 对，spec §1 错**。
-13. **5a5bb84 submovement_overlap docstring** —— 验证准确充分（08）。
+### 🟢 Documentation honesty (non-blocking)
+12. **Correct tracking-coach spec §1.1-1.3** (04 M-3 + 08) — the spec uses "per-frame sampling ≠ constant" to deny CLAUDE.md's v_c=0, but 08 disproves it mathematically (Savitzky-Golay doesn't inject noise into constants, `np.gradient` strictly returns 0 for constants, and the comment at `advice_tracking.py:155` also admits the dominant term of v_rel is target velocity). **CLAUDE.md is right, spec §1 is wrong**.
+13. **5a5bb84 submovement_overlap docstring** — verified accurate and sufficient (08).
 
-### 🔵 清理 ROI（不阻塞，减负 ~470 行）
-14. **旧 flicking pipeline ~280 行 + aligner.py 159 行 + analyze_flicking_video 50 行**（03 + 09 D-1/2/3）—— runtime 0%、测试 0%、零 API 暴露。最高 ROI。
-15. **零散**：`direction_deg`（算了从不读，6 行）、`save_uploaded_video`（5 行）、孤儿 .pyc。
+### 🔵 Cleanup ROI (non-blocking, removes ~470 lines)
+14. **Old flicking pipeline ~280 lines + aligner.py 159 lines + analyze_flicking_video 50 lines** (03 + 09 D-1/2/3) — 0% runtime, 0% tests, zero API exposure. Highest ROI.
+15. **Miscellaneous**: `direction_deg` (computed but never read, 6 lines), `save_uploaded_video` (5 lines), orphan .pyc files.
 
-## ⚠️ 决策待办（含 2 项 agent 结论冲突，需点点拍板）
+## ⚠️ Pending decisions (including 2 conflicting agent conclusions, needs Diandian's sign-off)
 
-### 冲突项（两个 agent 给出相反建议）
+### Conflicting items (two agents gave opposite recommendations)
 
-- [x] **narrator 双轨 → 已决策：删**。⚠️ 时间勘误：02/09 称"17 月未调用 / 2024-11 替代 / 2025-02 修改"系 subagent hallucination——核实 git：narrator 6-28 引入、agent 7-5 替代、退役仅 ~4 天。代码事实成立（report.py 只 import agent、providers.generate 仅 narrator 调、无触发入口），故删。**已执行（07-09）**：narrator.py + test_narrator.py 回收，providers 去 generate + LLMBackend Protocol + 返回类型收窄，各 docstring 清理；tests 116 + webapp 47 passed。agent_kb 7 处 KB 文本代称保留。
-- [x] **processing 完成强制跳转 → 定性：暂不改（现在改更差）**。06 判 Critical vs 09 判轻度偏离；采纳 09 并补关键点：toast/角标组件未建（PRD item 11 待实现），现在删 `router.push` 用户完成后无反馈（比现在更差）。记为「等 toast/角标组件 + processing 后台化时一并把跳转换成 toast」，**非 Critical**。
+- [x] **narrator dual track → decided: delete**. ⚠️ Timeline correction: 02/09's claims of "not called for 17 months / replaced 2024-11 / modified 2025-02" are subagent hallucinations — verified via git: narrator introduced 6-28, replaced by agent 7-5, retired for only ~4 days. The code facts hold (report.py only imports agent, providers.generate is only called by narrator, no trigger entry point), so delete. **Executed (07-09)**: narrator.py + test_narrator.py removed, providers dropped generate + LLMBackend Protocol + narrowed return types, docstrings cleaned up; tests 116 + webapp 47 passed. The 7 KB text references in agent_kb are kept.
+- [x] **Forced redirect on processing completion → ruling: leave as-is for now (changing it now is worse)**. 06 rated it Critical vs 09 rated it a minor deviation; adopted 09 and added the key point: the toast/badge components aren't built yet (PRD item 11 pending), so removing `router.push` now leaves users with no feedback on completion (worse than now). Recorded as "when the toast/badge components + background processing land, replace the redirect with a toast at the same time", **not Critical**.
 
-### 一致建议项（agent 间无分歧，待确认即可执行）
+### Consensus items (no disagreement among agents, ready to execute once confirmed)
 
-- [x] **IDOR 修复时机 → v1 前做 A（ownership），B 等 Clerk**。点点确认 v1 开放注册近：开放前必修最小 ownership（queue.py 返回 user_id + 各端点 403 校验，防枚举）；Clerk 验签（防伪造 user_id）等切片 3。
-- [x] **旧 flicking pipeline → 删**。03 + 09 一致（runtime 0%/测试 0%/零调用）：aligner.py 整文件 + flicking.py 旧函数群 ~280 行 + pan_tracker.analyze_flicking_video ~50 行。执行先精确区分旧/现役函数边界再删 + 测试验证。
-- [x] **spec §1 → 改 spec 承认 v_c=0**。04+08 一致（CLAUDE.md 对、spec §1 数学论证错）。点点确认准星写死画面中央是实现事实。改 spec §1.1-1.3 对齐 CLAUDE.md，metric 留作 info/watch，理由改成"目标速度是有用情境信号"。纯文档，不改代码。
-- [x] **文件夹记忆 → 非 bug，PRD §13 描述修正**。06+09 确认 Chromium 同 origin 共享目录记忆（浏览器行为非代码 bug）；⚠️ 06「天然分别」vs 09「共享」两说法打架未实测。**点点补充：后续打包桌面应用不用浏览器，此问题目标形态不复现**。PRD §13 标注「web 形态浏览器行为；桌面形态不复现」。
-- [ ] **过时 spec 加演进标注**（09）—— `2026-06-28-ai-aim-coach-design.md` + `progress-loop-design.md` 顶部标注被谁演进。
+- [x] **IDOR fix timing → do A (ownership) before v1, B waits for Clerk**. Diandian confirmed v1 open registration is near: before opening, the minimal ownership fix is mandatory (queue.py returns user_id + 403 check on each endpoint, prevents enumeration); Clerk signature verification (prevents forged user_id) waits for slice 3.
+- [x] **Old flicking pipeline → delete**. 03 + 09 agree (0% runtime/0% tests/zero calls): the entire aligner.py + ~280 lines of old functions in flicking.py + ~50 lines of pan_tracker.analyze_flicking_video. Execution: first precisely delineate old vs. active function boundaries, then delete + verify with tests.
+- [x] **spec §1 → revise spec to acknowledge v_c=0**. 04+08 agree (CLAUDE.md is right, spec §1's mathematical argument is wrong). Diandian confirmed that the crosshair being fixed at screen center is an implementation fact. Revise spec §1.1-1.3 to align with CLAUDE.md, keep the metric as info/watch, and change the rationale to "target velocity is a useful contextual signal". Docs only, no code changes.
+- [x] **Folder memory → not a bug, correct the PRD §13 description**. 06+09 confirm Chromium shares directory memory across the same origin (browser behavior, not a code bug); ⚠️ 06's "naturally separate" vs 09's "shared" contradict each other and weren't tested. **Diandian's addition: the app will later be packaged as a desktop app without a browser, so this issue won't reproduce in the target form**. Annotate PRD §13 with "browser behavior in the web form; does not reproduce in the desktop form".
+- [ ] **Add evolution notes to outdated specs** (09) — annotate the top of `2026-06-28-ai-aim-coach-design.md` + `progress-loop-design.md` with what superseded them.
 
-## 5a5bb84 修复验证（无回归）
+## 5a5bb84 fix verification (no regressions)
 
-| 修复项 | 域 | 验证 | 回归测试 |
+| Fix | Domain | Verification | Regression test |
 |---|---|---|---|
-| analysis.py sys.exit→raise + 删 import | 04 | ✅ | ❌ 无（07） |
-| profiles.py ROOT_CAUSES 补 decel_frac low | 02 | ✅ 三层根因链完整 | ✅ 间接（07） |
-| video.py get_video_metadata try/finally | 04 | ✅ | ❌ 无（07，被 mock 绕过） |
-| flicking.py submovement_overlap docstring | 03/08 | ✅ 准确充分 | N/A |
+| analysis.py sys.exit→raise + remove import | 04 | ✅ | ❌ None (07) |
+| profiles.py ROOT_CAUSES add decel_frac low | 02 | ✅ Three-layer root-cause chain complete | ✅ Indirect (07) |
+| video.py get_video_metadata try/finally | 04 | ✅ | ❌ None (07, bypassed by mock) |
+| flicking.py submovement_overlap docstring | 03/08 | ✅ Accurate and sufficient | N/A |
 
-**4 处修复全部正确无回归。但 4 处中 3 处无回归测试覆盖**（07 H），profiles 那处仅间接覆盖。下次修复应配套补测试。
+**All 4 fixes are correct with no regressions. But 3 of the 4 have no regression test coverage** (07 H), and the profiles one is only indirectly covered. Future fixes should come with tests.
 
-## 正向发现（值得保持）
+## Positive findings (worth keeping)
 
-- **flicking 公平指标 8 个全部符合学术锚点**（03/08）：SPARC(Balasubramanian 2012)、Fitts throughput、linearity、decel_frac、path_efficiency、reverse_ratio、peak_position 实现正确。
-- **架构零依赖**（09）：kovaak_tracker 对 webapp.backend 零依赖，worker 纯函数，搬本地 sidecar 不需解耦。
-- **前端类型严格 + a11y 意识强**（06）：types.ts 与 schemas.py 一致、AbortController 正确使用、时间戳联动优雅。
-- **理论层诚实**（08）：PTC/J-E/TBR 命名债全部文档诚实标注，J/E+TBR 代码清理干净无残留。
-- **测试无 flaky、无死测试**（07），单元/集成比例 ~40/60 健康。
+- **All 8 flicking fairness metrics match academic anchors** (03/08): SPARC (Balasubramanian 2012), Fitts throughput, linearity, decel_frac, path_efficiency, reverse_ratio, peak_position are implemented correctly.
+- **Zero architectural dependency** (09): kovaak_tracker has zero dependency on webapp.backend, worker is pure functions, moving to a local sidecar requires no decoupling.
+- **Strict frontend typing + strong a11y awareness** (06): types.ts consistent with schemas.py, AbortController used correctly, elegant timestamp linking.
+- **Honest theory layer** (08): PTC/J-E/TBR naming debts are all honestly annotated in docs, and J/E+TBR code was cleaned up with no leftovers.
+- **No flaky tests, no dead tests** (07), unit/integration ratio ~40/60 is healthy.
 
-## 分报告索引
+## Sub-report index
 
-| # | 报告 | 维度 | 健康度 |
+| # | Report | Dimension | Health |
 |---|---|---|---|
-| 01 | [coach-runtime.md](01-coach-runtime.md) | 代码 — agent loop/tool/KB/providers | B+ |
-| 02 | [coach-report.md](02-coach-report.md) | 代码 — 报告/诊断/计划/可视化/narrator | A- |
-| 03 | [flicking.md](03-flicking.md) | 代码 — flicking 主线 + 公平指标 | 黄绿 |
-| 04 | [tracking-cv.md](04-tracking-cv.md) | 代码 — tracking + CV + CLI | B- |
-| 05 | [webapp-backend.md](05-webapp-backend.md) | 代码 — webapp 后端 + 安全纵深 | C |
-| 06 | [webapp-frontend.md](06-webapp-frontend.md) | 代码 — webapp 前端 | B+ |
-| 07 | [tests.md](07-tests.md) | 测试 — 质量 + 回归覆盖 | C |
-| 08 | [theory.md](08-theory.md) | 理论 — 指标锚点 + 命名债 | 8.5/10 |
-| 09 | [product-yagni.md](09-product-yagni.md) | 产品 — PRD 对齐 + YAGNI + dead code | A |
+| 01 | [coach-runtime.md](01-coach-runtime.md) | Code — agent loop/tool/KB/providers | B+ |
+| 02 | [coach-report.md](02-coach-report.md) | Code — report/diagnosis/plan/visualization/narrator | A- |
+| 03 | [flicking.md](03-flicking.md) | Code — flicking main line + fairness metrics | Yellow-green |
+| 04 | [tracking-cv.md](04-tracking-cv.md) | Code — tracking + CV + CLI | B- |
+| 05 | [webapp-backend.md](05-webapp-backend.md) | Code — webapp backend + security in depth | C |
+| 06 | [webapp-frontend.md](06-webapp-frontend.md) | Code — webapp frontend | B+ |
+| 07 | [tests.md](07-tests.md) | Tests — quality + regression coverage | C |
+| 08 | [theory.md](08-theory.md) | Theory — metric anchors + naming debt | 8.5/10 |
+| 09 | [product-yagni.md](09-product-yagni.md) | Product — PRD alignment + YAGNI + dead code | A |

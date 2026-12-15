@@ -1,25 +1,25 @@
-# 教练启动体验 — 应用起就带引擎 + UI 状态
+# Coach startup experience — engine starts with the app + UI status
 
-> **状态：completed（Task 1–4，2026-07-12）。点点 2026-07-12：启动即起教练服务，避免聊天冷启动空白。**
+> **Status: completed (Task 1–4, 2026-07-12). Diandian 2026-07-12: start the Coach service on launch to avoid blank cold-start chat.**
 
 ## Frozen
 
-1. **dev 默认**：`scripts/dev-up.sh` 先起 sidecar，再起 API（可配置只打印 worker/frontend 命令）。
-2. **API**：`GET /api/coach/runtime-status` →
+1. **dev default**: `scripts/dev-up.sh` starts the sidecar first, then the API (configurable to only print the worker/frontend commands).
+2. **API**: `GET /api/coach/runtime-status` →
    `{ "ok": true, "runtime": "pi"|"python", "sidecar": "up"|"down"|"n/a", "ready_for_fast_path": bool, "message": "..." }`
-3. **UI `/coach`**：挂载后轮询 runtime-status（2s，最多 N 次或直到 ready）；横幅说明状态；发送不硬禁（慢路径仍可用），但 **sending 文案区分**「引擎启动中…」vs「教练思考中…」。
-4. 不在本 plan 做 Desktop 自动拉起；不改 schema。
+3. **UI `/coach`**: after mount, poll runtime-status (2s, at most N times or until ready); a banner explains the status; sending is not hard-disabled (the slow path is still usable), but the **sending copy distinguishes** "Engine starting..." vs "Coach thinking...".
+4. Desktop auto-launch is out of scope for this plan; no schema changes.
 
 ## Tasks
 
 ### Task 1 — runtime-status API + tests
 Allowed: health or routes, schemas optional, tests
 
-### Task 2 — scripts/dev-up.sh + README 一句
-Allowed: scripts/, webapp/README.md, deployment-guide 小段
+### Task 2 — scripts/dev-up.sh + one line in README
+Allowed: scripts/, webapp/README.md, a short section in deployment-guide
 
-### Task 3 — CoachClient 状态横幅 + 文案
+### Task 3 — CoachClient status banner + copy
 Allowed: frontend coach + api.ts + types
 
-### Task 4 — 回归
-pytest + tsc；PROGRESS / plans README
+### Task 4 — Regression
+pytest + tsc; PROGRESS / plans README

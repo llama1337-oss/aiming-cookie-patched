@@ -1,58 +1,58 @@
-# Pi Sidecar + Runtime 硬化 — 可执行施工图
+# Pi Sidecar + Runtime Hardening — Executable Construction Plan
 
-> **状态：completed（2026-07-12，Task 1–3）。**
-> **白话目标**：教练别每次聊天都重新「开机」；依赖面收紧。
-> **不做**：Desktop 安装包、完整云代理账单、删掉 Python fallback。
+> **Status: completed (2026-07-12, Task 1–3).**
+> **Plain-language goal**: the Coach should not "boot up" again for every chat; tighten the dependency surface.
+> **Out of scope**: Desktop installer, full cloud proxy billing, deleting the Python fallback.
 
-## Sidecar 是什么（给产品/点点）
+## What a Sidecar is (for product / Diandian)
 
-**Sidecar = 挂在主服务旁边的小助手进程。**
+**Sidecar = a small helper process that sits alongside the main service.**
 
-- 主服务：Python FastAPI（上传、分析队列、存聊天）
-- Sidecar：长期开着的 Node 进程，里面已经加载好 Pi 教练引擎
-- 聊天时：主服务 **喊一声旁边的助手**，而不是每次重新启动 Node + 加载 Pi
+- Main service: Python FastAPI (uploads, analysis queue, chat storage)
+- Sidecar: a long-running Node process with the Pi Coach engine already loaded
+- During chat: the main service **calls out to the helper next to it**, instead of restarting Node + loading Pi every time
 
-现在：`subprocess` 每轮冷启动 → 慢、脆。
-目标：助手常驻，HTTP/stdio 长连接二选一；本 plan 冻结为 **本机 loopback HTTP**（更好测、更好 health）。
+Currently: `subprocess` cold-starts on every turn → slow and brittle.
+Goal: the helper stays resident, with either an HTTP or stdio persistent connection; this plan freezes the choice as **local loopback HTTP** (easier to test, better health checks).
 
 ## Frozen
 
-1. Sidecar 监听 `127.0.0.1` only，默认端口 `COACH_SIDECAR_PORT=8765`。
-2. 合同仍 `coach_runtime_turn.v0`（与现 run-turn 兼容）；路径 `POST /v0/turn`。
-3. Python `run_pi_coach_turn`：优先 HTTP sidecar；失败且 `COACH_SIDECAR_REQUIRED=0`（默认）时可回退 **一次性 subprocess**（过渡），再不行走现有 Python coach fallback。
-4. 启动脚本：`scripts/run-coach-sidecar.sh` 或 `webapp/coach-runtime/start-sidecar.ts`。
-5. Runtime import 只允许从 `packages/ai` + `packages/agent` 解析；测试断言不 import coding-agent。
-6. 不在本 plan 物理删除 third_party 里 coding-agent 目录（另议）；只 **禁止产品路径依赖**。
+1. The Sidecar listens on `127.0.0.1` only, default port `COACH_SIDECAR_PORT=8765`.
+2. The contract remains `coach_runtime_turn.v0` (compatible with the current run-turn); path `POST /v0/turn`.
+3. Python `run_pi_coach_turn`: prefer the HTTP sidecar; on failure, when `COACH_SIDECAR_REQUIRED=0` (default), it may fall back to a **one-shot subprocess** (transitional), and if that also fails, use the existing Python coach fallback.
+4. Startup script: `scripts/run-coach-sidecar.sh` or `webapp/coach-runtime/start-sidecar.ts`.
+5. Runtime imports may only resolve from `packages/ai` + `packages/agent`; tests assert that coding-agent is not imported.
+6. This plan does not physically delete the coding-agent directory under third_party (to be discussed separately); it only **forbids product-path dependencies** on it.
 
 ## Tasks
 
 ### Task 1 — Sidecar HTTP server + client
 
-**Allowed:** `webapp/coach-runtime/**`, `webapp/backend/coach_runtime.py`, `webapp/backend/config.py`, `webapp/tests/test_coach_runtime.py`, 可选 `webapp/coach-runtime/test/*`
+**Allowed:** `webapp/coach-runtime/**`, `webapp/backend/coach_runtime.py`, `webapp/backend/config.py`, `webapp/tests/test_coach_runtime.py`, optionally `webapp/coach-runtime/test/*`
 
-**实现:**
-- Node：`start-sidecar.ts` 起 HTTP server，`POST /v0/turn` body=turn request，返回 turn response；`GET /healthz` → 200。
-- Python：`run_pi_coach_turn` 先 `httpx`/`urllib` 打 sidecar；timeout 沿用配置。
-- 配置：`COACH_SIDECAR_URL` 默认 `http://127.0.0.1:8765`。
+**Implementation:**
+- Node: `start-sidecar.ts` starts an HTTP server; `POST /v0/turn` body=turn request, returns turn response; `GET /healthz` → 200.
+- Python: `run_pi_coach_turn` first calls the sidecar via `httpx`/`urllib`; timeout reuses the existing config.
+- Config: `COACH_SIDECAR_URL` defaults to `http://127.0.0.1:8765`.
 
-**Tests:** mock HTTP 成功/失败；health；现有 mock subprocess 测改为 mock HTTP 或保留 subprocess 回退测。
+**Tests:** mock HTTP success/failure; health; change existing mock subprocess tests to mock HTTP, or keep them as subprocess fallback tests.
 
-**Verify:** `pytest webapp/tests/test_coach_runtime.py -q` + node test if any。
+**Verify:** `pytest webapp/tests/test_coach_runtime.py -q` + node test if any.
 
-### Task 2 — 启动说明 + import 边界测
+### Task 2 — Startup instructions + import boundary tests
 
-**Allowed:** `webapp/coach-runtime/**`, `docs/PROGRESS.md`（一句）, `scripts/run-coach-sidecar.sh`（新建）
+**Allowed:** `webapp/coach-runtime/**`, `docs/PROGRESS.md` (one sentence), `scripts/run-coach-sidecar.sh` (new)
 
-**实现:** sidecar 启动脚本；测试：从 coach-runtime 入口静态/动态加载路径不得出现 `coding-agent`。
+**Implementation:** sidecar startup script; tests: static/dynamic load paths from the coach-runtime entry point must not contain `coding-agent`.
 
-**Verify:** 脚本 `--help` 或 dry-run；相关 test 绿。
+**Verify:** script `--help` or dry-run; related tests green.
 
-### Task 3 — 回归
+### Task 3 — Regression
 
-**Allowed:** 失败最小修 + `docs/PROGRESS.md` + plans README 勾选
+**Allowed:** minimal fixes for failures + `docs/PROGRESS.md` + check off in plans README
 
-**Verify:** `pytest -q`；`tsc --noEmit`
+**Verify:** `pytest -q`; `tsc --noEmit`
 
 ---
 
-完成定义：有 key 时起 sidecar + API，`/coach` 一轮不冷启动 node（文档记录手工步骤即可）。
+Definition of done: with a key present, start the sidecar + API, and one `/coach` turn does not cold-start node (documenting the manual steps is sufficient).

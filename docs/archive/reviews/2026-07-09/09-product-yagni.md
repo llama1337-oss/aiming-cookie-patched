@@ -1,433 +1,433 @@
-> ⚠️ **时间勘误（2026-07-09 核实 git 史）**：本报告 narrator 相关的「17 个月未调用」系 subagent hallucination。实际：narrator.py 2026-06-28 引入、agent.py 2026-07-05 引入并替代、narrator 退役约 4 天。代码事实属实。决策已更新：**删 narrator**。
+> ⚠️ **Timeline erratum (git history verified 2026-07-09)**: The narrator-related "not called for 17 months" in this report is a subagent hallucination. Actual: narrator.py was introduced 2026-06-28, agent.py was introduced on 2026-07-05 and replaced it, so narrator was retired for about 4 days. The code facts are accurate. Decision updated: **delete narrator**.
 
-# 2026-07-09 Review — 产品/PRD对齐 + YAGNI
+# 2026-07-09 Review — Product/PRD Alignment + YAGNI
 
-> **日期** 2026-07-09 · **reviewer** 产品/PRD对齐 + YAGNI reviewer
-> **范围** 跨代码 vs docs/PRD.md 对齐 + 全仓 dead code/YAGNI 清查 + 新维度补充
-> **验证** 代码今天无变动，昨天无回归
+> **Date** 2026-07-09 · **reviewer** Product/PRD alignment + YAGNI reviewer
+> **Scope** Cross-check of code vs docs/PRD.md alignment + repo-wide dead code/YAGNI sweep + new dimension additions
+> **Verification** No code changes today, no regressions from yesterday
 
 ---
 
-## 健康度：A（无偏差，YAGNI 清单清晰）
+## Health: A (no deviations, clear YAGNI list)
 
-| 维度 | 状态 |
+| Dimension | Status |
 |---|---|
-| PRD 对齐 | **0 偏差**（13 条决策：✅5 / 🟡5 / ⬜3，无❌） |
-| YAGNI 违规 | **0 条**（v1/B/C/远期 功能无一提前误做） |
-| Dead code | **~470 行可删**（旧 flicking pipeline + narrator 双轨） |
-| 架构演进 | **干净**（kovaak_tracker 对 webapp.backend 零依赖） |
+| PRD alignment | **0 deviations** (13 decisions: ✅5 / 🟡5 / ⬜3, no ❌) |
+| YAGNI violations | **0** (none of the v1/B/C/long-term features were built prematurely) |
+| Dead code | **~470 lines deletable** (old flicking pipeline + narrator dual track) |
+| Architecture evolution | **Clean** (kovaak_tracker has zero dependency on webapp.backend) |
 
 ---
 
-## §1 PRD 13 条逐条对齐（今天无变化）
+## §1 Item-by-item alignment of the 13 PRD decisions (no change today)
 
-**与昨天（08-PRD对齐）一致，无回归。** 分布：✅ 已实现 5 / 🟡 部分 5 / ⬜ 待实现 3 / ❌ 偏差 0
+**Consistent with yesterday (08-PRD alignment), no regressions.** Distribution: ✅ implemented 5 / 🟡 partial 5 / ⬜ pending 3 / ❌ deviation 0
 
-| # | 决策 | 今天状态 | 今天变化 |
+| # | Decision | Status today | Change today |
 |---|---|---|---|
-| 1 | 默认页动态：无 history → upload，有 → history | ⬜ 待实现 | 无 |
-| 2 | upload 无 profile 表单，CSV 自动算 | ✅ 已实现 | 无 |
-| 3 | processing 教学时刻 + 空状态预告卡 | 🟡 部分 | 无 |
-| 4 | diagnosis_report 免费 + 底部教练入口按钮 | ✅ 已实现 | 无 |
-| 5 | coach_dialogue = LLM；D 不立墙 | ✅ 已实现 | 无 |
-| 6 | history 本地优先，删/导出/导入 | 🟡 部分 | 无 |
-| 7 | v1 登录收窄为"计费+身份"，不背 history | ⬜ 待实现 | 无 |
-| 8 | 失败态分类：本地 CV / 云端 LLM / 网络 | 🟡 部分 | 无 |
-| 9 | 日志 cross-cutting：本地 CV / agent / 云端 各层埋 | 🟡 部分 | 无 |
-| 10 | 录屏+鼠标采集远期；upload 留扩展位 | ✅ 扩展位不阻塞 | 无 |
-| 11 | 分析完成全局 toast + 顶栏角标 | ⬜ 待实现 | 无 |
-| 12 | 教练即时访问新数据 | ✅ 已实现 | 无 |
-| 13 | upload 视频/CSV 文件夹记忆分离 | ✅ 已实现（无 bug） | 无 |
+| 1 | Dynamic default page: no history → upload, has history → history | ⬜ Pending | None |
+| 2 | upload has no profile form, computed automatically from CSV | ✅ Implemented | None |
+| 3 | processing teaching moments + empty-state preview card | 🟡 Partial | None |
+| 4 | diagnosis_report free + Coach entry button at the bottom | ✅ Implemented | None |
+| 5 | coach_dialogue = LLM; D does not put up a wall | ✅ Implemented | None |
+| 6 | history local-first, delete/export/import | 🟡 Partial | None |
+| 7 | v1 login narrowed to "billing + identity", does not carry history | ⬜ Pending | None |
+| 8 | Failure-state classification: local CV / cloud LLM / network | 🟡 Partial | None |
+| 9 | Logging cross-cutting: instrumented at local CV / agent / cloud layers | 🟡 Partial | None |
+| 10 | Screen recording + mouse capture long-term; upload keeps an extension slot | ✅ Extension slot non-blocking | None |
+| 11 | Global toast on analysis completion + top-bar badge | ⬜ Pending | None |
+| 12 | Coach has immediate access to new data | ✅ Implemented | None |
+| 13 | upload remembers video/CSV folders separately | ✅ Implemented (no bug) | None |
 
-### 两个"轻度偏离"（维持昨天判定）
+### Two "minor deviations" (yesterday's verdict maintained)
 
-**偏离-1：processing 完成时强制跳转**
-- 位置：`webapp/frontend/app/sessions/[id]/page.tsx:164-168`
-- 现状：`useEffect(() => { if (status === "done") router.push(...) })` 强制跳转到 report
-- PRD §6.3："全局 toast + 顶栏角标（任意页可见），**不强制跳转**"
-- 判定：架构演进中间态，非 bug。当前 processing 是独立全屏页，用户无"切走"选项，完成后跳转合理。真正"不强制跳转"需等 toast/角标落地时一并改。
+**Deviation-1: forced redirect when processing completes**
+- Location: `webapp/frontend/app/sessions/[id]/page.tsx:164-168`
+- Current: `useEffect(() => { if (status === "done") router.push(...) })` force-redirects to report
+- PRD §6.3: "global toast + top-bar badge (visible on any page), **no forced redirect**"
+- Verdict: intermediate state of architecture evolution, not a bug. processing is currently a standalone full-screen page with no option for the user to "navigate away", so redirecting on completion is reasonable. A true "no forced redirect" must be changed together when the toast/badge lands.
 
-**偏离-2：webapp 后端用 server-side SQLite**
-- 位置：`webapp/backend/db.py` + `config.py` 的 SQLite (`aiming_cookie_dev.db`)
-- PRD §8 item 6 / §9："history 本地优先"（桌面 hybrid 的"本地 sidecar"定位）
-- 判定：slice 1 阶段是纯 web 架构，SQLite 在 server 合理。coach 包自己有 JSONL 本地持久化（`progress.py`），但 webapp worker 未接通（`worker.py:91` 没传 history_path）。两个持久化路径并存，等桌面 hybrid 落地时统一。**非矛盾**，是演进中间态。
+**Deviation-2: webapp backend uses server-side SQLite**
+- Location: SQLite in `webapp/backend/db.py` + `config.py` (`aiming_cookie_dev.db`)
+- PRD §8 item 6 / §9: "history local-first" (the "local sidecar" role of the desktop hybrid)
+- Verdict: slice 1 is a pure web architecture, so SQLite on the server is reasonable. The coach package has its own local JSONL persistence (`progress.py`), but the webapp worker is not wired to it (`worker.py:91` does not pass history_path). Two persistence paths coexist and will be unified when the desktop hybrid lands. **Not a contradiction**; it is an intermediate evolutionary state.
 
 ---
 
-## §2 架构分工验证（无回归）
+## §2 Architecture division-of-labor verification (no regressions)
 
-| 层 | PRD 目标位置 | 当前位置 | 状态 |
+| Layer | PRD target location | Current location | Status |
 |---|---|---|---|
-| 视频解析 + pan_tracker + 指标计算 | **本地 sidecar** | **云端 Worker** (`webapp/backend/worker.py:run_analysis`) | ⬜ 待搬迁 |
-| coach agent 框架（tool-use loop） | **本地 sidecar** | **云端** (`routes.py` 调 `chat_with_coach`) | ⬜ 待搬迁 |
-| LLM 推理请求 | **云端 API 代理** | ✅ 云端 (`providers.py` 藏 key，DeepSeek 默认) | ✅ 已对齐 |
-| 账号 / 订阅 / 画像 / history | **云端**（B+ 阶段） | 🟡 部分 (sessions 表在 SQLite，B 阶段升 Postgres) | 🟡 演进中 |
+| Video parsing + pan_tracker + metric computation | **Local sidecar** | **Cloud Worker** (`webapp/backend/worker.py:run_analysis`) | ⬜ To be migrated |
+| coach agent framework (tool-use loop) | **Local sidecar** | **Cloud** (`routes.py` calls `chat_with_coach`) | ⬜ To be migrated |
+| LLM inference requests | **Cloud API proxy** | ✅ Cloud (`providers.py` hides the key, DeepSeek default) | ✅ Aligned |
+| Account / subscription / profile / history | **Cloud** (B+ stage) | 🟡 Partial (sessions table in SQLite, upgraded to Postgres in stage B) | 🟡 Evolving |
 
-### 关键验证点（无反例）
+### Key verification points (no counterexamples)
 
-**1. kovaak_tracker 对 webapp.backend 零依赖**
-- `Grep "from webapp|import webapp"` 在 `kovaak_tracker/` 全包：**0 命中**
-- CV/agent 逻辑完全独立，搬本地 sidecar 不需解耦
+**1. kovaak_tracker has zero dependency on webapp.backend**
+- `Grep "from webapp|import webapp"` across the whole `kovaak_tracker/` package: **0 hits**
+- CV/agent logic is fully independent; moving to the local sidecar requires no decoupling
 
-**2. worker 纯函数无 FastAPI/DB 耦合**
-- `worker.py:run_analysis(video_path, csv_path, ...)` 是纯函数入口
-- 内部调 `kovaak_tracker.pan_tracker.analyze_flicking_fair_summary` ——无 FastAPI/DB 耦合
-- `run_report(summary, backend)` 同理，纯函数调 `build_report`
-- 搬 sidecar 时整个函数原样带走，无需重构
+**2. worker is a pure function with no FastAPI/DB coupling**
+- `worker.py:run_analysis(video_path, csv_path, ...)` is a pure-function entry point
+- Internally calls `kovaak_tracker.pan_tracker.analyze_flicking_fair_summary` — no FastAPI/DB coupling
+- `run_report(summary, backend)` likewise, a pure function calling `build_report`
+- When moving to the sidecar, the whole function goes as-is, no refactor needed
 
-**3. providers.py LLM 代理定位正确**
-- `kovaak_tracker/coach/providers.py` 已是"藏 key + OpenAI-compatible 调用"形态
-- 搬云端代理层天然成立
+**3. providers.py is correctly positioned as the LLM proxy**
+- `kovaak_tracker/coach/providers.py` is already in the "hide key + OpenAI-compatible call" form
+- Moving it to the cloud proxy layer works naturally
 
-**结论**：架构演进路径干净，印证 PRD §9 "既有资产演进不浪费"。**无矛盾，无反例**。
+**Conclusion**: The architecture evolution path is clean, confirming PRD §9 "existing assets evolve without waste". **No contradictions, no counterexamples**.
 
 ---
 
-## §3 Dead Code 清单（ROI 排序）
+## §3 Dead Code list (ranked by ROI)
 
-**总计：~470 行可删**（旧 flicking pipeline + narrator 双轨）
+**Total: ~470 lines deletable** (old flicking pipeline + narrator dual track)
 
-### D-1 · 旧 flicking pipeline 全链（~280 行，**最高 ROI**）
+### D-1 · Entire old flicking pipeline chain (~280 lines, **highest ROI**)
 
-| 组件 | 位置 | 行数 | Runtime 占用 | 测试覆盖 | 删除影响 |
+| Component | Location | Lines | Runtime usage | Test coverage | Deletion impact |
 |---|---|---|---|---|---|
-| `extract_flicks` | `kovaak_tracker/flicking.py:79-163` | 85 | 0%（无引用） | 0 | 无 |
-| `compute_metrics` | `kovaak_tracker/flicking.py:165-234` | 70 | 0%（无引用） | 0 | 无 |
-| `analyze_flicks` | `kovaak_tracker/flicking.py:236-250` | 15 | 0%（无引用） | 0 | 无 |
-| `run_flicking_analysis` | `kovaak_tracker/flicking.py:355-373` | 19 | 0%（无引用） | 0 | 无 |
-| `_summarize` | `kovaak_tracker/flicking.py:303-318` | 16 | 0%（仅 `analyze_flicks` 用） | 0 | 无 |
-| `export_flicking` | `kovaak_tracker/flicking.py:321-374` | 54 | 0%（无引用） | 0 | 无 |
-| 数据类 | `kovaak_tracker/flicking.py:45-73` | 29 | 0%（无引用） | 0 | 无 |
-| `__all__` 条目 | `kovaak_tracker/flicking.py:616-625` | 10 | — | — | 无 |
+| `extract_flicks` | `kovaak_tracker/flicking.py:79-163` | 85 | 0% (no references) | 0 | None |
+| `compute_metrics` | `kovaak_tracker/flicking.py:165-234` | 70 | 0% (no references) | 0 | None |
+| `analyze_flicks` | `kovaak_tracker/flicking.py:236-250` | 15 | 0% (no references) | 0 | None |
+| `run_flicking_analysis` | `kovaak_tracker/flicking.py:355-373` | 19 | 0% (no references) | 0 | None |
+| `_summarize` | `kovaak_tracker/flicking.py:303-318` | 16 | 0% (used only by `analyze_flicks`) | 0 | None |
+| `export_flicking` | `kovaak_tracker/flicking.py:321-374` | 54 | 0% (no references) | 0 | None |
+| Data classes | `kovaak_tracker/flicking.py:45-73` | 29 | 0% (no references) | 0 | None |
+| `__all__` entries | `kovaak_tracker/flicking.py:616-625` | 10 | — | — | None |
 
-**验证**：ripgrep 全仓库 `extract_flicks|compute_metrics|analyze_flicks|run_flicking_analysis` 非本文件/非 docs 命中 = 0。Runtime 100% 走 `analyze_flicking_fair_summary`。
+**Verification**: repo-wide ripgrep for `extract_flicks|compute_metrics|analyze_flicks|run_flicking_analysis` outside this file/docs = 0 hits. Runtime goes 100% through `analyze_flicking_fair_summary`.
 
-**连带可删**：
-- `kovaak_tracker/aligner.py` 整文件（159 行，见 D-3）
-- `kovaak_tracker/pan_tracker.py:199-245` `analyze_flicking_video`（47 行，见 D-2）
-- `kovaak_tracker/flicking.py:29` 的 `from .aligner import Alignment, align` import
+**Also deletable as a consequence**:
+- The entire `kovaak_tracker/aligner.py` file (159 lines, see D-3)
+- `kovaak_tracker/pan_tracker.py:199-245` `analyze_flicking_video` (47 lines, see D-2)
+- The `from .aligner import Alignment, align` import at `kovaak_tracker/flicking.py:29`
 
-**建议**：删。v1 scope 完全用不到，PROGRESS 已标"历史入口不再推荐"，代码层不应留墓碑。
+**Recommendation**: Delete. Completely unused in v1 scope; PROGRESS already marks it "legacy entry point, no longer recommended", and the code layer should not keep tombstones.
 
 ---
 
-### D-2 · `pan_tracker.analyze_flicking_video`（~50 行）
+### D-2 · `pan_tracker.analyze_flicking_video` (~50 lines)
 
-| 位置 | 行数 | Runtime 占用 | 测试覆盖 | 删除影响 |
+| Location | Lines | Runtime usage | Test coverage | Deletion impact |
 |---|---|---|---|---|
-| `kovaak_tracker/pan_tracker.py:199-245` | 47 | 0%（无引用） | 0 | 无 |
+| `kovaak_tracker/pan_tracker.py:199-245` | 47 | 0% (no references) | 0 | None |
 
-**验证**：`Grep "analyze_flicking_video\b"` 全仓库非 docs 命中 = 0。唯一"引用"是 `pan_tracker.py:14` 自己的 docstring。
+**Verification**: repo-wide `Grep "analyze_flicking_video\b"` outside docs = 0 hits. The only "reference" is the docstring in `pan_tracker.py:14` itself.
 
-**连带可删**：
-- `kovaak_tracker/pan_tracker.py:34` 的 `run_flicking_analysis` import
+**Also deletable as a consequence**:
+- The `run_flicking_analysis` import at `kovaak_tracker/pan_tracker.py:34`
 
-**建议**：删。D-1 删后此函数成孤儿。
+**Recommendation**: Delete. Once D-1 is deleted this function becomes an orphan.
 
 ---
 
-### D-3 · `aligner.py` 整文件（159 行）
+### D-3 · Entire `aligner.py` file (159 lines)
 
-| 位置 | 行数 | Runtime 占用 | 测试覆盖 | 删除影响 |
+| Location | Lines | Runtime usage | Test coverage | Deletion impact |
 |---|---|---|---|---|
-| `kovaak_tracker/aligner.py:1-159` | 159 | 0%（无引用） | 0 | 无 |
+| `kovaak_tracker/aligner.py:1-159` | 159 | 0% (no references) | 0 | None |
 
-**验证**：`Grep "from .aligner|from kovaak_tracker.aligner|align\(|Alignment\b|AlignedKill|coverage_report"` 全仓库命中只在 `flicking.py:29`（D-1 的 import）+ `aligner.py` 自己 + 0 个测试。
+**Verification**: repo-wide `Grep "from .aligner|from kovaak_tracker.aligner|align\(|Alignment\b|AlignedKill|coverage_report"` only hits `flicking.py:29` (the D-1 import) + `aligner.py` itself + 0 tests.
 
-**建议**：删整个文件。D-1 删后此文件零消费者。
+**Recommendation**: Delete the whole file. Once D-1 is deleted this file has zero consumers.
 
 ---
 
-### D-4 · `coach/narrator.py`（150 行，**需决策**）
+### D-4 · `coach/narrator.py` (150 lines, **needs decision**)
 
-| 位置 | 行数 | Runtime 占用 | 测试覆盖 | 删除影响 |
+| Location | Lines | Runtime usage | Test coverage | Deletion impact |
 |---|---|---|---|---|
-| `kovaak_tracker/coach/narrator.py:1-151` | 151 | 0%（17 个月未调用） | 155（自证测试） | 删除需同步改 agent_tools |
+| `kovaak_tracker/coach/narrator.py:1-151` | 151 | 0% (not called in 17 months) | 155 (self-validating tests) | Deletion requires updating agent_tools in sync |
 
-**验证**：
-- Runtime 路径（`report.py`、`routes.py`、`worker.py`）100% 走 `agent.py`
-- `coach/agent.py:17-18` docstring 明确："narrator.py 保留作 manual fallback，未在运行时被本模块调用"
-- `coach/providers.py:30` 注释："Existing LLMBackend.generate stays for narrator.py fallback compatibility"
-- `narrator` 函数的唯一调用者是 `tests/coach/test_narrator.py`（自证测试）
+**Verification**:
+- Runtime paths (`report.py`, `routes.py`, `worker.py`) go 100% through `agent.py`
+- `coach/agent.py:17-18` docstring states explicitly: "narrator.py is kept as a manual fallback and is not called by this module at runtime"
+- `coach/providers.py:30` comment: "Existing LLMBackend.generate stays for narrator.py fallback compatibility"
+- The only caller of the `narrator` function is `tests/coach/test_narrator.py` (self-validating tests)
 
-**核心问题**："manual fallback"从未定义触发路径——没有 CLI 入口、没有 flag、没有 env 切换。代价：
-- `agent.py` 和 `narrator.py` 两套 prompt + 两套 payload 序列化逻辑并存
-- 每次改 prompt 都要同步两处
+**Core issue**: the "manual fallback" never had a defined trigger path — no CLI entry, no flag, no env switch. Cost:
+- `agent.py` and `narrator.py` keep two sets of prompts + two sets of payload serialization logic side by side
+- Every prompt change must be synced in two places
 
-**连带若删**：
-- `tests/coach/test_narrator.py`（155 行）
-- `coach/providers.py` 三个 backend 的 `generate()` 方法（~30 行，见 D-5）
-- `agent_tools.py` 的 `make_narrate_diagnosis` 等工具（需删）
+**Also affected if deleted**:
+- `tests/coach/test_narrator.py` (155 lines)
+- The `generate()` methods of the three backends in `coach/providers.py` (~30 lines, see D-5)
+- Tools such as `make_narrate_diagnosis` in `agent_tools.py` (must be deleted)
 
-**建议**：**倾向删**。当前"保留但不接"是最坏情况——既不删，也不真用。若真要保留 manual fallback，正确做法是：
-- (a) 独立 CLI `python -m kovaak_tracker.coach.narrator <diagnosis.json>`，或
-- (b) 在 `report.build_report` 加显式 `use_agent: bool = True` 开关
+**Recommendation**: **Lean toward deleting**. The current "kept but not wired" is the worst case — neither deleted nor actually used. If the manual fallback really must be kept, the correct approach is:
+- (a) a standalone CLI `python -m kovaak_tracker.coach.narrator <diagnosis.json>`, or
+- (b) add an explicit `use_agent: bool = True` switch to `report.build_report`
 
-需点点决策。
+Needs a decision from Diandian.
 
 ---
 
-### D-5 · `providers.py.LLMBackend.generate()` 三实现（~30 行）
+### D-5 · The three `providers.py.LLMBackend.generate()` implementations (~30 lines)
 
-| 位置 | 行数 | Runtime 占用 | 删除影响 |
+| Location | Lines | Runtime usage | Deletion impact |
 |---|---|---|---|---|
-| `kovaak_tracker/coach/providers.py:23-24`（Protocol） | 2 | 0%（仅 narrator 用） | 随 D-4 |
-| `AnthropicBackend.generate` | 6 | 0%（仅 narrator 用） | 随 D-4 |
-| `OpenAICompatBackend.generate` | 7 | 0%（仅 narrator 用） | 随 D-4 |
-| `DeepSeekBackend.generate` | 7 | 0%（仅 narrator 用） | 随 D-4 |
+| `kovaak_tracker/coach/providers.py:23-24` (Protocol) | 2 | 0% (used only by narrator) | Follows D-4 |
+| `AnthropicBackend.generate` | 6 | 0% (used only by narrator) | Follows D-4 |
+| `OpenAICompatBackend.generate` | 7 | 0% (used only by narrator) | Follows D-4 |
+| `DeepSeekBackend.generate` | 7 | 0% (used only by narrator) | Follows D-4 |
 
-**验证**：`Grep "\.generate\("` 非测试命中 = `narrator.py:65, 105, 134`。
+**Verification**: non-test hits for `Grep "\.generate\("` = `narrator.py:65, 105, 134`.
 
-**建议**：随 D-4 一起决定。删 narrator 则这层也清；保留 narrator 则继续保留。
+**Recommendation**: Decide together with D-4. If narrator is deleted, clear this layer too; if narrator is kept, keep it as well.
 
 ---
 
-### D-6 · `video.py.save_uploaded_video`（~5 行）
+### D-6 · `video.py.save_uploaded_video` (~5 lines)
 
-| 位置 | 行数 | Runtime 占用 | 删除影响 |
+| Location | Lines | Runtime usage | Deletion impact |
 |---|---|---|---|---|
-| `kovaak_tracker/video.py:20-23` | 4 | 0%（无引用） | CLAUDE.md 需同步删一行 |
+| `kovaak_tracker/video.py:20-23` | 4 | 0% (no references) | CLAUDE.md needs one line removed in sync |
 
-**验证**：`Grep "save_uploaded_video"` 全仓库命中 = 只有本文件 + CLAUDE.md。
+**Verification**: repo-wide `Grep "save_uploaded_video"` hits = only this file + CLAUDE.md.
 
-**建议**：删。早期 Streamlit app 现在用 `tempfile.NamedTemporaryFile`（`app.py:47-49`）。
+**Recommendation**: Delete. The early Streamlit app now uses `tempfile.NamedTemporaryFile` (`app.py:47-49`).
 
 ---
 
-### D-7 · `flicking.FlickFairMetrics.direction_deg`（~6 行）
+### D-7 · `flicking.FlickFairMetrics.direction_deg` (~6 lines)
 
-| 位置 | 行数 | Runtime 占用 | 消费者 |
+| Location | Lines | Runtime usage | Consumers |
 |---|---|---|---|
-| `kovaak_tracker/flicking.py:420`（字段）+ 583-584（计算）+ 608（写入） | 6 | 0%（算但不消费） | **无** |
+| `kovaak_tracker/flicking.py:420` (field) + 583-584 (computation) + 608 (write) | 6 | 0% (computed but not consumed) | **None** |
 
-**验证**：
-- `_summarize_reference`（`pan_tracker.py:266-270`）的 `names` 元组**不含** `direction_deg` → 永远不进 summary
-- `advice.compare_table`（`advice.py:223-227`）的 metrics 列表也不含 → 永远不进对比
-- `advice.advise` 无 `direction` finding
-- `progress.TREND_METRICS` 不含
+**Verification**:
+- The `names` tuple in `_summarize_reference` (`pan_tracker.py:266-270`) **does not include** `direction_deg` → never enters the summary
+- The metrics list in `advice.compare_table` (`advice.py:223-227`) does not include it either → never enters comparisons
+- `advice.advise` has no `direction` finding
+- `progress.TREND_METRICS` does not include it
 
-**建议**：删。每 flick 算了但从来不读。
+**Recommendation**: Delete. Computed for every flick but never read.
 
 ---
 
-### D-8 · `__pycache__/dashboard_data.cpython-39.pyc`（孤儿缓存）
+### D-8 · `__pycache__/dashboard_data.cpython-39.pyc` (orphan cache)
 
-| 位置 | 性质 | 删除影响 |
+| Location | Nature | Deletion impact |
 |---|---|---|---|
-| `kovaak_tracker/__pycache__/dashboard_data.cpython-39.pyc` | 孤儿 .pyc（无对应 .py） | 无（属 CLAUDE.md §5 例外） |
+| `kovaak_tracker/__pycache__/dashboard_data.cpython-39.pyc` | Orphan .pyc (no corresponding .py) | None (falls under the CLAUDE.md §5 exception) |
 
-**建议**：本地 `rm` 即可，无需纳入代码变更。
+**Recommendation**: Just `rm` it locally; no need to include it in a code change.
 
 ---
 
-## §4 功能缺口：history 页（最大缺口）
+## §4 Feature gap: history page (largest gap)
 
-**依赖 item 1（默认页动态）+ item 6（删/导出/导入）+ item 11（角标）+ item 7（login 不背 history）**
+**Depends on item 1 (dynamic default page) + item 6 (delete/export/import) + item 11 (badge) + item 7 (login does not carry history)**
 
-### 缺口量化
+### Gap quantification
 
-| 功能 | 依赖 | 当前状态 | 缺失代码量估算 |
+| Feature | Dependency | Current status | Estimated missing code |
 |---|---|---|---|
-| history 列表页 | item 1 | ⬜ 无 `/history` 或 `/sessions` 路由 | 前端 ~200 行 |
-| 默认页分支逻辑 | item 1 | ⬜ 硬编码 upload，无检测分支 | 前端 ~20 行 |
-| 列表 API（GET /api/sessions） | item 1 | ⬜ `routes.py` 无此端点 | 后端 ~30 行 |
-| 删 session API | item 6 | ⬜ 无 `DELETE /api/sessions/{id}` | 后端 ~15 行 |
-| 导出/导入 API | item 6 | ⬜ 无 `GET /api/sessions/export` / `POST /api/sessions/import` | 后端 ~40 行 |
-| 顶栏角标 | item 11 | ⬜ 无全局顶栏组件 | 前端 ~50 行 |
-| 全局 toast | item 11 | ⬜ 无 ToastProvider / useToast | 前端 ~80 行 |
+| history list page | item 1 | ⬜ No `/history` or `/sessions` route | Frontend ~200 lines |
+| Default page branching logic | item 1 | ⬜ Hardcoded to upload, no detection branch | Frontend ~20 lines |
+| List API (GET /api/sessions) | item 1 | ⬜ `routes.py` has no such endpoint | Backend ~30 lines |
+| Delete session API | item 6 | ⬜ No `DELETE /api/sessions/{id}` | Backend ~15 lines |
+| Export/import API | item 6 | ⬜ No `GET /api/sessions/export` / `POST /api/sessions/import` | Backend ~40 lines |
+| Top-bar badge | item 11 | ⬜ No global top-bar component | Frontend ~50 lines |
+| Global toast | item 11 | ⬜ No ToastProvider / useToast | Frontend ~80 lines |
 
-**总计缺失代码量**：前端 ~350 行 / 后端 ~85 行
+**Total missing code**: frontend ~350 lines / backend ~85 lines
 
-### 建议
+### Recommendation
 
-history 页实现时一次性覆盖这 4 条依赖（item 1 + item 6 + item 11 + item 7），避免分散增量。
+When implementing the history page, cover these 4 dependencies in one go (item 1 + item 6 + item 11 + item 7) to avoid scattered increments.
 
 ---
 
-## §5 依赖必要性检查
+## §5 Dependency necessity check
 
-### Python 依赖（requirements.txt）
+### Python dependencies (requirements.txt)
 
-| 包 | 是否真用 | 验证 |
+| Package | Actually used | Verification |
 |---|---|---|
-| opencv-contrib-python | ✅ 是 | `app.py:15`、`tracking.py:8`、`pan_tracker.py:25`、`video.py:8`、`vision.py:5`、`start_frame.py:23`、`calibration_cli.py:6` 等 |
-| streamlit | ✅ 是 | `app.py:8`（CLI 入口）、`app.py:16` import |
-| pandas | ✅ 是 | `csv_parser.py:23`、`analysis.py:7`、`tracking.py:10`、`pan_tracker.py:27` 等 |
-| numpy | ✅ 是 | 遍布 `pan_tracker.py:26`、`flicking.py:25`、`analysis.py:6`、`tracking.py:9` 等 |
-| plotly | ✅ 是 | `coach/visualization.py`（coach 包）、`webapp/frontend/package.json:14`（plotly.js-dist-min） |
-| scipy | ✅ 是 | `analysis.py:8`（`savgol_filter`）、`flicking.py:27`（`find_peaks`） |
-| pytest>=7.0 | ✅ 是 | 测试运行器 |
-| anthropic>=0.40 | ✅ 是 | `coach/providers.py:1`（AnthropicBackend，spec 备选 provider） |
-| openai>=1.0 | ✅ 是 | `coach/providers.py:2`（OpenAICompatBackend，DeepSeek/OpenRouter 用） |
+| opencv-contrib-python | ✅ Yes | `app.py:15`, `tracking.py:8`, `pan_tracker.py:25`, `video.py:8`, `vision.py:5`, `start_frame.py:23`, `calibration_cli.py:6`, etc. |
+| streamlit | ✅ Yes | `app.py:8` (CLI entry), `app.py:16` import |
+| pandas | ✅ Yes | `csv_parser.py:23`, `analysis.py:7`, `tracking.py:10`, `pan_tracker.py:27`, etc. |
+| numpy | ✅ Yes | Throughout `pan_tracker.py:26`, `flicking.py:25`, `analysis.py:6`, `tracking.py:9`, etc. |
+| plotly | ✅ Yes | `coach/visualization.py` (coach package), `webapp/frontend/package.json:14` (plotly.js-dist-min) |
+| scipy | ✅ Yes | `analysis.py:8` (`savgol_filter`), `flicking.py:27` (`find_peaks`) |
+| pytest>=7.0 | ✅ Yes | Test runner |
+| anthropic>=0.40 | ✅ Yes | `coach/providers.py:1` (AnthropicBackend, spec alternative provider) |
+| openai>=1.0 | ✅ Yes | `coach/providers.py:2` (OpenAICompatBackend, used for DeepSeek/OpenRouter) |
 
-**结论**：requirements.txt **全部真用**，无一冗余。
+**Conclusion**: requirements.txt is **entirely used**, no redundancy.
 
-### 前端依赖（webapp/frontend/package.json）
+### Frontend dependencies (webapp/frontend/package.json)
 
-| 包 | 是否真用 | 验证 |
+| Package | Actually used | Verification |
 |---|---|---|
-| next | ✅ 是 | Next.js 框架 |
-| plotly.js-dist-min | ✅ 是 | `components/PlotlyChart.tsx` |
-| react | ✅ 是 | React 19 |
-| react-dom | ✅ 是 | React DOM |
-| react-plotly.js | ✅ 是 | `components/PlotlyChart.tsx` |
+| next | ✅ Yes | Next.js framework |
+| plotly.js-dist-min | ✅ Yes | `components/PlotlyChart.tsx` |
+| react | ✅ Yes | React 19 |
+| react-dom | ✅ Yes | React DOM |
+| react-plotly.js | ✅ Yes | `components/PlotlyChart.tsx` |
 
-**结论**：前端依赖 **全部真用**，无一冗余。
+**Conclusion**: frontend dependencies are **entirely used**, no redundancy.
 
 ---
 
-## §6 配置死参数检查
+## §6 Dead config parameter check
 
-### 检查范围
-- `kovaak_tracker/coach/providers.json`（provider 配置）
-- `output/calib_config.json`（tracking 校准配置）
-- `webapp/backend/config.py`（环境变量 + 常量）
-- `kovaak_tracker/settings.py`（常量）
+### Scope
+- `kovaak_tracker/coach/providers.json` (provider config)
+- `output/calib_config.json` (tracking calibration config)
+- `webapp/backend/config.py` (environment variables + constants)
+- `kovaak_tracker/settings.py` (constants)
 
-### 发现
+### Findings
 
-**1. providers.json 6 个 provider 全部活跃**
-- anthropropic（spec 备选）
-- deepseek（PRD §9.1 默认，`LLM_PROVIDER=deepseek`）
-- openrouter（未测但配置在）
-- groq（未测但配置在）
-- openai（OpenAI-compat，DeepSeek 用）
-- local（Ollama，dev 测试用）
+**1. All 6 providers in providers.json are active**
+- anthropropic (spec alternative)
+- deepseek (PRD §9.1 default, `LLM_PROVIDER=deepseek`)
+- openrouter (untested but configured)
+- groq (untested but configured)
+- openai (OpenAI-compat, used by DeepSeek)
+- local (Ollama, for dev testing)
 
-**判定**：保留。这是合理的 provider 抽象，load_backend 的 switch 一行加一个，不是过度。
+**Verdict**: Keep. This is a reasonable provider abstraction; adding one is a single line in load_backend's switch, not overkill.
 
-**2. config.py 常量全部真用**
+**2. All config.py constants are used**
 - `DATABASE_URL` → `db.py:8`
-- `DB_PATH` → `db.py` 全文
+- `DB_PATH` → throughout `db.py`
 - `VIDEO_TMP_DIR` → `routes.py:136`
-- `LLM_PROVIDER` → `worker.py:8`、`routes.py:153`
+- `LLM_PROVIDER` → `worker.py:8`, `routes.py:153`
 - `LLM_DAILY_BUDGET_CNY` → `llm_budget.py:6`
 - `MAX_VIDEO_BYTES` → `routes.py:82`
 - `MAX_CSV_BYTES` → `routes.py:77`
 
-**判定**：全部消费，无死参数。
+**Verdict**: All consumed, no dead parameters.
 
-**3. settings.py 常量全部真用**
-- `OUTPUT_DIR` → `pan_tracker.py:37`、`flicking.py:32`、`tracking.py:12` 等
-- `ensure_output_dir()` → `pan_tracker.py:248`、`flicking.py:365`、`tracking.py:236` 等
+**3. All settings.py constants are used**
+- `OUTPUT_DIR` → `pan_tracker.py:37`, `flicking.py:32`, `tracking.py:12`, etc.
+- `ensure_output_dir()` → `pan_tracker.py:248`, `flicking.py:365`, `tracking.py:236`, etc.
 
-**判定**：全部消费，无死参数。
+**Verdict**: All consumed, no dead parameters.
 
-**结论**：**未发现配置死参数**。
-
----
-
-## §7 文档冗余检查
-
-### 检查范围：`docs/` 下所有 .md
-
-### 发现（已过时/冗余文档）
-
-**1. 过时但保留（演进历史）**
-- `docs/superpowers/specs/2026-07-05-flicking-coach-webapp-design.md` — §3 部署 / §10 Phase 3 备案被 PRD §5.2 + §9.1 取代，但顶部已标注演进关系，**保留作设计历史**。
-- `docs/superpowers/specs/2026-06-28-ai-aim-coach-design.md` — 单次 coaching 设计，被 `2026-07-05-aiming-coach-agent-design.md`（agent loop）演进，但顶部未标注。**建议标注"被 agent spec 演进"**。
-- `docs/superpowers/specs/2026-06-28-progress-loop-design.md` — 进步闭环设计，被 PRD §4 价值点 4 + CLAUDE.md 参考，顶部未标注。**建议标注"已落地 progress.py + planning.py"**。
-
-**2. 活跃文档（不冗余）**
-- `docs/PRD.md` — **方向锚**，必须最新
-- `docs/product-strategy.md` — 战略 + 商业化 + 远期愿景，PRD 关联
-- `docs/superpowers/specs/2026-07-05-tracking-coach-design.md` — tracking 理论审视 + coach 设计，C 阶段参考
-- `docs/superpowers/specs/2026-07-05-aiming-coach-agent-design.md` — coach agent 设计，当前实现
-- `docs/superpowers/specs/2026-07-06-aiming-cookie-ia-redesign-design.md` — IA + login + 流程细节，v1 参考
-- `docs/coach-theory-foundation.md` — 教练/反馈/技能习得理论底座，经久
-- `docs/coach-community-frontier.md` — 瞙准社区前沿，易过时但标注
-- `docs/flicking-aim-coach.md` — flicking coach 完整介绍，当前产品参考
-- `docs/PROGRESS.md` — 进步日志，必须最新
-
-**3. Review 归档（不冗余）**
-- `docs/review/2026-07-08/*` — 昨天全量 review，归档保留
-
-**建议**：对过时 spec 顶部加"演进至 XXX"标注，但不删——演进历史有价值。
+**Conclusion**: **No dead config parameters found**.
 
 ---
 
-## §8 决策项复查：文件夹记忆 bug 定性
+## §7 Documentation redundancy check
 
-### PRD §8 #13 描述
-> upload 修复：视频 / CSV 上传来源文件夹**分别记忆**（当前 bug：共用，导致 CSV 被导向视频目录）
+### Scope: all .md files under `docs/`
 
-### 验证结果
+### Findings (outdated/redundant documents)
 
-**当前实现无此 bug。**
+**1. Outdated but kept (evolution history)**
+- `docs/superpowers/specs/2026-07-05-flicking-coach-webapp-design.md` — §3 Deployment / §10 Phase 3 notes are superseded by PRD §5.2 + §9.1, but the evolution relationship is already noted at the top; **keep as design history**.
+- `docs/superpowers/specs/2026-06-28-ai-aim-coach-design.md` — single-shot coaching design, evolved into `2026-07-05-aiming-coach-agent-design.md` (agent loop), but not noted at the top. **Recommend noting "evolved into the agent spec"**.
+- `docs/superpowers/specs/2026-06-28-progress-loop-design.md` — progress loop design, referenced by PRD §4 value point 4 + CLAUDE.md, not noted at the top. **Recommend noting "landed as progress.py + planning.py"**.
 
-**证据**：
-- 视频和 CSV 是**两个独立 `<input type="file">` 元素**：
-  - 视频：`webapp/frontend/app/page.tsx:369-375`（DropZone 内）— `<input type="file" accept="video/mp4,video/*">`
-  - CSV：`webapp/frontend/app/page.tsx:485-491`（FileField 内）— `<input type="file" accept=".csv,text/csv">`
-- 浏览器原生行为：Chrome/Edge/Firefox 对**每个 `<input type="file">` 独立记忆上次文件夹**——两个独立 input 天然分别记忆，不会共用
-- `id` 不同：视频 input 无 id（DropZone 内部 ref），CSV input `id="csv"`（`page.tsx:206`）——不是同一个元素
+**2. Active documents (not redundant)**
+- `docs/PRD.md` — **direction anchor**, must be up to date
+- `docs/product-strategy.md` — strategy + monetization + long-term vision, linked to PRD
+- `docs/superpowers/specs/2026-07-05-tracking-coach-design.md` — tracking theory review + coach design, reference for stage C
+- `docs/superpowers/specs/2026-07-05-aiming-coach-agent-design.md` — coach agent design, current implementation
+- `docs/superpowers/specs/2026-07-06-aiming-cookie-ia-redesign-design.md` — IA + login + flow details, v1 reference
+- `docs/coach-theory-foundation.md` — theoretical foundation for coaching/feedback/skill acquisition, long-lived
+- `docs/coach-community-frontier.md` — aiming community frontier, easily outdated but annotated
+- `docs/flicking-aim-coach.md` — complete introduction to the flicking coach, current product reference
+- `docs/PROGRESS.md` — progress log, must be up to date
 
-### 判定
+**3. Review archive (not redundant)**
+- `docs/review/2026-07-08/*` — yesterday's full review, kept as archive
 
-**PRD §13 描述的"当前 bug"在当前实现里不存在**——视频和 CSV 是两个独立 `<input type="file">` 元素，浏览器天然分别记忆。
-
-### 修正建议
-
-**PRD §13 描述需修正为**：
-
-> upload 修复：视频 / CSV 上传来源文件夹**分别记忆**（Chromium 原生行为：同 origin 所有 file input 共享"上次目录"；当前实现用两个独立 input 天然隔离，无需修复）
-
-### 背景（参考 07-webapp-frontend.md）
-
-Chromium 行为：同 origin 下所有 file input 共享一个"上次访问的目录"。若要实现"分别记忆"，需用 File System Access API 的 `showOpenFilePicker({id})` 重构，算功能开发，非 bug 修复。
-
-**结论**：**非代码 bug，是浏览器原生行为**。PRD 描述需修正为"Chromium 原生行为，非代码bug"。
+**Recommendation**: add an "evolved into XXX" note at the top of outdated specs, but do not delete them — the evolution history is valuable.
 
 ---
 
-## §9 总评
+## §8 Decision item re-check: classifying the folder-memory bug
 
-### 健康度：A
+### PRD §8 #13 description
+> upload fix: video / CSV upload source folders are **remembered separately** (current bug: shared, causing CSV to be directed to the video directory)
 
-| 维度 | 状态 |
+### Verification result
+
+**The current implementation does not have this bug.**
+
+**Evidence**:
+- Video and CSV are **two independent `<input type="file">` elements**:
+  - Video: `webapp/frontend/app/page.tsx:369-375` (inside DropZone) — `<input type="file" accept="video/mp4,video/*">`
+  - CSV: `webapp/frontend/app/page.tsx:485-491` (inside FileField) — `<input type="file" accept=".csv,text/csv">`
+- Native browser behavior: Chrome/Edge/Firefox **remember the last folder independently for each `<input type="file">`** — two independent inputs naturally remember separately and do not share
+- Different `id`: the video input has no id (internal ref inside DropZone), the CSV input has `id="csv"` (`page.tsx:206`) — they are not the same element
+
+### Verdict
+
+**The "current bug" described in PRD §13 does not exist in the current implementation** — video and CSV are two independent `<input type="file">` elements, and the browser naturally remembers them separately.
+
+### Correction recommendation
+
+**The PRD §13 description should be corrected to**:
+
+> upload fix: video / CSV upload source folders are **remembered separately** (Chromium native behavior: all file inputs under the same origin share the "last directory"; the current implementation uses two independent inputs for natural isolation, no fix needed)
+
+### Background (see 07-webapp-frontend.md)
+
+Chromium behavior: all file inputs under the same origin share one "last visited directory". To implement "separate memory", a refactor using the File System Access API's `showOpenFilePicker({id})` would be required, which counts as feature development, not a bug fix.
+
+**Conclusion**: **Not a code bug; it is native browser behavior**. The PRD description should be corrected to "Chromium native behavior, not a code bug".
+
+---
+
+## §9 Overall assessment
+
+### Health: A
+
+| Dimension | Status |
 |---|---|
-| PRD 对齐 | **0 偏差**（13 条：✅5 / 🟡5 / ⬜3） |
-| YAGNI 违规 | **0 条**（v1/B/C/远期 功能无一提前误做） |
-| Dead code | **~470 行可删**（旧 flicking pipeline + narrator 双轨） |
-| 架构演进 | **干净**（kovaak_tracker 对 webapp.backend 零依赖） |
-| 依赖必要性 | **全部真用**（Python + 前端无一冗余） |
-| 配置死参数 | **未发现** |
-| 文档冗余 | **3 份过时 spec 需标注演进关系** |
-| 文件夹记忆 | **非 bug，PRD 描述需修正** |
+| PRD alignment | **0 deviations** (13 items: ✅5 / 🟡5 / ⬜3) |
+| YAGNI violations | **0** (none of the v1/B/C/long-term features were built prematurely by mistake) |
+| Dead code | **~470 lines deletable** (old flicking pipeline + narrator dual track) |
+| Architecture evolution | **Clean** (kovaak_tracker has zero dependency on webapp.backend) |
+| Dependency necessity | **All actually used** (no redundancy in Python + frontend) |
+| Dead config parameters | **None found** |
+| Documentation redundancy | **3 outdated specs need evolution notes** |
+| Folder memory | **Not a bug; PRD description needs correction** |
 
-### 最值得清理 Top 3（按 ROI）
+### Top 3 most worth cleaning up (by ROI)
 
-1. **D-1 + D-2 + D-3 一起删**（~470 行）—— 旧 flicking pipeline + aligner.py + analyze_flicking_video，零 runtime 引用、零测试覆盖、零 API 暴露。**最高 ROI**。
+1. **Delete D-1 + D-2 + D-3 together** (~470 lines) — old flicking pipeline + aligner.py + analyze_flicking_video, zero runtime references, zero test coverage, zero API exposure. **Highest ROI**.
 
-2. **D-4 narrator.py + D-5 providers.generate + test_narrator.py**（~340 行）—— 消除双轨维护。但需要明确决策"manual fallback 不要了"，比 D-1 决策成本高。
+2. **D-4 narrator.py + D-5 providers.generate + test_narrator.py** (~340 lines) — eliminates dual-track maintenance. But requires an explicit decision that "manual fallback is no longer wanted", a higher decision cost than D-1.
 
-3. **D-6 + D-7 + D-8 零散清理**（~20 行 + 1 个 .pyc）—— 单条价值小，但顺手做能让仓库更紧。
+3. **D-6 + D-7 + D-8 miscellaneous cleanup** (~20 lines + 1 .pyc) — small value individually, but doing them along the way keeps the repo tighter.
 
-### 功能缺口量化
+### Feature gap quantification
 
-- **history 页**（最大缺口）：前端 ~350 行 / 后端 ~85 行
-- 依赖 item 1 + item 6 + item 11 + item 7，建议一次性实现覆盖
+- **history page** (largest gap): frontend ~350 lines / backend ~85 lines
+- Depends on item 1 + item 6 + item 11 + item 7; recommend implementing them all in one go
 
-### 点点决策待办
+### Pending decisions for Diandian
 
-- [ ] **narrator 双轨删还是留**（D-4，17 个月未用，倾向删）
-- [ ] **旧 flicking pipeline 清理确认**（D-1/2/3，~470 行，runtime 0%）
-- [ ] **PRD §13 描述修正**（文件夹记忆"bug"定性为 Chromium 原生行为）
-- [ ] **过时 spec 顶部加演进标注**（2026-06-28 两份）
+- [ ] **Delete or keep the narrator dual track** (D-4, unused for 17 months, leaning toward deleting)
+- [ ] **Confirm old flicking pipeline cleanup** (D-1/2/3, ~470 lines, runtime 0%)
+- [ ] **Correct PRD §13 description** (folder-memory "bug" classified as Chromium native behavior)
+- [ ] **Add evolution notes at the top of outdated specs** (the two from 2026-06-28)
 
 ---
 
-## 附录：引用文件路径
+## Appendix: referenced file paths
 
-- 旧 flicking chain: `C:\Users\袜子\Desktop\Tension-Aware-Aim-Analyzer\kovaak_tracker\flicking.py:35-374`
-- aligner.py: `C:\Users\袜子\Desktop\Tension-Aware-Aim-Analyzer\kovaak_tracker\aligner.py`
-- analyze_flicking_video: `C:\Users\袜子\Desktop\Tension-Aware-Aim-Analyzer\kovaak_tracker\pan_tracker.py:199-245`
-- narrator: `C:\Users\袜子\Desktop\Tension-Aware-Aim-Analyzer\kovaak_tracker\coach\narrator.py`
-- providers.generate: `C:\Users\袜子\Desktop\Tension-Aware-Aim-Analyzer\kovaak_tracker\coach\providers.py:23-24, 105-110, 192-198, 365-371`
-- save_uploaded_video: `C:\Users\袜子\Desktop\Tension-Aware-Aim-Analyzer\kovaak_tracker\video.py:20-23`
-- direction_deg: `C:\Users\袜子\Desktop\Tension-Aware-Aim-Analyzer\kovaak_tracker\flicking.py:420`
-- 孤儿 .pyc: `C:\Users\袜子\Desktop\Tension-Aware-Aim-Analyzer\kovaak_tracker\__pycache__\dashboard_data.cpython-39.pyc`
-- PRD: `C:\Users\袜子\Desktop\Tension-Aware-Aim-Analyzer\docs\PRD.md`
-- requirements.txt: `C:\Users\袜子\Desktop\Tension-Aware-Aim-Analyzer\requirements.txt`
-- frontend package.json: `C:\Users\袜子\Desktop\Tension-Aware-Aim-Analyzer\webapp\frontend\package.json`
-- 过时 spec: `C:\Users\袜子\Desktop\Tension-Aware-Aim-Analyzer\docs\superpowers\specs\2026-06-28-*.md`
+- Old flicking chain: `C:\Users\Wazi\Desktop\Tension-Aware-Aim-Analyzer\kovaak_tracker\flicking.py:35-374`
+- aligner.py: `C:\Users\Wazi\Desktop\Tension-Aware-Aim-Analyzer\kovaak_tracker\aligner.py`
+- analyze_flicking_video: `C:\Users\Wazi\Desktop\Tension-Aware-Aim-Analyzer\kovaak_tracker\pan_tracker.py:199-245`
+- narrator: `C:\Users\Wazi\Desktop\Tension-Aware-Aim-Analyzer\kovaak_tracker\coach\narrator.py`
+- providers.generate: `C:\Users\Wazi\Desktop\Tension-Aware-Aim-Analyzer\kovaak_tracker\coach\providers.py:23-24, 105-110, 192-198, 365-371`
+- save_uploaded_video: `C:\Users\Wazi\Desktop\Tension-Aware-Aim-Analyzer\kovaak_tracker\video.py:20-23`
+- direction_deg: `C:\Users\Wazi\Desktop\Tension-Aware-Aim-Analyzer\kovaak_tracker\flicking.py:420`
+- Orphan .pyc: `C:\Users\Wazi\Desktop\Tension-Aware-Aim-Analyzer\kovaak_tracker\__pycache__\dashboard_data.cpython-39.pyc`
+- PRD: `C:\Users\Wazi\Desktop\Tension-Aware-Aim-Analyzer\docs\PRD.md`
+- requirements.txt: `C:\Users\Wazi\Desktop\Tension-Aware-Aim-Analyzer\requirements.txt`
+- frontend package.json: `C:\Users\Wazi\Desktop\Tension-Aware-Aim-Analyzer\webapp\frontend\package.json`
+- Outdated specs: `C:\Users\Wazi\Desktop\Tension-Aware-Aim-Analyzer\docs\superpowers\specs\2026-06-28-*.md`

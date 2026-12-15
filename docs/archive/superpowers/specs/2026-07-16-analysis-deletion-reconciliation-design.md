@@ -1,43 +1,43 @@
 # Analysis Deletion and Workspace Reconciliation — Design Contract
 
-> 状态：active
-> 目的：冻结 terminal Analysis 的 SQLite 删除、Coach 保留、managed workspace 清理与崩溃恢复语义。
-> 上游：[`../../PRD.md`](../../PRD.md)、[`../../ARCHITECTURE.md`](../../ARCHITECTURE.md)、[`2026-07-13-kovaak-run-trace-lifecycle-design.md`](2026-07-13-kovaak-run-trace-lifecycle-design.md)、[`2026-07-13-analysis-evidence-coach-context-design.md`](2026-07-13-analysis-evidence-coach-context-design.md)
+> Status: active
+> Purpose: freeze the semantics of SQLite deletion of terminal Analyses, Coach retention, managed workspace cleanup and crash recovery.
+> Upstream: [`../../PRD.md`](../../PRD.md), [`../../ARCHITECTURE.md`](../../ARCHITECTURE.md), [`2026-07-13-kovaak-run-trace-lifecycle-design.md`](2026-07-13-kovaak-run-trace-lifecycle-design.md), [`2026-07-13-analysis-evidence-coach-context-design.md`](2026-07-13-analysis-evidence-coach-context-design.md)
 
-## 1. 范围
+## 1. Scope
 
-本 spec 只定义：
+This spec only defines:
 
-- `done | failed` Analysis 的删除事务；
-- session-bound legacy Coach 消息迁移与 Analysis ref 失效；
-- Analysis-owned managed workspace 的幂等清理；
-- SQLite commit 与文件系统清理之间的 transient tombstone；
-- Desktop 启动时对未完成清理的 reconciliation；
-- 删除响应中逻辑删除与文件清理结果的稳定语义。
+- the deletion transaction for `done | failed` Analyses;
+- migration of session-bound legacy Coach messages and invalidation of Analysis refs;
+- idempotent cleanup of the Analysis-owned managed workspace;
+- the transient tombstone between the SQLite commit and filesystem cleanup;
+- reconciliation of incomplete cleanups at Desktop startup;
+- stable semantics for the logical deletion and file cleanup results in the delete response.
 
-不定义：
+Not defined:
 
-- Run/source 删除、Run tombstone、Run-owned Raw Input trace / 自动 MP4 retention；
-- 用户 Stats/Performance/原始 MP4 的删除；
-- Raw Input rolling buffer、quarantine 或 orphan trace 策略；
-- uploading/importing partial workspace 恢复；
-- TTL、quota、批量清理、导出/导入或正式前端删除 UI。
+- Run/source deletion, Run tombstones, Run-owned Raw Input trace / automatic MP4 retention;
+- deletion of user Stats/Performance/original MP4s;
+- Raw Input rolling buffer, quarantine or orphan trace policy;
+- recovery of uploading/importing partial workspaces;
+- TTL, quota, batch cleanup, export/import or a formal frontend deletion UI.
 
-## 2. 稳定不变量
+## 2. Stable invariants
 
-1. 只有 `done | failed` Analysis 可删除；queued/running 等非 terminal 状态拒绝。
-2. 删除只影响 Analysis row、legacy session chat row 与该 Analysis 的 managed workspace。
-3. Coach 消息、context 和长期关系保留；active Analysis ref 永久转为 `deleted`，wire 投影为 `unavailable`。
-4. KovaaK Run、Run-owned Raw Input trace、Run-owned 自动 MP4、用户 Stats/Performance 和用户源 MP4 永不级联删除。
-5. Phase A commit 前的 SQLite 失败或事务 rollback 时，session、Coach refs/messages 和 workspace 必须保持删除前状态。
-6. 一旦 SQLite 删除事务 commit，Analysis 在产品语义上已经删除；workspace cleanup 失败不能复活 Analysis。
-7. workspace 不存在视为 cleanup 成功；部分删除和重复 reconciliation 必须收敛。
-8. tombstone 不保存绝对路径；workspace 只能由 decimal `analysis_session_id` 通过受管 helper 推导。
+1. Only `done | failed` Analyses can be deleted; non-terminal states such as queued/running are rejected.
+2. Deletion only affects the Analysis row, the legacy session chat rows and that Analysis's managed workspace.
+3. Coach messages, context and long-term relationships are retained; the active Analysis ref permanently becomes `deleted`, projected on the wire as `unavailable`.
+4. KovaaK Runs, Run-owned Raw Input traces, Run-owned automatic MP4s, user Stats/Performance and user source MP4s are never cascade-deleted.
+5. On a SQLite failure or transaction rollback before the Phase A commit, the session, Coach refs/messages and workspace must remain in their pre-deletion state.
+6. Once the SQLite deletion transaction commits, the Analysis is deleted in product semantics; a workspace cleanup failure must not resurrect the Analysis.
+7. A nonexistent workspace counts as successful cleanup; partial deletion and repeated reconciliation must converge.
+8. The tombstone does not store absolute paths; the workspace can only be derived from the decimal `analysis_session_id` via the managed helper.
 
 ## 3. Transient tombstone
 
-使用下列完整 DDL；不创建 state index，因为 reconciliation 处理全部 transient row，当前没有
-按 state 分页或长期保留的查询需求：
+Use the complete DDL below; no state index is created, because reconciliation processes all transient rows and there is currently no
+query need for paging by state or long-term retention:
 
 ```sql
 CREATE TABLE IF NOT EXISTS analysis_deletion_tombstones (
@@ -60,33 +60,33 @@ CREATE TABLE IF NOT EXISTS analysis_deletion_tombstones (
 );
 ```
 
-约束：
+Constraints:
 
-- presence 表示 workspace cleanup 尚未确认完成；
-- 只允许 `pending | failed`，不保存 `complete` row；
-- cleanup 成功后删除 tombstone，不建立长期删除历史或 retention 默认值；
-- `last_error_code` 只允许稳定分类，例如 `workspace_cleanup_failed`，不得保存异常文本或路径；
-- table 不对 `sessions` 建 foreign key，因为同一事务会删除 session row。
+- presence means workspace cleanup has not yet been confirmed complete;
+- only `pending | failed` are allowed; no `complete` row is stored;
+- the tombstone is deleted after successful cleanup; no long-term deletion history or retention default is established;
+- `last_error_code` only allows stable classifications, e.g. `workspace_cleanup_failed`; exception text or paths must not be stored;
+- the table has no foreign key to `sessions`, because the same transaction deletes the session row.
 
-这不是通用 operation journal。不得在本 Task 扩展为批量删除、审计历史或任意 artifact queue。
+This is not a general-purpose operation journal. It must not be expanded in this Task into batch deletion, audit history or an arbitrary artifact queue.
 
-## 4. 删除顺序
+## 4. Deletion order
 
 ### Phase A — SQLite logical delete
 
 ```text
 BEGIN IMMEDIATE
-  1. 按 session id 读取 owner/status
-  2. 校验 owner 与 terminal status
-  3. 将 legacy chat_messages 幂等迁入 owner primary Coach thread
-  4. 将 active coach_analysis_refs 标记 deleted
+  1. Read owner/status by session id
+  2. Validate owner and terminal status
+  3. Idempotently migrate legacy chat_messages into the owner's primary Coach thread
+  4. Mark active coach_analysis_refs as deleted
   5. INSERT tombstone(cleanup_state = pending)
   6. DELETE legacy chat_messages
   7. DELETE sessions row
 COMMIT
 ```
 
-任一步失败都 rollback。Phase A 不读取、移动或删除 workspace。
+Any step failing causes a rollback. Phase A does not read, move or delete the workspace.
 
 ### Phase B — Managed workspace cleanup
 
@@ -101,34 +101,34 @@ remove {DATA_ROOT}/sessions/{analysis_session_id}
       last_error_code = workspace_cleanup_failed
 ```
 
-Phase B 只能在 Phase A commit 后运行，不持有 Phase A 的 SQLite write transaction。
+Phase B may only run after the Phase A commit and does not hold Phase A's SQLite write transaction.
 
-## 5. 崩溃与失败矩阵
+## 5. Crash and failure matrix
 
-| 崩溃/失败位置 | SQLite | workspace | 收敛方式 |
+| Crash/failure point | SQLite | workspace | Convergence |
 |---|---|---|---|
-| Phase A commit 前 | rollback，Analysis/Coach 保持原状 | 未触碰 | 用户可重试删除 |
-| Phase A commit 后、cleanup 前 | Analysis 已删除，tombstone pending | 保留 | startup reconciliation |
-| cleanup 部分失败 | Analysis 已删除，tombstone failed | 可能残缺 | 幂等重试 rmtree |
-| cleanup 成功后、删 tombstone 前 | Analysis 已删除，tombstone pending/failed | 已不存在 | reconciliation 将 absent 视为成功并删 tombstone |
-| 更新 failed 状态失败 | 原 pending tombstone 仍在 | 保留/残缺 | 下一次 reconciliation 重试 |
-| HTTP response 前崩溃 | 以上持久状态为准 | 以上持久状态为准 | 不让 response 决定事实 |
+| Before Phase A commit | rollback, Analysis/Coach unchanged | untouched | user can retry deletion |
+| After Phase A commit, before cleanup | Analysis deleted, tombstone pending | retained | startup reconciliation |
+| Partial cleanup failure | Analysis deleted, tombstone failed | possibly partial | idempotent retry of rmtree |
+| After cleanup success, before tombstone deletion | Analysis deleted, tombstone pending/failed | already absent | reconciliation treats absent as success and deletes the tombstone |
+| Failure updating failed state | original pending tombstone still present | retained/partial | next reconciliation retries |
+| Crash before HTTP response | the persistent state above is authoritative | the persistent state above is authoritative | the response does not determine the facts |
 
-不得通过“先删 workspace、SQLite 失败再声称未删除”处理任何失败。
+Never handle any failure by "deleting the workspace first, then claiming not deleted when SQLite fails".
 
 ## 6. Reconciliation
 
-- Desktop runtime 在对 shell 发出 `ready` 前处理全部 pending/failed tombstone；
-- 每个 tombstone 独立处理，一个 Windows locked-file failure 不阻止其他记录收敛；
-- cleanup failure 不阻止应用启动，但 tombstone 必须保留并返回 aggregate failed count；下次
-  startup 或显式 reconciliation 再重试，本 spec 不引入常驻 scheduler；
-- 日志只记录稳定 Analysis ref/count/error code，不记录 workspace path 或底层异常文本；
-- reconciliation 不扫描没有 tombstone 的未知目录，不推导 uploading/importing orphan policy；
-- repeated delete/reconciliation 不得重复迁移 Coach 消息或把 deleted ref 恢复 active。
+- The Desktop runtime processes all pending/failed tombstones before emitting `ready` to the shell;
+- each tombstone is processed independently; one Windows locked-file failure does not block other records from converging;
+- a cleanup failure does not block app startup, but the tombstone must be retained and an aggregate failed count returned; the next
+  startup or an explicit reconciliation retries; this spec does not introduce a resident scheduler;
+- logs only record stable Analysis ref/count/error code, never the workspace path or underlying exception text;
+- reconciliation does not scan unknown directories without a tombstone and does not derive an uploading/importing orphan policy;
+- repeated delete/reconciliation must not migrate Coach messages twice or restore a deleted ref to active.
 
-## 7. API 语义
+## 7. API semantics
 
-`DELETE /api/sessions/{id}` 保持现有 response envelope：
+`DELETE /api/sessions/{id}` keeps the existing response envelope:
 
 ```text
 deleted = true
@@ -137,43 +137,43 @@ files_removed[]
 cleanup_failed[]
 ```
 
-- Phase A 未 commit：返回稳定错误，`deleted` 不得为 true；
-- Phase A commit 且 cleanup 成功：`deleted=true`、`files_removed=[workspace]`（若原目录存在）、`cleanup_failed=[]`；
-- Phase A commit 且 cleanup 失败：仍为 `deleted=true`、`cleanup_failed=[workspace]`；Analysis 不再可读，tombstone 保留到下次 startup 或显式 reconciliation；
-- wrong owner 与 non-terminal 行为保持现有 forbidden/active 语义；
-- response、日志和 tombstone 均不得返回绝对路径。
+- Phase A not committed: return a stable error; `deleted` must not be true;
+- Phase A committed and cleanup succeeded: `deleted=true`, `files_removed=[workspace]` (if the original directory existed), `cleanup_failed=[]`;
+- Phase A committed and cleanup failed: still `deleted=true`, `cleanup_failed=[workspace]`; the Analysis is no longer readable, and the tombstone is retained until the next startup or explicit reconciliation;
+- wrong owner and non-terminal behavior keep the existing forbidden/active semantics;
+- the response, logs and tombstone must never return absolute paths.
 
-本 spec 不承诺删除完成后的长期 idempotency replay；completed tombstone 不保留。
+This spec does not promise long-term idempotency replay after deletion completes; completed tombstones are not retained.
 
 ## 8. Migration
 
-- SQLite schema 从 v12 升至 v13；
-- v13 DDL 不加入事务前执行的 canonical `SCHEMA` script；fresh install 与 v12→v13 upgrade
-  都必须在 `init_schema()` 的外层 migration transaction 内调用同一个 v13 helper；
-- migration helper 必须尊重 caller transaction，rollback 后不得残留 table；
-- 完整 v12→v13 `init_schema()` 在 helper 创建 table 后、user_version commit 前失败时，
-  `user_version` 仍为 12 且 table 不存在；不得只测 helper rollback 而漏过外层顺序；
-- newer `user_version` 继续 fail closed，不做降级；
-- 现有 terminal sessions 不自动创建 tombstone，只有用户删除请求产生。
+- SQLite schema goes from v12 to v13;
+- the v13 DDL is not added to the canonical `SCHEMA` script executed before the transaction; both fresh install and v12→v13 upgrade
+  must call the same v13 helper within the outer migration transaction of `init_schema()`;
+- the migration helper must respect the caller transaction; no table may remain after rollback;
+- when the full v12→v13 `init_schema()` fails after the helper creates the table but before the user_version commit,
+  `user_version` is still 12 and the table does not exist; do not test only the helper rollback and miss the outer ordering;
+- a newer `user_version` continues to fail closed, with no downgrade;
+- existing terminal sessions do not automatically get tombstones; only user deletion requests produce them.
 
-## 9. 验收条件
+## 9. Acceptance criteria
 
-- Phase A 任一注入失败均保持 session、workspace、Coach message/ref 不变；
-- Phase A commit 后即使进程退出，tombstone 可在重启时完成清理；
-- Windows locked-file/partial rmtree 后记录 failed，解锁后 reconciliation 收敛；
-- workspace already absent 时删除和 reconciliation 均成功；
-- legacy Coach message exactly-once，Analysis ref exactly-once 转为 deleted；
-- Run、Run-owned trace、Run-owned 自动 MP4 和用户 source fixture 在删除前后字节不变；
-- startup reconciliation 在 Desktop `ready` 前执行；
-- API、日志与 tombstone 无绝对路径或底层异常泄露。
+- Any injected failure in Phase A leaves the session, workspace and Coach message/ref unchanged;
+- after the Phase A commit, even if the process exits, the tombstone can complete cleanup on restart;
+- after a Windows locked-file/partial rmtree, failed is recorded, and after unlocking reconciliation converges;
+- when the workspace is already absent, both deletion and reconciliation succeed;
+- legacy Coach messages are migrated exactly once, and the Analysis ref becomes deleted exactly once;
+- Run, Run-owned trace, Run-owned automatic MP4 and user source fixtures are byte-identical before and after deletion;
+- startup reconciliation runs before Desktop `ready`;
+- no absolute paths or underlying exceptions leak through the API, logs or tombstone.
 
 ## 10. Stop rules
 
-立即停止并由 Sol/点点裁决，如果实现需要：
+Stop immediately and escalate to Sol/Diandian for a ruling if the implementation requires:
 
-- 删除或修改用户 source、Run metadata、Run-owned trace、Run-owned 自动 MP4 或 Raw Input buffer；
-- 定义 TTL、quota、未知 orphan workspace 自动删除或 tombstone retention；
-- 改变 PRD 的 terminal-only 删除或 Coach message retention；
-- 接收来自 DB/API/frontend 的任意 workspace path；
-- 让 frontend 决定恢复顺序；
-- 无法用 Windows locked file、SQLite rollback 与 restart fixture 验证收敛。
+- deleting or modifying user sources, Run metadata, Run-owned traces, Run-owned automatic MP4s or the Raw Input buffer;
+- defining TTL, quota, automatic deletion of unknown orphan workspaces or tombstone retention;
+- changing the PRD's terminal-only deletion or Coach message retention;
+- accepting arbitrary workspace paths from the DB/API/frontend;
+- letting the frontend decide the recovery order;
+- convergence cannot be verified with Windows locked file, SQLite rollback and restart fixtures.

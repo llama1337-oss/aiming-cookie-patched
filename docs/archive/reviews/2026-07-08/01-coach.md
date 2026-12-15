@@ -1,12 +1,12 @@
-# Coach 子包 Review — 2026-07-08
+# Coach Subpackage Review — 2026-07-08
 
-## scope + 健康度
+## scope + health
 
-**scope**: `kovaak_tracker/coach/` 全部（agent / agent_tools / agent_kb / providers / diagnosis / report / visualization / profiles / knowledge / narrator / planning / progress）+ `kovaak_tracker/advice.py` + `advice_tracking.py`。
+**scope**: all of `kovaak_tracker/coach/` (agent / agent_tools / agent_kb / providers / diagnosis / report / visualization / profiles / knowledge / narrator / planning / progress) + `kovaak_tracker/advice.py` + `advice_tracking.py`.
 
-**健康度: B+**（扎实，07-07 修复全部验证通过，1 个 High 新发现 + 4 Medium + 6 Low，无 Critical）。
+**Health: B+** (solid; all 07-07 fixes verified; 1 new High finding + 4 Medium + 6 Low; no Critical).
 
-**一句话总评**: 架构清晰（确定性规则引擎 + LLM 仅翻译/检索）、防幻觉铁律贯穿到底、agent loop 健壮性在 07-07 修复后已达标；主要短板是 `decel_frac low` 信号在 ROOT_CAUSES 表缺失导致三层根因链断裂，以及若干可视化/序列化的边界处理粗糙。
+**One-line verdict**: The architecture is clear (deterministic rule engine + LLM only for translation/retrieval), the anti-hallucination iron rules hold all the way through, and agent loop robustness is up to standard after the 07-07 fixes; the main weaknesses are that the `decel_frac low` signal is missing from the ROOT_CAUSES table, breaking the three-layer root-cause chain, plus some rough edge-case handling in visualization/serialization.
 
 ---
 
@@ -14,164 +14,164 @@
 
 ### Critical (0)
 
-无。07-07 修复了所有 Critical 级问题（provider messages_create 补全 / agent tool_calls 单条件 / max_turns 半截 preamble），本轮验证全部完整。
+None. 07-07 fixed all Critical-level issues (provider messages_create completion / agent tool_calls single condition / max_turns half-finished preamble); this round verified all of them as complete.
 
 ### High (1)
 
-#### H1. `profiles.ROOT_CAUSES` 缺 `decel_frac low` — 三层根因链断裂
+#### H1. `profiles.ROOT_CAUSES` is missing `decel_frac low` — three-layer root-cause chain broken
 
-**文件**: `kovaak_tracker/coach/profiles.py:77-97`
-**关联**: `kovaak_tracker/coach/diagnosis.py:124-132` (`_root_causes_for`)
+**File**: `kovaak_tracker/coach/profiles.py:77-97`
+**Related**: `kovaak_tracker/coach/diagnosis.py:124-132` (`_root_causes_for`)
 
-**问题**: `advice.advise()` 在 `decel_frac < 0.40` 时发 `Finding(signal="decel_frac low", severity="watch")`（advice.py:91）。但 `profiles.ROOT_CAUSES` 只有 `"decel_frac high"`（line 78），没有 `"decel_frac low"`。`diagnosis._root_causes_for()` 找不到 triple 时 fallback 到单层 `[RootCause("symptom", finding.diagnosis)]`——只给症状层，不给物理层 + 训练层。
+**Problem**: `advice.advise()` emits `Finding(signal="decel_frac low", severity="watch")` when `decel_frac < 0.40` (advice.py:91). But `profiles.ROOT_CAUSES` only has `"decel_frac high"` (line 78), not `"decel_frac low"`. When `diagnosis._root_causes_for()` cannot find a triple, it falls back to a single layer `[RootCause("symptom", finding.diagnosis)]` — giving only the symptom layer, not the physical layer + training layer.
 
-**影响**: 当玩家减速段占比过低（刹车太急/撞墙式制动）时，诊断 issue 只有一层 root cause 而非三层。agent narration 收到的 payload 也只有 symptom 层，讲解缺少物理归因和训练方向。其他所有信号（包括 `decel_frac high`、`sparc low` 等）都有完整三层，唯独 `decel_frac low` 退化。
+**Impact**: When a player's deceleration-phase share is too low (braking too abruptly / wall-slam stopping), the diagnosis issue has only one root-cause layer instead of three. The payload the agent narration receives also contains only the symptom layer, so the explanation lacks physical attribution and training direction. Every other signal (including `decel_frac high`, `sparc low`, etc.) has the full three layers; only `decel_frac low` degrades.
 
-**佐证**: `knowledge.py:49` 有 `"decel_frac low"` 条目（社区知识存在），`planning.py:31` `_METRIC_SIGNAL` 用 tuple fallback 覆盖了 high+low（07-07 修过），说明这个信号在各处都被预期存在，唯独 ROOT_CAUSES 漏了。
+**Supporting evidence**: `knowledge.py:49` has a `"decel_frac low"` entry (community knowledge exists), and `planning.py:31` `_METRIC_SIGNAL` covers high+low with a tuple fallback (fixed on 07-07), showing this signal is expected to exist everywhere — only ROOT_CAUSES missed it.
 
-**建议**: 在 `profiles.ROOT_CAUSES` 补一行：
+**Recommendation**: Add one line to `profiles.ROOT_CAUSES`:
 ```python
-"decel_frac low": ("减速段占比过低", "制动不足/撞墙式急停", "匀减速着陆练习"),
+"decel_frac low": ("Deceleration-phase share too low", "Insufficient braking / wall-slam hard stop", "Uniform-deceleration landing drill"),
 ```
 
 ---
 
 ### Medium (4)
 
-#### M1. agent loop 终端分支 `last_text` 跨轮泄漏
+#### M1. agent loop terminal branch leaks `last_text` across turns
 
-**文件**: `kovaak_tracker/coach/agent.py:225,229,240`
+**File**: `kovaak_tracker/coach/agent.py:225,229,240`
 
-**问题**: `last_text` 在 tool-call 分支被赋值为 `resp.content_text or last_text`（line 225），在终端分支也是 `resp.content_text or last_text`（line 229）。如果：
-1. turn 0：模型调 tool + 产 preamble "让我查一下..." → `last_text = "让我查一下..."`
-2. turn 1：模型不调 tool、content_text 为空、`stop_reason="end_turn"` → `last_text = "" or "让我查一下..."` = `"让我查一下..."`
-3. 返回 `narration = last_text or None` = `"让我查一下..."`
+**Problem**: `last_text` is assigned `resp.content_text or last_text` in the tool-call branch (line 225), and also `resp.content_text or last_text` in the terminal branch (line 229). If:
+1. turn 0: the model calls a tool + produces the preamble "Let me check..." → `last_text = "Let me check..."`
+2. turn 1: the model calls no tool, content_text is empty, `stop_reason="end_turn"` → `last_text = "" or "Let me check..."` = `"Let me check..."`
+3. Returns `narration = last_text or None` = `"Let me check..."`
 
-这把前导词当最终讲解返回——正是 07-07 在 `max_turns_exceeded` 路径修过的同类问题，但终端分支没覆盖到。
+This returns the preamble as the final explanation — exactly the same class of issue fixed on 07-07 in the `max_turns_exceeded` path, but the terminal branch was not covered.
 
-**影响**: 实际罕见（多数 backend 终端响应总有内容），但一旦触发，用户看到半截前导词当最终讲解。
+**Impact**: Rare in practice (most backends' terminal responses always have content), but once triggered, the user sees a half-finished preamble as the final explanation.
 
-**建议**: 终端分支不用 `last_text`，直接用 `resp.content_text or None`：
+**Recommendation**: Don't use `last_text` in the terminal branch; use `resp.content_text or None` directly:
 ```python
 # line 229
-last_text = resp.content_text or last_text  # 删此行或改逻辑
+last_text = resp.content_text or last_text  # delete this line or change the logic
 # line 240
 return {
-    "narration": resp.content_text or None,  # 不用 last_text
+    "narration": resp.content_text or None,  # don't use last_text
     ...
 }
 ```
-`last_text` 仅供 `max_turns_exceeded` 路径参考（该路径已正确返回 None），终端路径应只看当前响应。
+`last_text` is only for reference by the `max_turns_exceeded` path (which already correctly returns None); the terminal path should only look at the current response.
 
-#### M2. 雷达图 `_normalize` 对 band-shaped 指标（decel_frac）归一化错误
+#### M2. Radar chart `_normalize` normalizes band-shaped metrics (decel_frac) incorrectly
 
-**文件**: `kovaak_tracker/coach/visualization.py:92-104`，配合 `_RADAR_DIMS`（line 12-18）
+**File**: `kovaak_tracker/coach/visualization.py:92-104`, together with `_RADAR_DIMS` (line 12-18)
 
-**问题**: `_RADAR_DIMS` 里 `decel_frac` 标 `inverted=True`（lower-is-better），`_normalize` 用 band `(0.50, 0.65)` 做线性映射 + 翻转。但 `decel_frac` 是**band-shaped**（健康 [0.40, 0.65]，中心 ~0.525 最优，两端都差），不是单调的 lower-better。
+**Problem**: In `_RADAR_DIMS`, `decel_frac` is marked `inverted=True` (lower-is-better), and `_normalize` uses band `(0.50, 0.65)` for linear mapping + inversion. But `decel_frac` is **band-shaped** (healthy [0.40, 0.65], optimal around center ~0.525, bad at both ends), not monotonically lower-better.
 
-归一化结果：
-- `decel_frac=0.50`（理想下界）→ t=0 → inv → **1.0（best）** ✓
-- `decel_frac=0.65`（上界阈值）→ t=1 → inv → **0.0（worst）** ✓
-- `decel_frac=0.30`（病态：刹车太急）→ t=-1.33 → clamp 0 → inv → **1.0（best!!）** ✗
-- `decel_frac=0.80`（病态：减速拖沓）→ t=2.0 → clamp 1 → inv → **0.0（worst）** ✓（碰巧对）
+Normalization results:
+- `decel_frac=0.50` (ideal lower bound) → t=0 → inv → **1.0 (best)** ✓
+- `decel_frac=0.65` (upper threshold) → t=1 → inv → **0.0 (worst)** ✓
+- `decel_frac=0.30` (pathological: braking too abruptly) → t=-1.33 → clamp 0 → inv → **1.0 (best!!)** ✗
+- `decel_frac=0.80` (pathological: sluggish deceleration) → t=2.0 → clamp 1 → inv → **0.0 (worst)** ✓ (correct by coincidence)
 
-**影响**: decel_frac 低于 0.50 的玩家（包括 0.30 的严重刹车太急），雷达图显示为"最好"（满格），与诊断结果（advice 发 watch finding）矛盾。雷达是用户最先看的可视化之一，误导性强。
+**Impact**: Players with decel_frac below 0.50 (including 0.30, severe over-abrupt braking) are shown as "best" (full) on the radar chart, contradicting the diagnosis result (advice emits a watch finding). The radar is one of the first visualizations users look at, so it is highly misleading.
 
-**对比**: advice.py 的 `compare_table` 把 decel_frac 放进 `_NO_VERDICT`（info），progress._decel_frac_verdict 正确实现了健康带单调判定——07-07 修过。visualization 雷达是遗漏点。
+**Comparison**: advice.py's `compare_table` puts decel_frac into `_NO_VERDICT` (info), and progress._decel_frac_verdict correctly implements a monotonic health-band verdict — fixed on 07-07. The visualization radar is the missed spot.
 
-**建议**: 雷达对 decel_frac 用带状归一化（距健康带中心的距离 → 分数），或退而求其次标 `decel_frac` 为 `info` 维度（不显示在雷达上，在 issue_list 里展示）。
+**Recommendation**: Use band normalization for decel_frac on the radar (distance from the health band center → score), or as a fallback mark `decel_frac` as an `info` dimension (not shown on the radar, displayed in issue_list).
 
-#### M3. `build_progress_report` 硬编码 flicking advice — tracking 进步报告无 findings
+#### M3. `build_progress_report` hardcodes flicking advice — tracking progress reports have no findings
 
-**文件**: `kovaak_tracker/coach/report.py:76-116`，具体 line 85
+**File**: `kovaak_tracker/coach/report.py:76-116`, specifically line 85
 
-**问题**: `build_progress_report` 里 `findings = advise(current_summary, ref_summary, ...)`（line 85）始终调 flicking advice engine。如果 `current_summary` 是 tracking summary（`metrics.json` 的 `{tension:{...}, loss:{...}}` 形），`advise()` 在 flicking 指标（linearity/sparc/decel_frac 等）上全部拿不到值 → 返回空 findings → `build_plan` 无 finding 驱动 → plan 只有 rest + schedule_note，无 metric-based 调整。
+**Problem**: In `build_progress_report`, `findings = advise(current_summary, ref_summary, ...)` (line 85) always calls the flicking advice engine. If `current_summary` is a tracking summary (the `{tension:{...}, loss:{...}}` shape of `metrics.json`), `advise()` gets no values for any flicking metrics (linearity/sparc/decel_frac, etc.) → returns empty findings → `build_plan` has no findings driving it → the plan contains only rest + schedule_note, with no metric-based adjustments.
 
-**影响**: tracking session 的进步报告实质上是空壳（趋势图/对比图有数据但 plan 无内容，narration 收到空 findings）。`build_report`（单次报告）正确路由到 `advise_tracking`（line 37），但 `build_progress_report` 没做同等路由。
+**Impact**: Progress reports for tracking sessions are essentially empty shells (trend/comparison charts have data but the plan has no content, and narration receives empty findings). `build_report` (single report) correctly routes to `advise_tracking` (line 37), but `build_progress_report` does not do equivalent routing.
 
-**判断**: 按 spec tracking v1 是 self-only（comparison=None），progress 可能在 v2 scope。但 `build_progress_report` 的签名 `current_summary` 没有限制类型，webapp 若对 tracking session 调此函数会静默产出空 plan。建议至少加 `summary_type` 路由或 docstring 标注限制。
+**Assessment**: Per spec, tracking v1 is self-only (comparison=None), and progress may be in v2 scope. But the `current_summary` in `build_progress_report`'s signature has no type restriction, so if the webapp calls this function for a tracking session it will silently produce an empty plan. Recommend at least adding `summary_type` routing or documenting the restriction in the docstring.
 
-**建议**: 短期：docstring 标注"v1 仅支持 flicking progress"；中期：复用 `build_report` 的 `_is_tracking_summary` 检测 + `advise_tracking` 路由。
+**Recommendation**: Short term: note in the docstring "v1 only supports flicking progress"; medium term: reuse `build_report`'s `_is_tracking_summary` detection + `advise_tracking` routing.
 
-#### M4. `build_comparison_figure` 把 None 当 0 显示
+#### M4. `build_comparison_figure` displays None as 0
 
-**文件**: `kovaak_tracker/coach/visualization.py:158-171`
+**File**: `kovaak_tracker/coach/visualization.py:158-171`
 
-**问题**: 
+**Problem**:
 ```python
 ys = [r.get(key) if r.get(key) is not None else 0 for r in comparison]
 ```
-当 baseline/last/ref 为 None（无数据）时，柱状图显示为 0。用户无法区分"该值真的是 0"和"没有数据"。
+When baseline/last/ref is None (no data), the bar chart shows 0. Users cannot distinguish "the value really is 0" from "there is no data".
 
-**影响**: 首次分析（history 空 → baseline=None）或无参考（ref=None）时，图上显示一堆 0 高度的柱子，可能被误读为"指标值为 0"。
+**Impact**: On the first analysis (history empty → baseline=None) or with no reference (ref=None), the chart shows a bunch of zero-height bars, which may be misread as "metric value is 0".
 
-**建议**: None 用 `float('nan')`（Plotly 会留空/不绘制），或直接在 caption 标注"无数据项不显示"。
+**Recommendation**: Use `float('nan')` for None (Plotly will leave it blank/not draw it), or simply note in the caption "items with no data are not shown".
 
 ---
 
 ### Low (6)
 
-#### L1. `_serialize_diagnosis` 缺 `default=str` — 与 progress/plan 序列化不一致
+#### L1. `_serialize_diagnosis` lacks `default=str` — inconsistent with progress/plan serialization
 
-**文件**: `kovaak_tracker/coach/agent.py:295` vs `:303,:320`
+**File**: `kovaak_tracker/coach/agent.py:295` vs `:303,:320`
 
-`_serialize_diagnosis` 用 `json.dumps(payload, ensure_ascii=False)`（无 default），`_serialize_progress` 和 `_serialize_plan` 都有 `default=str`。如果 diagnosis payload 含非 JSON 原生类型（numpy float / datetime），diagnosis 序列化会抛异常被 agent loop 的 `except Exception` 吞掉 → narration=None。progress/plan 路径有 `default=str` 保护不会。
+`_serialize_diagnosis` uses `json.dumps(payload, ensure_ascii=False)` (no default), while `_serialize_progress` and `_serialize_plan` both have `default=str`. If the diagnosis payload contains non-native JSON types (numpy float / datetime), diagnosis serialization throws an exception that is swallowed by the agent loop's `except Exception` → narration=None. The progress/plan paths are protected by `default=str` and won't.
 
-当前 `meta` 通常只有 str/float/None，但这是潜在的脆弱性。建议统一加 `default=str`。
+Currently `meta` usually contains only str/float/None, but this is a latent fragility. Recommend adding `default=str` uniformly.
 
-#### L2. `_is_tracking_summary` 重复定义
+#### L2. `_is_tracking_summary` defined twice
 
-**文件**: `kovaak_tracker/coach/report.py:18-25` + `kovaak_tracker/coach/visualization.py:21-29`
+**File**: `kovaak_tracker/coach/report.py:18-25` + `kovaak_tracker/coach/visualization.py:21-29`
 
-同一个 heuristic 函数在两个文件里各定义一份，注释说"Same heuristic as report._is_tracking_summary"。如果一份改了另一份忘跟，路由会不一致。建议提取到共用位置（如 `diagnosis.py` 或新 utils）。
+The same heuristic function is defined once in each of two files, with a comment saying "Same heuristic as report._is_tracking_summary". If one is changed and the other is forgotten, routing will become inconsistent. Recommend extracting it to a shared location (e.g. `diagnosis.py` or a new utils).
 
-#### L3. `_call_with_retry` 对不可恢复异常也重试
+#### L3. `_call_with_retry` also retries unrecoverable exceptions
 
-**文件**: `kovaak_tracker/coach/providers.py:236-251`
+**File**: `kovaak_tracker/coach/providers.py:236-251`
 
-只排除了 4xx（`status_code` 在 400-499），其他所有异常都重试。SDK 序列化错误（`ValidationError`）、认证错误（某些 SDK 表现为非 4xx 的 `AuthenticationError`）等不可恢复异常也会浪费 2 次重试 + ~4.5s。影响小（用户多等几秒），但可改善：额外排除 `openai.AuthenticationError` / `anthropic.AuthenticationError` 等。
+Only 4xx (`status_code` in 400-499) is excluded; all other exceptions are retried. Unrecoverable exceptions such as SDK serialization errors (`ValidationError`) and authentication errors (some SDKs surface these as non-4xx `AuthenticationError`) also waste 2 retries + ~4.5s. Low impact (the user waits a few more seconds), but it can be improved: additionally exclude `openai.AuthenticationError` / `anthropic.AuthenticationError`, etc.
 
-#### L4. `_to_jsonable` + `_diag_payload` 在 agent.py 和 agent_tools.py 双份
+#### L4. `_to_jsonable` + `_diag_payload` duplicated in agent.py and agent_tools.py
 
-**文件**: `kovaak_tracker/coach/agent.py:268-295` vs `kovaak_tracker/coach/agent_tools.py:177-204`
+**File**: `kovaak_tracker/coach/agent.py:268-295` vs `kovaak_tracker/coach/agent_tools.py:177-204`
 
-两个文件各有一份功能相同的 `_to_jsonable` + diagnosis payload 序列化逻辑。不影响正确性，但改一处忘另一处会产生不一致。建议 agent.py 直接复用 agent_tools.py 的 `_diag_payload`。
+Each file has its own functionally identical copy of `_to_jsonable` + the diagnosis payload serialization logic. It doesn't affect correctness, but changing one and forgetting the other will create inconsistency. Recommend agent.py directly reuse agent_tools.py's `_diag_payload`.
 
-#### L5. `chat_with_coach` 诊断 payload 同时在 system prompt + tool 里
+#### L5. `chat_with_coach` diagnosis payload is in both the system prompt and a tool
 
-**文件**: `kovaak_tracker/coach/agent.py:396-399,409`
+**File**: `kovaak_tracker/coach/agent.py:396-399,409`
 
-`chat_with_coach` 把 `_serialize_diagnosis(diagnosis)` 拼进 system prompt，同时 `build_diagnosis_tools(diagnosis)` 包含 `coach_get_diagnosis` tool（返回同一 payload）。LLM 可以从两处拿到相同数据。冗余但不影响正确性，浪费一些 context tokens（diagnosis payload 通常 ~1-3KB）。
+`chat_with_coach` concatenates `_serialize_diagnosis(diagnosis)` into the system prompt, while `build_diagnosis_tools(diagnosis)` includes the `coach_get_diagnosis` tool (returning the same payload). The LLM can get the same data from two places. Redundant but doesn't affect correctness; wastes some context tokens (the diagnosis payload is usually ~1-3KB).
 
-#### L6. `providers.json` deepseek base_url 无 `/v1` 后缀
+#### L6. `providers.json` deepseek base_url lacks the `/v1` suffix
 
-**文件**: `kovaak_tracker/coach/providers.json:13` vs `providers.py:358`
+**File**: `kovaak_tracker/coach/providers.json:13` vs `providers.py:358`
 
-providers.json 里 `"base_url": "https://api.deepseek.com"`，而 `DeepSeekBackend` 默认值和 `load_backend` fallback 是 `"https://api.deepseek.com/v1"`。DeepSeek API 两个路径都支持（已验证），所以功能不受影响，但配置和代码默认值不一致容易混淆。建议统一（推荐 providers.json 加 `/v1`，与 openai entry 对齐）。
+providers.json has `"base_url": "https://api.deepseek.com"`, while the `DeepSeekBackend` default and the `load_backend` fallback are `"https://api.deepseek.com/v1"`. The DeepSeek API supports both paths (verified), so functionality is unaffected, but the mismatch between config and code defaults is confusing. Recommend unifying (preferably add `/v1` in providers.json, aligned with the openai entry).
 
 ---
 
-## Top 3 最该修
+## Top 3 Most Worth Fixing
 
-| 优先级 | finding | 工作量 | 理由 |
+| Priority | finding | Effort | Rationale |
 |--------|---------|--------|------|
-| 1 | **H1**: ROOT_CAUSES 补 `decel_frac low` | 1 行 | 唯一 High：三层根因链断裂影响诊断质量，修复极简 |
-| 2 | **M1**: agent loop 终端分支 last_text 泄漏 | ~5 行 | 07-07 同类问题的遗漏分支；罕见但一旦触发用户看到半截前导词 |
-| 3 | **M2**: 雷达图 decel_frac band-shaped 归一化 | ~10 行 | 用户最先看的可视化，病态值显示为"最好"误导性强 |
+| 1 | **H1**: add `decel_frac low` to ROOT_CAUSES | 1 line | The only High: the broken three-layer root-cause chain hurts diagnosis quality; the fix is trivial |
+| 2 | **M1**: agent loop terminal branch last_text leak | ~5 lines | Missed branch of the same class of issue as 07-07; rare, but once triggered the user sees a half-finished preamble |
+| 3 | **M2**: radar chart decel_frac band-shaped normalization | ~10 lines | One of the first visualizations users look at; pathological values shown as "best" are highly misleading |
 
 ---
 
-## 07-07 修复验证
+## 07-07 Fix Verification
 
-| 修复项 | 验证结果 | 证据 |
+| Fix item | Verification result | Evidence |
 |--------|---------|------|
-| agent.py tool_calls 双条件→单条件 | **✅ 完整** | `agent.py:196` `if resp.tool_calls:` 单条件，无 stop_reason 双条件；注释（:192-195）说明为何 |
-| throughput 接通（detect_targets→target_width_deg） | **✅ 完整** | advice.py:176-187 `"throughput below reference"` finding 使用 `self_tp / ref_tp`；agent_kb fitts chunk（:88-98）引用 detect_targets |
-| decel_frac 带状化（progress._decel_frac_verdict + compare_table _NO_VERDICT） | **✅ 完整** | `progress.py:168-188` 健康带单调判定；`advice.py:204-211` `_NO_VERDICT` 含 decel_frac；planning.py:31 tuple fallback 覆盖 high+low |
-| SPARC 阈值 -0.5→-5.0 对齐 | **✅ 完整** | advice.py:39 `-5.0`；agent_kb.py:40 `>−5.0`；visualization.py:98 `(-5.0, 0.0)`——三处一致 |
-| provider backends 补 messages_create | **✅ 完整** | AnthropicBackend（:112-182）、OpenAICompatBackend（:200-211）、DeepSeekBackend（:373-385）三者齐备；共享 `_openai_compat_messages_create`（:254-339） |
-| KB SPARC 阈值对齐 | **✅ 完整** | agent_kb.py:68 `advice 阈值：sparc < −5.0`；与 advice.py 一致 |
-| 删 BY_SIGNAL 死索引 | **✅ 完整** | 全 kovaak_tracker/ 搜索 `BY_SIGNAL` 零匹配；agent_kb.py 仅保留 `BY_TOPIC`（:599） |
-| max_turns/max_tokens 返回半截 preamble | **✅ 基本完整** | max_turns 路径（:246-252）narration=None ✅；max_tokens 路径（:231-238）narration=None ✅。**但终端分支（:229-240）有残留泄漏**（见 M1） |
+| agent.py tool_calls dual condition → single condition | **✅ Complete** | `agent.py:196` `if resp.tool_calls:` single condition, no stop_reason dual condition; comment (:192-195) explains why |
+| throughput wired up (detect_targets→target_width_deg) | **✅ Complete** | advice.py:176-187 `"throughput below reference"` finding uses `self_tp / ref_tp`; agent_kb fitts chunk (:88-98) references detect_targets |
+| decel_frac made band-shaped (progress._decel_frac_verdict + compare_table _NO_VERDICT) | **✅ Complete** | `progress.py:168-188` monotonic health-band verdict; `advice.py:204-211` `_NO_VERDICT` includes decel_frac; planning.py:31 tuple fallback covers high+low |
+| SPARC threshold -0.5→-5.0 alignment | **✅ Complete** | advice.py:39 `-5.0`; agent_kb.py:40 `>−5.0`; visualization.py:98 `(-5.0, 0.0)` — consistent in all three places |
+| provider backends get messages_create | **✅ Complete** | AnthropicBackend (:112-182), OpenAICompatBackend (:200-211), DeepSeekBackend (:373-385) all in place; shared `_openai_compat_messages_create` (:254-339) |
+| KB SPARC threshold alignment | **✅ Complete** | agent_kb.py:68 `advice threshold: sparc < −5.0`; consistent with advice.py |
+| Remove BY_SIGNAL dead index | **✅ Complete** | Searching all of kovaak_tracker/ for `BY_SIGNAL` yields zero matches; agent_kb.py keeps only `BY_TOPIC` (:599) |
+| max_turns/max_tokens returning half-finished preamble | **✅ Mostly complete** | max_turns path (:246-252) narration=None ✅; max_tokens path (:231-238) narration=None ✅. **But the terminal branch (:229-240) has a residual leak** (see M1) |
 
-**结论**: 07-07 修复 7/7 完整（含测试覆盖）。唯一残留是 M1（终端分支 last_text 泄漏），是 max_turns preamble 修复的遗漏分支——同一 `last_text` 变量在终端路径没做同等处理。不阻塞，但应跟 H1 一起补。
+**Conclusion**: 07-07 fixes are 7/7 complete (including test coverage). The only residual is M1 (terminal branch last_text leak), a missed branch of the max_turns preamble fix — the same `last_text` variable was not handled equivalently in the terminal path. Not blocking, but should be fixed together with H1.

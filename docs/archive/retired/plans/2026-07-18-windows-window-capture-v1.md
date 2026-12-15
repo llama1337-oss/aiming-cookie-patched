@@ -2,7 +2,7 @@
 
 > **For Claude:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
 
-> **Status:** retired/superseded. CPU-backed writer 只保留为历史功能与性能基线；发布主路径已由 hardware replay buffer 和 automatic Run finalization 取代，本计划不得恢复执行。
+> **Status:** retired/superseded. The CPU-backed writer is retained only as a historical functionality and performance baseline; the release main path has been superseded by the hardware replay buffer and automatic Run finalization, and this plan must not be resumed.
 
 **Goal:** Add a Windows-only KovaaK window capture boundary that can produce timestamped frame samples for later MP4 encoding without blocking Raw Input.
 
@@ -69,4 +69,4 @@ The current CPU readback consumed approximately `1.44` CPU cores in the live 60 
 - Rust formatting/check/test pass on an installed Windows target.
 - Non-Windows returns explicit unsupported status.
 - Video queue is bounded and Raw Input remains non-blocking.
-- Then ask 点点 to open KovaaK for the first real capture session.
+- Then ask Diandian to open KovaaK for the first real capture session.

@@ -110,9 +110,10 @@ const DIAG_FINALIZE_LOG_TAIL_BYTES: usize = 16 * 1024;
 const FRONTEND_LOG_MAX_BYTES: usize = 256 * 1024;
 static ATOMIC_TEMP_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 
-/// 读取日志文件尾部；`start > 0` 时优先丢弃被截断的首行，但窗口内整段
-/// 无换行（Coach jsonl 单条 assistant 消息可超窗口大小）时原样返回窗口
-/// ——stopReason 等尾部字段的诊断价值高于首行完整性。
+/// Read the tail of a log file; when `start > 0`, prefer dropping the truncated first line, but if
+/// the whole window has no newline (a single Coach jsonl assistant message can exceed the window
+/// size), return the window as-is - trailing fields like stopReason are more valuable for
+/// diagnostics than first-line integrity.
 fn log_tail(path: &PathBuf, max_bytes: usize) -> Option<String> {
     let bytes = fs::read(path).ok()?;
     let start = bytes.len().saturating_sub(max_bytes);
@@ -128,9 +129,10 @@ fn log_tail(path: &PathBuf, max_bytes: usize) -> Option<String> {
     Some(text)
 }
 
-/// 日志健康自检：native.log 尾行行首是 epoch ms；backend.log 尾部最后一行
-/// 是 Python asctime 本地时间（`2026-08-25 14:38:17,831`），借本地 UTC
-/// 偏移换算成 epoch 后与导出时刻比对。任一环节缺失/解析失败给 None。
+/// Log health self-check: the last line of native.log starts with epoch ms; the last line at the
+/// tail of backend.log is a Python asctime local time (`2026-08-25 14:38:17,831`), converted to
+/// epoch using the local UTC offset and compared with the export time. Any missing step or parse
+/// failure yields None.
 fn collect_log_health(data_root: &Path, now_ms: i64, local_utc_offset: Option<i64>) -> LogHealth {
     let logs_dir = data_root.join("logs");
     let native_age = log_tail(&logs_dir.join("native.log"), DIAG_LOG_TAIL_BYTES)
@@ -148,8 +150,8 @@ fn collect_log_health(data_root: &Path, now_ms: i64, local_utc_offset: Option<i6
     }
 }
 
-/// 本地时区与 UTC 的偏移（毫秒）。chrono/time 不在依赖里，借 PowerShell
-/// 读取（与 gpu_names 同一模式）；失败返回 None → backend 日志年龄给 null。
+/// Offset (ms) between the local time zone and UTC. chrono/time are not dependencies, so read it
+/// via PowerShell (same pattern as gpu_names); on failure return None → backend log age is null.
 fn local_utc_offset_ms() -> Option<i64> {
     #[cfg(windows)]
     {
@@ -211,7 +213,7 @@ fn parse_backend_log_line_epoch_ms(line: &str) -> Option<i64> {
     )
 }
 
-/// 公历日期 → 自 1970-01-01 起的天数（Howard Hinnant 的 days_from_civil）。
+/// Gregorian date → days since 1970-01-01 (Howard Hinnant's days_from_civil).
 fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
     let year = if month <= 2 { year - 1 } else { year };
     let era = if year >= 0 { year } else { year - 399 } / 400;
@@ -232,8 +234,8 @@ fn parse_native_log_line_epoch_ms(line: &str) -> Option<i64> {
     (value > 1_000_000_000_000).then_some(value)
 }
 
-/// 诊断白名单：只导排障需要的终态字段，不含 user_id、capture_session_id
-/// 和本地文件路径。
+/// Diagnostics whitelist: export only the final-state fields needed for troubleshooting; excludes
+/// user_id, capture_session_id and local file paths.
 const RUN_META_FIELDS: &[&str] = &[
     "id",
     "created_at",
@@ -259,11 +261,11 @@ fn run_id_from_dir_name(name: &str) -> Option<u64> {
     name.parse::<u64>().ok().filter(|id| *id > 0)
 }
 
-/// 读 `external-capture/cleaned/rounds_index.json`，只保留逐源的分诊摘要
-/// （frames_total / frames_with_targets / t0_epoch / deaths_source /
-/// discarded 各门计数 / flag_reflection），丢弃 rounds 帧数组与 per-addr
-/// 明细——远程区分「没采到帧 / 帧里没目标 / 目标被幽灵门杀」的最小证据集。
-/// 解析失败/文件缺失返回 None，不阻塞导出。
+/// Read `external-capture/cleaned/rounds_index.json`, keeping only the per-source triage summary
+/// (frames_total / frames_with_targets / t0_epoch / deaths_source / per-gate discarded counts /
+/// flag_reflection) and dropping the rounds frame arrays and per-addr details - the minimal
+/// evidence set to remotely distinguish "no frames captured / no targets in frames / targets killed
+/// by the ghost gate". Parse failure or missing file returns None without blocking the export.
 fn collect_rounds_index_summary(data_root: &Path) -> Option<serde_json::Value> {
     let path = data_root
         .join("external-capture")
@@ -333,7 +335,7 @@ fn collect_rounds_index_summary(data_root: &Path) -> Option<serde_json::Value> {
     Some(serde_json::json!({ "sources": summarized }))
 }
 
-/// 按_run id 降序枚举 `runs/*/meta.json`，返回白名单摘要。
+/// Enumerate `runs/*/meta.json` in descending run id order and return whitelisted summaries.
 fn collect_recent_runs(data_root: &Path, limit: usize) -> Vec<serde_json::Value> {
     let mut run_ids: Vec<u64> = fs::read_dir(data_root.join("runs"))
         .map(|entries| {
@@ -383,8 +385,9 @@ fn collect_recent_runs(data_root: &Path, limit: usize) -> Vec<serde_json::Value>
     summaries
 }
 
-/// 按修改时间降序枚举 `runs/*/video-*.receipt.json`，抹除 capture_session_id
-/// 并附上对应 mp4 的存在性与大小——「导出成功但 mp4 丢了」靠它区分。
+/// Enumerate `runs/*/video-*.receipt.json` in descending modification time, scrub
+/// capture_session_id and attach the existence and size of the matching mp4 - this is how "export
+/// succeeded but the mp4 is missing" is distinguished.
 fn collect_export_receipts(data_root: &Path, limit: usize) -> Vec<serde_json::Value> {
     let runs_root = data_root.join("runs");
     let mut receipts: Vec<(std::time::SystemTime, PathBuf)> = fs::read_dir(&runs_root)
@@ -454,9 +457,9 @@ fn diagnostic_now_ms() -> i64 {
         .unwrap_or(0)
 }
 
-/// 分析会话现场：analyses/<id>/ 与 sessions/<id>/ 的并集（只有 sessions
-/// 目录、没有 overview 的即进行中/卡住的会话），按 id 降序取最近 N 个。
-/// 「卡在第一步」类故障靠 newestFileAgeSeconds + 无 overview 直接可见。
+/// Analysis session state: union of analyses/<id>/ and sessions/<id>/ (one with only a sessions
+/// directory and no overview is an in-progress/stuck session), taking the latest N by descending id.
+/// "Stuck at step one" failures are directly visible via newestFileAgeSeconds + missing overview.
 fn collect_recent_analyses(data_root: &Path, limit: usize, now_ms: i64) -> Vec<RecentAnalysis> {
     let numeric_dir_ids = |dir: &Path| -> Vec<u64> {
         fs::read_dir(dir)
@@ -532,9 +535,10 @@ fn collect_recent_analyses(data_root: &Path, limit: usize, now_ms: i64) -> Vec<R
     summaries
 }
 
-/// 最近 Coach 回合：会话 meta + 对应 jsonl 尾部的 stopReason/errorMessage。
-/// resolve 形态的「半句话当完整答案」只记录在 jsonl 的 stopReason 里，
-/// 不写 coach-error.log——没有它，Coach 类报障只能去用户机器翻会话文件。
+/// Recent Coach turns: conversation meta + stopReason/errorMessage from the tail of the matching
+/// jsonl. The resolve-style "half a sentence treated as a complete answer" is recorded only in the
+/// jsonl stopReason, not in coach-error.log - without it, Coach-related reports can only be
+/// investigated by digging through conversation files on the user's machine.
 fn collect_recent_coach_turns(data_root: &Path, limit: usize) -> Vec<RecentCoachTurn> {
     let conversations_dir = data_root.join("conversations");
     let mut entries: Vec<(u64, serde_json::Value)> = fs::read_dir(&conversations_dir)
@@ -591,8 +595,9 @@ fn collect_recent_coach_turns(data_root: &Path, limit: usize) -> Vec<RecentCoach
     turns
 }
 
-/// Coach jsonl 的尾部可能从半行开始，或包含被截断/恶意内容。只接受完整的
-/// 单行 JSON 记录，按时间倒序取最后一个 assistant message 的字段。
+/// The tail of a Coach jsonl may start mid-line or contain truncated/malicious content. Accept only
+/// complete single-line JSON records, and take the field from the last assistant message in reverse
+/// chronological order.
 fn last_coach_json_string_field(tail: &str, key: &str) -> Option<String> {
     tail.lines().rev().find_map(|line| {
         let record = serde_json::from_str::<serde_json::Value>(line).ok()?;
@@ -610,9 +615,9 @@ fn read_diagnostics_snapshot(data_root: &Path, name: &str) -> Option<serde_json:
         .and_then(|bytes| serde_json::from_slice(&bytes).ok())
 }
 
-/// 最新 telemetry 会话的 finalize.log 尾部：cleaner/merge 失败的唯一第一
-/// 现场（v4 漏收）。会话根 = external-capture/sessions（与后端
-/// managed_capture_roots 对应），按修改时间取最新一个。
+/// Tail of finalize.log for the latest telemetry session: the only first-hand evidence of
+/// cleaner/merge failures (missed in v4). Session root = external-capture/sessions (matching the
+/// backend's managed_capture_roots); the newest one by modification time is taken.
 fn collect_finalize_log_tail(data_root: &Path, max_bytes: usize) -> Option<String> {
     let sessions = data_root.join("external-capture").join("sessions");
     let mut newest: Option<(std::time::SystemTime, PathBuf)> = None;
@@ -633,7 +638,8 @@ fn collect_finalize_log_tail(data_root: &Path, max_bytes: usize) -> Option<Strin
     log_tail(&path, max_bytes)
 }
 
-/// 诊断包与开关持久化共用的临时文件名：pid + 时间戳 + 序列号避免并发冲突。
+/// Temp file name shared by the diagnostics bundle and toggle persistence: pid + timestamp +
+/// sequence number avoid concurrent collisions.
 fn atomic_temp_path(path: &Path) -> PathBuf {
     let file_name = path.file_name().unwrap_or_default().to_string_lossy();
     path.with_file_name(format!(
@@ -673,8 +679,8 @@ pub(crate) fn atomic_replace(source: &Path, destination: &Path) -> io::Result<()
     }
 }
 
-/// 诊断包与捕获开关持久化共用的小文件原子写：临时文件 + MoveFileExW
-/// （MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH）替换目标。
+/// Atomic small-file write shared by the diagnostics bundle and capture toggle persistence: temp
+/// file + MoveFileExW (MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) to replace the target.
 fn atomic_write_file(path: &Path, payload: &[u8]) -> io::Result<()> {
     let temporary_path = atomic_temp_path(path);
     fs::write(&temporary_path, payload)?;
@@ -687,10 +693,11 @@ fn atomic_write_file(path: &Path, payload: &[u8]) -> io::Result<()> {
     }
 }
 
-/// [rb P1-8/P1-9 2026-10-11] 带 deadline 的线程回收：正常完成即 join；
-/// 超时则放弃句柄（线程脱离，自行退出或随进程收尾），绝不无限阻塞调用
-/// 线程。返回 false = 超时脱离，调用方负责 dlog 留痕（降级必须可观测）。
-/// 与 capture_coordinator::join_control_connections 的轮询回收同构。
+/// [rb P1-8/P1-9 2026-10-11] Thread reclamation with a deadline: join on normal completion; on
+/// timeout, abandon the handle (the thread detaches and exits on its own or with the process), never
+/// blocking the calling thread indefinitely. Returns false = detached on timeout; the caller is
+/// responsible for leaving a dlog trace (degradation must be observable). Isomorphic to the polling
+/// reclamation in capture_coordinator::join_control_connections.
 pub(crate) fn join_thread_with_deadline<T>(
     join: std::thread::JoinHandle<T>,
     timeout: std::time::Duration,
@@ -733,7 +740,7 @@ fn host_version() -> Option<String> {
     }
 }
 
-/// 从任意编码的字节流里取最长的一段 ASCII `数字/点` 序列（版本号）。
+/// Extract the longest ASCII `digit/dot` run (version number) from a byte stream of any encoding.
 #[cfg(windows)]
 fn ascii_version_run(bytes: &[u8]) -> Option<String> {
     let mut best = Vec::new();
@@ -816,8 +823,8 @@ fn desktop_storage_location_status(
     state.status()
 }
 
-/// 设置数据存储位置：`path = null` 即恢复默认位置。拒绝时只回稳定码
-/// （storage_location.*）+ 可选数字，指针不写入。
+/// Set the data storage location: `path = null` restores the default location. On rejection, only a
+/// stable code (storage_location.*) + optional number is returned, and the pointer is not written.
 #[tauri::command]
 fn desktop_set_storage_location(
     path: Option<String>,
@@ -850,7 +857,8 @@ fn desktop_export_capture_diagnostics(
     Ok(path.to_string_lossy().into_owned())
 }
 
-/// 上传诊断包的收集命令：只组装并序列化（紧凑格式），不落盘；HTTP 上传由前端 fetch 完成。
+/// Collection command for uploading the diagnostics bundle: only assembles and serializes (compact
+/// format), no persisting to disk; the HTTP upload is done by the frontend via fetch.
 #[tauri::command]
 fn desktop_collect_capture_diagnostics(
     app: tauri::AppHandle,
@@ -933,9 +941,10 @@ fn build_capture_diagnostics_bundle(
     })
 }
 
-/// 前端错误落盘：WebView 的 console 在打包版不可见，把一行追加到
-/// {DATA_ROOT}/logs/frontend.log；单文件超过 256KB 轮转为 frontend.log.1
-///（原子替换旧 .1）再建新文件。失败返回 Err，由前端静默。
+/// Persist frontend errors to disk: the WebView console is invisible in packaged builds, so append a
+/// line to {DATA_ROOT}/logs/frontend.log; when a single file exceeds 256KB, rotate it to
+/// frontend.log.1 (atomically replacing the old .1) and create a new file. Failures return Err,
+/// which the frontend silently ignores.
 #[tauri::command]
 fn desktop_append_frontend_log(
     entry: String,
@@ -975,9 +984,10 @@ fn desktop_capture_coordinator_set_enabled(
     state.set_enabled(enabled)
 }
 
-/// deep-link 到达的落盘痕迹（排障用）：只记 scheme/scene 与 ticket/dc **是否存在**，
-/// 不记 ticket、dc、邮箱等任何值——ticket 是一次性凭证但仍是凭证（契约 §3.1 的同一条
-/// 推理：自定义协议 URL 会进浏览器历史与其他应用日志）。
+/// Persisted trace of deep-link arrival (for troubleshooting): records only scheme/scene and
+/// **whether** ticket/dc are present, never any values such as ticket, dc or email - a ticket is a
+/// one-time credential but still a credential (same reasoning as contract §3.1: custom-protocol URLs
+/// end up in browser history and other applications' logs).
 fn log_deep_link_receipt(source: &str, args: impl Iterator<Item = impl AsRef<str>>) {
     for arg in args {
         let value = arg.as_ref();
@@ -1409,7 +1419,7 @@ mod tests {
         fs::create_dir_all(root.join("conversations/--coach--")).expect("mkdir");
         fs::write(
             root.join("conversations/53.meta.json"),
-            r#"{"id":53,"title":"灵敏度","updated_at":"2026-08-25T10:41:00Z"}"#,
+            r#"{"id":53,"title":"Sensitivity","updated_at":"2026-08-25T10:41:00Z"}"#,
         )
         .expect("write");
         fs::write(
@@ -1424,7 +1434,7 @@ mod tests {
         let turns = collect_recent_coach_turns(&root, 3);
         assert_eq!(turns.len(), 1);
         assert_eq!(turns[0].conversation_id, 53);
-        assert_eq!(turns[0].title.as_deref(), Some("灵敏度"));
+        assert_eq!(turns[0].title.as_deref(), Some("Sensitivity"));
         assert_eq!(turns[0].last_stop_reason.as_deref(), Some("stop"));
         assert_eq!(turns[0].last_error_message, None);
         fs::write(

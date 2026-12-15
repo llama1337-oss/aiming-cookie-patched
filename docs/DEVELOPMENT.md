@@ -1,12 +1,12 @@
-# Aiming Cookie 开发指南
+# Aiming Cookie Development Guide
 
-本文件只维护本地开发、运行、测试和代码入口。产品范围看 [`PRD.md`](PRD.md)，架构边界看 [`ARCHITECTURE.md`](ARCHITECTURE.md)，当前状态看 [`PROGRESS.md`](PROGRESS.md)。打全量安装包并发布的流程（打包/安装/发布/更新通道）见 [`RELEASE.md`](RELEASE.md)。
+This file only maintains local development, running, testing, and code entry points. For product scope see [`PRD.md`](PRD.md), for architecture boundaries see [`ARCHITECTURE.md`](ARCHITECTURE.md), for current status see [`PROGRESS.md`](PROGRESS.md). For the process of building the full installer and releasing it (packaging/installation/release/update channel), see [`RELEASE.md`](RELEASE.md).
 
-## 1. 环境与依赖
+## 1. Environment and Dependencies
 
-当前仓库支持 CPython 3.11.x；pytest 会在 collection 前拒绝其他 Python 实现或 minor 版本。Node.js/Next.js、Pi runtime 和 Rust/Tauri 的具体版本约束以各自依赖文件和 lockfile 为准，不在本文重复固定易过期的版本号。
+The repository currently supports CPython 3.11.x; pytest rejects other Python implementations or minor versions before collection. Specific version constraints for Node.js/Next.js, the Pi runtime, and Rust/Tauri are governed by their respective dependency files and lockfiles; this document does not duplicate easily outdated version numbers.
 
-macOS / Linux：
+macOS / Linux:
 
 ```bash
 python3.11 -m venv .venv
@@ -18,7 +18,7 @@ npm --prefix third_party/pi install
 npm --prefix webapp/frontend install
 ```
 
-Windows PowerShell：
+Windows PowerShell:
 
 ```powershell
 py -3.11 -m venv .venv
@@ -29,13 +29,13 @@ npm.cmd --prefix third_party\pi install
 npm.cmd --prefix webapp\frontend install
 ```
 
-PowerShell 可能因 execution policy 拒绝 Node 安装器提供的 `npm.ps1`；仓库命令统一使用 `npm.cmd`，不需要修改系统 execution policy。Pi 的 Node 版本要求以 `third_party/pi/package.json` 的 `engines` 为准。
+PowerShell may reject the `npm.ps1` provided by the Node installer due to execution policy; repository commands uniformly use `npm.cmd`, so there is no need to modify the system execution policy. Pi's Node version requirement is governed by `engines` in `third_party/pi/package.json`.
 
-### pinned Pi 安装恢复
+### Pinned Pi Installation Recovery
 
-Coach runtime 直接加载 `third_party/pi` workspace 的编译产物。若出现 `packages/ai/dist/compat.js` 缺失或流式测试超时，先检查 `third_party/pi/package-lock.json`、workspace link 和 `packages/ai/dist/`；已确认过的一类故障是 lockfile、缓存和 link 完整，但未纳入 Git 的 package `dist` 没有生成，并非依赖版本漂移。
+The Coach runtime directly loads the compiled output of the `third_party/pi` workspace. If `packages/ai/dist/compat.js` is missing or streaming tests time out, first check `third_party/pi/package-lock.json`, the workspace links, and `packages/ai/dist/`; one confirmed class of failure is that the lockfile, cache, and links are intact, but the package `dist` (not tracked in Git) was not generated — this is not dependency version drift.
 
-Windows PowerShell 使用既有 lockfile 恢复，不升级或新增依赖：
+Windows PowerShell recovers using the existing lockfile, without upgrading or adding dependencies:
 
 ```powershell
 npm.cmd --prefix third_party\pi ci --ignore-scripts --no-audit --no-fund
@@ -45,86 +45,86 @@ npm.cmd exec --workspace @earendil-works/pi-ai -- tsgo -p tsconfig.build.json --
 npm.cmd exec --workspace @earendil-works/pi-agent-core -- tsgo -p tsconfig.build.json --noCheck
 Pop-Location
 
-# 0.81+ 必需：providers/*.models.ts import 的 src/providers/data/*.json 不入
-# git，必须生成（只写被 ignore 的 data 目录）
+# Required for 0.81+: the src/providers/data/*.json imported by providers/*.models.ts are not in
+# git and must be generated (only writes to the ignored data directory)
 Push-Location third_party\pi\packages\ai
 npm.cmd run hydrate-model-data
 Pop-Location
 ```
 
-这里的定向 emit 只编译仓库已提交的 generated TypeScript；`hydrate-model-data`（即 `generate-models.ts --data-only`）只写被 gitignore 的 `src/providers/data/` JSON，两者都不会改写 pinned source。**不要**调用完整版 `generate-models` 或根级 `npm run build`，它们会重写已提交的 `.models.ts` 分片与 `src/models.generated.ts`。缺数据文件的症状：coach 测试爆发大量 `ERR_MODULE_NOT_FOUND ... providers/data/xxx.json` 导入失败。恢复后必须运行下文的 Coach runtime focused tests，确认 `compat.js` 可加载且 fake stream 正常结束。
+The targeted emit here only compiles the generated TypeScript already committed to the repository; `hydrate-model-data` (i.e. `generate-models.ts --data-only`) only writes the gitignored `src/providers/data/` JSON; neither rewrites the pinned source. **Do not** invoke the full `generate-models` or the root-level `npm run build`; they rewrite the committed `.models.ts` shards and `src/models.generated.ts`. Symptom of missing data files: coach tests erupt with numerous `ERR_MODULE_NOT_FOUND ... providers/data/xxx.json` import failures. After recovery you must run the Coach runtime focused tests below to confirm that `compat.js` loads and the fake stream ends normally.
 
-桌面壳开发还需要本机 Rust toolchain 和 Tauri 2 的平台依赖。
+Desktop shell development also requires a local Rust toolchain and the platform dependencies for Tauri 2.
 
-Windows 正式版（Cargo `release` profile）由 `src-tauri/build.rs` 嵌入 `windows-app-manifest.xml`，启动时正常请求管理员权限；开发构建不强制提权，调试管理员运行的 KovaaK 时需要自行以管理员权限启动开发终端。UAC 同意不替代应用内采集 opt-in。同一 Windows 用户确认 UAC 后，原数据目录保持不变；使用另一个管理员账号的凭据运行时，数据根属于该管理员账号。安装器保持 current-user 安装位置，仅在关闭已提权 AC 被拒绝时按需申请权限；取消或关闭失败会停止安装/卸载。
+The Windows release build (Cargo `release` profile) embeds `windows-app-manifest.xml` via `src-tauri/build.rs` and normally requests administrator privileges at startup; development builds do not force elevation, so when debugging a KovaaK running as administrator you need to start the development terminal as administrator yourself. UAC consent does not replace the in-app capture opt-in. After the same Windows user confirms UAC, the original data directory stays unchanged; when running with the credentials of a different administrator account, the data root belongs to that administrator account. The installer keeps the current-user install location and only requests elevation on demand when closing an elevated AC is denied; cancellation or failure to close stops the install/uninstall.
 
-### Coach 图表组件说明
+### Coach Chart Component Reference
 
-Coach 的 `data-visuals` skill 从前端受限 OpenUI library 生成组件签名。修改 `webapp/frontend/lib/openui/library.tsx` 后，在前端目录运行 `npm run sync:openui-skill`；`npm run check:openui-skill` 和 `tests/openui-skill-reference.test.ts` 检查说明是否与实际组件一致。组件生命周期与真实点击回归位于 `tests/openui-lifecycle.test.tsx`，使用同版本 React 的挂载测试；桌面最终验收仍走 CUA。
+Coach's `data-visuals` skill generates component signatures from the frontend's restricted OpenUI library. After modifying `webapp/frontend/lib/openui/library.tsx`, run `npm run sync:openui-skill` in the frontend directory; `npm run check:openui-skill` and `tests/openui-skill-reference.test.ts` check whether the reference matches the actual components. Component lifecycle and real-click regressions live in `tests/openui-lifecycle.test.tsx`, using mount tests with the same React version; final desktop acceptance still goes through CUA.
 
-图表解析、渲染、版本和预算失败写入当前数据根的 `logs/frontend.log`（`openui.presentation`），诊断包沿用现有前端日志收集。记录包含会话、消息、run、区段、revision、库版本和错误码，不复制图表源码或用户正文。
+Chart parsing, rendering, version, and budget failures are written to `logs/frontend.log` (`openui.presentation`) under the current data root, and the diagnostics bundle reuses the existing frontend log collection. Records include session, message, run, segment, revision, library version, and error code, without copying chart source or user body text.
 
-## 2. 本地 Web 开发
+## 2. Local Web Development
 
-推荐分三个终端启动：
+It is recommended to start in three terminals:
 
-macOS / Linux 的终端 1：
+Terminal 1 on macOS / Linux:
 
 ```bash
 source .venv/bin/activate
 ./scripts/dev-up.sh
 ```
 
-Windows 的终端 1 使用 Git Bash；组合脚本会启动 Coach sidecar，并以前台进程运行 FastAPI：
+Terminal 1 on Windows uses Git Bash; the combined script starts the Coach sidecar and runs FastAPI as a foreground process:
 
 ```bash
 source .venv/Scripts/activate
 ./scripts/dev-up.sh
 ```
 
-终端 2 启动分析 worker。macOS / Linux：
+Terminal 2 starts the analysis worker. macOS / Linux:
 
 ```bash
 .venv/bin/python -m webapp.backend.worker
 ```
 
-Windows PowerShell：
+Windows PowerShell:
 
 ```powershell
 .\.venv\Scripts\python.exe -m webapp.backend.worker
 ```
 
-终端 3 启动 Next.js 前端。macOS / Linux：
+Terminal 3 starts the Next.js frontend. macOS / Linux:
 
 ```bash
 cd webapp/frontend
 npm run dev
 ```
 
-Windows PowerShell：
+Windows PowerShell:
 
 ```powershell
 npm.cmd --prefix webapp\frontend run dev
 ```
 
-`./scripts/dev-up.sh --help` 列出可配置端口和 Coach sidecar 环境变量。
+`./scripts/dev-up.sh --help` lists configurable ports and Coach sidecar environment variables.
 
-## 3. Desktop 开发
+## 3. Desktop Development
 
-Tauri 壳位于 `webapp/frontend/src-tauri/`。它负责启动本地 Python runtime，并向 WebView 提供本次启动的 loopback 连接信息。
+The Tauri shell lives in `webapp/frontend/src-tauri/`. It is responsible for starting the local Python runtime and providing the WebView with the loopback connection info for the current launch.
 
 ```bash
 cd webapp/frontend
 npm run tauri dev
 ```
 
-Windows PowerShell：
+Windows PowerShell:
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\start-tauri-dev.ps1
 ```
 
-该脚本固定使用 MSVC Rust 工具链与仓库 `.venv`，避免误用默认 GNU 工具链或全局 Python。`.venv` 必须已安装 `webapp/requirements.txt`。Windows 上覆盖 `APPDATA` / `LOCALAPPDATA` 不会改变 Tauri `app.path().app_data_dir()` 使用的 Known Folder。需要隔离 Desktop smoke 时，使用独立 identifier：
+This script pins the MSVC Rust toolchain and the repository `.venv`, avoiding accidental use of the default GNU toolchain or global Python. `.venv` must already have `webapp/requirements.txt` installed. On Windows, overriding `APPDATA` / `LOCALAPPDATA` does not change the Known Folder used by Tauri `app.path().app_data_dir()`. When you need an isolated Desktop smoke test, use a separate identifier:
 
 ```powershell
 $env:RUSTUP_TOOLCHAIN = "stable-x86_64-pc-windows-msvc"
@@ -136,21 +136,21 @@ $smokeConfig = '{\"identifier\":\"' + $smokeId + '\"}'
 npm.cmd --prefix webapp\frontend run tauri -- dev --no-watch --config $smokeConfig
 ```
 
-该命令会把 Tauri app data、Raw Input 和 managed media 根目录隔离到 smoke identifier 下；结束后先正常关闭桌面窗口，确认 Python sidecar 与随机 loopback 端口同时退出。
+This command isolates the Tauri app data, Raw Input, and managed media root directories under the smoke identifier; when finished, first close the desktop window normally and confirm that the Python sidecar and the random loopback port both exit.
 
-Desktop 的打包与自动更新链路已经 v0.1.10–v1.0.1 七个版本实测走通（installer + updater 三件套 + 落地页切换）；代码签名（Authenticode）尚未启用，内测期可接受；流程细节与当前状态以 `PROGRESS.md` 为准。
+The Desktop packaging and auto-update pipeline has been verified end-to-end across seven versions, v0.1.10–v1.0.1 (installer + the three updater artifacts + landing page switchover); code signing (Authenticode) is not yet enabled, which is acceptable during the internal beta; process details and current status are governed by `PROGRESS.md`.
 
-#### 打包环境分歧三条铁律（2026-09-13 实战沉淀）
+#### Three Iron Rules on Packaging Environment Divergence (lessons from practice, 2026-09-13)
 
-开发模式全绿 ≠ 打包版可用。sidecar/前端在打包后的运行环境与仓库差异已实锤过三类故障，改动时按此自检：
+All green in development mode ≠ the packaged build works. Differences between the packaged runtime environment of the sidecar/frontend and the repository have caused three confirmed classes of failure; self-check against these when making changes:
 
-1. **bun 打包后 `import.meta` 相对路径失效**：sidecar 编译成单 exe 后，代码位于虚拟文件系统，`import.meta.url` 推出的"仓库根"不存在。凡是 native 命令要读磁盘数据文件（`knowledge/`、`artifacts/` 等），必须经 `AIMING_COOKIE_RESOURCE_ROOT` 环境变量解析（`lib.rs` spawn 时注入；惯例见 `knowledge-registry.ts`、`kovaak-scores-native.ts`、`eloshapes-native.ts`），仓库相对路径只作开发兜底。新增数据文件时必须同步加进 `scripts/build-windows-runtime.ps1` 的拷贝清单，否则打包版读不到。
-2. **tauri 增量打包可能不重嵌前端资产**：只改前端时，build 指纹可能不触发，exe 里烧的是上一轮 `out/`。重打包前先删 `webapp/frontend/src-tauri/target/release/build/aiming-cookie-desktop-*` 强制重嵌。改 Python 后端（`webapp/backend/**`）则必须先跑 `scripts/build-windows-runtime.ps1` 重建 runtime 并镜像到 `src-tauri/target/release/runtime/`，再打 exe。
-3. **排查"代码没生效"先验包再疑码**：Turbopack chunk 名不是内容哈希（同名不同内容），WebView2 又与已装版共享数据目录缓存。在活页面里 `fetch` 它自己加载的 chunk 对字节数/搜标记串，能一锤定音是旧包、旧缓存还是真 bug。
+1. **`import.meta` relative paths break after bun packaging**: once the sidecar is compiled into a single exe, the code lives in a virtual file system, and the "repository root" derived from `import.meta.url` does not exist. Any native command that reads data files from disk (`knowledge/`, `artifacts/`, etc.) must resolve them via the `AIMING_COOKIE_RESOURCE_ROOT` environment variable (injected at spawn time by `lib.rs`; for conventions see `knowledge-registry.ts`, `kovaak-scores-native.ts`, `eloshapes-native.ts`); repository-relative paths are only a development fallback. When adding a new data file you must also add it to the copy list in `scripts/build-windows-runtime.ps1`, otherwise the packaged build cannot read it.
+2. **Incremental Tauri packaging may not re-embed frontend assets**: when only the frontend changes, the build fingerprint may not trigger, and the exe ships the previous round's `out/`. Before repackaging, first delete `webapp/frontend/src-tauri/target/release/build/aiming-cookie-desktop-*` to force re-embedding. If you change the Python backend (`webapp/backend/**`), you must first run `scripts/build-windows-runtime.ps1` to rebuild the runtime and mirror it into `src-tauri/target/release/runtime/`, then build the exe.
+3. **When troubleshooting "code didn't take effect", verify the package before suspecting the code**: Turbopack chunk names are not content hashes (same name, different content), and WebView2 also shares the data directory cache with the installed version. In the live page, `fetch` the chunk it loaded itself and check the byte count / search for a marker string to decisively determine whether it is an old package, a stale cache, or a real bug.
 
-#### 基础设施域名注入（构建期）
+#### Infrastructure Domain Injection (Build Time)
 
-打包产物要用的真实域名（accounts 会员站、member 网关）不进仓库：在仓库根建 `infra-urls.local.txt`（已被 .gitignore），每行 `KEY=VALUE`：
+The real domains used by packaged artifacts (the accounts membership site, the member gateway) are not committed to the repository: create `infra-urls.local.txt` in the repository root (already in .gitignore), one `KEY=VALUE` per line:
 
 ```text
 ACCOUNTS_BASE_URL=https://accounts.example.invalid
@@ -158,63 +158,63 @@ MEMBER_GATEWAY_BASE_URL=https://member-gateway.example.invalid:8443/member/v1
 AFFILIATE_BASE_URL=https://affiliate.example.invalid
 ```
 
-- `scripts/build-windows-runtime.ps1` 读它，经 bun `--define` 注入 `AC_ACCOUNTS_BASE_URL` / `AC_MEMBER_GATEWAY_BASE_URL`（coach-runtime 内回落各自占位常量）；affiliate 不走构建注入，运行期读配置目录 `affiliate-service.json`（见 `affiliate-native.ts`）。
-- `webapp/frontend/next.config.ts` 读它，经 `env` 键内联 `NEXT_PUBLIC_ACCOUNTS_BASE_URL` 等三个（前端常量集中在 `lib/infra-urls.ts` 回落占位）。
-- 缺文件或缺键：构建照常成功，产物用 `example.invalid` 占位（公开源码构建即此形态，会员外链打不开、其余功能不受影响）。
+- `scripts/build-windows-runtime.ps1` reads it and injects `AC_ACCOUNTS_BASE_URL` / `AC_MEMBER_GATEWAY_BASE_URL` via bun `--define` (coach-runtime falls back to the respective placeholder constants); affiliate does not use build-time injection and instead reads `affiliate-service.json` from the config directory at runtime (see `affiliate-native.ts`).
+- `webapp/frontend/next.config.ts` reads it and inlines the three values such as `NEXT_PUBLIC_ACCOUNTS_BASE_URL` via the `env` key (frontend constants are centralized in `lib/infra-urls.ts` with placeholder fallbacks).
+- Missing file or missing keys: the build still succeeds, and the artifacts use `example.invalid` placeholders (this is how public source builds look: membership external links won't open, other features are unaffected).
 
-### 真实 Tauri E2E
+### Real Tauri E2E
 
-真实 Tauri E2E 由 `scripts\run-tauri-e2e.ps1` 统一启动。该脚本会：
+Real Tauri E2E is launched uniformly by `scripts\run-tauri-e2e.ps1`. The script will:
 
-- 用临时 Tauri identifier 启动 `tauri dev`，隔离 AppData、Raw Input 和 managed media；
-- 固定使用仓库 `.venv\Scripts\python.exe`、MSVC Rust toolchain 和当前 checkout 的 Python backend；
-- 通过 Tauri runtime 启动当前 checkout 的 Coach Node sidecar，并把 `COACH_SIDECAR_URL` 注入 Python backend；
-- 开启 WebView2 CDP，把连接信息传给 Playwright；
-- 测试结束后只清理本次创建的隔离 AppData、临时 KovaaK 目录和 runner 临时配置/日志。
+- Start `tauri dev` with a temporary Tauri identifier, isolating AppData, Raw Input, and managed media;
+- Pin the repository `.venv\Scripts\python.exe`, the MSVC Rust toolchain, and the current checkout's Python backend;
+- Start the current checkout's Coach Node sidecar through the Tauri runtime and inject `COACH_SIDECAR_URL` into the Python backend;
+- Enable WebView2 CDP and pass the connection info to Playwright;
+- After tests finish, clean up only the isolated AppData, temporary KovaaK directory, and runner temporary config/logs created by this run.
 
-常用命令：
+Common commands:
 
 ```powershell
-# 桌面基础能力矩阵：runtime connection、sidecar health、fixture-backed UI/API、媒体等
+# Desktop baseline capability matrix: runtime connection, sidecar health, fixture-backed UI/API, media, etc.
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\run-tauri-e2e.ps1 -Spec desktop-matrix.spec.ts
 
-# 默认桌面 E2E 集合
+# Default desktop E2E suite
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\run-tauri-e2e.ps1
 ```
 
-`desktop-coach-provider.spec.ts` 是真实 Provider field test。它只在已经通过产品 UI 完成 Provider 配置的 Tauri 会话中运行，并要求显式设置 `AIMING_COOKIE_TAURI_PROVIDER_READY=1`；标准隔离 runner 每次创建并清理新的 profile，不读取或复制开发者 DB 中的 Provider credential，也不会把该 field test 计入默认或 `-Spec desktop-coach-provider.spec.ts` 的通过结果。
+`desktop-coach-provider.spec.ts` is a real Provider field test. It only runs in a Tauri session where the Provider has already been configured through the product UI, and requires explicitly setting `AIMING_COOKIE_TAURI_PROVIDER_READY=1`; the standard isolated runner creates and cleans up a new profile each time, does not read or copy Provider credentials from the developer DB, and does not count this field test toward the pass results of the default suite or `-Spec desktop-coach-provider.spec.ts`.
 
-注意事项：
+Notes:
 
-- 这些命令验证的是 `tauri dev` product path，不等于已验证安装包、签名、updater 或 clean-machine release。
-- `desktop-coach-provider.spec.ts` 会发起真实 Provider 请求；需要当前隔离 Tauri profile 已通过产品 UI 配置并测试 Provider，且外部 Provider 当前可达。
-- 脚本依赖 `webapp\frontend\fixtures\task7-video.mp4`；缺失时会在启动前失败。
-- Tauri `beforeDevCommand` 使用 `localhost:3000`。如果已有无关服务占用 3000，先确认并释放端口；不要让 runner 连接到旧前端。
-- 不要把 `desktop-coach-provider.spec.ts` 的 skip 计为 Provider 通过；缺少 `AIMING_COOKIE_TAURI_CDP_URL` 或显式 readiness gate 时它只表明 field test 未运行。
-- 若 WebView 能访问 `/healthz` 但 Coach run 失败，优先看 Provider status、credential、上游网络和 sidecar `/v1/agent-runs` error；这通常不是 Python 分析管线问题。
-- 若 Node `--import` 在 Windows 报 `ERR_UNSUPPORTED_ESM_URL_SCHEME`，使用下文 Coach runtime focused tests 的 `pathToFileURL()` 写法。
+- These commands verify the `tauri dev` product path; they do not amount to verifying the installer, signing, updater, or a clean-machine release.
+- `desktop-coach-provider.spec.ts` makes real Provider requests; it requires that the current isolated Tauri profile has configured and tested the Provider through the product UI, and that the external Provider is currently reachable.
+- The script depends on `webapp\frontend\fixtures\task7-video.mp4`; if it is missing, it fails before launch.
+- Tauri `beforeDevCommand` uses `localhost:3000`. If an unrelated service already occupies 3000, confirm and free the port first; do not let the runner connect to a stale frontend.
+- Do not count a skip of `desktop-coach-provider.spec.ts` as a Provider pass; when `AIMING_COOKIE_TAURI_CDP_URL` or the explicit readiness gate is missing, it only indicates that the field test did not run.
+- If the WebView can reach `/healthz` but the Coach run fails, first check Provider status, credentials, upstream network, and the sidecar `/v1/agent-runs` error; this is usually not a Python analysis pipeline issue.
+- If Node `--import` reports `ERR_UNSUPPORTED_ESM_URL_SCHEME` on Windows, use the `pathToFileURL()` form from the Coach runtime focused tests below.
 
-KovaaK 本地 ingestion 由 Desktop runtime 在启动时管理：
+Local KovaaK ingestion is managed by the Desktop runtime at startup:
 
-- Windows 默认通过 Steam 注册表、`libraryfolders.vdf` 和 KovaaK app manifest 自动发现安装目录，再推导 `FPSAimTrainer/stats` 与 `FPSAimTrainer/performances`；正常用户不需要配置路径；
-- Node 原生 `analysis.create_from_run` 复用已落库 Run 的绝对 `stats_path` / `performance_path`，并从 `stats_path` 所在目录定位本地场景定义，不重复实现 Steam 扫描；
-- `KOVAAK_INSTALL_DIR`、`KOVAAK_STATS_DIR`、`KOVAAK_PERFORMANCE_DIR` 只作为显式覆盖和测试隔离项；
-- `KOVAAK_WATCH_POLL_SECONDS` 控制 watcher 轮询间隔；
-- Windows Raw Input 默认关闭，可用 `AIMING_COOKIE_RAW_INPUT_ENABLED=1` 做开发启动 opt-in，正式产品必须通过带说明的 UI 授权；
-- `KovaaKRun` 由 `GET /api/kovaak-runs` 和 `GET /api/kovaak-runs/{id}` 读取，接口受 Desktop launch token 保护；
-- Analysis 完成后，前端通过 `GET /api/sessions/{id}` 读取安全结果，通过 `GET /api/sessions/{id}/evidence-segments` 读取 `frontend_evidence_segments.v1` 与相对 seek anchor，再用 `GET /api/sessions/{id}/video` 播放 managed MP4；这些接口不返回原始 CSV、`.perf`、Raw trace、frame 或绝对路径；
-- 训练事实写入不是 HTTP 端点，而是 coach-runtime 注册的 typed 原生命令 `training_plan.item.add`（写 `DATA_ROOT/training/plan.json` 的 items 注册表）、`training_plan.execution.record` 与 `training_plan.retest.record`（追加 `DATA_ROOT/training/history.jsonl`）；backend 只通过 `GET /api/current-training` 只读投影。这些训练事实写入没有独立 confirmation/grant 门；禁止用受限 `write` 工具直接改这些文件（fs-tools 会拒绝并指向对应命令）；
-- Raw Input 只支持 Windows；macOS/Linux 开发环境必须验证 video fallback，不得把 unsupported 当成捕获成功。
+- On Windows, the install directory is auto-discovered by default via the Steam registry, `libraryfolders.vdf`, and the KovaaK app manifest, then `FPSAimTrainer/stats` and `FPSAimTrainer/performances` are derived; regular users do not need to configure paths;
+- The Node-native `analysis.create_from_run` reuses the absolute `stats_path` / `performance_path` of the already-persisted Run and locates local scenario definitions from the directory containing `stats_path`, without reimplementing the Steam scan;
+- `KOVAAK_INSTALL_DIR`, `KOVAAK_STATS_DIR`, and `KOVAAK_PERFORMANCE_DIR` serve only as explicit overrides and test isolation settings;
+- `KOVAAK_WATCH_POLL_SECONDS` controls the watcher polling interval;
+- Windows Raw Input is off by default; `AIMING_COOKIE_RAW_INPUT_ENABLED=1` can be used as a development launch opt-in, while the production product must obtain authorization through a UI with an explanation;
+- `KovaaKRun` is read via `GET /api/kovaak-runs` and `GET /api/kovaak-runs/{id}`, and these endpoints are protected by the Desktop launch token;
+- After Analysis completes, the frontend reads the safe result via `GET /api/sessions/{id}`, reads `frontend_evidence_segments.v1` and relative seek anchors via `GET /api/sessions/{id}/evidence-segments`, then plays the managed MP4 via `GET /api/sessions/{id}/video`; these endpoints do not return raw CSV, `.perf`, Raw trace, frames, or absolute paths;
+- Training fact writes are not HTTP endpoints but typed native commands registered by coach-runtime: `training_plan.item.add` (writes the items registry in `DATA_ROOT/training/plan.json`), `training_plan.execution.record` and `training_plan.retest.record` (append to `DATA_ROOT/training/history.jsonl`); the backend only exposes a read-only projection via `GET /api/current-training`. These training fact writes have no separate confirmation/grant gate; using the restricted `write` tool to modify these files directly is forbidden (fs-tools will reject it and point to the corresponding command);
+- Raw Input is supported only on Windows; macOS/Linux development environments must verify the video fallback and must not treat unsupported as a successful capture.
 
-### 透明联盟转链 Worker（affiliate-worker）
+### Transparent Affiliate Link Conversion Worker (affiliate-worker)
 
-`affiliate-worker/` 是部署在 `affiliate.example.invalid` 的 Cloudflare Worker（淘宝联盟/拼多多转链），被 coach-runtime 的 `purchase_links.lookup` 经 `webapp/coach-runtime/src/affiliate-native.ts` 调用（服务地址与 token 读 `config/affiliate-service.json`）。它的部署、Secrets 与冒烟命令以 [`../affiliate-worker/README.md`](../affiliate-worker/README.md) 为准，此处不复制长期正文。
+`affiliate-worker/` is a Cloudflare Worker deployed at `affiliate.example.invalid` (Taobao Affiliate/Pinduoduo link conversion), called by coach-runtime's `purchase_links.lookup` via `webapp/coach-runtime/src/affiliate-native.ts` (the service address and token are read from `config/affiliate-service.json`). Its deployment, Secrets and smoke test commands are governed by [`../affiliate-worker/README.md`](../affiliate-worker/README.md); long-lived content is not duplicated here.
 
-## 4. 常用验证
+## 4. Common Verification
 
-按改动范围运行最小相关检查；以下命令是仓库当前可用的主要入口：
+Run the minimal relevant checks for the scope of the change; the following commands are the main entry points currently available in the repository:
 
-运行 Web pytest 前，测试入口会在导入 backend 前把 `DATA_ROOT` 隔离为唯一的临时目录（backend 以 JSON 文件直接读写，无数据库）。PowerShell 手动运行时仍应显式使用临时 root 和不存在的 KovaaK 路径：
+Before running Web pytest, the test entry point isolates `DATA_ROOT` to a unique temporary directory before importing backend (backend reads and writes JSON files directly, with no database). When running manually in PowerShell, you should still explicitly use a temporary root and a nonexistent KovaaK path:
 
 ```powershell
 $testRoot = Join-Path ([IO.Path]::GetTempPath()) ("aiming_cookie_pytest_" + [guid]::NewGuid().ToString("N"))
@@ -223,7 +223,7 @@ $env:KOVAAK_INSTALL_DIR = Join-Path $testRoot "missing-kovaak"
 ```
 
 ```bash
-# Python 全量或相关测试
+# Python full or relevant tests
 .venv/bin/python -m pytest
 .venv/bin/python -m pytest webapp/tests
 
@@ -244,19 +244,19 @@ cargo clippy --locked --all-targets -- -D warnings
 cargo check --tests --target x86_64-pc-windows-gnu
 ```
 
-Windows PowerShell 的产品自动化 Gate：
+Windows PowerShell product automation Gate:
 
 ```powershell
 # Python
 .\.venv\Scripts\python.exe -m pytest -q
 .\.venv\Scripts\python.exe -m compileall -q kovaak_tracker webapp\backend webapp\tests tests
 
-# Pi packages/ai（只验证产品使用的 provider/model/auth 边界）
+# Pi packages/ai (only verifies the provider/model/auth boundaries used by the product)
 Push-Location third_party\pi
 npm.cmd test --workspace @earendil-works/pi-ai
 Pop-Location
 
-# Frontend unit/contracts；正式 route 状态以 PROGRESS.md 为准
+# Frontend unit/contracts; official route status is governed by PROGRESS.md
 npm.cmd --prefix webapp\frontend run type-check
 npm.cmd --prefix webapp\frontend test
 
@@ -270,7 +270,7 @@ cargo +stable-x86_64-pc-windows-msvc clippy --locked --all-targets -- -D warning
 Pop-Location
 ```
 
-Coach runtime 必须直接加载 pinned Pi source，并显式传入 Windows Python 与 tsconfig：
+Coach runtime must load the pinned Pi source directly and explicitly pass in the Windows Python and tsconfig:
 
 ```powershell
 $env:PI_SOURCE_DIR = (Resolve-Path third_party\pi).Path
@@ -282,13 +282,13 @@ $tests = (Get-ChildItem webapp\coach-runtime\test -Filter *.test.ts | Sort-Objec
 node "--import=$loaderUrl" --test @tests
 ```
 
-测试环境注意事项：
+Test environment notes:
 
-- `artifacts/eloshapes/` 未入 git（被 gitignore）；在新 worktree 或干净 checkout 中跑 coach-runtime 测试前，需先从主仓复制该目录，否则 eloshapes 相关测试会因 catalog 缺失失败。
-- Bun 专属 e2e（如 `webapp/coach-runtime/test/proxy-fetch.bun.e2e.ts`）不进上面的 node 套件（glob 是 `*.test.ts`），需单独 `bun run <文件>` 执行；升级 Bun 版本后必须重跑（覆盖 `init.proxy` 注入与环回直连行为，issue#8）。
-- standalone 三进程测试（FastAPI + Coach sidecar + worker，不经 Tauri）有两个已知坑：`desktop-runtime.json` 可能残留上次 Tauri 会话的死端口，测前需刷新为本次端口；uvicorn 必须直起（不要 `--reload`，它会丢 `AIMING_COOKIE_DESKTOP_TOKEN` 导致桌面运行时令牌无效）。
+- `artifacts/eloshapes/` is not in git (it is gitignored); before running coach-runtime tests in a new worktree or clean checkout, you must first copy this directory from the main repo, otherwise eloshapes-related tests will fail due to the missing catalog.
+- Bun-specific e2e tests (e.g. `webapp/coach-runtime/test/proxy-fetch.bun.e2e.ts`) are not part of the node suite above (the glob is `*.test.ts`) and must be run separately with `bun run <file>`; they must be rerun after upgrading the Bun version (they cover `init.proxy` injection and loopback direct-connection behavior, issue#8).
+- Standalone three-process testing (FastAPI + Coach sidecar + worker, without Tauri) has two known pitfalls: `desktop-runtime.json` may contain a leftover dead port from a previous Tauri session and must be refreshed to the current port before testing; uvicorn must be started directly (do not use `--reload`, which drops `AIMING_COOKIE_DESKTOP_TOKEN` and invalidates the desktop runtime token).
 
-文档改动至少运行：
+For documentation changes, run at least:
 
 ```bash
 cmp -s AGENTS.md CLAUDE.md
@@ -296,33 +296,33 @@ git diff --check
 git status --short
 ```
 
-不要把历史测试数字写入本文；一次验证的实际结果写入 `PROGRESS.md` 或当前任务报告。
+Do not write historical test numbers into this document; write the actual results of a verification run into `PROGRESS.md` or the current task report.
 
-## 5. 代码入口
+## 5. Code Entry Points
 
-| 路径 | 入口或职责 |
+| Path | Entry point or responsibility |
 |---|---|
-| `kovaak_tracker/` | Domain Core：四家族分析、视觉证据、确定性诊断与报告 |
-| `knowledge/` | Coach Knowledge Registry 源文件；sidecar 启动时物化到 app-data `knowledge/` |
-| `webapp/backend/app.py` | FastAPI 应用入口 |
-| `webapp/backend/routes.py` | HTTP 路由与产品 API |
-| `webapp/backend/worker.py` | 异步分析 worker |
-| `webapp/backend/desktop_runtime.py` | Tauri 管理的本地 API/worker 生命周期 |
-| `webapp/backend/kovaak_ingest.py` | KovaaK Stats / Performance watcher 与稳定文件发现 |
-| `webapp/backend/kovaak_run_store.py` | `KovaaKRun` 本地 JSON（`runs/{id}/meta.json`）、snapshot 解码和 trace 配对 |
-| `webapp/backend/analysis_output.py` | 渐进式披露 `analyses/{session_id}/` |
-| `webapp/backend/contracts.py` | Web/Desktop 共享的分析合同 |
-| `webapp/backend/analysis_service.py` | Analysis 服务与编排（含 Coach 触发的 create_from_run） |
-| `webapp/coach-runtime/` | Node Coach sidecar：Pi harness、受限 fs 工具、product commands、JSONL 会话、知识库物化、`config/provider.json` |
-| `webapp/frontend/` | Next.js 前端、API client 和桌面适配层 |
-| `webapp/frontend/src-tauri/` | Tauri shell、进程生命周期与 native commands |
-| `webapp/frontend/src-tauri/src/raw_input.rs` | Windows Raw Input、process gate、ring buffer 和本地 snapshot |
-| `webapp/frontend/src-tauri/src/capture_coordinator.rs` | Capture Coordinator、Run evidence export |
-| `third_party/pi/` | Coach runtime 使用的 Pi 源码基线 |
-| `scripts/` | 开发启动和运行辅助脚本 |
+| `kovaak_tracker/` | Domain Core: four-family analysis, visual evidence, deterministic diagnosis and reports |
+| `knowledge/` | Coach Knowledge Registry source files; materialized into app-data `knowledge/` when the sidecar starts |
+| `webapp/backend/app.py` | FastAPI application entry point |
+| `webapp/backend/routes.py` | HTTP routes and product API |
+| `webapp/backend/worker.py` | Asynchronous analysis worker |
+| `webapp/backend/desktop_runtime.py` | Tauri-managed local API/worker lifecycle |
+| `webapp/backend/kovaak_ingest.py` | KovaaK Stats / Performance watcher and stable file discovery |
+| `webapp/backend/kovaak_run_store.py` | `KovaaKRun` local JSON (`runs/{id}/meta.json`), snapshot decoding and trace pairing |
+| `webapp/backend/analysis_output.py` | Progressive disclosure `analyses/{session_id}/` |
+| `webapp/backend/contracts.py` | Analysis contract shared by Web/Desktop |
+| `webapp/backend/analysis_service.py` | Analysis service and orchestration (including Coach-triggered create_from_run) |
+| `webapp/coach-runtime/` | Node Coach sidecar: Pi harness, restricted fs tools, product commands, JSONL sessions, knowledge base materialization, `config/provider.json` |
+| `webapp/frontend/` | Next.js frontend, API client and desktop adapter layer |
+| `webapp/frontend/src-tauri/` | Tauri shell, process lifecycle and native commands |
+| `webapp/frontend/src-tauri/src/raw_input.rs` | Windows Raw Input, process gate, ring buffer and local snapshot |
+| `webapp/frontend/src-tauri/src/capture_coordinator.rs` | Capture Coordinator, Run evidence export |
+| `third_party/pi/` | Pi source baseline used by the Coach runtime |
+| `scripts/` | Development startup and runtime helper scripts |
 
-## 6. 数据与本地文件
+## 6. Data and Local Files
 
-- 开发/测试数据目录由 backend 配置解析；Desktop 生产形态默认使用平台 App Data。
-- 分析输入和 artifacts 的所有权、删除和生命周期由 `ARCHITECTURE.md` 定义，不能仅凭本文或脚本行为推导产品规则。
-- `output/` 常含本地运行产物，不应因为文档或无关任务被重写或清理。
+- The development/test data directory is resolved by backend configuration; the Desktop production form uses the platform App Data by default.
+- Ownership, deletion and lifecycle of analysis inputs and artifacts are defined by `ARCHITECTURE.md`; product rules must not be inferred solely from this document or script behavior.
+- `output/` often contains local runtime artifacts and should not be rewritten or cleaned up because of documentation or unrelated tasks.

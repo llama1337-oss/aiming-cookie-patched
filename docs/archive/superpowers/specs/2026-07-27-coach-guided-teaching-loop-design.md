@@ -1,155 +1,155 @@
 # Coach Guided Teaching Loop v1 - Design Contract
 
-> 状态：active。本文冻结 Coach 从“解释分析”升级为“主动带用户完成一次训练与复测”的局部交互合同；实施仍只由 active plan 中被点点明确授权的单个 Task 推进。
-> 上游：[`../../PRD.md`](../../PRD.md)、[`../../ARCHITECTURE.md`](../../ARCHITECTURE.md)、[`../../frontend-uiux-design.md`](../../frontend-uiux-design.md)。本合同展开 PRD 已定义的完整 Coach 闭环、长期训练计划和复测目标，不改变产品阶段或数据边界。
-> 相关合同：[`2026-07-20-complete-coach-analysis-context-design.md`](2026-07-20-complete-coach-analysis-context-design.md)、[`2026-07-13-coach-product-commands-explanations-provider-design.md`](2026-07-13-coach-product-commands-explanations-provider-design.md)、[`2026-07-14-versioned-coach-knowledge-registry-design.md`](2026-07-14-versioned-coach-knowledge-registry-design.md)。
+> Status: active. This document freezes the local interaction contract for upgrading Coach from "explaining analysis" to "proactively guiding the user through one training session and retest"; implementation still proceeds only through the single Task in the active plan that Diandian has explicitly authorized.
+> Upstream: [`../../PRD.md`](../../PRD.md), [`../../ARCHITECTURE.md`](../../ARCHITECTURE.md), [`../../frontend-uiux-design.md`](../../frontend-uiux-design.md). This contract expands on the complete Coach loop, long-term training plan and retest goals already defined in the PRD; it does not change the product phase or data boundaries.
+> Related contracts: [`2026-07-20-complete-coach-analysis-context-design.md`](2026-07-20-complete-coach-analysis-context-design.md), [`2026-07-13-coach-product-commands-explanations-provider-design.md`](2026-07-13-coach-product-commands-explanations-provider-design.md), [`2026-07-14-versioned-coach-knowledge-registry-design.md`](2026-07-14-versioned-coach-knowledge-registry-design.md).
 
-## 1. 目标与成功语义
+## 1. Goals and Success Semantics
 
-Coach 的首要教学单位不是一篇报告或一张静态 playlist，而是一个可验证的小循环：
+Coach's primary teaching unit is not a report or a static playlist, but a small verifiable loop:
 
 ```text
-理解目标与当前约束
-  -> 观察可重复 pattern
-  -> 提出一个主要候选解释和最多两个 alternatives
-  -> 教一个 mental model 与一个 cue
-  -> 用户正常接受则直接练；出现明确疑问或误解时只澄清一次
-  -> 完成一个单变量练习 block
-  -> 用户确认完成量、感受和不适
+Understand goals and current constraints
+  -> Observe a repeatable pattern
+  -> Propose one primary candidate explanation and at most two alternatives
+  -> Teach one mental model and one cue
+  -> If the user accepts normally, practice directly; clarify only once when an explicit question or misunderstanding arises
+  -> Complete one single-variable practice block
+  -> User confirms completed volume, feel and discomfort
   -> matched retest
-  -> 保留、降低或拒绝候选解释
-  -> 安排 delayed / near-transfer 下一步
+  -> Retain, lower or reject the candidate explanation
+  -> Schedule the delayed / near-transfer next step
 ```
 
-一次成功循环必须让用户知道：
+A successful loop must let the user know:
 
-- Coach 观察到了什么；
-- 当前为什么只把某个原因当作候选假设；
-- 这一组只改变什么；
-- 什么结果支持或推翻当前解释；
-- 完成后下一步是什么。
+- What Coach observed;
+- Why a given cause is currently treated only as a candidate hypothesis;
+- What this set changes and nothing else;
+- What results would support or overturn the current explanation;
+- What the next step is after completion.
 
-“给出训练建议”“生成训练计划”或“用户回复知道了”均不单独构成教学完成。
+"Giving training advice", "generating a training plan" or "the user replying 'got it'" does not, on its own, constitute completed teaching.
 
-## 2. v1 范围与非目标
+## 2. v1 Scope and Non-Goals
 
-### 2.1 v1 范围
+### 2.1 v1 Scope
 
-- 复用当前 Coach conversation、analysis context、Knowledge Registry、Training Plan、execution 和 retest store；
-- 使用独立、owner/thread-scoped `TeachingSession` 保存当前 lesson 的受限过程状态，并为每轮生成不可变 `TeachingTurnContract`；
-- 让 Coach 通过现有 owner-scoped product-command bridge 准备 plan item、execution 和 retest 写入；
-- 复用现有结构化 confirmation UI，用户事实未经确认不得落库；
-- 在当前会话中强制执行单问题追问、单 cue、单变量练习和复测更新；不把复述当作开始训练的门槛；
-- matched immediate retest、delayed matched retest 与 near-transfer retest 在措辞和记录中保持不同含义；
-- 无 Provider 时不伪装成 Coach，现有确定性 Analysis、History 和本地建议保持不变。
+- Reuse the current Coach conversation, analysis context, Knowledge Registry, Training Plan, execution and retest store;
+- Use a separate, owner/thread-scoped `TeachingSession` to store the restricted process state of the current lesson, and generate an immutable `TeachingTurnContract` for each turn;
+- Let Coach prepare plan item, execution and retest writes through the existing owner-scoped product-command bridge;
+- Reuse the existing structured confirmation UI; user facts must never be persisted to the database without confirmation;
+- Enforce single-question follow-ups, a single cue, single-variable practice and retest updates within the current session; do not treat restating the cue as a gate to starting training;
+- Keep matched immediate retest, delayed matched retest and near-transfer retest distinct in meaning in both wording and records;
+- Without a Provider, do not pretend to be Coach; the existing deterministic Analysis, History and local suggestions remain unchanged.
 
-### 2.2 非目标
+### 2.2 Non-Goals
 
-- 不在 v1 接入 handcam、任意文件附件、主游戏 VOD 分析或玩家移动遥测；
-- 不增加外设商品目录、购买链接、联盟推荐或品牌排序；
-- 不把身体、视觉、认知、握持、姿势、张力或疼痛变成确定性测量；
-- 不要求前端新增页面、复杂卡片、表单式 intake 或新的 confirmation 交互；
-- 不用提示词替代既有 grounding、owner scope、reachable refs、idempotency 或 confirmation 校验。
+- No handcam, arbitrary file attachments, main-game VOD analysis or player movement telemetry in v1;
+- No peripheral product catalog, purchase links, affiliate recommendations or brand rankings;
+- Do not turn body, vision, cognition, grip, posture, tension or pain into deterministic measurements;
+- Do not require new frontend pages, complex cards, form-style intake or new confirmation interactions;
+- Do not use prompts as a substitute for existing grounding, owner scope, reachable refs, idempotency or confirmation validation.
 
-## 3. 对话式教学协议
+## 3. Conversational Teaching Protocol
 
 ### 3.1 Orient / Intake
 
-- Coach 优先复用当前 Analysis、profile、active plan、历史比较和用户已确认资料；不得重复询问已有事实。
-- 缺少会改变当前训练分支的信息时，每次只问一个最能区分候选原因的问题。
-- 首批高价值问题限于：训练目标、可用时间、当前主观体验、疲劳/不适，以及“没看到变化 / 看到了但动作没跟上 / 动作过大”的可区分反馈。
-- Intake 不是一次性长表单。没有分析上下文时可以给低风险通用方向，但不得生成伪精确剂量或身体归因。
+- Coach prioritizes reusing the current Analysis, profile, active plan, historical comparisons and user-confirmed information; it must never re-ask for facts already available.
+- When information that would change the current training branch is missing, ask only one question at a time — the one that best distinguishes between candidate causes.
+- The first batch of high-value questions is limited to: training goal, available time, current subjective experience, fatigue/discomfort, and distinguishable feedback of "didn't see the change / saw it but the movement didn't keep up / movement too large".
+- Intake is not a one-time long form. Without analysis context, low-risk general direction may be given, but pseudo-precise doses or bodily attributions must never be generated.
 
 ### 3.2 Observe / Hypothesize
 
-- Coach 先说明最稳定、可重复的 observation，再提出一个主要候选解释和最多两个 alternatives。
-- reading、speed matching、张力、灵敏度、摩擦、疲劳和设备只能在对应证据边界内作为 candidate hypothesis。
-- 相同抖动或反复修正不得自动解释为张力；没有用户报告、handcam、force/EMG 或单变量复测时不得说“检测到张力”。
-- 每个候选解释必须带一个可执行的 discriminator：追问、条件对照或 matched retest。
+- Coach first states the most stable, repeatable observation, then proposes one primary candidate explanation and at most two alternatives.
+- Reading, speed matching, tension, sensitivity, friction, fatigue and equipment may only serve as a candidate hypothesis within the corresponding evidence boundaries.
+- The same jitter or repeated corrections must never be automatically attributed to tension; without a user report, handcam, force/EMG or a single-variable retest, never say "tension detected".
+- Each candidate explanation must carry an actionable discriminator: a follow-up question, a conditional comparison or a matched retest.
 
 ### 3.3 Teach / Clarify when needed
 
-- 每轮只教一个 mental model 和一个可在当前任务中执行的 cue。
-- cue 优先描述目标/任务效果，例如“看到目标减速时让自己的移动也开始减速”，不直接要求未经测量的肌肉控制。
-- Coach 讲清一个 cue 后默认直接进入练习准备；用户说“好”“明白了”“开始吧”不再触发理解检查。
-- 只有用户明确提问、复述成另一个动作要求或暴露明显误解时，Coach 才围绕原 cue 澄清一次；澄清后继续练习，不要求再次复述，也不增加第二个 cue。
-- 用户明确只要报告或解释时可以先回答，但不得把长报告冒充已完成教学。
+- Each turn teaches only one mental model and one cue that can be executed in the current task.
+- A cue should preferably describe the target/task effect, e.g. "when you see the target slow down, start slowing your own movement too", rather than directly demanding unmeasured muscle control.
+- After Coach explains a cue, it proceeds directly to practice preparation by default; the user saying "OK", "got it" or "let's start" no longer triggers a comprehension check.
+- Only when the user explicitly asks a question, restates the cue as a different movement requirement or reveals an obvious misunderstanding does Coach clarify once around the original cue; after clarifying, continue practicing without requiring another restatement and without adding a second cue.
+- When the user explicitly only wants a report or explanation, Coach may answer first, but must never pass off a long report as completed teaching.
 
 ### 3.4 Practice / Check-in
 
-- 一个 block 只改变一个主要变量：cue、目标速度、变化密度、目标尺寸、距离/布局或暴露时长之一。
-- Coach 必须说明 planned dose 的来源；没有用户 schedule、baseline 或知识支持时不得生成精确数字。
-- 完成后 Coach 只收集最小必要用户事实：实际完成量、completed/partial/skipped 和主观体验。只有用户主动报告身体不适时才响应，不在普通训练回合主动询问或提示症状清单。
-- Coach 可以预填 execution 写入，但必须展示将记录的事实并等待结构化确认；不得从沉默、分数或聊天语气推断完成。
-- 用户主动报告疼痛、麻木、刺痛、无力或持续不适时，当前训练建议停止；用户可见回复只需自然说明“先别练这组，休息一下，别硬撑”，不作医疗判断，也不触发商品推荐。
+- A block changes only one primary variable: one of cue, target speed, change density, target size, distance/layout or exposure duration.
+- Coach must state the source of the planned dose; without a user schedule, baseline or knowledge support, it must never generate precise numbers.
+- After completion, Coach collects only the minimum necessary user facts: actual completed volume, completed/partial/skipped and subjective experience. It responds to physical discomfort only when the user proactively reports it, and does not proactively ask about or prompt a symptom checklist in ordinary training turns.
+- Coach may prefill the execution write, but must display the facts to be recorded and wait for structured confirmation; it must never infer completion from silence, scores or chat tone.
+- When the user proactively reports pain, numbness, tingling, weakness or persistent discomfort, the current training advice stops; the user-visible reply need only naturally say "skip this set for now, take a rest, don't push through it", without making a medical judgment and without triggering product recommendations.
 
 ### 3.5 Retest / Revise
 
-- immediate matched retest 只判断 cue 是否改变当前表现，不称为学习或长期改善。
-- delayed matched retest 使用相同 scenario、设置、metric/version 和关键条件，验证保留；near-transfer 只改变一个关键任务维度。
-- Coach 可以预填 retest 写入，但 comparability、结果和用户反馈必须由确定性 Analysis 或用户结构化确认提供。
-- 复测后 Coach 必须明确选择 `retain / lower / reject` 当前候选解释之一，并说明依据；没有可比结果时保持 unresolved。
-- 新 TeachingSession 发起的 `training_plan.retest.record` 复用既有 `result` 字段，但只允许写入版本化结果 `coach_retest_outcome.v1:improved | unchanged | worsened | mixed_or_inconclusive`。历史自由文本继续可读，但不得被追溯解释为这四种结果。
-- 只有本次 confirmation 的 idempotency 结果精确指向的 retest fact 才能推进教学状态；不得读取同一 item 的“最新一条”代替本次确认。`comparable + improved -> retain`，`comparable + unchanged/mixed_or_inconclusive -> lower`，`comparable + worsened -> reject`；`not_comparable / unavailable / 未识别旧结果` 保持 unresolved，不产生调整决定。
-- immediate、delayed 与 near-transfer 的决定只回答各自范围：immediate 不称为学会，delayed 才讨论保留，near-transfer 不外推到主游戏。`retain / lower / reject` 先更新教学假设；本合同不把它伪装成 Training Plan item 已经被修改。
-- 当复测同时引用按 `[baseline, current]` 排列的两条 Analysis 时，backend 必须先复用现有 `compare_analysis_results()` 判断两次是否使用同一场景、设置、metric/version、单位、校准和质量条件。可比性与“变化是否足够大”是两件事：无版本化 metric-change policy 时，非零 delta 只能记录为 `mixed_or_inconclusive`，不得仅凭正负号或统一百分比称为进步/退步；数值相同只表示本次没有观察到变化。单条 Analysis 或用户主观事实继续走结构化确认，不伪装成确定性比较。
-- 复测决定必须实际更新现有 Training Plan item：确认 `completed / partial` 执行后 item 进入 `active`，`skipped` 或用户主动报告不适不激活 item；`retain` 保持 `active` 并沿用 item 已保存的 review date、matched 与 near-transfer retest；`lower` 将 item 放回 `planned`，让下一轮优先检查其他解释；`reject` 将 item 置为 `cancelled`。缺少 metric-change policy 造成的 `mixed_or_inconclusive` 保持 unresolved，不得降低 item。创建替代 item 仍需一个完整、grounded 的处方并走既有 `training_plan.item.add` confirmation；没有完整备选时不得由 Provider 临场编造。
-- 主游戏表现只作为独立 transfer evidence。v1 没有主游戏输入时不得把 aim-trainer improvement 表述成游戏能力提升。
+- An immediate matched retest only judges whether the cue changed current performance; it is not called learning or long-term improvement.
+- A delayed matched retest uses the same scenario, settings, metric/version and key conditions to verify retention; near-transfer changes only one key task dimension.
+- Coach may prefill the retest write, but comparability, results and user feedback must be provided by deterministic Analysis or the user's structured confirmation.
+- After a retest, Coach must explicitly choose one of `retain / lower / reject` for the current candidate explanation and state the basis; when no comparable result exists, it remains unresolved.
+- `training_plan.retest.record` initiated by a new TeachingSession reuses the existing `result` field, but only allows writing the versioned result `coach_retest_outcome.v1:improved | unchanged | worsened | mixed_or_inconclusive`. Historical free text remains readable but must never be retroactively interpreted as one of these four results.
+- Only the retest fact precisely referenced by this confirmation's idempotency result may advance the teaching state; never read the "latest entry" for the same item in place of this confirmation. `comparable + improved -> retain`, `comparable + unchanged/mixed_or_inconclusive -> lower`, `comparable + worsened -> reject`; `not_comparable / unavailable / unrecognized legacy result` remain unresolved and produce no adjustment decision.
+- Immediate, delayed and near-transfer decisions each answer only their own scope: immediate is not called learned, only delayed discusses retention, and near-transfer is not extrapolated to the main game. `retain / lower / reject` first updates the teaching hypothesis; this contract does not disguise it as the Training Plan item having already been modified.
+- When a retest references two Analyses ordered as `[baseline, current]`, the backend must first reuse the existing `compare_analysis_results()` to determine whether both runs used the same scenario, settings, metric/version, units, calibration and quality conditions. Comparability and "whether the change is large enough" are two separate things: without a versioned metric-change policy, a non-zero delta may only be recorded as `mixed_or_inconclusive`, and must never be called improvement/regression based solely on its sign or a uniform percentage; identical values only mean no change was observed this time. A single Analysis or the user's subjective facts continue through structured confirmation and are not disguised as a deterministic comparison.
+- The retest decision must actually update the existing Training Plan item: after a confirmed `completed / partial` execution, the item becomes `active`; `skipped` or a user-reported discomfort does not activate the item; `retain` keeps it `active` and carries over the item's saved review date, matched and near-transfer retest; `lower` returns the item to `planned`, so the next turn prioritizes checking other explanations; `reject` sets the item to `cancelled`. `mixed_or_inconclusive` caused by a missing metric-change policy remains unresolved and must never lower the item. Creating a replacement item still requires a complete, grounded prescription and goes through the existing `training_plan.item.add` confirmation; without a complete alternative, the Provider must never improvise one.
+- Main-game performance serves only as independent transfer evidence. In v1, without main-game input, aim-trainer improvement must never be described as improved in-game ability.
 
-### 3.6 数值展示与教学输出
+### 3.6 Numeric Display and Teaching Output
 
-- ratio 可以以保留原语义的数学等价形式展示；例如有明确来源与单位的 ratio 可以显示为百分比。该转换不是教学错误，也不单独触发 repair；
-- Coach 不得把数值格式转换扩展为未提供的发生频率、比较结论、好坏评价或机制因果。没有 baseline、target band、可比对照或知识/用户证据时，数值不能被称为“较好”“偏高”或某身体/认知机制的证明；
-- `TeachingTurnContract` 决定本轮允许的 observation、candidate、cue、retest intent、用户问题和 product command。Provider 可以把这些内容说自然，但不得添加第二个问题、未批准的 dose、原因或状态转移；
-- 本地 teaching output validator 必须验证 Provider 输出是否仍在 contract 内。违规时使用同一 contract 的用户可读 renderer/fallback，而非继续要求 Provider 自我修复。
+- A ratio may be displayed in a mathematically equivalent form that preserves its original meaning; e.g. a ratio with an explicit source and unit may be shown as a percentage. This conversion is not a teaching error and does not by itself trigger repair;
+- Coach must never extend numeric format conversion into unprovided occurrence frequencies, comparative conclusions, good/bad judgments or mechanistic causation. Without a baseline, target band, comparable control or knowledge/user evidence, a number cannot be called "better", "high" or proof of some physical/cognitive mechanism;
+- `TeachingTurnContract` determines the observation, candidate, cue, retest intent, user question and product command allowed in this turn. The Provider may phrase this content naturally, but must never add a second question, an unapproved dose, cause or state transition;
+- The local teaching output validator must verify that Provider output remains within the contract. On violation, use the user-readable renderer/fallback of the same contract, rather than continuing to ask the Provider to self-repair.
 
-## 4. 产品命令与确认边界
+## 4. Product Commands and Confirmation Boundaries
 
-当前 backend 已存在以下 explicit-user-fact commands，v1 将其加入 Pi Coach product-command allowlist：
+The backend currently already has the following explicit-user-fact commands; v1 adds them to the Pi Coach product-command allowlist:
 
-- `training_plan.item.add`；
-- `training_plan.execution.record`；
-- `training_plan.retest.record`。
+- `training_plan.item.add`;
+- `training_plan.execution.record`;
+- `training_plan.retest.record`.
 
-规则：
+Rules:
 
-- 三者均是 write command，使用稳定 turn-local idempotency key；
-- Coach 调用只创建 `needs_confirmation`，不得携带 `authorization`、`confirmation_ref`、owner、risk 或其它可信字段；
-- 只有现有 UI/backend confirmation decision 可以执行；拒绝或过期后不得静默重试；
-- 用户明确陈述事实仍不等于模型可直接写库；Coach 应预填并让用户确认，而不是要求用户去独立表单重复输入；
-- confirmation 投影必须从本次 canonical command 的已保存参数生成具体事实摘要。item、execution 与 retest 分别说明准备加入的练习、实际完成情况、复测范围/结果和确认后的计划变化；不得显示内部 result token、对象 ref、路径、secret，也不得使用一条泛化的“执行 Coach 操作”代替事实。
-- 本合同冻结确认内容与边界，不冻结逐字台词。Provider 不负责生成 confirmation message，前端继续展示 backend 投影的 `impact.message`。
-- 工具失败时保留对话和草稿，明确没有完成记录，不伪造成功。
+- All three are write commands and use a stable turn-local idempotency key;
+- A Coach call only creates `needs_confirmation`, and must not carry `authorization`, `confirmation_ref`, owner, risk, or any other trusted field;
+- Only the existing UI/backend confirmation decision can execute; after rejection or expiry, never silently retry;
+- A fact explicitly stated by the user still does not mean the model may write to the database directly; Coach should prefill and let the user confirm, rather than asking the user to re-enter it in a separate form;
+- The confirmation projection must generate a concrete fact summary from the saved parameters of this canonical command. Item, execution, and retest respectively describe the drill about to be added, what was actually completed, the retest scope/result, and the plan change after confirmation; it must not display internal result tokens, object refs, paths, or secrets, nor substitute a generic "Execute Coach action" for the facts.
+- This contract freezes the confirmation content and boundaries, not the verbatim wording. The Provider is not responsible for generating the confirmation message; the frontend continues to display the backend-projected `impact.message`.
+- On tool failure, keep the conversation and draft, state clearly that no record was completed, and do not fabricate success.
 
-## 5. TeachingSession 与确定性教学器
+## 5. TeachingSession and the Deterministic Teacher
 
-v1 选择“持久教学状态 + 现有正式训练事实”的最小垂直切片：
+v1 chooses the minimal vertical slice of "persistent teaching state + existing formal training facts":
 
-- `TeachingSession` 以 owner / primary Coach thread 为归属，保存 lesson 的 phase、version、active run、pending confirmation、受限 lesson state 和暂停原因；它不是新的 profile，也不替代 Training Plan；
-- `TeachingTurnContract` 在本地 planner 中根据 session、当前用户输入、bounded context 和已确认事实生成，并作为该 Agent run 的不可变 snapshot 保存；
-- 新 lesson 的默认阶段是 `intake -> hypothesize -> teach -> practice_ready -> await_execution_confirmation -> retest_ready -> await_retest_confirmation -> revise -> follow_up`。`await_teach_back` / `teach_back_repair` 只保留给旧 contract 重放，不再由新 planner 生成；用户在 `practice_ready` 明确提问或暴露误解时临时回到 `teach` 澄清一次。任意阶段可进入 `paused`，用户主动报告不适时进入 `stopped_for_discomfort`；
-- renderer 负责阶段问题、确认提示、无证据与不可比复测 fallback。validator 负责拒绝 contract 外的追问、归因、dose、状态宣称和内部术语；Provider 的角色仅限表达已批准的 observation/candidate/cue；
-- Training Plan item、execution 和 retest 保持既有 persistent fact。planner 在下一 turn 前从现有 confirmation / fact store reconcile 已确认结果；拒绝、过期或不可比不静默推进，分别保持 paused / unresolved；
-- message history 继续提供对话语境，但不是阶段真相来源；重试重放原 `TeachingTurnContract`，并发 run 必须通过 session version / active-run guard fail closed。
-- `TeachingTurnContract.allowed_command` 只约束三种教学事实写入。Analysis、History、导航、查询和其它既有 product command 继续遵守各自权限/确认合同，但不推进或改写 TeachingSession phase；不得因为引入教学状态机而让 Coach 失去已有产品操作能力。
+- `TeachingSession` is owned by the owner / primary Coach thread and stores the lesson's phase, version, active run, pending confirmation, restricted lesson state, and pause reason; it is not a new profile and does not replace the Training Plan;
+- `TeachingTurnContract` is generated in the local planner from the session, the current user input, bounded context, and confirmed facts, and is saved as an immutable snapshot for that Agent run;
+- The default phases of a new lesson are `intake -> hypothesize -> teach -> practice_ready -> await_execution_confirmation -> retest_ready -> await_retest_confirmation -> revise -> follow_up`. `await_teach_back` / `teach_back_repair` are retained only for replaying old contracts and are no longer generated by the new planner; when the user explicitly asks a question or reveals a misunderstanding in `practice_ready`, temporarily return to `teach` to clarify once. Any phase can enter `paused`, and when the user proactively reports discomfort, enter `stopped_for_discomfort`;
+- The renderer is responsible for phase questions, confirmation prompts, and the no-evidence and non-comparable-retest fallbacks. The validator is responsible for rejecting follow-up questions, attributions, doses, state claims, and internal jargon outside the contract; the Provider's role is limited to expressing approved observations/candidates/cues;
+- Training Plan item, execution, and retest remain existing persistent facts. Before the next turn, the planner reconciles confirmed results from the existing confirmation / fact store; rejected, expired, or non-comparable results do not advance silently and remain paused / unresolved respectively;
+- Message history continues to provide conversational context but is not the source of truth for the phase; retries replay the original `TeachingTurnContract`, and concurrent runs must fail closed via the session version / active-run guard.
+- `TeachingTurnContract.allowed_command` only constrains the three teaching fact writes. Analysis, History, navigation, queries, and other existing product commands continue to follow their own permission/confirmation contracts, but do not advance or rewrite the TeachingSession phase; introducing the teaching state machine must not cause Coach to lose existing product operation capabilities.
 
-## 6. 验收与失败语义
+## 6. Acceptance and Failure Semantics
 
-自动化至少覆盖：
+Automation must cover at least:
 
-- 三个 explicit-user-fact commands 同时存在于 TypeScript/Python 命令集合；
-- 三者按 write command 生成幂等键，并拒绝模型提供 authority、confirmation、路径、secret 或 raw payload；
-- Coach-inferred 写入只能返回 `needs_confirmation`；confirm/reject/expired/duplicate 保持现有语义；
-- prompt 明确要求 observation、alternatives、single-variable practice、按需澄清、check-in、matched/near-transfer 和 hypothesis revision；
-- session/planner 测试证明只允许当前 phase 的一个动作与一个问题；contract 外的 Provider 输出回退到本地 renderer；
-- 没有分析/知识/用户 schedule 时仍禁止伪精确剂量；
-- simulated turn 能完成“解释 -> 直接 practice -> execution confirmation -> retest confirmation -> revision”，并证明普通接受不会触发理解考试、明确误解只澄清一次；
-- 真实 Provider focused matrix 至少覆盖无上下文、有 Analysis、用户拒绝记录和证据不足四条路径。
+- The three explicit-user-fact commands exist in both the TypeScript and Python command sets;
+- All three generate idempotency keys as write commands, and reject model-provided authority, confirmation, paths, secrets, or raw payloads;
+- Coach-inferred writes can only return `needs_confirmation`; confirm/reject/expired/duplicate keep their existing semantics;
+- The prompt explicitly requires observation, alternatives, single-variable practice, on-demand clarification, check-in, matched/near-transfer, and hypothesis revision;
+- Session/planner tests prove that only one action and one question for the current phase are allowed; Provider output outside the contract falls back to the local renderer;
+- Pseudo-precise doses remain forbidden when there is no analysis/knowledge/user schedule;
+- A simulated turn can complete "explanation -> direct practice -> execution confirmation -> retest confirmation -> revision", and proves that ordinary acceptance does not trigger a comprehension test and that an explicit misunderstanding is clarified only once;
+- The real Provider focused matrix covers at least four paths: no context, with Analysis, user rejects recording, and insufficient evidence.
 
-失败时：
+On failure:
 
-- 无可用分析：降级为 intake 或通用低风险指导；
-- knowledge/query 不可用：停止机制归因，给出下一步证据需求；
-- confirmation 不可用：保留待确认状态，不声称已记录；
-- retest 不可比：记录为 not comparable/unavailable，不调整正式 profile metric；
-- 用户主动报告不适：自然地停止当前训练建议，不主动展开症状清单或医疗说明。
+- No usable analysis: degrade to intake or generic low-risk guidance;
+- Knowledge/query unavailable: stop mechanism attribution and state the evidence needed for the next step;
+- Confirmation unavailable: keep the pending-confirmation state and do not claim it has been recorded;
+- Retest not comparable: record as not comparable/unavailable and do not adjust formal profile metrics;
+- User proactively reports discomfort: naturally stop the current training recommendation, without proactively expanding into a symptom checklist or medical explanation.

@@ -2,7 +2,7 @@
 
 > **For executor:** REQUIRED SUB-SKILL: use `executing-plans` task-by-task and preserve the existing dirty worktree.
 
-> **Status:** completed at the internal and NVIDIA product-path evidence boundary. Tasks 1-9、normal Challenge、interrupted-finalization 与 Storage rows 已闭合；AMD/Intel 物理硬件保留为 Roadmap 外部发布 Gate，不得继续扩大本计划。
+> **Status:** completed at the internal and NVIDIA product-path evidence boundary. Tasks 1-9, normal Challenge, interrupted-finalization and Storage rows are closed; AMD/Intel physical hardware remains a Roadmap external release Gate, and this plan must not be expanded further.
 
 **Goal:** Connect the proven Windows Raw/WGC hardware replay pipeline to stable Stats/Performance discovery so each eligible Challenge becomes one idempotent, Run-owned, `pending_analysis` Run with recoverable Raw/MP4 evidence.
 
@@ -32,7 +32,7 @@
 - Automatic finalization never creates an Analysis. Readiness is `Stats AND (MP4 OR (Raw + Performance))`; a ready Run with no Analysis is exposed as `pending_analysis`.
 - Default automatic capture remains disabled until an explicit native setting/command enables it. This plan builds the capability but does not invent the future Settings UI.
 - No runtime FFmpeg, CPU video fallback, vendor SDK, desktop-wide capture, automatic evidence TTL, or silent cleanup is introduced.
-- No commit or push is part of this plan unless 点点 separately requests it.
+- No commit or push is part of this plan unless Diandian separately requests it.
 
 ## Task 1: Native Capture Coordinator and private control plane
 
@@ -213,7 +213,7 @@ Add the minimum evidence-deletion tombstone migration and reuse the established 
 - Runtime outputs: temporary validation bundles outside the repository
 - Tests: no business-code changes
 
-**Before starting:** tell 点点 the product-path capture is ready, wait for explicit `开始`, announce capture started, then ask for the exact KovaaK actions.
+**Before starting:** tell Diandian the product-path capture is ready, wait for an explicit `start`, announce capture started, then ask for the exact KovaaK actions.
 
 **Field matrix:**
 
@@ -229,7 +229,7 @@ Add the minimum evidence-deletion tombstone migration and reuse the established 
 
 ## Task 8: Product-path field repair
 
-> **Authorization:** On 2026-07-19 点点 authorized this repair after Task 7 field evidence triggered the Stop rule.
+> **Authorization:** On 2026-07-19 Diandian authorized this repair after Task 7 field evidence triggered the Stop rule.
 
 **Allowed files:**
 
@@ -259,7 +259,7 @@ Add the minimum evidence-deletion tombstone migration and reuse the established 
 
 ## Task 9: Raw snapshot ordered-barrier repair
 
-> **Authorization:** On 2026-07-20 点点 authorized the complete repair scope and independent execution through automated Gates, stopping only before the next required KovaaK field action or for a PRD/Architecture conflict.
+> **Authorization:** On 2026-07-20 Diandian authorized the complete repair scope and independent execution through automated Gates, stopping only before the next required KovaaK field action or for a PRD/Architecture conflict.
 
 **Allowed files:**
 
@@ -302,7 +302,7 @@ Add a bounded Raw control request consumed by the Raw Input thread. The thread e
 - Python compileall and adjacent ingestion/readiness regressions;
 - MSVC `cargo fmt --check`, `cargo check --locked --all-targets`, focused Raw/coordinator tests, and focused `cargo clippy --locked --all-targets -- -D warnings`;
 - non-interactive native barrier smoke where possible, scoped `git diff --check`, and final status review;
-- stop and tell 点点 capture is ready before any real KovaaK Challenge.
+- stop and tell Diandian capture is ready before any real KovaaK Challenge.
 
 **Stop rule:** stop if an ordered barrier cannot be established without blocking the Raw capture thread, if the acknowledgement cannot be bound to the current capture session and the atomically published snapshot, if ACRI/schema/DB/routes/PRD/Architecture changes become necessary, if unrelated video failure degrades valid Raw, or if retry can duplicate a Run/export or mutate user Stats/Performance.
 

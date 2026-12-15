@@ -1,12 +1,12 @@
 # Coach Field Regression Repair - Implementation Plan
 
-> **Status: Task 1 implementation complete (2026-07-27); awaiting workspace batching.** 点点已授权 Task 1 全部修复；本计划不提交、不推送，不修改 PRD / Architecture。
+> **Status: Task 1 implementation complete (2026-07-27); awaiting workspace batching.** Diandian has authorized all Task 1 fixes; this plan does not commit, does not push, and does not modify the PRD / Architecture.
 
-**Goal:** 修复真实 Provider 复测中暴露的无依据指标、停止后旧回复串线、Analysis 删除缺少结构化确认、Evidence 查询参数不可用和无上下文伪精确处方。
+**Goal:** Fix the issues exposed during real Provider retesting: ungrounded metrics, stale replies bleeding through after a stop, Analysis deletion lacking structured confirmation, unusable Evidence query parameters, and falsely precise prescriptions without context.
 
-**Architecture:** 在 Pi sidecar 输出边界做确定性 grounding 与 turn correlation 校验，首稿不合格时最多进行一次只重写文本的 grounding repair，第二稿仍不合格则 fail-closed；提示词只作为第二道约束。通过现有 owner-scoped product command journal 增加 `analysis.delete`，复用既有 pending confirmation、幂等 reservation 与 `queue.delete_session()`；Evidence 查询继续 fail-closed，只补充模型可执行的精确参数工作流，不放宽 reachable-ref。
+**Architecture:** Perform deterministic grounding and turn correlation validation at the Pi sidecar output boundary; when the first draft fails, perform at most one text-only grounding repair, and if the second draft still fails, fail-closed; the prompt serves only as a second layer of constraint. Add `analysis.delete` through the existing owner-scoped product command journal, reusing the existing pending confirmation, idempotent reservation and `queue.delete_session()`; Evidence queries remain fail-closed, only adding an exact-parameter workflow the model can execute, without relaxing reachable-ref.
 
-**Tech Stack:** TypeScript / pinned Pi / Node test runner；FastAPI / SQLite / pytest。
+**Tech Stack:** TypeScript / pinned Pi / Node test runner; FastAPI / SQLite / pytest.
 
 ---
 
@@ -39,7 +39,7 @@
 4. `analysis.delete` is in the TypeScript and Python write allowlists, accepts only `analysis_ref`, returns `needs_confirmation` for Coach-inferred use, deletes only after the existing confirmation decision, remains owner-scoped and idempotent, and never deletes Run-owned evidence.
 5. The product tool description documents the exact Evidence chain: start from `analysis:N`; call `analysis.evidence.list` first; call `analysis.evidence.signal_window` only with a returned `segment_ref` and returned `available_channels`. Guessed artifact/segment refs remain rejected.
 6. Limitations remain non-causal: missing or unsupported signals cannot be presented as measured player deficits. Prompt guidance and grounding checks must agree.
-7. 首稿 grounding 失败后最多重写一次；重写只复用当前 turn 已有上下文和 tool results，不要求重复副作用。合格重写成功返回，第二次仍失败则返回 retryable `grounding_violation` 且不持久化任一错误草稿。
+7. After a first-draft grounding failure, rewrite at most once; the rewrite only reuses the context and tool results already present in the current turn and does not require repeating side effects. A valid rewrite returns successfully; if the second attempt still fails, return a retryable `grounding_violation` and persist neither invalid draft.
 
 ### Verification
 
@@ -67,4 +67,4 @@
 - Runtime failure DTOs retain their machine codes and retryability while exposing stable Chinese user messages instead of internal exception text.
 - Point-in-time validation: focused turn tests `49/49`, complete Coach Node suite `113/113`, Coach/Python contracts `225/225`, and full pytest `1311 passed, 5 skipped`.
 - The isolated real Provider matrix passed 0/1/N context, Evidence, delete-confirmation rejection and stop. Analysis 3 remained `done`; replies contained no Markdown list prefixes or internal error messages; no credential pattern, traceback or SQLite error appeared in the captured logs.
-- Per 点点's decision, Chinese-form prescription quantities and model-rendered unit conversions were not expanded in this final repair slice. The deterministic fail-closed behavior remains unchanged.
+- Per Diandian's decision, Chinese-form prescription quantities and model-rendered unit conversions were not expanded in this final repair slice. The deterministic fail-closed behavior remains unchanged.

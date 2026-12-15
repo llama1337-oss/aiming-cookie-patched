@@ -1,16 +1,16 @@
 # Coach Goal And Feedback Learning Loop v1 Implementation Plan
 
-> **Status: active for Task 1.** 点点于 2026-08-06 明确授权创建并连续执行本计划。
+> **Status: active for Task 1.** Diandian explicitly authorized the creation and continuous execution of this plan on 2026-08-06.
 
-**Goal:** 在不改变 Analysis 数据和显化的前提下，让现有 Coach 依据用户目标组织问题、区分证据来源、记录训练感受，并通过现有确认路径调整 Training Plan；同时吸收 Viscose 社区经验。
+**Goal:** Without changing Analysis data or its presentation, let the existing Coach organize problems around the user's goals, distinguish evidence sources, record how training felt, and adjust the Training Plan through the existing confirmation path; at the same time, absorb Viscose community experience.
 
 ## Frozen Decisions
 
-- 复用现有 TeachingSession、Training Plan、execution/retest facts、confirmation、Registry 和鼠标数据。
-- 不新增 store、状态机、鼠标 catalog 或 Analysis 字段。
-- 用户目标与反馈只能来自用户明确表达或确认。
-- 社区身体与外设内容只能作为经验、候选和可逆实验；不推荐具体型号。
-- matched、near-transfer、main-game transfer 分开，不承诺迁移到所有 FPS。
+- Reuse the existing TeachingSession, Training Plan, execution/retest facts, confirmation, Registry and mouse data.
+- Do not add any new store, state machine, mouse catalog or Analysis field.
+- User goals and feedback may only come from explicit user statements or confirmation.
+- Community body and peripheral content may only serve as experience, candidates and reversible experiments; never recommend specific models.
+- Keep matched, near-transfer and main-game transfer separate; do not promise transfer to all FPS games.
 
 ## Task 1 - Goal, Feedback, Plan Adjustment, And Registry v6
 
@@ -26,13 +26,13 @@
 
 ### Tests first
 
-1. 旧 TeachingSession/TeachingTurn/execution/Registry v5 继续读取；新字段受长度、枚举、refs 和 owner/CAS 约束。
-2. learner context 为空时 compiler 排序不变；明确目标只作为相关性 tie-break，不生成或改写 Analysis issue。
-3. typed evidence 保留来源类型与 refs；Provider 不得升级类型或伪造用户事实。
-4. 自由文本 feedback、structured learner response、skipped/discomfort 和不可比复测路径均可复现。
-5. 调整必须复用 `training_plan.adjust`、confirmation、版本历史、evidence refs 和 verification targets。
-6. Registry v6 只增加社区解释/实验经验，v1-v5 可读，Python/Node parity 通过且没有型号推荐。
-7. Analysis Workspace、Analysis Data/family、History 和 `current_training.v1` 固定 DTO 不变。
+1. Old TeachingSession/TeachingTurn/execution/Registry v5 continue to be readable; new fields are constrained by length, enums, refs and owner/CAS.
+2. When the learner context is empty, compiler ordering is unchanged; an explicit goal acts only as a relevance tie-break and does not generate or rewrite Analysis issues.
+3. Typed evidence preserves source type and refs; the Provider must not upgrade the type or fabricate user facts.
+4. Free-text feedback, structured learner response, skipped/discomfort and non-comparable retest paths are all reproducible.
+5. Adjustments must reuse `training_plan.adjust`, confirmation, version history, evidence refs and verification targets.
+6. Registry v6 only adds community explanation/experiment experience; v1-v5 remain readable, Python/Node parity passes, and there are no model recommendations.
+7. Analysis Workspace, Analysis Data/family, History and the fixed `current_training.v1` DTO remain unchanged.
 
 ### Verification
 
@@ -51,4 +51,4 @@ git diff --check
 
 ### Stop Rule
 
-若实现需要新增 session/feedback/plan/mouse store，改变 Analysis/History/current-training DTO，从 Provider 文本推断用户目标或身体状态，绕过产品确认修改计划，或把 Viscose 社区经验提升为无条件产品因果规则，立即停止并回到合同审查。
+If the implementation requires adding a new session/feedback/plan/mouse store, changing the Analysis/History/current-training DTOs, inferring user goals or physical state from Provider text, modifying the plan while bypassing product confirmation, or promoting Viscose community experience into unconditional product causal rules, stop immediately and return to contract review.

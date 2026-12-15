@@ -1,135 +1,135 @@
 # Real Run Analysis Capability Audit
 
-> 状态：assessment completed on 2026-07-22。本文集中记录现存实机数据、已经产品化的采集规则，以及这些证据能支持的 Analysis Gate。它不是采集 implementation plan，也不授权重新采集已经存在的 normal/timescale/restart 证据。
+> Status: assessment completed on 2026-07-22. This document centrally records the existing real-machine data, the capture rules that have already been productized, and the Analysis Gate these evidence items can support. It is not a capture implementation plan, nor does it authorize re-capturing the normal/timescale/restart evidence that already exists.
 
-## 1. 结论
+## 1. Conclusion
 
-Complete Coach Task 6 不能再以“缺少真实 Run”或“capture receipt 未携带完整 `observed_visual_domain`”作为阻塞理由。当前机器已经保留三套 accepted canonical 四件套和一套 pause 负例：
+Complete Coach Task 6 can no longer use "missing real Runs" or "capture receipt does not carry the complete `observed_visual_domain`" as a blocking reason. The current machine already retains three accepted canonical four-file sets and one pause negative case:
 
-- static normal：`1wall 6targets small`；
-- dynamic/timescale：`1wall5targets_pasu`；
-- static post-Restart：`1wall 6targets small`；
-- pause diagnostic：`1wall 6targets small`，明确不得作为 canonical 正例。
+- static normal: `1wall 6targets small`;
+- dynamic/timescale: `1wall5targets_pasu`;
+- static post-Restart: `1wall 6targets small`;
+- pause diagnostic: `1wall 6targets small`, explicitly not to be used as a canonical positive case.
 
-真实数据足以开始 static/dynamic clicking 的视觉 producer 审计。真正未闭合的是：人工标注、当前 detector 在真实画面上的 center/radius/identity/re-entry 误差、producer review 和量化 quality profile。tracking 与 target switching 尚未找到同 family 的完整四件套，必须保留为各自 analyzer/release Gate，不能让 clicking 数据冒充。
+The real data is sufficient to begin the visual producer audit for static/dynamic clicking. What is genuinely still open is: manual annotation, the center/radius/identity/re-entry error of the current detector on real frames, producer review, and a quantified quality profile. No complete four-file set from the same family has yet been found for tracking and target switching; these must remain as their own analyzer/release Gates, and clicking data must not be allowed to impersonate them.
 
-## 2. 实机数据集索引
+## 2. Real-Machine Dataset Index
 
-| Evidence ref | 位置 | Scenario / family | 状态与用途 |
+| Evidence ref | Location | Scenario / family | Status and purpose |
 |---|---|---|---|
-| `field:task4-normal@2026-07-19` | `E:\DevCache\temp\aiming-cookie-task4-normal-20260719-130214` | `1wall 6targets small` / static clicking | accepted canonical 正例；MP4、Raw、Stats、Performance 完整 |
-| `field:task4-timescale@2026-07-19` | `E:\DevCache\temp\aiming-cookie-task4-timescale-20260719-131856` | `1wall5targets_pasu` / dynamic clicking | accepted canonical 正例；`timescale ~= 0.7`，85.694 秒四件套完整 |
-| `field:task4-restart@2026-07-19` | `E:\DevCache\temp\aiming-cookie-task4-restart-20260719-145546` | `1wall 6targets small` / static clicking | accepted post-Restart 正例；只包含完成的重启后 Challenge |
-| `field:task4-pause@2026-07-19` | `E:\DevCache\temp\aiming-cookie-task4-pause-20260719-133540` | `1wall 6targets small` / pause negative | diagnostic-only；没有 accepted canonical Raw/MP4，不得训练 detector/profile |
-| `field:run-52096@2026-07-20` | AppData Run `52096` + `E:\DevCache\temp\aiming-cookie-task9-field-20260720-021334` | `1wall 6targets small` / product path | 当前最佳真实产品链正例；60 秒 MP4、41,363 Raw points、Stats/Performance 指纹和 receipt/window 一致 |
-| `field:run-52060@2026-07-20` | AppData Run `52060` + Task 7 repair evidence | static / Raw-tail negative | managed Raw 距 canonical end 6,722 ms；不能作为完整 Raw 正例 |
-| `field:run-52058@2026-07-20` | SQLite Run `52058` + Task 7 repair evidence | static / pause negative | `pause_unsupported`、`video_pause_unsupported`、无 canonical window、无正常 Analysis mode |
-| `field:run-52136@2026-07-20` | AppData Run `52136` + Task 7 interrupt evidence | static / recovery | interrupted finalization 后同 Run 幂等恢复；用于 lifecycle，不用于 detector quality |
+| `field:task4-normal@2026-07-19` | `E:\DevCache\temp\aiming-cookie-task4-normal-20260719-130214` | `1wall 6targets small` / static clicking | accepted canonical positive case; MP4, Raw, Stats, Performance complete |
+| `field:task4-timescale@2026-07-19` | `E:\DevCache\temp\aiming-cookie-task4-timescale-20260719-131856` | `1wall5targets_pasu` / dynamic clicking | accepted canonical positive case; `timescale ~= 0.7`, 85.694-second four-file set complete |
+| `field:task4-restart@2026-07-19` | `E:\DevCache\temp\aiming-cookie-task4-restart-20260719-145546` | `1wall 6targets small` / static clicking | accepted post-Restart positive case; contains only the completed post-restart Challenge |
+| `field:task4-pause@2026-07-19` | `E:\DevCache\temp\aiming-cookie-task4-pause-20260719-133540` | `1wall 6targets small` / pause negative | diagnostic-only; no accepted canonical Raw/MP4, must not be used to train detector/profile |
+| `field:run-52096@2026-07-20` | AppData Run `52096` + `E:\DevCache\temp\aiming-cookie-task9-field-20260720-021334` | `1wall 6targets small` / product path | current best real product-chain positive case; 60-second MP4, 41,363 Raw points, Stats/Performance fingerprints and receipt/window consistent |
+| `field:run-52060@2026-07-20` | AppData Run `52060` + Task 7 repair evidence | static / Raw-tail negative | managed Raw is 6,722 ms from canonical end; cannot serve as a complete Raw positive case |
+| `field:run-52058@2026-07-20` | SQLite Run `52058` + Task 7 repair evidence | static / pause negative | `pause_unsupported`, `video_pause_unsupported`, no canonical window, no normal Analysis mode |
+| `field:run-52136@2026-07-20` | AppData Run `52136` + Task 7 interrupt evidence | static / recovery | idempotent same-Run recovery after interrupted finalization; used for lifecycle, not for detector quality |
 
-外部实机目录是本机 field evidence，不是可分发测试 fixture。CI 不能依赖这些绝对路径；后续若提取小型 fixture，必须先确认可分发性、记录来源 hash 和 annotation protocol，并保留原 field evidence ref。
+The external real-machine directories are local field evidence, not distributable test fixtures. CI must not depend on these absolute paths; if small fixtures are extracted later, distributability must first be confirmed, the source hash and annotation protocol recorded, and the original field evidence ref retained.
 
-## 3. 已建立规则的追踪矩阵
+## 3. Traceability Matrix of Established Rules
 
-| 规则 | 产品合同 | 实现与测试 | 实机/SQLite 结果 | Analysis 含义 |
+| Rule | Product contract | Implementation and tests | Real-machine/SQLite result | Analysis implication |
 |---|---|---|---|---|
-| normal，`Pause Count = 0` | PRD 7.1、Architecture 2/3、Roadmap Gate | `time_alignment.v2`、Run Finalizer、capture/finalization tests | Task 4 normal、Run 52096 pass | 可生成 canonical Run；仍需各 analyzer/quality Gate |
-| timescale-only，`Pause Count = 0` | 同上 | timer/performance window tests | `1wall5targets_pasu` 85.694 秒 pass | 可作为 dynamic clicking 真实输入 |
-| `Pause Count > 0` | 明确 fail closed | `time_alignment.py` pause guard、`video_pause_unsupported` finalizer tests | Run 52058：alignment unavailable、无 canonical window/MP4/Raw claim | 不进入正常自动 Analysis；只做 negative/diagnostic evidence |
-| Restart | 自动 finalization 合同 | source revision/finalization tests | Task 4 restart 仅保留完成的 post-Restart 局 | previous attempt 不得混入分析 |
-| encoded-video coverage gap | Architecture/lifecycle contract | commit-first invalidation、tombstone tests | field evidence触发 `video_coverage_gap` | 不得保留伪完整 MP4/Raw claim |
-| Raw canonical tail coverage | Raw barrier contract | barrier/coverage tests | Run 52060 负例、Run 52096 修复正例 | incomplete Raw 不得进入 input-native/multimodal readiness |
-| interrupted finalization | recovery contract | startup reconciliation tests | Run 52136 同 Run 幂等恢复 | 不重复 Run/export，不改变 evidence identity |
+| normal, `Pause Count = 0` | PRD 7.1, Architecture 2/3, Roadmap Gate | `time_alignment.v2`, Run Finalizer, capture/finalization tests | Task 4 normal, Run 52096 pass | Can produce a canonical Run; still requires each analyzer/quality Gate |
+| timescale-only, `Pause Count = 0` | Same as above | timer/performance window tests | `1wall5targets_pasu` 85.694 seconds pass | Can serve as real dynamic clicking input |
+| `Pause Count > 0` | Explicitly fail closed | `time_alignment.py` pause guard, `video_pause_unsupported` finalizer tests | Run 52058: alignment unavailable, no canonical window/MP4/Raw claim | Does not enter normal automatic Analysis; used only as negative/diagnostic evidence |
+| Restart | Automatic finalization contract | source revision/finalization tests | Task 4 restart retains only the completed post-Restart run | previous attempt must not be mixed into analysis |
+| encoded-video coverage gap | Architecture/lifecycle contract | commit-first invalidation, tombstone tests | field evidence triggered `video_coverage_gap` | Must not retain a falsely complete MP4/Raw claim |
+| Raw canonical tail coverage | Raw barrier contract | barrier/coverage tests | Run 52060 negative case, Run 52096 fixed positive case | incomplete Raw must not enter input-native/multimodal readiness |
+| interrupted finalization | recovery contract | startup reconciliation tests | Run 52136 idempotent same-Run recovery | Does not duplicate Run/export, does not change evidence identity |
 
-这些规则已经分别落入 PRD/Architecture、代码、测试和 SQLite Run 状态。缺失的是集中索引，不是规则本身。
+These rules have already been implemented separately in PRD/Architecture, code, tests and SQLite Run state. What is missing is a centralized index, not the rules themselves.
 
-## 4. 当前四类输入实际提供什么
+## 4. What the Four Input Types Actually Provide Today
 
 ### MP4
 
-- decoded resolution、frame PTS、完整可见像素；
-- 固定 viewport center 的 aim point；
-- target/background/HUD 的可观察外观；
-- 可在本地生成 target center、visible radius、track、occlusion 和 scene-state 候选。
+- decoded resolution, frame PTS, fully visible pixels;
+- aim point at the fixed viewport center;
+- observable appearance of target/background/HUD;
+- can locally generate target center, visible radius, track, occlusion and scene-state candidates.
 
-MP4 不直接提供语义标签。target identity、appearance class、background class 和结果事件必须由 reviewed producer、标注或其它正式来源建立，不能靠字段名猜测。
+MP4 does not directly provide semantic labels. Target identity, appearance class, background class and outcome events must be established by a reviewed producer, annotation or other formal source, and must not be guessed from field names.
 
 ### Stats
 
-现有四套 field Stats 都包含：
+All four existing field Stats sets contain:
 
-- scenario、hash、Challenge Start、Pause Count/Duration；
-- resolution `1920x1080`、FOV `103.0`、Resolution Scale `100.0`；
-- crosshair asset presence、scale `0.7`、color `000101FF`；
-- sensitivity、DPI、kill rows、weapon/outcome aggregates。
+- scenario, hash, Challenge Start, Pause Count/Duration;
+- resolution `1920x1080`, FOV `103.0`, Resolution Scale `100.0`;
+- crosshair asset presence, scale `0.7`, color `000101FF`;
+- sensitivity, DPI, kill rows, weapon/outcome aggregates.
 
-Stats 的 `Resolution Scale` 不能静默改名为 UI scale；crosshair asset basename 也不能进入 Coach。
+The Stats `Resolution Scale` must not be silently renamed to UI scale; the crosshair asset basename must also not enter Coach.
 
 ### Performance
 
-- scenario/hash、map name/scale、time limit、timescale、team/bot profile；
-- 约 1 Hz metric-change records，包括 shots/hits/misses/kills/damage/score/targetSize/targetSpeed 等可用字段；
-- pause evidence 和 canonical alignment 辅助。
+- scenario/hash, map name/scale, time limit, timescale, team/bot profile;
+- roughly 1 Hz metric-change records, including available fields such as shots/hits/misses/kills/damage/score/targetSize/targetSpeed;
+- pause evidence and canonical alignment assistance.
 
-Performance 不能自行提供逐 frame、逐 shot-target 或 target identity 真值。
+Performance cannot by itself provide per-frame, per-shot-target or target identity ground truth.
 
 ### Raw Input
 
-- capture-clock aligned `dx/dy/buttons/timestamp`；
-- 输入运动学和 click anchor；
-- 不提供绝对准星、目标、FOV、theme 或 target appearance。
+- capture-clock aligned `dx/dy/buttons/timestamp`;
+- input kinematics and click anchors;
+- does not provide absolute crosshair, targets, FOV, theme or target appearance.
 
-## 5. Task 6 合同纠正
+## 5. Task 6 Contract Correction
 
-### 5.1 被拒绝的方案
+### 5.1 Rejected Approach
 
-**Receipt-centric seven-field gate**：要求 capture receipt v2 上报 resolution/UI scale/theme/map-background/target appearance/capture transform/FOV，缺字段就阻塞全部视觉分析。
+**Receipt-centric seven-field gate**: requires capture receipt v2 to report resolution/UI scale/theme/map-background/target appearance/capture transform/FOV, and blocks all visual analysis whenever a field is missing.
 
-拒绝原因：resolution/FOV/crosshair 已在 Stats 或 MP4；theme/background/target appearance 本来是本地视频观察/producer validation 问题；UI scale 未证明为所有 metric 的必要输入；capture transform 应由现有 receipt/window、decoded resolution 和版本化 mapping 证明。把它们全部推给采集会重复开发，并把 detector 责任错误转移到 capture。
+Reasons for rejection: resolution/FOV/crosshair are already in Stats or MP4; theme/background/target appearance are inherently local video observation/producer validation problems; UI scale has not been proven to be a necessary input for all metrics; capture transform should be proven by the existing receipt/window, decoded resolution and versioned mapping. Pushing all of them onto capture would duplicate development and wrongly shift detector responsibility to capture.
 
-### 5.2 采用的方案
+### 5.2 Adopted Approach
 
-**Evidence-led, per-metric compatibility gate**：
+**Evidence-led, per-metric compatibility gate**:
 
-1. worker 只消费冻结的现有 Run inputs，不重读用户源路径，也不要求新 capture receipt；
-2. runtime selector 使用 exact scenario hash、decoded resolution、canonical video mapping version，以及 profile 明确依赖时的 Stats FOV；
-3. background/target/HUD 语义属于 annotation/profile review metadata，不从视频猜标签；producer 只生成 candidate morphology/coverage 等数值质量摘要，且不能用这些摘要循环自证 detector 正确；
-4. visual quality profile 声明每个 metric family 真正需要匹配的 selector keys、annotation refs、误差阈值与禁止用途；
-5. compatibility 和 runtime quality 按 metric family `accepted | limited | rejected`，未知但与某 metric 无关的字段不能 blanket-block 全部 family；
-6. observed context 和 quality 结果写入本地 visual artifact，Coach 只得到 safe summary/limitations 和 evidence refs。
+1. the worker consumes only the frozen existing Run inputs, does not re-read user source paths, and does not require a new capture receipt;
+2. the runtime selector uses the exact scenario hash, decoded resolution, canonical video mapping version, and Stats FOV when the profile explicitly depends on it;
+3. background/target/HUD semantics belong to annotation/profile review metadata, and labels are not guessed from video; the producer only generates numeric quality summaries such as candidate morphology/coverage, and these summaries must not be used to circularly self-certify detector correctness;
+4. the visual quality profile declares, for each metric family, the selector keys it actually needs to match, annotation refs, error thresholds and forbidden uses;
+5. compatibility and runtime quality are `accepted | limited | rejected` per metric family; unknown fields that are irrelevant to a given metric must not blanket-block all families;
+6. observed context and quality results are written to a local visual artifact; Coach receives only the safe summary/limitations and evidence refs.
 
-### 5.3 现有真实画面对当前 detector 的反证
+### 5.3 Counter-Evidence from Existing Real Frames Against the Current Detector
 
-Task 4 normal/timescale 的目标是白色场景中的深色球体，而当前 synthetic test/producer 只证明固定 HSV 红色圆形目标。对真实末帧使用简单深色圆形 detector 时会同时检出目标和底部 HUD/文字候选；说明当前实现缺少 reviewed HUD mask、真实外观配置和标注误差，不能注册为 production producer。
+The targets in Task 4 normal/timescale are dark spheres in a white scenario, whereas the current synthetic test/producer only proves fixed HSV red circular targets. Applying a simple dark circular detector to real final frames detects both the targets and bottom HUD/text candidates; this shows the current implementation lacks a reviewed HUD mask, real appearance configuration and annotation error, and it must not be registered as a production producer.
 
-这证明 Task 6 的真实阻塞是 detector/profile validation，不是采集缺字段。
+This proves that the real blocker for Task 6 is detector/profile validation, not missing capture fields.
 
-## 6. Task 6-9 使用边界
+## 6. Usage Boundaries for Tasks 6-9
 
-- Task 6：必须先消费 normal/timescale/restart 正例与 pause/coverage 负例，完成 shared visual producer 的真实审计；
-- Task 7 dynamic clicking：可以使用 `1wall5targets_pasu` 作为第一条真实 family Run；
-- Task 8 tracking：仍需 tracking family 的完整真实 Run 和人工标注；
-- Task 9 switching：仍需 switching family 的完整真实 Run、target identity/outcome chain 标注；
-- Task 12 release Gate：每个 launch family 仍至少需要一条真实 Run，clicking 数据不能跨 family 代替。
+- Task 6: must first consume the normal/timescale/restart positive cases and pause/coverage negative cases to complete the real audit of the shared visual producer;
+- Task 7 dynamic clicking: may use `1wall5targets_pasu` as the first real family Run;
+- Task 8 tracking: still requires a complete real Run of the tracking family and manual annotation;
+- Task 9 switching: still requires a complete real Run of the switching family and target identity/outcome chain annotation;
+- Task 12 release Gate: each launch family still requires at least one real Run; clicking data must not substitute across families.
 
-Task 10 知识合同不应被“重新采集已有 clicking 证据”阻塞；但没有对应 analyzer facts 时，知识 entry 不得冒充已实现 diagnosis。
+The Task 10 knowledge contract should not be blocked by "re-capturing existing clicking evidence"; however, without corresponding analyzer facts, a knowledge entry must not masquerade as an implemented diagnosis.
 
-## 7. 下一步 Gate
+## 7. Next Gates
 
-1. 对 normal 与 timescale MP4 建稀疏、可审核 annotation ledger；
-2. 在真实帧上量化 center/radius、false positive、identity continuity、re-entry 和 coverage；
-3. 让 runtime compatibility 只消费现有 source-derived facts和 producer-observed摘要；
-4. 删除 worker 对上游 `observed_visual_domain` snapshot 的硬依赖；
-5. normal/timescale/restart/pause 分别形成 positive/positive/identity/negative 回归；
-6. tracking/switching 的缺失证据留给各自 Task，不重复采集 static/dynamic clicking。
+1. Build a sparse, reviewable annotation ledger for the normal and timescale MP4s;
+2. Quantify center/radius, false positives, identity continuity, re-entry and coverage on real frames;
+3. Make runtime compatibility consume only existing source-derived facts and producer-observed summaries;
+4. Remove the worker's hard dependency on the upstream `observed_visual_domain` snapshot;
+5. Turn normal/timescale/restart/pause into positive/positive/identity/negative regressions respectively;
+6. Leave the missing tracking/switching evidence to their respective Tasks, without re-capturing static/dynamic clicking.
 
-在上述 Gate 完成前，production visual producer registry 保持为空是正确的 fail-closed 行为。
+Until the above Gates are completed, keeping the production visual producer registry empty is the correct fail-closed behavior.
 
-## 8. 2026-07-22 candidate field audit（不构成 production review）
+## 8. 2026-07-22 candidate field audit (does not constitute production review)
 
-本轮从现有 normal canonical MP4 抽取 6 帧、timescale/dynamic canonical MP4 抽取 9 帧，生成 contact sheet 和 detector overlay。审计素材保存在本机 `E:\DevCache\temp\aiming-cookie-task6-annotation-candidate-20260722`，不进入仓库或 Provider。
+In this round, 6 frames were extracted from the existing normal canonical MP4 and 9 frames from the timescale/dynamic canonical MP4, producing a contact sheet and detector overlays. The audit materials are stored locally at `E:\DevCache\temp\aiming-cookie-task6-annotation-candidate-20260722` and do not enter the repository or the Provider.
 
-直接深色 round-blob detector 会稳定把顶部计时文字、底部场景文字和中心准星当作候选。候选 `visual_target_detector.v2` 使用版本化 normalized exclusion regions 后，这 15 帧 overlay 中未观察到明显 HUD false positive 或明显漏掉的可见深色球；这只说明该配置值得进入独立标注复核，不证明 center/radius/identity/re-entry 达标。
+A direct dark round-blob detector consistently treats the top timer text, the bottom scenario text and the center crosshair as candidates. After the candidate `visual_target_detector.v2` applied versioned normalized exclusion regions, no obvious HUD false positives or obviously missed visible dark spheres were observed in the overlays of these 15 frames; this only indicates that the configuration merits independent annotation review, and does not prove that center/radius/identity/re-entry meet the bar.
 
-代码已增加 annotation-vs-prediction evaluator，确定性计算 center median/p95、radius error、false-positive rate、coverage、identity-switch rate 和 occlusion re-entry accuracy。没有观察到 re-entry 时结果为 `None + occlusion_reentry_not_observed`，不能自动填成通过；quality profile 现同时绑定 detector config ref、HUD mask version、审核环境/目标标签，worker 拒绝 detector config 与 profile calibration ref 不一致的注册。
+The code has added an annotation-vs-prediction evaluator that deterministically computes center median/p95, radius error, false-positive rate, coverage, identity-switch rate and occlusion re-entry accuracy. When no re-entry is observed, the result is `None + occlusion_reentry_not_observed` and must not be auto-filled as a pass; the quality profile now also binds the detector config ref, HUD mask version and review environment/target labels, and the worker rejects registrations where the detector config does not match the profile calibration ref.
 
-本次 overlay 检查不是独立人工 annotation ledger，也没有第二 reviewer、连续 identity truth、遮挡/re-entry truth、restart/pause detector replay 或可分发 fixture。因此 production registry 继续为空，Task 6 仍未完成；不得用本段结果启动 Task 10 或激活任何 launch family。
+This overlay check is not an independent manual annotation ledger, and has no second reviewer, continuous identity truth, occlusion/re-entry truth, restart/pause detector replay or distributable fixture. Therefore the production registry remains empty and Task 6 is still incomplete; the results in this section must not be used to start Task 10 or activate any launch family.

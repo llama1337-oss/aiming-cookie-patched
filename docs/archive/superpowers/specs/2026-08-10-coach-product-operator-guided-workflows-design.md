@@ -189,10 +189,10 @@ When an explicit user statement directly succeeds for a Training Plan execution/
 
 The contract is complete only when these journeys work through real registered operations and semantic UI targets:
 
-1. “分析刚才那局” resolves one eligible Run, creates Analysis without a redundant confirmation, waits for terminal state, and attaches/opens the result.
+1. "Analyze that last run" resolves one eligible Run, creates Analysis without a redundant confirmation, waits for terminal state, and attaches/opens the result.
 2. Multiple candidate Runs produce one disambiguating question and no guessed mutation.
-3. “删除这次分析” directly deletes the resolved terminal Analysis, audits the message-bound grant, and verifies the reference is unavailable while Coach history remains.
-4. “今天练什么” reads the active plan, opens the scenario when possible, waits for real training, and records completion only after the user states it.
+3. "Delete this analysis" directly deletes the resolved terminal Analysis, audits the message-bound grant, and verifies the reference is unavailable while Coach history remains.
+4. "What should I practice today" reads the active plan, opens the scenario when possible, waits for real training, and records completion only after the user states it.
 5. Provider recovery opens and focuses the trusted auth control; API key/OAuth data never enters Coach, and successful readiness automatically resumes the pending goal.
 6. Storage cleanup shows bounded targets; an explicit deletion instruction executes the registered removal and verifies new storage state.
 7. Capture onboarding explains the privacy scope, waits for user consent/system permission in the trusted Desktop control, and verifies readiness without Pi receiving permission data.

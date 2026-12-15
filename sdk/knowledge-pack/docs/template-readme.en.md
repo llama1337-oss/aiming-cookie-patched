@@ -34,6 +34,6 @@ This is a **minimal valid knowledge pack that passes Aiming Cookie import valida
 
 ## What to read next
 
-- [SPEC.en.md](../SPEC.en.md) — the full format specification: field tables, the 6 narrowing rules, the mapping rule reference, and activation/fallback semantics. (中文版：[SPEC.md](../SPEC.md))
+- [SPEC.en.md](../SPEC.en.md) — the full format specification: field tables, the 6 narrowing rules, the mapping rule reference, and activation/fallback semantics. (Chinese version: [SPEC.md](../SPEC.md))
 - [data-reference.en.md](data-reference.en.md) — the data reference: where each kind of data comes from, what it reflects, and how the analysis pipeline uses it.
 - `knowledge/mapping/official.v1.json` (in the repository) — the official pack is the best reference; all 23 rules can be imitated one for one.

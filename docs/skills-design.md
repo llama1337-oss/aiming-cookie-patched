@@ -1,230 +1,230 @@
 # Coach Skills Architecture — Design Spec
 
-> **状态：active。** 本文档冻结 Coach 把 coaching flow 封装为模块化 skills 的局部设计合同，定义三类 skill、状态管理决策（Route A）、系统提示词更新方向和 `teaching_session.update` 命令设计。
-> **上游：** [`PRD.md`](PRD.md) §5.5（常驻 Coach 是 Agent 操作层）、[`ARCHITECTURE.md`](ARCHITECTURE.md) §4.3（Coach 数据归属）、§5.1（product command authority）。
-> **相关合同：** [`archive/superpowers/specs/2026-07-27-coach-guided-teaching-loop-design.md`](archive/superpowers/specs/2026-07-27-coach-guided-teaching-loop-design.md)（teaching loop）、[`archive/superpowers/specs/2026-08-06-coach-problem-hypothesis-diagnosis-design.md`](archive/superpowers/specs/2026-08-06-coach-problem-hypothesis-diagnosis-design.md)（problem compilation）。
+> **Status: active.** This document freezes the local design contract for Coach encapsulating the coaching flow into modular skills, defining three skill categories, the state-management decision (Route A), the direction for system prompt updates, and the design of the `teaching_session.update` command.
+> **Upstream:** [`PRD.md`](PRD.md) §5.5 (the resident Coach is the Agent operation layer), [`ARCHITECTURE.md`](ARCHITECTURE.md) §4.3 (Coach data ownership), §5.1 (product command authority).
+> **Related contracts:** [`archive/superpowers/specs/2026-07-27-coach-guided-teaching-loop-design.md`](archive/superpowers/specs/2026-07-27-coach-guided-teaching-loop-design.md) (teaching loop), [`archive/superpowers/specs/2026-08-06-coach-problem-hypothesis-diagnosis-design.md`](archive/superpowers/specs/2026-08-06-coach-problem-hypothesis-diagnosis-design.md) (problem compilation).
 
-## 1. 目标
+## 1. Goals
 
-旧的硬编码状态机和 regex 规则已移除。新方向是把 coaching flow 封装为模块化 skills，由 Coach AI 根据自身理解激活。Skills 不是新的代码模块或注册表条目——它们是系统提示词中的软引导概念，帮助 Coach 在对话中判断"现在该做什么"。实际执行仍通过现有 product command bridge 与 TeachingSession；用户明确指令由 Coach 直接执行，无代码层 confirmation 门（2026-09-13 拍板），写入纪律由 teaching 阶段合同与提示词约束。
+The old hardcoded state machine and regex rules have been removed. The new direction is to encapsulate the coaching flow into modular skills that the Coach AI activates based on its own understanding. Skills are not new code modules or registry entries — they are soft-guidance concepts in the system prompt that help Coach judge "what to do now" during the conversation. Actual execution still goes through the existing product command bridge and TeachingSession; explicit user instructions are executed directly by Coach, with no code-level confirmation gate (signed off 2026-09-13), and write discipline is constrained by the teaching phase contract and the prompt.
 
-### 成功语义
+### Success Semantics
 
-- Coach 不需要外部 dispatcher 或规则引擎来选择 skill；它从上下文（有/无 Analysis、用户意图、TeachingSession 状态）自行判断。
-- 每个 skill 有明确的触发条件、执行步骤和所需工具。
-- TeachingSession 状态机保留为轻量记录，不阻塞对话； staleness 可容忍。
-- 新增 `teaching_session.update` 命令让 Coach 在对话转换时显式更新状态。
+- Coach does not need an external dispatcher or rules engine to select a skill; it judges on its own from context (with/without Analysis, user intent, TeachingSession state).
+- Each skill has clear trigger conditions, execution steps and required tools.
+- The TeachingSession state machine is retained as a lightweight record that does not block the conversation; staleness is tolerable.
+- A new `teaching_session.update` command lets Coach explicitly update state at conversation transitions.
 
-### 非目标
+### Non-Goals
 
-- 不建立 skill 注册表、skill dispatcher 或 runtime skill 选择引擎。
-- 不把 skills 变成独立代码模块；它们是提示词层概念 + 现有工具。
-- 不改变 product command 的授权、确认、owner scope 或审计边界。
-- 不改变 Analysis、Training Plan 或 retest 的数据合同。
+- Do not build a skill registry, skill dispatcher or runtime skill selection engine.
+- Do not turn skills into standalone code modules; they are prompt-layer concepts + existing tools.
+- Do not change the authorization, confirmation, owner scope or audit boundaries of product commands.
+- Do not change the data contracts of Analysis, Training Plan or retest.
 
-## 2. 三类 Skill
+## 2. Three Skill Categories
 
-### 一、引导类 (Guidance)
+### I. Guidance
 
-| Skill | 触发 | Coach 做什么 |
+| Skill | Trigger | What Coach does |
 |---|---|---|
-| 新手引导 | 首次用户，无 Analysis | 说明 Coach 价值，引导连接 KovaaK 并跑分析 |
-| 数据解读引导 | 用户有 Analysis 但问得模糊（"我怎么样""帮我看看"） | 帮用户找到最值得看的一个问题 |
-| 能力介绍 | 用户问 Coach 能做什么 | 自然语言介绍当前可用能力 |
+| Onboarding | First-time user, no Analysis | Explain Coach's value, guide the user to connect KovaaK and run an analysis |
+| Data interpretation guidance | User has an Analysis but asks vaguely ("How am I doing?", "Take a look for me") | Help the user find the single problem most worth looking at |
+| Capability introduction | User asks what Coach can do | Introduce currently available capabilities in natural language |
 
-### 二、执行类 (Operations)
+### II. Operations
 
-| Skill | 触发 | Coach 做什么 |
+| Skill | Trigger | What Coach does |
 |---|---|---|
-| 删除分析 | 用户要删除 | 调 `analysis.delete`，推确认卡 |
-| 调整训练计划 | 用户接受调整 + 有可比复测 | 调 `training_plan.adjust`，推确认卡 |
-| 查成绩 | 用户粘贴 `steam_profile:N` | 调 `kovaak_scores.lookup` |
-| 刷新成绩 | 用户要求刷新 | 调 `kovaak_scores.refresh_connected` |
+| Delete analysis | User wants to delete | Call `analysis.delete`, push a confirmation card |
+| Adjust training plan | User accepts adjustment + comparable retest exists | Call `training_plan.adjust`, push a confirmation card |
+| Look up scores | User pastes `steam_profile:N` | Call `kovaak_scores.lookup` |
+| Refresh scores | User requests a refresh | Call `kovaak_scores.refresh_connected` |
 
-### 三、教学类 (Teaching/Review)
+### III. Teaching/Review
 
-| Skill | 触发 | Coach 做什么 |
+| Skill | Trigger | What Coach does |
 |---|---|---|
-| 问题定位 | 用户有 Analysis，想知道练什么 | 编译一个主问题，用白话解释 |
-| 带教练习 | 问题已定位，用户准备好 | 给一个 cue + 一个心智模型，只改变一个变量 |
-| 复测验证 | 用户练过，想知道是否进步 | 安排同条件复测，比较，决定 retain/lower/reject |
-| 进度回顾 | 用户有多条 Analysis / 复测 | 回顾进步，决定继续当前方向或换方向 |
+| Problem identification | User has an Analysis and wants to know what to practice | Compile one primary problem and explain it in plain language |
+| Guided practice | Problem identified, user is ready | Give one cue + one mental model, changing only one variable |
+| Retest verification | User has practiced and wants to know whether they improved | Arrange a same-condition retest, compare, decide retain/lower/reject |
+| Progress review | User has multiple Analyses / retests | Review progress, decide whether to continue the current direction or switch |
 
-## 3. 状态管理决策（Route A）
+## 3. State-Management Decision (Route A)
 
-### 决策
+### Decision
 
-TeachingSession 状态机保留为轻量记录，不做对话的硬性门控。
+The TeachingSession state machine is retained as a lightweight record and does not act as a hard gate on the conversation.
 
-| 方面 | 决策 |
+| Aspect | Decision |
 |---|---|
-| 状态更新方式 | 只通过显式 Coach 工具调用（product command）更新 |
-| 系统提示词角色 | 提供软引导：告诉 Coach "什么时候适合更新状态"，但不做语法强制 |
-| State 的地位 | 补充上下文，不是对话的前置条件 |
-| 过时容忍 | 可容忍。如果状态和对话不一致，以对话事实为准 |
+| State update method | Updated only through explicit Coach tool calls (product command) |
+| System prompt role | Provides soft guidance: tells Coach "when it is appropriate to update state", but does not enforce it syntactically |
+| Status of State | Supplementary context, not a precondition for the conversation |
+| Staleness tolerance | Tolerable. If state and conversation disagree, conversation facts take precedence |
 
-### 理由
+### Rationale
 
-1. **避免回归硬编码**。旧状态机通过 regex 和 if-else 强制推进阶段，已证明僵化。Route A 让 Coach 自主判断阶段转换，状态只记录不门控。
-2. **与现有 TeachingTurnContract 一致**。Contract 已经在每轮冻结一个不可变快照（phase、cue、question 等），这保证了单轮内的安全和一致性。Route A 只放松了跨轮的状态同步要求。
-3. **降级安全**。状态过时不会阻塞对话；用户随时可以问新问题，Coach 不需要"先修好状态再回答"。
+1. **Avoid regressing to hardcoding**. The old state machine forced phase advancement via regex and if-else and proved rigid. Route A lets Coach judge phase transitions autonomously; state only records and does not gate.
+2. **Consistent with the existing TeachingTurnContract**. The Contract already freezes an immutable snapshot each turn (phase, cue, question, etc.), which guarantees safety and consistency within a single turn. Route A only relaxes the cross-turn state synchronization requirement.
+3. **Safe degradation**. Stale state does not block the conversation; the user can ask a new question at any time, and Coach does not need to "fix the state first before answering".
 
-### 现有实现
+### Existing Implementation
 
-`teaching_session_store.py` 已实现：
-- `get_or_create_primary_session`：每个 owner/thread 一条 active session
-- `validate_state`：bounded v1 state schema（phase、observation、primary_candidate、cue、retest 等）
-- `claim_active_run` / `release_active_run`：乐观锁 + contract 不可变性
-- `replace_state`：直接替换状态（由后端 planner 调用）
+`teaching_session_store.py` already implements:
+- `get_or_create_primary_session`: one active session per owner/thread
+- `validate_state`: bounded v1 state schema (phase, observation, primary_candidate, cue, retest, etc.)
+- `claim_active_run` / `release_active_run`: optimistic locking + contract immutability
+- `replace_state`: directly replaces state (called by the backend planner)
 
-这些不变。新增的是 `teaching_session.update` 命令。
+These remain unchanged. What is new is the `teaching_session.update` command.
 
-## 4. 各 Skill 详细设计
+## 4. Detailed Design per Skill
 
-### 4.1 新手引导
+### 4.1 Onboarding
 
 | | |
 |---|---|
-| **触发** | `product.readiness.get` 返回无 Analysis、无 pending Run；或用户第一次进入 Coach |
-| **Coach 做什么** | 说明 Coach 能做什么（一句话）；说明需要 KovaaK 数据；引导用户回到采集流程或 History |
-| **工具/状态** | `product.readiness.get`、`navigation.open`（target=history） |
-| **已有支持** | `product.readiness.get` 已在 Python `_QUERY_COMMANDS` 中实现 |
-| **缺失** | `product.readiness.get` 不在 TS `PRODUCT_COMMAND_NAMES` 中，Coach 工具无法直接调用。提示词无新手引导段。 |
+| **Trigger** | `product.readiness.get` returns no Analysis and no pending Run; or the user enters Coach for the first time |
+| **What Coach does** | Explain what Coach can do (one sentence); explain that KovaaK data is needed; guide the user back to the capture flow or History |
+| **Tools/State** | `product.readiness.get`, `navigation.open` (target=history) |
+| **Existing support** | `product.readiness.get` is already implemented in Python `_QUERY_COMMANDS` |
+| **Missing** | `product.readiness.get` is not in TS `PRODUCT_COMMAND_NAMES`, so Coach tools cannot call it directly. The prompt has no onboarding section. |
 
-### 4.2 数据解读引导
-
-| | |
-|---|---|
-| **触发** | 用户有已完成 Analysis，但消息模糊（"帮我看看""我怎么样""哪个问题最大"） |
-| **Coach 做什么** | 用 `analysis.evidence.list` + `analysis.events.aggregate` 找到最值得先看的一个问题；用白话说明为什么先看这个 |
-| **工具/状态** | Analysis evidence query tools；problem compiler contract（problem_id、evidence_strength） |
-| **已有支持** | 所有 evidence query 工具已实现。Problem compilation contract 已在 `teaching_session_store.py` 的 `validate_contract` 中支持。提示词已有"检查整局聚合、支持事件和反例"规则。 |
-| **缺失** | 提示词未把"模糊提问 → 先做一次 problem identification"明确为 skill 路径。 |
-
-### 4.3 能力介绍
+### 4.2 Data Interpretation Guidance
 
 | | |
 |---|---|
-| **触发** | 用户问"你能做什么""你能帮我什么""你是什么" |
-| **Coach 做什么** | 用自然语言介绍当前可用能力：分析诊断、教学带练、复测验证、进度回顾、删分析、查成绩 |
-| **工具/状态** | 无工具调用；纯文本回复 |
-| **已有支持** | 无。 |
-| **缺失** | 提示词无能力介绍段。需要在系统提示词中加一小段，告诉 Coach 当用户问能力时如何回应。 |
+| **Trigger** | User has a completed Analysis, but the message is vague ("Take a look for me", "How am I doing?", "Which problem is biggest?") |
+| **What Coach does** | Use `analysis.evidence.list` + `analysis.events.aggregate` to find the single problem most worth looking at first; explain in plain language why to look at this one first |
+| **Tools/State** | Analysis evidence query tools; problem compiler contract (problem_id, evidence_strength) |
+| **Existing support** | All evidence query tools are implemented. The problem compilation contract is already supported in `validate_contract` in `teaching_session_store.py`. The prompt already has the rule "check whole-run aggregates, supporting events and counterexamples". |
+| **Missing** | The prompt does not explicitly define "vague question → do one problem identification first" as a skill path. |
 
-### 4.4 删除分析
-
-| | |
-|---|---|
-| **触发** | 用户明确要求删除某条 Analysis（"删除分析:3"） |
-| **Coach 做什么** | 调 `run_product_command` 的 `analysis.delete`，参数为 `{"analysis_ref":"analysis:N"}` |
-| **工具/状态** | `analysis.delete`（write command，用户明确指令直接执行，无 confirmation 门） |
-| **已有支持** | **完整支持。** 提示词有明确删除规则；command handler 已实现 direct execute + tombstone（无 confirmation 门，2026-09-13 拍板）。 |
-| **缺失** | 无。 |
-
-### 4.5 调整训练计划
+### 4.3 Capability Introduction
 
 | | |
 |---|---|
-| **触发** | 用户明确接受调整，且有具体反馈/可比复测、证据引用和下一次验证目标 |
-| **Coach 做什么** | 调 `training_plan.adjust`（plan_ref + plan_payload + adjustment_reason + evidence_refs + verification_targets） |
-| **工具/状态** | `training_plan.adjust`（write command，用户明确指令直接执行，无 confirmation 门） |
-| **已有支持** | **完整支持。** 提示词第 47 行有规则；command handler 已实现。 |
-| **缺失** | 无。 |
+| **Trigger** | User asks "What can you do?", "What can you help me with?", "What are you?" |
+| **What Coach does** | Introduce currently available capabilities in natural language: analysis diagnosis, guided teaching practice, retest verification, progress review, deleting analyses, looking up scores |
+| **Tools/State** | No tool calls; plain-text reply |
+| **Existing support** | None. |
+| **Missing** | The prompt has no capability introduction section. A short section needs to be added to the system prompt telling Coach how to respond when the user asks about capabilities. |
 
-### 4.6 查成绩
-
-| | |
-|---|---|
-| **触发** | 用户在本轮消息中提供 `steam_profile:N` |
-| **Coach 做什么** | 调 `kovaak_scores.lookup`，传入 `{"profile_ref":"steam_profile:N"}` |
-| **工具/状态** | `kovaak_scores.lookup`（bridge-only，不进 audit/ui_event） |
-| **已有支持** | **完整支持。** 提示词第 21 行；TS + Python 参数校验已实现。 |
-| **缺失** | 无。 |
-
-### 4.7 刷新成绩
+### 4.4 Delete Analysis
 
 | | |
 |---|---|
-| **触发** | 用户要求刷新自己已连接的 KovaaK 成绩 |
-| **Coach 做什么** | 调无参 `kovaak_scores.refresh_connected`；无已连接账号时直接说明 |
-| **工具/状态** | `kovaak_scores.refresh_connected`（bridge-only） |
-| **已有支持** | **完整支持。** 提示词第 22 行；command 已实现。 |
-| **缺失** | 无。 |
+| **Trigger** | User explicitly requests deletion of a specific Analysis ("delete analysis:3") |
+| **What Coach does** | Call `analysis.delete` via `run_product_command` with parameters `{"analysis_ref":"analysis:N"}` |
+| **Tools/State** | `analysis.delete` (write command; explicit user instructions are executed directly, no confirmation gate) |
+| **Existing support** | **Fully supported.** The prompt has explicit deletion rules; the command handler implements direct execute + tombstone (no confirmation gate, signed off 2026-09-13). |
+| **Missing** | None. |
 
-### 4.8 问题定位
-
-| | |
-|---|---|
-| **触发** | 用户有已完成 Analysis，问"该练什么""最大的问题是什么" |
-| **Coach 做什么** | 1. 用 evidence query 工具检查整局聚合和反例；2. 编译一个主问题（problem_id、evidence_strength、supporting_evidence、counterevidence）；3. 用白话解释问题，说明不确定性；4. 提一个区分问题 |
-| **工具/状态** | `analysis.evidence.list`、`analysis.events.aggregate`、`analysis.events.rank` 等；TeachingSession phase 推进到 `hypothesize`；TeachingTurnContract 带 diagnostic fields |
-| **已有支持** | **大部分支持。** Evidence query 工具完整。Problem compilation contract 已在 `validate_contract` 中实现（problem_id、problem_label、evidence_strength、supporting_evidence、counterevidence、discriminator）。提示词有"问题定位"相关规则。 |
-| **缺失** | 提示词未把"用户问练什么 → 进入 problem identification skill"明确为路径。Coach 需要知道编译问题后应推进 TeachingSession。 |
-
-### 4.9 带教练习
+### 4.5 Adjust Training Plan
 
 | | |
 |---|---|
-| **触发** | 问题已定位，用户说"开始吧""好""明白了"或主动要求练习 |
-| **Coach 做什么** | 给一个 cue + 一个心智模型；说明这组只改变一个变量；推进到 `practice_ready` 或直接进入练习 |
-| **工具/状态** | TeachingSession phase: `teach` → `practice_ready`；`training_plan.item.add`（如有 prepared item）；`training_plan.execution.record` |
-| **已有支持** | **完整支持。** Teaching loop 设计已冻结并实现。提示词有详细的教学带练规则（第 27-49 行）。TeachingTurnContract 约束每轮唯一动作。 |
-| **缺失** | 无核心缺失。`teaching_session.update` 命令会让 phase 推进更显式。 |
+| **Trigger** | User explicitly accepts the adjustment, and there is concrete feedback/a comparable retest, evidence references and a next verification target |
+| **What Coach does** | Call `training_plan.adjust` (plan_ref + plan_payload + adjustment_reason + evidence_refs + verification_targets) |
+| **Tools/State** | `training_plan.adjust` (write command; explicit user instructions are executed directly, no confirmation gate) |
+| **Existing support** | **Fully supported.** Rule at line 47 of the prompt; command handler is implemented. |
+| **Missing** | None. |
 
-### 4.10 复测验证
-
-| | |
-|---|---|
-| **触发** | 用户说练过了，想知道有没有进步 |
-| **Coach 做什么** | 安排同条件复测；用 `analysis.compare` 比较前后；决定 retain/lower/reject |
-| **工具/状态** | `analysis.compare`、`training_plan.retest.record`；TeachingSession phase: `retest_ready` → `await_retest_confirmation` → `revise` |
-| **已有支持** | **完整支持。** Retest recording 带自动 comparability 判定（`coach_retest_decision.decide_two_analysis_retest`）。提示词有复测验证规则。 |
-| **缺失** | 无。 |
-
-### 4.11 进度回顾
+### 4.6 Look Up Scores
 
 | | |
 |---|---|
-| **触发** | 用户有多条 Analysis 或多次复测，问"我的进步""这段时间效果怎么样" |
-| **Coach 做什么** | 用 `history.list` + `history.trend` 回顾；用 `profile.aiming.snapshot` 综合画像；决定继续当前方向或换方向 |
-| **工具/状态** | `history.list`、`history.trend`、`profile.aiming.snapshot`、`training_plan.review` |
-| **已有支持** | **工具完整。** History trend、profile snapshot 和 plan review 命令均已实现。 |
-| **缺失** | 提示词无进度回顾的明确引导。Coach 需要知道该综合多来源，而不是只复述趋势数字。 |
+| **Trigger** | User provides `steam_profile:N` in the current turn's message |
+| **What Coach does** | Call `kovaak_scores.lookup`, passing `{"profile_ref":"steam_profile:N"}` |
+| **Tools/State** | `kovaak_scores.lookup` (bridge-only, not recorded in audit/ui_event) |
+| **Existing support** | **Fully supported.** Line 21 of the prompt; TS + Python parameter validation is implemented. |
+| **Missing** | None. |
 
-## 5. 系统提示词更新方向
+### 4.7 Refresh Scores
 
-### 现状
+| | |
+|---|---|
+| **Trigger** | User requests a refresh of their own connected KovaaK scores |
+| **What Coach does** | Call the parameterless `kovaak_scores.refresh_connected`; if no account is connected, say so directly |
+| **Tools/State** | `kovaak_scores.refresh_connected` (bridge-only) |
+| **Existing support** | **Fully supported.** Line 22 of the prompt; command is implemented. |
+| **Missing** | None. |
 
-`coach-system.md` 是纯规则列表，没有 skill 概念。Coach 靠规则之间的隐含关系推断"现在该做什么"。这可以工作，但增加新 Coach 能力时容易遗漏。
+### 4.8 Problem Identification
 
-### 更新原则
+| | |
+|---|---|
+| **Trigger** | User has a completed Analysis and asks "What should I practice?", "What is my biggest problem?" |
+| **What Coach does** | 1. Use evidence query tools to check whole-run aggregates and counterexamples; 2. Compile one primary problem (problem_id, evidence_strength, supporting_evidence, counterevidence); 3. Explain the problem in plain language, stating the uncertainty; 4. Ask one discriminating question |
+| **Tools/State** | `analysis.evidence.list`, `analysis.events.aggregate`, `analysis.events.rank`, etc.; TeachingSession phase advances to `hypothesize`; TeachingTurnContract carries diagnostic fields |
+| **Existing support** | **Mostly supported.** Evidence query tools are complete. The problem compilation contract is implemented in `validate_contract` (problem_id, problem_label, evidence_strength, supporting_evidence, counterevidence, discriminator). The prompt has rules related to "problem identification". |
+| **Missing** | The prompt does not explicitly define "user asks what to practice → enter the problem identification skill" as a path. Coach needs to know that it should advance the TeachingSession after compiling the problem. |
 
-- Skills 是提示词层的**软引导概念**，不是硬编码分支。提示词用自然语言描述"当你观察到 X 时，通常应做 Y"。
-- 不新增 skill 注册表、skill 参数或 skill schema。Skills 只存在于提示词文本。
-- 现有规则（measured facts、teaching loop 等）保留不动。
-- 提示词更新应增加一小段 skill 概述（不超过 15 行），告诉 Coach 三类 skill 的大致分工和触发直觉，然后用现有的逐条规则提供细节。
+### 4.9 Guided Practice
 
-### 拟增内容（概念草稿，最终文本由 prompt 维护者定）
+| | |
+|---|---|
+| **Trigger** | Problem identified, and the user says "Let's start", "OK", "Got it", or proactively asks to practice |
+| **What Coach does** | Give one cue + one mental model; state that this set changes only one variable; advance to `practice_ready` or go directly into practice |
+| **Tools/State** | TeachingSession phase: `teach` → `practice_ready`; `training_plan.item.add` (if there is a prepared item); `training_plan.execution.record` |
+| **Existing support** | **Fully supported.** The teaching loop design is frozen and implemented. The prompt has detailed guided teaching practice rules (lines 27-49). TeachingTurnContract constrains each turn to a single action. |
+| **Missing** | No core gaps. The `teaching_session.update` command will make phase advancement more explicit. |
 
-提示词开头或"教学带练"段之前，增加类似以下内容：
+### 4.10 Retest Verification
+
+| | |
+|---|---|
+| **Trigger** | User says they have practiced and wants to know whether they improved |
+| **What Coach does** | Arrange a same-condition retest; use `analysis.compare` to compare before and after; decide retain/lower/reject |
+| **Tools/State** | `analysis.compare`, `training_plan.retest.record`; TeachingSession phase: `retest_ready` → `await_retest_confirmation` → `revise` |
+| **Existing support** | **Fully supported.** Retest recording includes automatic comparability determination (`coach_retest_decision.decide_two_analysis_retest`). The prompt has retest verification rules. |
+| **Missing** | None. |
+
+### 4.11 Progress Review
+
+| | |
+|---|---|
+| **Trigger** | The user has multiple Analyses or multiple retests and asks "my progress" or "how effective has this period been" |
+| **What Coach does** | Reviews with `history.list` + `history.trend`; builds a comprehensive profile with `profile.aiming.snapshot`; decides whether to continue the current direction or change direction |
+| **Tools/state** | `history.list`, `history.trend`, `profile.aiming.snapshot`, `training_plan.review` |
+| **Existing support** | **Tools complete.** The History trend, profile snapshot and plan review commands are all implemented. |
+| **Missing** | The prompt has no explicit guidance for progress review. Coach needs to know it should synthesize multiple sources rather than just restate trend numbers. |
+
+## 5. System Prompt Update Direction
+
+### Current State
+
+`coach-system.md` is a pure list of rules with no skill concept. Coach infers "what to do now" from implicit relationships between rules. This works, but it is easy to miss things when adding new Coach capabilities.
+
+### Update Principles
+
+- Skills are a **soft-guidance concept** at the prompt layer, not hard-coded branches. The prompt uses natural language to describe "when you observe X, you should usually do Y".
+- Do not add a skill registry, skill parameters or a skill schema. Skills exist only in the prompt text.
+- Existing rules (measured facts, teaching loop, etc.) remain unchanged.
+- The prompt update should add a short skill overview (no more than 15 lines) telling Coach the rough division of labor and trigger intuitions for the three skill categories, then use the existing per-item rules to provide details.
+
+### Proposed Additions (concept draft; final text to be decided by the prompt maintainer)
+
+At the beginning of the prompt or before the "teaching practice" section, add content similar to the following:
 
 ```text
-Skill 直觉（软引导，不是硬性分支）：
-- 引导类：当用户没有 Analysis 或不知道从哪开始时，先帮用户理清下一步。
-- 执行类：当用户明确要求删除、查成绩、刷新或调整计划时，直接用对应产品命令。
-- 教学类：当用户有 Analysis 且想改善时，按问题定位 → 带教练习 → 复测验证 → 进度回顾的顺序推进。
-这些分类帮助你判断当前对话重心，不限制你响应用户的任何具体问题。
+Skill intuition (soft guidance, not hard branches):
+- Guidance: when the user has no Analysis or doesn't know where to start, first help the user clarify the next step.
+- Execution: when the user explicitly asks to delete, look up scores, refresh or adjust the plan, directly use the corresponding product command.
+- Teaching: when the user has an Analysis and wants to improve, proceed in the order problem identification → guided practice → retest verification → progress review.
+These categories help you judge the current focus of the conversation; they do not limit you from responding to any specific question from the user.
 ```
 
-这段不改任何行为约束，只给 Coach 一个组织思路的框架。
+This section changes no behavioral constraints; it only gives Coach a framework for organizing its thinking.
 
-## 6. `teaching_session.update` 命令设计
+## 6. `teaching_session.update` Command Design
 
-### 目的
+### Purpose
 
-让 Coach 在对话转换时显式更新 TeachingSession 状态，而不依赖后端 planner 的隐式推进。
+Let Coach explicitly update the TeachingSession state at conversation transitions, instead of relying on implicit advancement by the backend planner.
 
-### 参数
+### Parameters
 
 ```json
 {
@@ -245,50 +245,50 @@ Skill 直觉（软引导，不是硬性分支）：
 }
 ```
 
-### 约束
+### Constraints
 
-| 方面 | 设计 |
+| Aspect | Design |
 |---|---|
-| 分类 | Write command（需要 idempotency_key） |
-| 授权 | `coach_inferred`（Coach 主动推进），用户明确指令直接执行，无 `needs_confirmation` 代码门（2026-09-13 拍板） |
-| 验证 | 复用 `validate_state`；参数只允许更新 state 子集，不允许设置 `schema_version` 等保留字段 |
-| 版本检查 | `expected_version` 乐观锁；不匹配时返回 conflict |
-| 副作用 | 更新 `teaching_sessions.state_json`，`version += 1`，清除 `active_run_ref`（如果无活跃 run） |
-| 原子性 | 在 `BEGIN IMMEDIATE` 事务中执行 |
+| Classification | Write command (requires idempotency_key) |
+| Authorization | `coach_inferred` (Coach advances proactively); explicit user instructions execute directly, no `needs_confirmation` code gate (signed off 2026-09-13) |
+| Validation | Reuses `validate_state`; parameters may only update a subset of state, and may not set reserved fields such as `schema_version` |
+| Version check | `expected_version` optimistic lock; returns conflict on mismatch |
+| Side effects | Updates `teaching_sessions.state_json`, `version += 1`, clears `active_run_ref` (if there is no active run) |
+| Atomicity | Executed within a `BEGIN IMMEDIATE` transaction |
 
-### 安全边界
+### Safety Boundaries
 
-- 不允许通过此命令设置 `active_run_ref`（仍由 `claim_active_run` 管理）。
-- 不允许设置 `schema_version` 等保留字段。
-- 不允许跳过 `validate_state` 的所有现有约束（phase 白名单、文本长度、forbidden text、source_refs 格式）。
-- 参数中的 `updates` 是对当前 state 的 partial merge；未提供的字段保留当前值。
+- Setting `active_run_ref` through this command is not allowed (it is still managed by `claim_active_run`).
+- Setting reserved fields such as `schema_version` is not allowed.
+- Bypassing any of the existing constraints of `validate_state` (phase allowlist, text length, forbidden text, source_refs format) is not allowed.
+- `updates` in the parameters is a partial merge into the current state; fields not provided keep their current values.
 
-### 与 Route A 的一致性
+### Consistency with Route A
 
-这个命令是 Route A 中"状态只通过显式 Coach 工具调用更新"的实现。它不门控对话——Coach 可以选择不调用它，状态保持过时但对话继续。
+This command is the implementation of "state is only updated through explicit Coach tool calls" in Route A. It does not gate the conversation — Coach may choose not to call it, and the state stays stale while the conversation continues.
 
-## 7. 实施优先级
+## 7. Implementation Priorities
 
-| 优先级 | 工作 | 理由 |
+| Priority | Work | Rationale |
 |---|---|---|
-| P0 | 把 `product.readiness.get` 加入 TS `PRODUCT_COMMAND_NAMES` | 新手引导和所有 readiness 判断的前置条件 |
-| P0 | 系统提示词增加 skill 概述段 | 让 Coach 有 skill 直觉，所有后续 skill 依赖这一认知框架 |
-| P0 | 系统提示词增加能力介绍引导 | 纯文本变更，无代码改动 |
-| P1 | 实现 `teaching_session.update` 命令 | 让状态推进显式化；需先写测试验证 partial merge、版本冲突和边界 |
-| P1 | 系统提示词增加数据解读引导和进度回顾引导 | 这两个 skill 的工具已完整，只缺提示词引导 |
-| P2 | 系统提示词细化问题定位 skill 路径 | 工具和 contract 已有，需要更明确的"用户问练什么 → 编译问题 → 推进 session"路径描述 |
+| P0 | Add `product.readiness.get` to TS `PRODUCT_COMMAND_NAMES` | Prerequisite for onboarding and all readiness judgments |
+| P0 | Add a skill overview section to the system prompt | Gives Coach skill intuition; all subsequent skills depend on this cognitive framework |
+| P0 | Add capability-introduction guidance to the system prompt | Pure text change, no code changes |
+| P1 | Implement the `teaching_session.update` command | Makes state advancement explicit; tests verifying partial merge, version conflicts and boundaries must be written first |
+| P1 | Add data-interpretation guidance and progress-review guidance to the system prompt | The tools for these two skills are complete; only prompt guidance is missing |
+| P2 | Refine the problem-identification skill path in the system prompt | Tools and contract already exist; a more explicit path description of "user asks what to practice → compile problem → advance session" is needed |
 
-### 不在优先级列表中的
+### Not in the Priority List
 
-- 删除分析、查成绩、刷新成绩、调整训练计划、带教练习、复测验证：**已完整支持**，不需要改动。
-- Skill 注册表/dispatcher：**明确不做**。Skills 是提示词概念。
+- Delete analysis, look up scores, refresh scores, adjust training plan, guided practice, retest verification: **fully supported**, no changes needed.
+- Skill registry/dispatcher: **explicitly not doing**. Skills are a prompt concept.
 
-## 8. 与现有合同的关系
+## 8. Relationship to Existing Contracts
 
-| 现有合同 | 本文档的关系 |
+| Existing contract | Relationship to this document |
 |---|---|
-| [`PRD.md`](PRD.md) §5.5 常驻 Coach 是 Agent 操作层 | Skills 是 Coach 自主判断的操作封装，不改变 Agent 操作层定位 |
-| [`ARCHITECTURE.md`](ARCHITECTURE.md) §4.3 Coach 数据归属 | TeachingSession 仍属于 Coach 层，不替代 Training Plan |
-| [`ARCHITECTURE.md`](ARCHITECTURE.md) §5.1 product command authority | `teaching_session.update` 遵循现有授权、确认和审计边界 |
-| [`2026-07-27-coach-guided-teaching-loop-design.md`](archive/superpowers/specs/2026-07-27-coach-guided-teaching-loop-design.md) | 带教练习 skill 是该合同的 skill 化封装，不改变 teaching loop 合同 |
-| [`2026-08-06-coach-problem-hypothesis-diagnosis-design.md`](archive/superpowers/specs/2026-08-06-coach-problem-hypothesis-diagnosis-design.md) | 问题定位 skill 是该合同的 skill 化封装，不改变 problem compilation 合同 |
+| [`PRD.md`](PRD.md) §5.5 Resident Coach is the Agent operation layer | Skills are operational encapsulations of Coach's autonomous judgment and do not change the positioning of the Agent operation layer |
+| [`ARCHITECTURE.md`](ARCHITECTURE.md) §4.3 Coach data ownership | TeachingSession still belongs to the Coach layer and does not replace the Training Plan |
+| [`ARCHITECTURE.md`](ARCHITECTURE.md) §5.1 product command authority | `teaching_session.update` follows the existing authorization, confirmation and audit boundaries |
+| [`2026-07-27-coach-guided-teaching-loop-design.md`](archive/superpowers/specs/2026-07-27-coach-guided-teaching-loop-design.md) | The guided-practice skill is a skill-level encapsulation of this contract and does not change the teaching loop contract |
+| [`2026-08-06-coach-problem-hypothesis-diagnosis-design.md`](archive/superpowers/specs/2026-08-06-coach-problem-hypothesis-diagnosis-design.md) | The problem-identification skill is a skill-level encapsulation of this contract and does not change the problem compilation contract |

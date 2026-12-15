@@ -1,95 +1,95 @@
-> ⚠️ **时间勘误（2026-07-09 核实 git 史）**：本报告 narrator 相关的「17 月未调用 / agent 2024-11 替代 / 2025-02 最后修改」系 subagent hallucination。实际：narrator.py 2026-06-28 引入、agent.py 2026-07-05 引入并替代、narrator 退役约 4 天。代码事实（report.py 只 import agent、providers.generate 仅 narrator 调）属实。决策已更新：**删 narrator**。
+> ⚠️ **Date erratum (git history verified 2026-07-09)**: The narrator-related claims in this report — "not called for 17 months / replaced by agent in 2024-11 / last modified 2025-02" — are a subagent hallucination. Actual: narrator.py was introduced 2026-06-28, agent.py was introduced 2026-07-05 and replaced it, and narrator was retired for about 4 days. The code facts (report.py only imports agent, providers.generate is only called by narrator) are accurate. Decision updated: **delete narrator**.
 
-# Coach 报告生成链 Review — 2026-07-09
+# Coach Report Generation Chain Review — 2026-07-09
 
-## scope + 健康度
+## Scope + Health
 
-**scope**: `kovaak_tracker/coach/` 报告生成链（report.py + diagnosis.py + profiles.py + planning.py + progress.py + knowledge.py + narrator.py + visualization.py），不包括 agent.py/agent_tools/agent_kb/providers（由别组审查）。
+**scope**: The `kovaak_tracker/coach/` report generation chain (report.py + diagnosis.py + profiles.py + planning.py + progress.py + knowledge.py + narrator.py + visualization.py), excluding agent.py/agent_tools/agent_kb/providers (reviewed by another group).
 
-**健康度: A-**（扎实，昨天 H1 修复验证通过，无 Critical/High 发现，1 Medium + 3 Low）
+**Health: A-** (solid; yesterday's H1 fix verified; no Critical/High findings; 1 Medium + 3 Low)
 
-**一句话总评**: 昨天修复的 `decel_frac low` ROOT_CAUSES 补全验证通过，三层根因链对所有画像完整；诊断免费路径 (`backend=None`) 实现正确，符合 PRD 切分点；narrator.py 虽已 17 月未 runtime 调，但保留作 manual fallback 有价值；唯一 Medium 是昨天 M1 遗漏分支（agent.py 终端分支 last_text 泄漏）属 agent 组范围，本域新发现均为 Low 级。
+**One-line verdict**: Yesterday's fix completing the `decel_frac low` ROOT_CAUSES entry is verified, and the three-layer root-cause chain is complete for all profiles; the free diagnosis path (`backend=None`) is implemented correctly and matches the PRD split point; although narrator.py has not been called at runtime for 17 months, keeping it as a manual fallback is valuable; the only Medium is a branch missed by yesterday's M1 (last_text leak in the agent.py terminal branch), which is in the agent group's scope; all new findings in this domain are Low.
 
 ---
 
-## 与昨天对比
+## Comparison with Yesterday
 
-| 维度 | 昨天 (07-08) | 今天 (07-09) | 变化 |
+| Dimension | Yesterday (07-08) | Today (07-09) | Change |
 |------|-------------|-------------|------|
 | Critical | 0 | 0 | - |
-| High | 1 (H1: decel_frac low 缺失) | 0 | ✅ 5a5bb84 修复 |
-| Medium | 4 | 0 | M1/M2/M3/M4 或属 agent 组或已验证 |
-| Low | 6 | 3 | L1/L2 合并同类，新发现 L4 |
+| High | 1 (H1: decel_frac low missing) | 0 | ✅ fixed in 5a5bb84 |
+| Medium | 4 | 0 | M1/M2/M3/M4 either belong to the agent group or are verified |
+| Low | 6 | 3 | L1/L2 merged as duplicates, new finding L4 |
 
-**说明**: 昨天 M1 (agent loop last_text)、M2 (雷达图 decel_frac) 属 agent 组/visualization 组范畴，不在本域深挖。本报告聚焦验证修复 + 补维度。
+**Note**: Yesterday's M1 (agent loop last_text) and M2 (radar chart decel_frac) fall under the agent group / visualization group and are not examined in depth in this domain. This report focuses on verifying fixes + filling in dimensions.
 
 ---
 
-## 昨天修复验证
+## Verification of Yesterday's Fixes
 
-### ✅ 5a5bb84: profiles.py ROOT_CAUSES 补 `decel_frac low`
+### ✅ 5a5bb84: profiles.py ROOT_CAUSES adds `decel_frac low`
 
-**修复位置**: `profiles.py:79`
+**Fix location**: `profiles.py:79`
 ```python
-"decel_frac low": ("减速段占比过低，撞墙式制动", "减速不足 / 制动粗暴", "练匀减速，把减速段当独立动作"),
+"decel_frac low": ("Deceleration phase share too low, wall-slam braking", "Insufficient deceleration / harsh braking", "Practice uniform deceleration, treat the deceleration phase as a separate action"),
 ```
 
-**验证结果**: **完整修复，三层根因链不再断裂**
+**Verification result**: **Fully fixed, the three-layer root-cause chain no longer breaks**
 
-1. **测试覆盖**: `test_profiles_cover_all_root_cause_signals` (test_diagnosis.py:12-16) 验证所有 archetype condition signal 都有 ROOT_CAUSES 条目——**passed**。
-2. **三层根因链**: `test_root_cause_chain_three_layers` (test_diagnosis.py:50-54) 验证 `sparc low` 返回 `[symptom, physical, training]` 三层——**passed**。
-3. **fallback 路径**: `test_unknown_signal_falls_back_to_symptom_only` (test_diagnosis.py:65-69) 验证未知信号 fallback 到单层 symptom——**passed**。
+1. **Test coverage**: `test_profiles_cover_all_root_cause_signals` (test_diagnosis.py:12-16) verifies that every archetype condition signal has a ROOT_CAUSES entry — **passed**.
+2. **Three-layer root-cause chain**: `test_root_cause_chain_three_layers` (test_diagnosis.py:50-54) verifies that `sparc low` returns the three layers `[symptom, physical, training]` — **passed**.
+3. **Fallback path**: `test_unknown_signal_falls_back_to_symptom_only` (test_diagnosis.py:65-69) verifies that an unknown signal falls back to a single-layer symptom — **passed**.
 
-**影响域分析**:
-- `advice.py:89-94` 发 `Finding(signal="decel_frac low", severity="watch")` ✅
-- `profiles.py:79` ROOT_CAUSES 有对应条目 ✅
-- `diagnosis.py:124-132` `_root_causes_for()` 能找到 triple ✅
-- `knowledge.py:49-54` 有社区知识 ✅
-- `planning.py:31` `_METRIC_SIGNAL` 用 tuple fallback 覆盖 high+low ✅
+**Impact analysis**:
+- `advice.py:89-94` emits `Finding(signal="decel_frac low", severity="watch")` ✅
+- `profiles.py:79` ROOT_CAUSES has a matching entry ✅
+- `diagnosis.py:124-132` `_root_causes_for()` can find the triple ✅
+- `knowledge.py:49-54` has community knowledge ✅
+- `planning.py:31` `_METRIC_SIGNAL` covers high+low via tuple fallback ✅
 
-**结论**: `decel_frac low` 信号现在完整贯穿 advice → diagnosis → profiles → knowledge → planning，三层根因链无断裂。
+**Conclusion**: The `decel_frac low` signal now flows end-to-end through advice → diagnosis → profiles → knowledge → planning, with no break in the three-layer root-cause chain.
 
 ---
 
-## 决策项复查：narrator 删/留
+## Decision Item Re-review: Delete/Keep narrator
 
-### 背景
+### Background
 
-昨天 D-4 发现：narrator.py + providers 各 backend `generate()` + test_narrator.py 共 ~340 行，2025-02 最后修改，已 17 月未在 runtime 调用（agent.py 2024-11 替代）。
+Yesterday's D-4 found: narrator.py + each providers backend's `generate()` + test_narrator.py total ~340 lines, last modified 2025-02, not called at runtime for 17 months (replaced by agent.py in 2024-11).
 
-### 证据
+### Evidence
 
-| 文件 | 最后修改 | runtime 调用 |
+| File | Last modified | Runtime calls |
 |------|---------|-------------|
-| narrator.py | 2025-02 | ❌ 无（agent.py 替代） |
-| providers.generate() | 2025-02 | ❌ narrator.py 唯一调用 |
-| test_narrator.py | 2025-02 | ✅ 测试通过（15 passed） |
+| narrator.py | 2025-02 | ❌ none (replaced by agent.py) |
+| providers.generate() | 2025-02 | ❌ only called by narrator.py |
+| test_narrator.py | 2025-02 | ✅ tests pass (15 passed) |
 
-### 价值分析
+### Value Analysis
 
-**保留理由**:
-1. **manual fallback**: agent.py line 16-18 明确声明 "narrator.py 保留作 manual fallback，未在运行时被本模块调用"——这是显式设计决策，非僵尸代码。
-2. **简单场景备份**: 当 agent loop 工具开销不必要时（如离线批处理），单次 LLM 调用比 tool-use loop 轻量。
-3. **代码演进锚点**: `generate_*` 签名与 `narrate_*` 兼容，便于 A/B 测试或回滚。
-4. **测试覆盖维护成本低**: 15 个测试全部通过，无维护负担。
+**Reasons to keep**:
+1. **Manual fallback**: agent.py lines 16-18 explicitly state "narrator.py is kept as a manual fallback and is not called by this module at runtime" — this is an explicit design decision, not zombie code.
+2. **Backup for simple scenarios**: When agent loop tool overhead is unnecessary (e.g., offline batch processing), a single LLM call is lighter than a tool-use loop.
+3. **Code evolution anchor**: The `generate_*` signatures are compatible with `narrate_*`, making A/B testing or rollback easy.
+4. **Low test maintenance cost**: All 15 tests pass, no maintenance burden.
 
-**删除理由**:
-1. 340 行未 runtime 调用代码增加认知负荷。
-2. 两套 narration 逻辑（agent vs narrator）需同步修改（如 system prompt 更新）。
+**Reasons to delete**:
+1. 340 lines of code not called at runtime add cognitive load.
+2. Two sets of narration logic (agent vs narrator) must be modified in sync (e.g., system prompt updates).
 
-### 建议
+### Recommendation
 
-**保留（推荐）**，理由：
-1. agent.py 文档明确声明 fallback 角色，非僵尸。
-2. 删除收益 < 340 行代码 vs 保留价值（备份/测试锚点/演进灵活性）。
-3. test_narrator.py 维护成本极低（15 个测试，无需改）。
+**Keep (recommended)**, because:
+1. agent.py documentation explicitly declares the fallback role; not zombie code.
+2. Benefit of deleting 340 lines < value of keeping (backup / test anchor / evolution flexibility).
+3. test_narrator.py maintenance cost is extremely low (15 tests, no changes needed).
 
-**如果删除**，需同时：
-1. 删除 providers.py `LLMBackend.generate()` 方法（3 个 backend）。
-2. 删除 test_narrator.py（15 个测试）。
-3. 更新 agent.py 文档去掉 "narrator.py 保留作 manual fallback" 声明。
+**If deleted**, the following must also be done:
+1. Delete the providers.py `LLMBackend.generate()` method (3 backends).
+2. Delete test_narrator.py (15 tests).
+3. Update agent.py documentation to remove the "narrator.py is kept as a manual fallback" statement.
 
-**结论**: 保留 narrator.py + providers.generate() + test_narrator.py，**不删除**。
+**Conclusion**: Keep narrator.py + providers.generate() + test_narrator.py, **do not delete**.
 
 ---
 
@@ -97,102 +97,102 @@
 
 ### Medium (0)
 
-无 Medium 级发现。昨天 M1 (agent loop last_text 泄漏) 属 agent 组范围，不在本域审查。
+No Medium findings. Yesterday's M1 (agent loop last_text leak) belongs to the agent group's scope and is not reviewed in this domain.
 
 ### Low (3)
 
-#### L1. `_serialize_diagnosis` 缺 `default=str` — 与 progress/plan 序列化不一致
+#### L1. `_serialize_diagnosis` missing `default=str` — inconsistent with progress/plan serialization
 
-**文件**: `kovaak_tracker/coach/agent.py:278-295` vs `:303,:320`
+**File**: `kovaak_tracker/coach/agent.py:278-295` vs `:303,:320`
 
-**问题**: `_serialize_diagnosis` 用 `json.dumps(payload, ensure_ascii=False)`（无 default），而 `_serialize_progress` 和 `_serialize_plan` 都有 `default=str`。
+**Issue**: `_serialize_diagnosis` uses `json.dumps(payload, ensure_ascii=False)` (no default), while `_serialize_progress` and `_serialize_plan` both have `default=str`.
 
-**影响**: 当前 `meta` 通常只有 str/float/None，但若含 numpy float / datetime，序列化会抛异常被 agent loop 的 `except Exception` 吞掉 → narration=None。
+**Impact**: Currently `meta` usually only contains str/float/None, but if it contains a numpy float / datetime, serialization will raise an exception that gets swallowed by the agent loop's `except Exception` → narration=None.
 
-**证据**:
+**Evidence**:
 ```python
 # agent.py:295
-return json.dumps(payload, ensure_ascii=False)  # 无 default
+return json.dumps(payload, ensure_ascii=False)  # no default
 
 # agent.py:303,320
-return json.dumps(payload, ensure_ascii=False, default=str)  # 有 default
+return json.dumps(payload, ensure_ascii=False, default=str)  # has default
 ```
 
-**建议**: 统一加 `default=str`（不影响当前功能，但提升鲁棒性）。
+**Recommendation**: Uniformly add `default=str` (does not affect current functionality, but improves robustness).
 
 ---
 
-#### L2. `_is_tracking_summary` 重复定义
+#### L2. `_is_tracking_summary` defined twice
 
-**文件**: `kovaak_tracker/coach/report.py:18-25` + `kovaak_tracker/coach/visualization.py:21-29`
+**Files**: `kovaak_tracker/coach/report.py:18-25` + `kovaak_tracker/coach/visualization.py:21-29`
 
-**问题**: 同一个 heuristic 函数在两个文件里各定义一份，注释说 "Same heuristic as report._is_tracking_summary"。
+**Issue**: The same heuristic function is defined separately in two files, with a comment saying "Same heuristic as report._is_tracking_summary".
 
-**影响**: 若一份改了另一份忘跟，tracking/flicking 路由会不一致。
+**Impact**: If one copy is changed and the other is not updated, tracking/flicking routing will become inconsistent.
 
-**建议**: 提取到共用位置（如 `diagnosis.py` 或 `kovaak_tracker/coach/utils.py`）。
-
----
-
-#### L3. `build_progress_report` 硬编码 flicking advice — tracking 进步报告无 findings
-
-**文件**: `kovaak_tracker/coach/report.py:85`
-
-**问题**: `build_progress_report` 里 `findings = advise(current_summary, ref_summary, ...)` 始终调 flicking advice engine。如果 `current_summary` 是 tracking summary，`advise()` 在 flicking 指标上全部拿不到值 → 返回空 findings → `build_plan` 无 finding 驱动 → plan 只有 rest + schedule_note。
-
-**对比**: `build_report` (line 37) 正确路由到 `advise_tracking`（通过 `_is_tracking_summary` 检测），但 `build_progress_report` 没做同等路由。
-
-**影响**: tracking session 的进步报告实质上是空壳（趋势图/对比图有数据但 plan 无内容，narration 收到空 findings）。
-
-**建议**: 短期 docstring 标注"v1 仅支持 flicking progress"；中期复用 `_is_tracking_summary` 检测 + `advise_tracking` 路由。
-
-**注**: 昨天 M3 已记录此问题，本域重申。
+**Recommendation**: Extract to a shared location (e.g., `diagnosis.py` or `kovaak_tracker/coach/utils.py`).
 
 ---
 
-## 深挖验证
+#### L3. `build_progress_report` hardcodes flicking advice — tracking progress reports have no findings
 
-### diagnosis 三层根因完整性
+**File**: `kovaak_tracker/coach/report.py:85`
 
-**结论**: **完整**，所有 advice 发出的 signal 都有 ROOT_CAUSES 条目。
+**Issue**: In `build_progress_report`, `findings = advise(current_summary, ref_summary, ...)` always calls the flicking advice engine. If `current_summary` is a tracking summary, `advise()` gets no values for any flicking metric → returns empty findings → `build_plan` has no finding to drive it → the plan contains only rest + schedule_note.
 
-**证据**:
-1. `test_profiles_cover_all_root_cause_signals` 验证所有 archetype condition signal 都有 ROOT_CAUSES 条目。
-2. 5a5bb84 修复后，`decel_frac low` 也已覆盖。
-3. `diagnosis.py:124-132` `_root_causes_for()` 逻辑：
-   - 有 triple → 返回三层 `[symptom, physical, training]`
-   - 无 triple → fallback 单层 `[symptom]`（防御未知 signal）
+**Comparison**: `build_report` (line 37) correctly routes to `advise_tracking` (detected via `_is_tracking_summary`), but `build_progress_report` does not do equivalent routing.
 
-**映射完整性检查**:
+**Impact**: Progress reports for tracking sessions are effectively empty shells (trend/comparison charts have data, but the plan has no content and narration receives empty findings).
+
+**Recommendation**: Short term, note in the docstring "v1 only supports flicking progress"; medium term, reuse `_is_tracking_summary` detection + `advise_tracking` routing.
+
+**Note**: Yesterday's M3 already recorded this issue; restated in this domain.
+
+---
+
+## Deep-Dive Verification
+
+### diagnosis three-layer root-cause completeness
+
+**Conclusion**: **Complete**, every signal emitted by advice has a ROOT_CAUSES entry.
+
+**Evidence**:
+1. `test_profiles_cover_all_root_cause_signals` verifies that every archetype condition signal has a ROOT_CAUSES entry.
+2. After the 5a5bb84 fix, `decel_frac low` is also covered.
+3. `diagnosis.py:124-132` `_root_causes_for()` logic:
+   - Triple exists → returns three layers `[symptom, physical, training]`
+   - No triple → falls back to single layer `[symptom]` (defends against unknown signals)
+
+**Mapping completeness check**:
 | advice signal | profiles.ROOT_CAUSES | knowledge.py | planning._METRIC_SIGNAL |
 |--------------|----------------------|--------------|-------------------------|
 | decel_frac high | ✅ | ✅ | ✅ (tuple fallback) |
 | decel_frac low | ✅ (5a5bb84) | ✅ | ✅ (tuple fallback) |
 | sparc low | ✅ | ✅ | ✅ |
 | reverse_ratio high | ✅ | ✅ | ✅ |
-| submovement two-stage | ✅ | ✅ | - (非 TREND_METRICS) |
+| submovement two-stage | ✅ | ✅ | - (not in TREND_METRICS) |
 | peak_speed below reference | ✅ | ✅ | ✅ (peak_speed_deg) |
-| throughput below reference | ✅ | ✅ | - (非 TREND_METRICS) |
+| throughput below reference | ✅ | ✅ | - (not in TREND_METRICS) |
 | linearity high | ✅ | ✅ | ✅ |
-| path_efficiency low | ✅ | ✅ | - (非 TREND_METRICS) |
-| peak_position low/high | ✅ | ✅ | - (非 TREND_METRICS) |
-| sensitivity high | ✅ | ✅ | - (非 TREND_METRICS) |
-| accuracy low (tracking) | ✅ | ✅ | - (非 TREND_METRICS) |
-| loss count high (tracking) | ✅ | ✅ | - (非 TREND_METRICS) |
-| off target long (tracking) | ✅ | ✅ | - (非 TREND_METRICS) |
-| avg error high (tracking) | ✅ | ✅ | - (非 TREND_METRICS) |
-| speed/accel mismatch high (tracking) | ✅ | ✅ | - (非 TREND_METRICS) |
-| ptc high (tracking) | ✅ | ✅ | - (非 TREND_METRICS) |
+| path_efficiency low | ✅ | ✅ | - (not in TREND_METRICS) |
+| peak_position low/high | ✅ | ✅ | - (not in TREND_METRICS) |
+| sensitivity high | ✅ | ✅ | - (not in TREND_METRICS) |
+| accuracy low (tracking) | ✅ | ✅ | - (not in TREND_METRICS) |
+| loss count high (tracking) | ✅ | ✅ | - (not in TREND_METRICS) |
+| off target long (tracking) | ✅ | ✅ | - (not in TREND_METRICS) |
+| avg error high (tracking) | ✅ | ✅ | - (not in TREND_METRICS) |
+| speed/accel mismatch high (tracking) | ✅ | ✅ | - (not in TREND_METRICS) |
+| ptc high (tracking) | ✅ | ✅ | - (not in TREND_METRICS) |
 
-**结论**: 所有 signal 三层完整。
+**Conclusion**: All signals have complete three layers.
 
 ---
 
-### planning 指标→signal→训练建议映射
+### planning metric → signal → training recommendation mapping
 
-**结论**: **完整**，`_METRIC_SIGNAL` 覆盖所有 TREND_METRICS。
+**Conclusion**: **Complete**, `_METRIC_SIGNAL` covers all TREND_METRICS.
 
-**证据**: `planning.py:30-36`
+**Evidence**: `planning.py:30-36`
 ```python
 _METRIC_SIGNAL = {
     "decel_frac": ("decel_frac high", "decel_frac low"),  # tuple fallback
@@ -203,119 +203,119 @@ _METRIC_SIGNAL = {
 }
 ```
 
-**TREND_METRICS** (`progress.py:95`): `("linearity", "sparc", "decel_frac", "reverse_ratio", "peak_speed_deg")`——全部覆盖。
+**TREND_METRICS** (`progress.py:95`): `("linearity", "sparc", "decel_frac", "reverse_ratio", "peak_speed_deg")` — all covered.
 
-**fallback 机制** (`planning.py:141-146`): `_signals_for()` 把 str 包成 tuple，tuple 原样返回，支持 `decel_frac` 的 high/low 双分支。
+**Fallback mechanism** (`planning.py:141-146`): `_signals_for()` wraps a str into a tuple and returns a tuple as-is, supporting the high/low dual branches of `decel_frac`.
 
-**计划生成边界**:
-- 单次 session (`len(history) < N_MIN`): note 标注"仅观测不判停滞"，不判 stall/regress。
-- 无 findings: scenarios 为空，kind 默认 maintain。
-- 间隔 < REST_GAP_DAYS: rest adjustment 优先插入。
-
----
-
-### progress 趋势计算边界
-
-**结论**: **完整**，边界处理正确。
-
-**单次 session**: `build_comparison` 返回空 list？不对，至少有 current 行（无 baseline/last/ref 为 None），verdict="info"。
-
-**指标缺失**: `_med()` (progress.py:139-143) 返回 None，verdict="info"。
-
-**跨日**: 无跨日检测（history 是 session 序列，timestamp 字符串，无语义跨日判断）。
-
-**_decel_frac_verdict 健康带单调性** (progress.py:168-188):
-- 都在带内才比"朝中心收敛"，任一病态返回 info。
-- 昨天修过，`test_comparison_decel_frac_pathological_not_better` + `test_comparison_decel_frac_both_healthy_converge_better` 验证通过。
+**Plan generation boundaries**:
+- Single session (`len(history) < N_MIN`): note says "observation only, no stall judgment"; does not judge stall/regress.
+- No findings: scenarios is empty, kind defaults to maintain.
+- Gap < REST_GAP_DAYS: rest adjustment is inserted with priority.
 
 ---
 
-### visualization 数据正确性
+### progress trend calculation boundaries
 
-**结论**: **基本正确**，昨天 M2 (雷达图 decel_frac band-shaped 归一化) 已记录，不重复。
+**Conclusion**: **Complete**, boundaries handled correctly.
 
-**SPARC 截止频率带**: 昨天对齐过，三处一致 -5.0：
+**Single session**: Does `build_comparison` return an empty list? No — there is at least a current row (baseline/last/ref are None when absent), verdict="info".
+
+**Missing metric**: `_med()` (progress.py:139-143) returns None, verdict="info".
+
+**Cross-day**: No cross-day detection (history is a session sequence with timestamp strings; no semantic cross-day judgment).
+
+**_decel_frac_verdict health-band monotonicity** (progress.py:168-188):
+- Only compares "converging toward center" when both are within the band; returns info if either is pathological.
+- Fixed yesterday; `test_comparison_decel_frac_pathological_not_better` + `test_comparison_decel_frac_both_healthy_converge_better` verified passing.
+
+---
+
+### visualization data correctness
+
+**Conclusion**: **Largely correct**; yesterday's M2 (radar chart decel_frac band-shaped normalization) is already recorded, not repeated.
+
+**SPARC cutoff frequency band**: Aligned yesterday; all three places consistently use -5.0:
 - advice.py:39 `THRESHOLDS["sparc_low"] = -5.0`
 - agent_kb.py:40 `>−5.0`
 - visualization.py:98 `(-5.0, 0.0)`
 
-**tracking figure 占位**: `visualization.py:32-35` `_tracking_placeholder()` 返回空图 + 标题"暂不适用"，前端 dict 形状稳定。
+**Tracking figure placeholder**: `visualization.py:32-35` `_tracking_placeholder()` returns an empty figure + the title "Not applicable yet"; the frontend dict shape is stable.
 
-**None 处理**:
+**None handling**:
 - `_med()` (visualization.py:61-65): NaN guard ✅
-- `build_comparison_figure` (visualization.py:168): `r.get(key) if r.get(key) is not None else 0`——**昨天 M4 已记录**（None 显示为 0）。
+- `build_comparison_figure` (visualization.py:168): `r.get(key) if r.get(key) is not None else 0` — **already recorded as yesterday's M4** (None displayed as 0).
 
 ---
 
-### knowledge 与 agent_kb 一致性
+### knowledge vs agent_kb consistency
 
-**结论**: **一致**，两者定位不同但不冲突。
+**Conclusion**: **Consistent**; the two have different roles but do not conflict.
 
-| 对比维度 | knowledge.py | agent_kb.py |
+| Comparison dimension | knowledge.py | agent_kb.py |
 |---------|------------|------------|
-| 定位 | 社区知识（narrator 用） | 学术+处方+社区（agent 用） |
-| signal 索引 | ✅ 按 signal 索引 | ✅ 部分按 signal 索引 |
-| 内容类型 | 社区归因 + cues | 学术锚点 + 处方手册 |
-| 铁律遵守 | ✅ 不进诊断规则 | ✅ 标 source_level |
+| Role | Community knowledge (used by narrator) | Academic + prescription + community (used by agent) |
+| Signal indexing | ✅ indexed by signal | ✅ partially indexed by signal |
+| Content type | Community attributions + cues | Academic anchors + prescription handbook |
+| Iron rule compliance | ✅ not used in diagnosis rules | ✅ tagged with source_level |
 
-**信号键对齐**: 两者 signal 键与 advice.py Finding.signal 一致。
+**Signal key alignment**: Both use signal keys consistent with advice.py Finding.signal.
 
-**铁律**: "社区内容进文案，学术内容进诊断规则"——knowledge.py 全是 community_consensus/personal_experience_unverified，不进 diagnosis 规则 ✅。
-
----
-
-### build_report(backend=None) 诊断免费路径
-
-**结论**: **完整实现**，符合 PRD 决策。
-
-**路径验证**:
-1. `report.py:56-63`: `if backend is not None:` 块跳过 narration。
-2. `report.py:14`: `narration = None` 初始化。
-3. `report.py:28`: `return CoachReport(..., narration=None, notes=[])`。
-4. `test_report.py:13-19`: `test_build_report_without_backend` 验证 `narration is None`。
-
-**诊断完整性**: `build_diagnosis` (diagnosis.py:58-65) 不依赖 backend，始终产出 `CoachDiagnosis(profile, issues, summary, comparison, meta)` ✅。
-
-**figures 完整性**: `build_figures` (visualization.py:38-58) 不依赖 backend，产出 5 类 figure ✅。
-
-**符合 PRD §14 决策**: "规则化诊断免费（本地）；LLM 教练付费（云端，按 token）"——切分点干净 ✅。
+**Iron rule**: "Community content goes into copy, academic content goes into diagnosis rules" — knowledge.py is entirely community_consensus/personal_experience_unverified and does not enter diagnosis rules ✅.
 
 ---
 
-## Top 3 最该修
+### build_report(backend=None) free diagnosis path
 
-| 优先级 | finding | 工作量 | 理由 |
+**Conclusion**: **Fully implemented**, matches the PRD decision.
+
+**Path verification**:
+1. `report.py:56-63`: the `if backend is not None:` block skips narration.
+2. `report.py:14`: `narration = None` initialization.
+3. `report.py:28`: `return CoachReport(..., narration=None, notes=[])`.
+4. `test_report.py:13-19`: `test_build_report_without_backend` verifies `narration is None`.
+
+**Diagnosis completeness**: `build_diagnosis` (diagnosis.py:58-65) does not depend on backend and always produces `CoachDiagnosis(profile, issues, summary, comparison, meta)` ✅.
+
+**Figures completeness**: `build_figures` (visualization.py:38-58) does not depend on backend and produces 5 kinds of figures ✅.
+
+**Matches PRD §14 decision**: "Rule-based diagnosis is free (local); the LLM Coach is paid (cloud, per token)" — the split point is clean ✅.
+
+---
+
+## Top 3 Most Worth Fixing
+
+| Priority | Finding | Effort | Reason |
 |--------|---------|--------|------|
-| 1 | **L1**: `_serialize_diagnosis` 加 `default=str` | 1 行 | 统一序列化行为，提升鲁棒性 |
-| 2 | **L2**: `_is_tracking_summary` 提取共用 | ~10 行 | 防止路由不一致 |
-| 3 | **L3**: `build_progress_report` tracking 路由 | ~20 行 | tracking 进步报告空壳问题 |
+| 1 | **L1**: add `default=str` to `_serialize_diagnosis` | 1 line | Unify serialization behavior, improve robustness |
+| 2 | **L2**: extract `_is_tracking_summary` to a shared location | ~10 lines | Prevent routing inconsistency |
+| 3 | **L3**: tracking routing in `build_progress_report` | ~20 lines | Empty-shell tracking progress report issue |
 
-**注**: 无 Critical/High，所有 Low 级都是一致性/鲁棒性问题，不阻塞发布。
+**Note**: No Critical/High; all Low items are consistency/robustness issues and do not block release.
 
 ---
 
-## vs 昨天变化
+## Changes vs Yesterday
 
-| 类型 | 昨天 | 今天 | 变化 |
+| Type | Yesterday | Today | Change |
 |------|-----|-----|------|
 | Critical | 0 | 0 | - |
-| High | 1 | 0 | ✅ H1 修复 |
-| Medium | 4 | 0 | 移出 scope 或属 agent 组 |
-| Low | 6 | 3 | 合并同类 + 新发现 |
+| High | 1 | 0 | ✅ H1 fixed |
+| Medium | 4 | 0 | Moved out of scope or belong to the agent group |
+| Low | 6 | 3 | Duplicates merged + new finding |
 
-**健康度**: B+ → **A-**（H1 修复 + 无新 High/Medium）
+**Health**: B+ → **A-** (H1 fixed + no new High/Medium)
 
 ---
 
-## 总结
+## Summary
 
-1. **昨天修复验证通过**: 5a5bb84 补 `decel_frac low` ROOT_CAUSES，三层根因链完整，测试覆盖。
-2. **narrator 删留**: 建议**保留**，agent.py 文档明确声明 fallback 角色，非僵尸代码。
-3. **diagnosis 完整性**: 所有 signal 都有 ROOT_CAUSES 条目，三层根因链无断裂。
-4. **planning 映射**: `_METRIC_SIGNAL` 覆盖所有 TREND_METRICS，tuple fallback 支持 decel_frac high/low。
-5. **progress 边界**: 单次/缺指标/跨日边界正确，_decel_frac_verdict 健康带单调性昨天修过。
-6. **visualization 数据**: SPARC -5.0 对齐，tracking 占位稳定，None→0 昨天已记录。
-7. **knowledge 一致性**: 与 agent_kb 定位不同不冲突，铁律遵守。
-8. **诊断免费路径**: `backend=None` 跳过 narration，诊断+figures 完整，符合 PRD 切分点。
+1. **Yesterday's fix verified**: 5a5bb84 adds the `decel_frac low` ROOT_CAUSES entry; the three-layer root-cause chain is complete and covered by tests.
+2. **narrator delete/keep**: Recommend **keeping**; agent.py documentation explicitly declares the fallback role; not zombie code.
+3. **diagnosis completeness**: Every signal has a ROOT_CAUSES entry; the three-layer root-cause chain has no breaks.
+4. **planning mapping**: `_METRIC_SIGNAL` covers all TREND_METRICS; tuple fallback supports decel_frac high/low.
+5. **progress boundaries**: Single-session/missing-metric/cross-day boundaries are correct; _decel_frac_verdict health-band monotonicity was fixed yesterday.
+6. **visualization data**: SPARC -5.0 aligned, tracking placeholder stable, None→0 already recorded yesterday.
+7. **knowledge consistency**: Different role from agent_kb with no conflict; iron rule complied with.
+8. **Free diagnosis path**: `backend=None` skips narration; diagnosis + figures are complete; matches the PRD split point.
 
-**健康度: A-** — 扎实，无阻塞问题，建议优先修 L1/L2/L3 低优先级一致性/鲁棒性问题。
+**Health: A-** — Solid, no blocking issues; recommend prioritizing the low-priority L1/L2/L3 consistency/robustness fixes.

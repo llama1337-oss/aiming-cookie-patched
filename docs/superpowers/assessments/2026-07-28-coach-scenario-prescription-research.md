@@ -45,7 +45,7 @@ The sources converge on a workflow rather than a universal playlist:
 
 Viscose describes easier variants as technique-refinement tools and harder variants as stress tests. Movement reading means extracting current position, speed, acceleration, trajectory and animation cues; it is not guessing or simply reacting faster. MattyOW's static model is a fast straight flick, a necessary micro-correction and a brief confirmation, with fluidity between targets as a later bottleneck. Pasu adds target reading, smoothness, click timing and restrained leading.
 
-This supports a Coach instruction such as “先把目标当前的运动读清，再做一次可控的动作” as a testable cue. It does not support “你的 reading 差” as a causal fact.
+This supports a Coach instruction such as "first read the target's current motion clearly, then make one controlled movement" as a testable cue. It does not support "your reading is poor" as a causal fact.
 
 ## 4. Scenario matrix
 

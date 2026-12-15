@@ -1,153 +1,153 @@
-# Tracking Coach 设计稿
+# Tracking Coach Design Draft
 
-> 日期：2026-07-05 · 状态：设计稿（v2，框架修正版），待点点 review · 作者：research session
-> 范围：在**现有 tracking 算法（已实现、在跑）**之上叠 coaching 层（signal → 诊断 → 处方）。**只产出本文档，不动代码。**
-> 上游契约：`kovaak_tracker/advice.py`（flicking 规则引擎范式）、`kovaak_tracker/analysis.py`（tracking 指标产出）、`kovaak_tracker/flicking.py` L4-5（准星/视角框架）、`docs/coach-theory-foundation.md` / `docs/coach-community-frontier.md` / `youtube doc/YouTube 瞄准训练内容综合.md`（理论底座）
+> Date: 2026-07-05 · Status: design draft (v2, framework-corrected revision), pending review by Diandian · Author: research session
+> Scope: layer a coaching layer (signal → diagnosis → prescription) on top of the **existing tracking algorithm (implemented, running)**. **This only produces this document; no code changes.**
+> Upstream contracts: `kovaak_tracker/advice.py` (flicking rule-engine paradigm), `kovaak_tracker/analysis.py` (tracking metric output), `kovaak_tracker/flicking.py` L4-5 (crosshair/view framework), `docs/coach-theory-foundation.md` / `docs/coach-community-frontier.md` / `youtube doc/YouTube Aim Training Content Synthesis.md` (theoretical foundation)
 
 ---
 
-## 1. 框架修正（三层模型，替代前一份 spec 的错误框架）
+## 1. Framework Correction (three-layer model, replacing the flawed framework of the previous spec)
 
-### 1.1 前一份 spec 哪里错了
+### 1.1 Where the previous spec went wrong
 
-> ⚠️ **2026-07-09 勘误（review §08 裁决）**：本节及 §1.3 此前用「Savitzky-Golay 平滑 + 数值微分会把常量 cross_pos 变成噪声级非零」论证 `v_c ≠ 0`，并把 CLAUDE.md 的 `v_c=0` 打成「前一稿错误」。**该数学论证不成立**：Savitzky-Golay 是线性滤波（常量进=常量出），`np.gradient` 对常量严格返回 0。app.py 路径下 cross_pos 默认硬编码画面中心（常量），**`v_c = 0` 字面成立**——CLAUDE.md「理论状态」段判断正确。仅 calibration_cli 启用准星 HSV 检测时 v_c 才可能 ≠ 0。下方表格把 `v_c=0` 当「前一稿错误」的措辞以此勘误为准；§1.3 line 64 已修正。metric 仍保留作 info/watch（§3），但理由是「miss 段目标速度是有用情境信号」，非「描述玩家追踪误差」。
+> ⚠️ **2026-07-09 erratum (review §08 ruling)**: This section and §1.3 previously argued `v_c ≠ 0` on the grounds that "Savitzky-Golay smoothing + numerical differentiation turns a constant cross_pos into noise-level non-zero values", and labeled the `v_c=0` in CLAUDE.md a "previous-draft error". **That mathematical argument does not hold**: Savitzky-Golay is a linear filter (constant in = constant out), and `np.gradient` returns exactly 0 for a constant. On the app.py path, cross_pos is hardcoded to the screen center by default (a constant), so **`v_c = 0` holds literally** — the judgment in the "theory status" section of CLAUDE.md is correct. Only when calibration_cli enables crosshair HSV detection can v_c be ≠ 0. Wherever the table below treats `v_c=0` as a "previous-draft error", this erratum takes precedence; §1.3 line 64 has been corrected. The metric is still kept as info/watch (§3), but the rationale is "target speed during miss segments is a useful contextual signal", not "it describes the player's tracking error".
 
-前一稿把项目里**两层不同的东西**当成同一层、并用错误的态度审视：
+The previous draft treated **two different layers** of the project as a single layer, and examined them with the wrong attitude:
 
-| 前一稿的错误判断 | 实际情况 |
+| Previous draft's incorrect judgment | Actual situation |
 |---|---|
-| 把 `speed_mismatch`/`accel_mismatch`/`ptc` 标为 "bug-shaped"、"实现 vs 命名不符"、"只描述目标运动，不描述玩家追踪误差" | **错**。算法在 frame_errors.csv 同时算并落盘了 `speed_c / accel_c / v_rel / a_rel`（`analysis.py` L74-75, 86-90）；前一稿误以为 `v_c = a_c = 0` 而得出"只反映目标运动"的结论——见 §1.3 反驳。 |
-| 把 "准星硬编码画面中心" 当 tracking 的根 bug，宣称它让所有玩家运动学指标失效 | **错**。`flicking.py` L4-5 docstring 已明示：KovaaK's 中准星**锁屏中**，动鼠标 = **视角平移**。准星在画面中心是**对的设计**，不是 bug——CV 看到的目标屏幕坐标已经隐含了玩家的视角控制。 |
-| 把 PTC / speed_mismatch 标为 "aspirational（声称但未实现）" | **错**。算法 100% 在跑，每次 `run_analysis` 都把它们写真数字到 `metrics.json`。"aspirational" 应只用于形容**解读层假设**（如 "PTC 高 = 张力大" 这种把数字翻译成玩家发力状态的论断），不是算法本身。 |
-| 把 "J/E Ratio / TBR" 当独立指标审视 | 部分对。这两个名字在仓库里确实没单独算法（J/E 字面上 ≈ PTC，TBR 无公式），它们是**解读层标签**，不是独立算法。前一稿把它们和算法层混着判，结论虽然丢弃它们没错，但理由站不住。 |
-| 结论建议 "改名 `speed_mismatch` → `target_speed_on_miss`" | **错**。基于错误的 "v_c=0" 前提，前提不成立所以改名理由不成立。原名 mismatch 在 v_rel（玩家准星速度 vs 目标速度的差）意义上是准确的。 |
+| Labeled `speed_mismatch`/`accel_mismatch`/`ptc` as "bug-shaped", "implementation vs. naming mismatch", "only describes target motion, not the player's tracking error" | **Wrong**. The algorithm computes and persists to disk `speed_c / accel_c / v_rel / a_rel` together in frame_errors.csv (`analysis.py` L74-75, 86-90); the previous draft mistakenly assumed `v_c = a_c = 0` and concluded it "only reflects target motion" — see the rebuttal in §1.3. |
+| Treated "crosshair hardcoded to screen center" as the root bug of tracking, claiming it invalidates all player kinematic metrics | **Wrong**. The `flicking.py` L4-5 docstring already states explicitly: in KovaaK's the crosshair is **locked to screen center**, and moving the mouse = **view translation**. The crosshair being at screen center is **the correct design**, not a bug — the target screen coordinates seen by CV already implicitly encode the player's view control. |
+| Labeled PTC / speed_mismatch as "aspirational (claimed but not implemented)" | **Wrong**. The algorithm is 100% running; every `run_analysis` writes real numbers for them into `metrics.json`. "Aspirational" should only describe **interpretation-layer hypotheses** (e.g. claims like "high PTC = high tension" that translate numbers into the player's force-exertion state), not the algorithm itself. |
+| Examined "J/E Ratio / TBR" as independent metrics | Partially right. These two names indeed have no separate algorithm in the repo (J/E is literally ≈ PTC, TBR has no formula); they are **interpretation-layer labels**, not independent algorithms. The previous draft judged them mixed together with the algorithm layer; the conclusion to discard them was not wrong, but the reasoning does not hold up. |
+| Concluded with the recommendation "rename `speed_mismatch` → `target_speed_on_miss`" | **Wrong**. It was based on the incorrect "v_c=0" premise; since the premise does not hold, the rationale for renaming does not hold. The original name "mismatch" is accurate in the sense of v_rel (the difference between the player's crosshair speed and the target speed). |
 
-### 1.2 新框架：三层清晰分离
+### 1.2 New framework: clean separation into three layers
 
 ```
 ┌──────────────────────────────────────────────────────────────┐
-│ 算法层（已实现、在跑）                                        │
-│ analysis.py.evaluate_mechanics 每次跑都写真数字到 metrics.json │
-│ 产出：ptc / speed_mismatch / accel_mismatch / on_target_pct / │
+│ Algorithm layer (implemented, running)                       │
+│ analysis.py.evaluate_mechanics writes real numbers to metrics.json on every run │
+│ Output: ptc / speed_mismatch / accel_mismatch / on_target_pct / │
 │       loss_count / avg_error_px / total_off_time              │
-│ 全帧时序（frame_errors.csv）：error_px / v_rel / a_rel / ...   │
+│ Full-frame time series (frame_errors.csv): error_px / v_rel / a_rel / ... │
 └──────────────────────────────────────────────────────────────┘
-                            ↓ 喂数字
+                            ↓ feeds numbers
 ┌──────────────────────────────────────────────────────────────┐
-│ 解读层（假设，不是凭空）                                      │
-│ 把数字翻译成 "玩家发力状态" 的合理生物力学直觉。              │
-│ 例：PTC 高 = miss 段加速度密度高 = 可能张力大                 │
-│ 例：TBR > 1.8 = 过度握紧                                      │
-│ 性质：合理假设，可能要 EMG / 手部摄像头验证，但不和算法冲突。 │
+│ Interpretation layer (hypotheses, not made up)               │
+│ Plausible biomechanical intuitions translating numbers into "player force-exertion state". │
+│ e.g.: high PTC = high acceleration density in miss segments = possibly high tension │
+│ e.g.: TBR > 1.8 = gripping too tightly                       │
+│ Nature: plausible hypotheses, may need EMG / hand-camera validation, but do not conflict with the algorithm. │
 └──────────────────────────────────────────────────────────────┘
-                            ↓ 用假设给诊断
+                            ↓ uses hypotheses to diagnose
 ┌──────────────────────────────────────────────────────────────┐
-│ Coaching 层（要建，本 spec 的范围）                           │
-│ 消费算法产出，按 signal → 阈值 → 诊断 → 处方 规则给出建议。   │
-│ 每条规则标 source_level + 解读假设的诚实等级。                │
+│ Coaching layer (to be built, scope of this spec)             │
+│ Consumes algorithm output, gives advice via signal → threshold → diagnosis → prescription rules. │
+│ Each rule is tagged with source_level + the honesty level of its interpretation hypothesis. │
 └──────────────────────────────────────────────────────────────┘
 ```
 
-**本 spec 做的：加 coaching 层。不做：重做算法、删除解读假设、改 metrics 名字。**
+**What this spec does: add the coaching layer. What it does not do: redo the algorithm, delete interpretation hypotheses, or rename metrics.**
 
-### 1.3 准星/视角框架（关键事实，不是 bug）
+### 1.3 Crosshair/view framework (key fact, not a bug)
 
-引自 `kovaak_tracker/flicking.py` L4-5（module docstring）：
+Quoted from `kovaak_tracker/flicking.py` L4-5 (module docstring):
 
 > In KovaaK's the crosshair is locked to screen center, so moving the mouse
 > translates the whole view. The tracked target's screen-space velocity **is** the
 > flick motion.
 
-对应 tracking 场景：
+Applied to tracking scenarios:
 
-- 准星视觉锁屏中（`tracking.py` L56 默认 `(width//2, height//2)`，L70-73 可选 HSV 检测覆盖但通常仍是中心）
-- 玩家动鼠标 → KovaaK's 平移视角 → CV 看到目标在屏幕上动
-- `analysis.py` L52-53 读 `cross_x / cross_y` 列做平滑，L69-72 对其求导得 `v_cx / v_cy / a_cx / a_cy`
-- 关键：**app.py 路径下 `cross_pos` 默认硬编码画面中心（`tracking.py` L57 `(width//2, height//2)`，常量），未启用准星 HSV 检测 → `cross_x/y` 是同一常量**。Savitzky-Golay 是线性滤波（常量进=常量出），`np.gradient` 对常量严格返回 0，**所以 app.py 路径 `v_c = 0` 字面成立**（CLAUDE.md 判断正确，见 §1.1 勘误）；仅 `calibration_cli` 启用准星 HSV 检测时 cross_pos 才逐帧更新、v_c 才可能 ≠ 0。在 tracking 场景下，玩家视角平移让目标屏幕坐标变化主导，准星屏幕坐标接近常数，但算法层面 v_rel 公式 (`analysis.py` L74) `v_rel = ‖v_c − v_t‖` 是对的——它度量的是屏幕空间中"准星离目标多快地分开/合拢"。
-- 所以 tracking 场景下 `v_rel ≈ speed_t`（目标屏幕速度）是**物理上正确**的解读，而不是 bug——动鼠标的效果就是让目标在屏幕上动，玩家把目标保持在小框内 = v_rel 小。
-- 这与 flicking 一致（`flicking.py` 同样用目标屏幕速度作为 flick 速度）。
+- The crosshair is visually locked to screen center (`tracking.py` L56 defaults to `(width//2, height//2)`; L70-73 optionally override it with HSV detection, but it is usually still the center)
+- Player moves the mouse → KovaaK's translates the view → CV sees the target move on screen
+- `analysis.py` L52-53 reads the `cross_x / cross_y` columns and smooths them; L69-72 differentiate them to get `v_cx / v_cy / a_cx / a_cy`
+- Key point: **on the app.py path, `cross_pos` is hardcoded to the screen center by default (`tracking.py` L57 `(width//2, height//2)`, a constant), and crosshair HSV detection is not enabled → `cross_x/y` are the same constant**. Savitzky-Golay is a linear filter (constant in = constant out), and `np.gradient` returns exactly 0 for a constant, **so on the app.py path `v_c = 0` holds literally** (CLAUDE.md's judgment is correct, see the §1.1 erratum); only when `calibration_cli` enables crosshair HSV detection is cross_pos updated per frame and v_c can be ≠ 0. In tracking scenarios, the player's view translation makes changes in target screen coordinates dominant while the crosshair's screen coordinates stay near-constant, but at the algorithm level the v_rel formula (`analysis.py` L74) `v_rel = ‖v_c − v_t‖` is correct — it measures, in screen space, "how fast the crosshair and the target separate/converge".
+- Therefore, in tracking scenarios `v_rel ≈ speed_t` (target screen speed) is a **physically correct** interpretation, not a bug — the effect of moving the mouse is to make the target move on screen, and the player keeping the target inside a small box = small v_rel.
+- This is consistent with flicking (`flicking.py` likewise uses the target's screen speed as the flick speed).
 
-### 1.4 本 spec 与前一稿的连续性
+### 1.4 Continuity between this spec and the previous draft
 
-保留的：候选 signal 列表（accuracy / loss / off_time / avg_error）的思路、`advice_tracking.py` 独立模块、按 `meta["summary_type"]` 分流的契约、与 flicking coach 共存的 narrate 入口。
+Kept: the idea of the candidate signal list (accuracy / loss / off_time / avg_error), the standalone `advice_tracking.py` module, the contract of routing by `meta["summary_type"]`, and the narrate entry point that coexists with the flicking coach.
 
-替换的：第 2 章全段重写（不再审视 "solidity"，改为列算法事实 + 解读假设 + 证据等级）；PTC/speed_mismatch 的处理从 "改名 / 弃用" 改为 "保留，挂解读假设"；J/E+TBR 的处理从 "aspirational 全删" 改为 "解读层诚实标注，不在 v1 规则 emit"。
+Replaced: Chapter 2 is fully rewritten (no longer examining "solidity"; instead it lists algorithm facts + interpretation hypotheses + evidence levels); the handling of PTC/speed_mismatch changes from "rename / deprecate" to "keep, with interpretation hypotheses attached"; the handling of J/E+TBR changes from "aspirational, delete entirely" to "honestly labeled at the interpretation layer, not emitted by v1 rules".
 
 ---
 
-## 2. 现有 tracking 算法（在跑）+ 解读假设
+## 2. Existing tracking algorithm (running) + interpretation hypotheses
 
-每项列：**算法事实**（公式、来源、单位）、**解读假设**（把数字翻译成玩家状态）、**假设的证据等级**。
+Each item lists: **algorithm facts** (formula, source, unit), **interpretation hypothesis** (translating numbers into player state), and the **evidence level of the hypothesis**.
 
-### 2.1 `ptc`（Pure Tension Coefficient）
+### 2.1 `ptc` (Pure Tension Coefficient)
 
-- **算法事实**（`analysis.py` L121）：`ptc = mean(a_rel on miss frames) / max(mean(error_px on miss frames), 1.0)`
-- **量纲**：`(px/s²) / px = 1/s² = Hz²`（量纲推演成立，是否叫 "Hz²" 是命名选择）
-- **仅 miss 帧聚合**：`miss_mask = kdf["is_miss"]`，只在脱靶帧算（L108, L117）
-- **解读假设**："每单位空间误差所承载的相对加速度；高 = miss 段目标急加速 / 误差却小 = 玩家在用大力气追 = **可能张力大**"
-- **证据等级**：⚠️ **生物力学假设 / 经验未验证**
-  - 物理直觉合理（miss 段玩家发力追，加速度密度高意味着制动密集发力）
-  - 但 "Pure Tension Coefficient" 是修辞命名——**不直接测肌肉张力**。需 EMG 或手部摄像头（`docs/product-strategy.md` 产品 B 的延伸价值）验证。
-  - 无 peer-reviewed 文献定义此指标，可挂 "speed-accuracy tradeoff (Fitts)" 作远亲。
-- **v1 处理**：保留算法；作为可选 signal（§3 `ptc_high`）；narrator 文案标 "假设/可能" 而非断言。
+- **Algorithm fact** (`analysis.py` L121): `ptc = mean(a_rel on miss frames) / max(mean(error_px on miss frames), 1.0)`
+- **Dimensions**: `(px/s²) / px = 1/s² = Hz²` (the dimensional derivation holds; whether to call it "Hz²" is a naming choice)
+- **Aggregated over miss frames only**: `miss_mask = kdf["is_miss"]`, computed only on off-target frames (L108, L117)
+- **Interpretation hypothesis**: "relative acceleration carried per unit of spatial error; high = target accelerates sharply during miss segments / yet error is small = player is chasing with a lot of force = **possibly high tension**"
+- **Evidence level**: ⚠️ **biomechanical hypothesis / empirically unvalidated**
+  - The physical intuition is plausible (the player exerts force to chase during miss segments; high acceleration density implies dense braking effort)
+  - But "Pure Tension Coefficient" is a rhetorical name — **it does not directly measure muscle tension**. Validation requires EMG or a hand camera (extended value of product B in `docs/product-strategy.md`).
+  - No peer-reviewed literature defines this metric; "speed-accuracy tradeoff (Fitts)" can be cited as a distant relative.
+- **v1 handling**: keep the algorithm; use as an optional signal (§3 `ptc_high`); narrator copy labels it "hypothesis/possibly" rather than asserting it.
 
 ### 2.2 `speed_mismatch`
 
-- **算法事实**（`analysis.py` L118）：`mean(v_rel on miss frames)`，`v_rel = ‖v_cx − v_tx, v_cy − v_ty‖`（L74）
-- **量纲**：px/s
-- **解读假设**："高 = miss 段目标屏幕速度快 = 玩家在高速段失手多"
-- **证据等级**：✅ **算法事实直接** / 解读 "高速段失手" 是**合理推断**（小跳跃：miss 帧采样了"目标屏幕速度"，但 v_rel 也含 v_c 噪声，主导项是目标速度）
-- **理论锚点**：speed matching 是公认运动控制概念（Kowler, Murphy & Steinman 1978；Lisberger 2015 smooth pursuit——`youtube doc §4.4` 已核实）。
-- **v1 处理**：作为 signal `speed_mismatch_high`（§3）。
+- **Algorithm fact** (`analysis.py` L118): `mean(v_rel on miss frames)`, `v_rel = ‖v_cx − v_tx, v_cy − v_ty‖` (L74)
+- **Dimensions**: px/s
+- **Interpretation hypothesis**: "high = target screen speed is fast during miss segments = player misses a lot during high-speed segments"
+- **Evidence level**: ✅ **direct algorithm fact** / the interpretation "misses during high-speed segments" is a **reasonable inference** (small leap: miss frames sample "target screen speed", but v_rel also contains v_c noise; the dominant term is target speed)
+- **Theoretical anchor**: speed matching is an established motor-control concept (Kowler, Murphy & Steinman 1978; Lisberger 2015 smooth pursuit — verified in `youtube doc §4.4`).
+- **v1 handling**: used as signal `speed_mismatch_high` (§3).
 
 ### 2.3 `accel_mismatch`
 
-- **算法事实**（`analysis.py` L119）：`mean(a_rel on miss frames)`
-- **量纲**：px/s²
-- **解读假设**："高 = miss 段目标急加速/变向 = 玩家应对瞬时加速度吃力"
-- **证据等级**：✅ **算法事实直接** / 解读合理。
-- **理论锚点**：同 §2.2，"reactive tracking 应对瞬时加速度" 是 Voltaic 社区分类（`youtube doc §4.1`）。
-- **v1 处理**：作为 signal `accel_mismatch_high`（§3）。
+- **Algorithm fact** (`analysis.py` L119): `mean(a_rel on miss frames)`
+- **Dimensions**: px/s²
+- **Interpretation hypothesis**: "high = target accelerates sharply / changes direction during miss segments = player struggles to handle instantaneous acceleration"
+- **Evidence level**: ✅ **direct algorithm fact** / interpretation is reasonable.
+- **Theoretical anchor**: same as §2.2; "reactive tracking handles instantaneous acceleration" is a Voltaic community classification (`youtube doc §4.1`).
+- **v1 handling**: used as signal `accel_mismatch_high` (§3).
 
-### 2.4 `on_target_pct`（命中率）
+### 2.4 `on_target_pct` (accuracy)
 
-- **算法事实**（`analysis.py` L115）：`(1 − miss_frames / total_frames) × 100`
-- **量纲**：%
-- **解读假设**："命中率 = 整体追踪控制能力的金标准量"
-- **证据等级**：✅ **solid / 行业金标准**（Voltaic tracking scores 本质 = accuracy + time-on-target）。
-- **v1 处理**：作为 signal `accuracy_low`（§3）。
+- **Algorithm fact** (`analysis.py` L115): `(1 − miss_frames / total_frames) × 100`
+- **Dimensions**: %
+- **Interpretation hypothesis**: "accuracy = the gold-standard measure of overall tracking control"
+- **Evidence level**: ✅ **solid / industry gold standard** (Voltaic tracking scores are essentially = accuracy + time-on-target).
+- **v1 handling**: used as signal `accuracy_low` (§3).
 
 ### 2.5 `loss_count`
 
-- **算法事实**（`analysis.py` L127）：`sum(is_miss.diff() > 0)`（脱靶→命中的边沿数，即"丢失次数"）
-- **量纲**：次
-- **解读假设**："高 = 追踪频繁断（速度匹配跟不上目标变向 / 视觉读取慢）"
-- **证据等级**：✅ **solid / 社区共识**。
-- **v1 处理**：作为 signal `loss_count_high`（§3）。
+- **Algorithm fact** (`analysis.py` L127): `sum(is_miss.diff() > 0)` (number of off-target→on-target edges, i.e. "loss count")
+- **Dimensions**: count
+- **Interpretation hypothesis**: "high = tracking breaks frequently (speed matching can't keep up with target direction changes / slow visual reading)"
+- **Evidence level**: ✅ **solid / community consensus**.
+- **v1 handling**: used as signal `loss_count_high` (§3).
 
 ### 2.6 `avg_error_px`
 
-- **算法事实**（`analysis.py` L136）：`mean(error_px)` 全帧
-- **量纲**：px
-- **解读假设**："高 = 准星虽在 target 上但偏移大，临界命中多 / 精度不足"
-- **证据等级**：✅ **算法事实**。但**跨分辨率/跨目标尺寸不可比**——需归一化（`avg_error_px / ball_w`）。
-- **v1 处理**：作为 signal `avg_error_high`（§3），summary 层需补 `ball_w` 派生比值。
+- **Algorithm fact** (`analysis.py` L136): `mean(error_px)` over all frames
+- **Dimensions**: px
+- **Interpretation hypothesis**: "high = crosshair is on the target but with large offset, many borderline hits / insufficient precision"
+- **Evidence level**: ✅ **algorithm fact**. But it is **not comparable across resolutions/target sizes** — normalization is needed (`avg_error_px / ball_w`).
+- **v1 handling**: used as signal `avg_error_high` (§3); the summary layer needs to add the `ball_w`-derived ratio.
 
 ### 2.7 `total_off_time`
 
-- **算法事实**（`analysis.py` L129）：`total_miss_frames / inferred_fps`
-- **量纲**：s
-- **解读假设**："高 = 累计偏离久 / 单次脱靶回位慢"
-- **证据等级**：✅ **算法事实**。
-- **v1 处理**：作为 signal `off_target_long` 的派生（`total_off_time / loss_count` = 单次平均回位时间）（§3）。
+- **Algorithm fact** (`analysis.py` L129): `total_miss_frames / inferred_fps`
+- **Dimensions**: s
+- **Interpretation hypothesis**: "high = long cumulative deviation / slow recovery after each off-target episode"
+- **Evidence level**: ✅ **algorithm fact**.
+- **v1 handling**: used as a derivative of signal `off_target_long` (`total_off_time / loss_count` = average recovery time per episode) (§3).
 
-### 2.8 全帧时序（`frame_errors.csv`）
+### 2.8 Full-frame time series (`frame_errors.csv`)
 
-`extract_kinematics`（`analysis.py` L44）逐帧输出 `error_px / is_miss / speed_t / accel_t / speed_c / accel_c / v_rel / a_rel / ball_w / ball_h`。这些是**规则引擎可用的原料**远不止 miss-frame 聚合的 7 个标量。本 spec v1 不消费时序（只用 summary 标量），v2 可派生 SPARC / 方向偏置等。
+`extract_kinematics` (`analysis.py` L44) outputs per frame `error_px / is_miss / speed_t / accel_t / speed_c / accel_c / v_rel / a_rel / ball_w / ball_h`. These are **raw material available to the rule engine** that goes far beyond the 7 miss-frame-aggregated scalars. v1 of this spec does not consume the time series (it uses only summary scalars); v2 can derive SPARC / directional bias, etc.
 
 ### 2.9 metrics.json schema
 
-`export_analysis`（`analysis.py` L142-160）写到 `output/metrics.json`：
+`export_analysis` (`analysis.py` L142-160) writes to `output/metrics.json`:
 
 ```json
 {
@@ -156,248 +156,248 @@
 }
 ```
 
-注意：**summary 是扁平标量 dict**，与 flicking summary 的 `{metric: {med, p75, p90}}` per-flick 分布不同（§5）。
+Note: **summary is a flat scalar dict**, unlike the flicking summary's per-flick distribution `{metric: {med, p75, p90}}` (§5).
 
 ---
 
-## 3. Tracking coaching 规则（signal → 阈值 → 诊断 → 处方）
+## 3. Tracking coaching rules (signal → threshold → diagnosis → prescription)
 
-仿 `advice.Finding`（`advice.py` L25-31）结构。**所有阈值标"需真实数据校准"**——给保守初始值，不编造精确数字。每个 signal 标 source_level（按 `coach-theory-foundation.md` 铁律：诊断规则只用学术根基 / 社区共识；个人经验进 narrator 文案不进规则）。
+Modeled on the `advice.Finding` structure (`advice.py` L25-31). **All thresholds are marked "requires calibration with real data"** — give conservative initial values, do not fabricate precise numbers. Each signal is tagged with a source_level (per the iron rule in `coach-theory-foundation.md`: diagnostic rules use only academic foundations / community consensus; personal experience goes into narrator copy, not into rules).
 
-候选 signal 全集（v1 选其中部分实装）：
+Full set of candidate signals (v1 implements a subset):
 
-### 3.1 v1 候选 signal
+### 3.1 v1 candidate signals
 
-#### A. `accuracy_low`（命中率低）
+#### A. `accuracy_low` (low accuracy)
 
-- **算法**：`on_target_pct < THRESHOLDS["tracking_accuracy_low"]`
-- **阈值**：`70.0` %（Voltaic tracking benchmark 健康线；**初始经验值，需真实数据校准**）
-- **source_level**：`community_consensus`（Voltaic benchmarks）
-- **诊断**：`f"命中率 {on_target_pct:.1f}%（健康 >70%）——整体追踪控制不足。"`
-- **处方**：
-  - `Prescription("pasu", "连续追踪基础，速度匹配")`
-  - `Prescription("VT Multiclick 30% larger", "落点精度 + 微调")`
-- **理论锚点**：speed-accuracy tradeoff + Voltaic tracking 子类评估。
+- **Algorithm**: `on_target_pct < THRESHOLDS["tracking_accuracy_low"]`
+- **Threshold**: `70.0` % (Voltaic tracking benchmark healthy line; **initial empirical value, requires calibration with real data**)
+- **source_level**: `community_consensus` (Voltaic benchmarks)
+- **Diagnosis**: `f"Accuracy {on_target_pct:.1f}% (healthy >70%) — overall tracking control is insufficient."`
+- **Prescription**:
+  - `Prescription("pasu", "Continuous tracking fundamentals, speed matching")`
+  - `Prescription("VT Multiclick 30% larger", "Landing precision + micro-adjustment")`
+- **Theoretical anchor**: speed-accuracy tradeoff + Voltaic tracking subcategory assessment.
 
-#### B. `loss_count_high`（脱靶频次高）
+#### B. `loss_count_high` (high off-target frequency)
 
-- **算法**：`loss_count > THRESHOLDS["tracking_loss_count_high"]`
-- **阈值**：`60` 次 / 60s 录像（**初始经验值，需真实数据校准**——50/60s≈1 次/s 已是断追踪很严重）
-- **source_level**：`personal_experience_unverified`（初始值待校准；规则本身的"频繁脱靶=速度匹配跟不上"是 community_consensus）
-- **诊断**：`f"脱靶 {loss_count} 次（频繁断追踪），每次回位 {total_off_time/max(loss_count,1):.2f}s——追踪不连续，可能是速度匹配跟不上目标变向。"`
-- **处方**：
-  - `Prescription("VT reactive tracking", "应对瞬时加速度")`
-  - `Prescription("Clover Raw Control", "速度匹配 + 侧向挤压稳准星")`
-- **理论锚点**：smooth pursuit 速度匹配（Kowler 1978）+ 社区"反应式追踪"（`youtube doc §4.1`）。
+- **Algorithm**: `loss_count > THRESHOLDS["tracking_loss_count_high"]`
+- **Threshold**: `60` times / 60s recording (**initial empirical value, requires calibration with real data** — 50/60s ≈ 1 per second already means severely broken tracking)
+- **source_level**: `personal_experience_unverified` (initial value pending calibration; the rule's own premise "frequent off-target = speed matching can't keep up" is community_consensus)
+- **Diagnosis**: `f"Off target {loss_count} times (frequently broken tracking), {total_off_time/max(loss_count,1):.2f}s to recover each time — tracking is discontinuous, possibly speed matching can't keep up with target direction changes."`
+- **Prescription**:
+  - `Prescription("VT reactive tracking", "Handle instantaneous acceleration")`
+  - `Prescription("Clover Raw Control", "Speed matching + lateral squeeze to stabilize the crosshair")`
+- **Theoretical anchor**: smooth pursuit speed matching (Kowler 1978) + community "reactive tracking" (`youtube doc §4.1`).
 
-#### C. `off_target_long`（单次脱靶回位慢）
+#### C. `off_target_long` (slow recovery per off-target event)
 
-- **算法**：`total_off_time / max(loss_count, 1) > THRESHOLDS["tracking_off_target_long_s"]`
-- **阈值**：`0.05` s（约 3 帧 @ 60fps——**初始经验值，需真实数据校准**）
-- **source_level**：`personal_experience_unverified`
-- **诊断**：`f"每次脱靶平均 {off_per:.2f}s 才回位——读回目标慢（可能视觉锁定 / 反应延迟）。"`
-- **处方**：
-  - `Prescription("VT evasive tracking", "目标逃逸型，练视觉读取")`
-  - `Prescription("Clover Raw Control", "锁定目标，减少丢失")`
-- **理论锚点**：smooth pursuit 重新捕获（catch-up saccade 文献）。
+- **Algorithm**: `total_off_time / max(loss_count, 1) > THRESHOLDS["tracking_off_target_long_s"]`
+- **Threshold**: `0.05` s (about 3 frames @ 60fps — **initial empirical value, requires calibration with real data**)
+- **source_level**: `personal_experience_unverified`
+- **Diagnosis**: `f"Each off-target event takes {off_per:.2f}s on average to recover — slow at re-reading the target (possibly visual lock-on / reaction delay)."`
+- **Prescription**:
+  - `Prescription("VT evasive tracking", "Evasive targets, trains visual reading")`
+  - `Prescription("Clover Raw Control", "Lock onto the target, reduce losses")`
+- **Theoretical anchor**: smooth pursuit reacquisition (catch-up saccade literature).
 
-#### D. `avg_error_high`（平均误差大）
+#### D. `avg_error_high` (large average error)
 
-- **算法**：`avg_error_px / ball_w > THRESHOLDS["tracking_avg_error_ratio"]`（**需归一化**，summary 层补 `ball_w`）
-- **阈值**：`0.5`（误差超过半个目标宽——**初始经验值，需真实数据校准**）
-- **source_level**：`community_consensus`
-- **诊断**：`f"平均误差 {avg_error_px:.1f}px（{avg_error_px/ball_w:.0%}% 目标宽）——准星虽在 target 上但偏移大，临界命中多。"`
-- **处方**：
-  - `Prescription("VT precise tracking", "精度追踪专项")`
-  - `Prescription("focus on crosshair gap", "中间空隙准星，注意力锁中心")`
-- **理论锚点**：Fitts（精度 = 1/目标宽）+ Bardoz gap 准星（社区）。
+- **Algorithm**: `avg_error_px / ball_w > THRESHOLDS["tracking_avg_error_ratio"]` (**requires normalization**, summary layer adds `ball_w`)
+- **Threshold**: `0.5` (error exceeds half the target width — **initial empirical value, requires calibration with real data**)
+- **source_level**: `community_consensus`
+- **Diagnosis**: `f"Average error {avg_error_px:.1f}px ({avg_error_px/ball_w:.0%}% of target width) — the crosshair is on the target but with a large offset, many borderline hits."`
+- **Prescription**:
+  - `Prescription("VT precise tracking", "Precision tracking focus")`
+  - `Prescription("focus on crosshair gap", "Center-gap crosshair, lock attention on the center")`
+- **Theoretical anchor**: Fitts (precision = 1/target width) + Bardoz gap crosshair (community).
 
-#### E. `speed_mismatch_high`（高速段失手多）
+#### E. `speed_mismatch_high` (many misses in high-speed segments)
 
-- **算法**：`speed_mismatch > THRESHOLDS["tracking_speed_mismatch_high"]`
-- **阈值**：**待标定**（与目标速度的绝对量级有关；先观察分布再定）
-- **source_level**：`community_consensus`（speed matching 概念学术 + "高速段失手" 经验）
-- **诊断**：`f"miss 段目标屏幕速度 {speed_mismatch:.0f} px/s——高速段失手多，速度匹配跟不上。"`
-- **处方**：
-  - `Prescription("VT control tracking", "持续中速追踪")`
-  - `Prescription("Clover Raw Control", "侧向挤压稳准星")`
-- **理论锚点**：speed matching（Kowler 1978）+ `youtube doc §4.1`。
-- **注**：若该阈值与 `loss_count_high` 共发，提升 severity（高速 + 频繁丢 = reactive tracking 弱）。
+- **Algorithm**: `speed_mismatch > THRESHOLDS["tracking_speed_mismatch_high"]`
+- **Threshold**: **to be calibrated** (depends on the absolute magnitude of target speed; observe the distribution first, then decide)
+- **source_level**: `community_consensus` (speed matching concept is academic + "misses in high-speed segments" is empirical)
+- **Diagnosis**: `f"Target screen speed in miss segments {speed_mismatch:.0f} px/s — many misses in high-speed segments, speed matching can't keep up."`
+- **Prescription**:
+  - `Prescription("VT control tracking", "Sustained medium-speed tracking")`
+  - `Prescription("Clover Raw Control", "Lateral squeeze to stabilize the crosshair")`
+- **Theoretical anchor**: speed matching (Kowler 1978) + `youtube doc §4.1`.
+- **Note**: if this threshold fires together with `loss_count_high`, raise severity (high speed + frequent losses = weak reactive tracking).
 
-#### F. `accel_mismatch_high`（瞬时加速度段失手多）
+#### F. `accel_mismatch_high` (many misses in instantaneous-acceleration segments)
 
-- **算法**：`accel_mismatch > THRESHOLDS["tracking_accel_mismatch_high"]`
-- **阈值**：**待标定**
-- **source_level**：`community_consensus`
-- **诊断**：`f"miss 段目标加速度 {accel_mismatch:.0f} px/s²——应对变向吃力。"`
-- **处方**：
-  - `Prescription("VT reactive tracking", "应对瞬时加速度")`
-- **理论锚点**：reactive tracking（`youtube doc §4.1`）。
+- **Algorithm**: `accel_mismatch > THRESHOLDS["tracking_accel_mismatch_high"]`
+- **Threshold**: **to be calibrated**
+- **source_level**: `community_consensus`
+- **Diagnosis**: `f"Target acceleration in miss segments {accel_mismatch:.0f} px/s² — struggling with direction changes."`
+- **Prescription**:
+  - `Prescription("VT reactive tracking", "Handle instantaneous acceleration")`
+- **Theoretical anchor**: reactive tracking (`youtube doc §4.1`).
 
-#### G. `ptc_high`（PTC 高 = 张力大假设）
+#### G. `ptc_high` (high PTC = high-tension hypothesis)
 
-- **算法**：`ptc > THRESHOLDS["tracking_ptc_high"]`
-- **阈值**：**待标定**（前一份 spec 提到 1364 这种值无参照——必须先跑真实数据看分布）
-- **source_level**：`personal_experience_unverified`（**生物力学假设**，需 EMG 验证）
-- **诊断**（**措辞用假设/可能**，不断言）：
-  - `f"miss 段加速度密度 PTC={ptc:.0f} Hz²——可能张力偏大（生物力学假设，未 EMG 验证）。结合 sparc / 反向修正一起读更稳。"`
-- **处方**：
-  - `Prescription("暴露疗法：高 sens + 低 FOV 精准追踪", "放大微颤，逼大脑修正张力分配")`
-- **理论锚点**：张力预算（Viscose，`youtube doc §3`）。**这条规则是假设性 signal**，可降级 severity 到 "info"（提示性而非诊断性）。
-- **诚实标注**：见 §7。
+- **Algorithm**: `ptc > THRESHOLDS["tracking_ptc_high"]`
+- **Threshold**: **to be calibrated** (the previous spec mentioned values like 1364 with no reference — must run real data first to see the distribution)
+- **source_level**: `personal_experience_unverified` (**biomechanical hypothesis**, requires EMG validation)
+- **Diagnosis** (**use hypothetical/possible wording**, no assertions):
+  - `f"Acceleration density in miss segments PTC={ptc:.0f} Hz² — possibly high tension (biomechanical hypothesis, not EMG-validated). Reading it together with sparc / reverse corrections is more reliable."`
+- **Prescription**:
+  - `Prescription("Exposure therapy: high sens + low FOV precise tracking", "Amplify micro-tremors, force the brain to correct tension allocation")`
+- **Theoretical anchor**: tension budget (Viscose, `youtube doc §3`). **This rule is a hypothetical signal**; severity may be downgraded to "info" (suggestive rather than diagnostic).
+- **Honesty note**: see §7.
 
-### 3.2 v2 候选 signal（需派生新指标，本 spec 只列）
+### 3.2 v2 candidate signals (require deriving new metrics; this spec only lists them)
 
-| signal | 算法 | 前置 |
+| signal | Algorithm | Prerequisite |
 |---|---|---|
-| `tracking_sparc_low` | 全帧 `v_rel` 上算 SPARC（Balasubramanian 2012），跨整段或滑窗 | 全帧时序已在 frame_errors.csv，可直接派生；阈值需人群标定 |
-| `trailing_micros` | `v_target` 与 `crosshair→target` 向量的夹角时序均值偏大 = "尾随" | 时序数据已有；社区锚点（`youtube doc §6.2`） |
-| `directional_bias` | `error_dx, error_dy` 分方向聚合 | 时序数据已有；尺偏 ROM + 内在/外在肌协同（`youtube doc §6.3`） |
+| `tracking_sparc_low` | Compute SPARC (Balasubramanian 2012) on full-frame `v_rel`, over the whole segment or a sliding window | Full-frame time series already in frame_errors.csv, can be derived directly; threshold needs population calibration |
+| `trailing_micros` | A large mean of the angle time series between `v_target` and the `crosshair→target` vector = "trailing" | Time-series data already available; community anchor (`youtube doc §6.2`) |
+| `directional_bias` | Aggregate `error_dx, error_dy` by direction | Time-series data already available; ulnar deviation ROM + intrinsic/extrinsic muscle synergy (`youtube doc §6.3`) |
 
-### 3.3 不进 v1 规则的诊断（移 narrator）
+### 3.3 Diagnoses not included in v1 rules (moved to narrator)
 
-- **"过度握紧"**：TBR 阈值无公式无校准（§7），v1 不 emit `overgripping` signal。narrator 在讲 `ptc_high` + `tracking_sparc_low` 共发时可**提示性**提及"可能是张力锁定"，但规则不直接断言。
-- **"反应滞后"**：需 leading-vs-trailing 比（§3.2 `trailing_micros`），v1 不做。
+- **"Overgripping"**: the TBR threshold has no formula and no calibration (§7), so v1 does not emit an `overgripping` signal. When `ptc_high` + `tracking_sparc_low` fire together, the narrator may **suggestively** mention "possibly tension lock", but rules do not assert it directly.
+- **"Reaction lag"**: requires the leading-vs-trailing ratio (§3.2 `trailing_micros`); not done in v1.
 
 ---
 
-## 4. profiles / knowledge / agent_kb 接入
+## 4. profiles / knowledge / agent_kb integration
 
-### 4.1 `profiles.ARCHETYPES` 追加（tracking archetype）
+### 4.1 `profiles.ARCHETYPES` additions (tracking archetypes)
 
-仿现有 flicking archetype 风格（`profiles.py` L10-44）。signal key 必须与 §3 Finding.signal 完全一致。
+Follow the style of the existing flicking archetypes (`profiles.py` L10-44). Signal keys must match §3 Finding.signal exactly.
 
 ```python
-# profiles.py 追加（v2 实装，spec 阶段只设计）
+# profiles.py additions (implemented in v2; design only at the spec stage)
 ARCHETYPES += [
     {
-        "id": "tension_locked",      # 张力锁定型
-        "label": "张力锁定型",
+        "id": "tension_locked",      # Tension-locked type
+        "label": "Tension-locked type",
         "conditions": {"ptc high": 1.0, "accuracy low": 0.5},
     },
     {
-        "id": "reactive_loser",      # 反应滞后型
-        "label": "反应滞后型",
+        "id": "reactive_loser",      # Reaction-lag type
+        "label": "Reaction-lag type",
         "conditions": {"loss count high": 1.0, "off target long": 0.7},
     },
     {
-        "id": "precision_borderline",  # 临界精度型
-        "label": "临界精度型",
-        "conditions": {"avg error high": 1.0},  # 命中率不一定低但偏移大
+        "id": "precision_borderline",  # Borderline-precision type
+        "label": "Borderline-precision type",
+        "conditions": {"avg error high": 1.0},  # accuracy not necessarily low but large offset
     },
     {
-        "id": "speed_overmatched",   # 速度超纲型（目标太快跟不上）
-        "label": "速度超纲型",
+        "id": "speed_overmatched",   # Speed-overmatched type (target too fast to keep up)
+        "label": "Speed-overmatched type",
         "conditions": {"speed mismatch high": 1.0, "accel mismatch high": 0.7},
     },
     {
-        "id": "fluid_tracker",       # 流体追踪型（positive）
-        "label": "流体追踪型",
+        "id": "fluid_tracker",       # Fluid tracker type (positive)
+        "label": "Fluid tracker type",
         "conditions": {},  # matched when no negative signals fire
     },
 ]
 ```
 
-注：信号 label 用空格分隔（对齐现有 `"decel_frac high"` / `"sparc low"` 风格）。
+Note: signal labels are space-separated (aligned with the existing `"decel_frac high"` / `"sparc low"` style).
 
-### 4.2 `profiles.ROOT_CAUSES` 追加（三层根因）
+### 4.2 `profiles.ROOT_CAUSES` additions (three-layer root causes)
 
-仿现有格式（`profiles.py` L48-60）：
+Follow the existing format (`profiles.py` L48-60):
 
 ```python
 ROOT_CAUSES.update({
-    "accuracy low":          ("命中率低",         "整体速度匹配 + 微调精度不足", "pasu + VT Multiclick 落点"),
-    "loss count high":       ("频繁脱靶",         "目标变向读取 / 速度匹配跟不上", "VT reactive tracking"),
-    "off target long":       ("脱靶后回位慢",     "视觉重新锁定延迟", "VT evasive + Clover Raw Control"),
-    "avg error high":        ("误差大",           "准星虽在 target 但偏移大", "VT precise tracking + crosshair gap 意识"),
-    "speed mismatch high":   ("高速段失手",       "speed matching 上限", "VT control tracking"),
-    "accel mismatch high":   ("变向段失手",       "reactive tracking 极限", "VT reactive tracking"),
-    "ptc high":              ("可能张力偏大",     "假设：发力密集（未 EMG 验证）", "暴露疗法 + 侧向挤压"),
+    "accuracy low":          ("Low accuracy",         "Insufficient overall speed matching + micro-adjustment precision", "pasu + VT Multiclick landing"),
+    "loss count high":       ("Frequent off-target",         "Reading target direction changes / speed matching can't keep up", "VT reactive tracking"),
+    "off target long":       ("Slow recovery after off-target",     "Visual re-lock delay", "VT evasive + Clover Raw Control"),
+    "avg error high":        ("Large error",           "Crosshair is on target but with a large offset", "VT precise tracking + crosshair gap awareness"),
+    "speed mismatch high":   ("Misses in high-speed segments",       "speed matching ceiling", "VT control tracking"),
+    "accel mismatch high":   ("Misses in direction-change segments",       "reactive tracking limit", "VT reactive tracking"),
+    "ptc high":              ("Possibly high tension",     "Hypothesis: dense force output (not EMG-validated)", "Exposure therapy + lateral squeeze"),
 })
 ```
 
-### 4.3 `knowledge.KNOWLEDGE` 追加（社区经验 → narrator）
+### 4.3 `knowledge.KNOWLEDGE` additions (community experience → narrator)
 
-仿现有 12 条 flicking knowledge（`knowledge.py` L19-99）：
+Follow the existing 12 flicking knowledge entries (`knowledge.py` L19-99):
 
 ```python
 KNOWLEDGE.update({
     "accuracy low": {
-        "community": "Voltaic tracking benchmark 健康线 70%+；命中率是 tracking 金标准量。",
-        "cues": ["pasu 练连续追踪基础", "VT Multiclick 30% larger 练落点精度"],
+        "community": "Voltaic tracking benchmark healthy line is 70%+; accuracy is the gold-standard measure for tracking.",
+        "cues": ["pasu for continuous tracking fundamentals", "VT Multiclick 30% larger for landing precision"],
     },
     "loss count high": {
-        "community": "频繁断追踪 = 速度匹配跟不上目标变向（MattyOW reactive tracking 概念）。",
-        "cues": ["VT reactive tracking 应对瞬时加速度", "Clover Raw Control 速度匹配 + 侧向挤压稳准星"],
+        "community": "Frequently broken tracking = speed matching can't keep up with target direction changes (MattyOW reactive tracking concept).",
+        "cues": ["VT reactive tracking to handle instantaneous acceleration", "Clover Raw Control for speed matching + lateral squeeze to stabilize the crosshair"],
     },
     "off target long": {
-        "community": "脱靶后回位慢 = 视觉重新锁定延迟（catch-up saccade 文献）。",
-        "cues": ["VT evasive tracking 练视觉读取", "锁定目标整体运动矢量，不被局部小动作干扰"],
+        "community": "Slow recovery after off-target = visual re-lock delay (catch-up saccade literature).",
+        "cues": ["VT evasive tracking to train visual reading", "Lock onto the target's overall motion vector, don't get distracted by small local movements"],
     },
     "avg error high": {
-        "community": "临界命中（Fitts：精度 = 1/目标宽）。bardOZ 推荐带 gap 准星，注意力锁中心。",
-        "cues": ["VT precise tracking 专项", "用带 gap 准星，注意力集中在空隙中心"],
+        "community": "Borderline hits (Fitts: precision = 1/target width). bardOZ recommends a gap crosshair with attention locked on the center.",
+        "cues": ["VT precise tracking focus", "Use a gap crosshair, focus attention on the center of the gap"],
     },
     "speed mismatch high": {
-        "community": "smooth pursuit 速度匹配（Kowler 1978）——目标屏幕速度快时失手多。",
-        "cues": ["VT control tracking 持续中速追踪", "前臂大平稳位移 + 手腕抵消微小误差"],
+        "community": "smooth pursuit speed matching (Kowler 1978) — more misses when target screen speed is high.",
+        "cues": ["VT control tracking for sustained medium-speed tracking", "Large smooth forearm displacement + wrist to cancel small errors"],
     },
     "accel mismatch high": {
-        "community": "reactive tracking（Voltaic S5 子类）——目标瞬时变向时失手。",
-        "cues": ["VT reactive tracking 应对瞬时加速度", "极短张力爆发应对变向，随后立即释放"],
+        "community": "reactive tracking (Voltaic S5 subcategory) — misses when the target changes direction instantaneously.",
+        "cues": ["VT reactive tracking to handle instantaneous acceleration", "Very short tension bursts to handle direction changes, then release immediately"],
     },
     "ptc high": {
-        "community": "张力预算（Viscose）：手部张力是有限预算，超支会震颤并剥夺视觉读取（lockout）。",
+        "community": "Tension budget (Viscose): hand tension is a finite budget; overspending causes tremor and robs visual reading (lockout).",
         "cues": [
-            "暴露疗法：高 sens + 低 FOV 精准追踪放大微颤，逼大脑修正张力分配",
-            "侧向挤压鼠标侧面而非向下垂直按压——侧向给纯摩擦力控制",
-            "（生物力学假设，未 EMG 验证；作提示性诊断，需结合 SPARC / 反向修正一起读）",
+            "Exposure therapy: high sens + low FOV precise tracking amplifies micro-tremors, forcing the brain to correct tension allocation",
+            "Squeeze the sides of the mouse laterally rather than pressing vertically downward — lateral pressure gives pure frictional control",
+            "(Biomechanical hypothesis, not EMG-validated; use as a suggestive diagnosis, read together with SPARC / reverse corrections)",
         ],
     },
 })
 ```
 
-### 4.4 `agent_kb.py` 已有 tracking 素材挂钩
+### 4.4 Hooking up existing tracking material in `agent_kb.py`
 
-`agent_kb.py` 当前已有 4 个 tracking 相关 topic（`signal=None` 未挂钩）：
+`agent_kb.py` currently has 4 tracking-related topics (`signal=None`, not hooked up):
 
-| topic | 当前 signal | 建议挂钩 |
+| topic | Current signal | Suggested hook |
 |---|---|---|
-| `tracking_three_kinds`（`youtube doc §4.1-4.3`）| None | 多 signal 共享——按 sub-topic 拆分时挂 `speed mismatch high` / `accel mismatch high` / `loss count high`；或保持 None 由 narrator 按主题检索（topic-based 而非 signal-based） |
-| `fluidity`（`youtube doc §5.3`）| None | 正向画像，挂 `fluid_tracer`（不进 BY_SIGNAL，由 topic 索引检索） |
-| `vod_review`（`youtube doc §6`）| None | 含 trailing micros / directional bias，v2 挂 `trailing micros` / `directional bias` |
-| `tension_budget`（`youtube doc §3`）| `"sparc low"`（已挂 flicking） | tracking 场景下复用——可同时挂 `ptc high`（同一 chunk 挂多 signal 需扩展 BY_SIGNAL 为多值映射，或复制 chunk） |
+| `tracking_three_kinds` (`youtube doc §4.1-4.3`) | None | Shared by multiple signals — when split into sub-topics, hook `speed mismatch high` / `accel mismatch high` / `loss count high`; or keep None and let the narrator retrieve by topic (topic-based rather than signal-based) |
+| `fluidity` (`youtube doc §5.3`) | None | Positive profile, hook to `fluid_tracer` (not in BY_SIGNAL, retrieved via topic index) |
+| `vod_review` (`youtube doc §6`) | None | Contains trailing micros / directional bias; in v2 hook `trailing micros` / `directional bias` |
+| `tension_budget` (`youtube doc §3`) | `"sparc low"` (already hooked for flicking) | Reuse in tracking scenarios — can also hook `ptc high` (hooking multiple signals to one chunk requires extending BY_SIGNAL to a multi-value mapping, or duplicating the chunk) |
 
-**v1 最小改动**：`agent_kb._build_indexes` 已经按 signal 索引；§4.3 新增 signal 进入 KNOWLEDGE 后，narrator 按 signal 检索 KnowledgeChunk 时自动覆盖 tracking。`agent_kb.py` 的 BY_SIGNAL 不需立即加 tracking signal——它的 chunk 是 narrator 进阶素材，不是规则必需。
+**v1 minimal change**: `agent_kb._build_indexes` already indexes by signal; once the new §4.3 signals are in KNOWLEDGE, tracking is automatically covered when the narrator retrieves KnowledgeChunks by signal. `agent_kb.py`'s BY_SIGNAL does not need tracking signals added immediately — its chunks are advanced narrator material, not required by the rules.
 
 ---
 
-## 5. 实现方案
+## 5. Implementation plan
 
-### 5.1 新模块 `kovaak_tracker/advice_tracking.py`
+### 5.1 New module `kovaak_tracker/advice_tracking.py`
 
-**为什么不 extend `advice.py`**：
+**Why not extend `advice.py`**:
 
-- flicking summary 是 `{metric: {med, p75, p90}}` per-flick 分布 dict（`advice._med` L51-61 适配这种形状）
-- tracking summary 是**单段标量聚合**（`analysis.evaluate_mechanics` L131-139 直接出标量；`export_analysis` L148-160 分 `tension` / `loss` 两组但仍是标量）
-- unify 会导致 `advise()` 内部 if-else 分流 + `_med` 适配两种形状 + 两套 THRESHOLDS key 互染——破坏单一职责（前一份 spec 这点判断对）。
+- The flicking summary is a per-flick distribution dict `{metric: {med, p75, p90}}` (`advice._med` L51-61 is adapted to this shape)
+- The tracking summary is a **single-segment scalar aggregate** (`analysis.evaluate_mechanics` L131-139 outputs scalars directly; `export_analysis` L148-160 splits into `tension` / `loss` groups but they are still scalars)
+- Unifying would cause if-else branching inside `advise()` + `_med` adapting to two shapes + two sets of THRESHOLDS keys contaminating each other — breaking single responsibility (the previous spec was right on this point).
 
-**模块契约**（与 `advice.advise` 对称）：
+**Module contract** (symmetric with `advice.advise`):
 
 ```python
-# kovaak_tracker/advice_tracking.py（spec 阶段，未实装）
+# kovaak_tracker/advice_tracking.py (spec stage, not implemented)
 from dataclasses import dataclass, field
 from typing import Optional
-from .advice import Prescription, Finding  # 复用 dataclass
+from .advice import Prescription, Finding  # reuse dataclasses
 
 THRESHOLDS = {
     "tracking_accuracy_low": 70.0,         # %
-    "tracking_loss_count_high": 60,        # 次 / 60s（需校准）
-    "tracking_off_target_long_s": 0.05,    # s（需校准）
-    "tracking_avg_error_ratio": 0.5,       # error_px / ball_w（需校准）
-    "tracking_speed_mismatch_high": None,  # 待标定
-    "tracking_accel_mismatch_high": None,  # 待标定
-    "tracking_ptc_high": None,             # 待标定
+    "tracking_loss_count_high": 60,        # times / 60s (needs calibration)
+    "tracking_off_target_long_s": 0.05,    # s (needs calibration)
+    "tracking_avg_error_ratio": 0.5,       # error_px / ball_w (needs calibration)
+    "tracking_speed_mismatch_high": None,  # to be calibrated
+    "tracking_accel_mismatch_high": None,  # to be calibrated
+    "tracking_ptc_high": None,             # to be calibrated
 }
 
 def advise_tracking(
@@ -405,21 +405,21 @@ def advise_tracking(
     reference_summary: dict | None = None,
     cm_per_360: float | None = None,
 ) -> list[Finding]:
-    """Tracking summary（标量 dict）→ diagnosis + prescriptions.
+    """Tracking summary (scalar dict) → diagnosis + prescriptions.
 
-    self_summary 形如 metrics.json：
+    self_summary is shaped like metrics.json:
         {"tension": {avg_error_px, speed_mismatch, accel_mismatch, ptc},
          "loss":    {on_target_pct, loss_count, total_off_time}}
-    或扁平化后的 {"on_target_pct", "loss_count", ...}（report.py 调用前 normalize）。
+    or the flattened {"on_target_pct", "loss_count", ...} (normalized by report.py before calling).
     """
     ...
 ```
 
-### 5.2 `report.build_report` 分流契约
+### 5.2 `report.build_report` routing contract
 
-**两个方案**：
+**Two options**:
 
-**方案 A（推荐）：`meta["summary_type"]` 显式标记**
+**Option A (recommended): explicit `meta["summary_type"]` marker**
 
 ```python
 def build_report(summary, reference_summary=None, meta=None, ...):
@@ -430,9 +430,9 @@ def build_report(summary, reference_summary=None, meta=None, ...):
         comparison = compare_table(summary, reference_summary) if reference_summary else None
     elif st == "tracking":
         findings = advise_tracking(summary, reference_summary, cm_per_360=meta.get("cm_per_360"))
-        comparison = None  # v1 self-only（§8.3）
+        comparison = None  # v1 self-only (§8.3)
     else:
-        # 兜底：探测 summary 形状（少歧义性 fallback）
+        # Fallback: detect summary shape (less-ambiguous fallback)
         if any(k in summary for k in ("tension", "loss")) or any(
             k in summary for k in ("on_target_pct", "ptc")
         ):
@@ -443,149 +443,149 @@ def build_report(summary, reference_summary=None, meta=None, ...):
     ...
 ```
 
-**方案 B：纯 keys 探测**——少 1 行 meta 设置，但 flicking/tracking summary 万一 keys 重叠（如未来都加 `ptc`）会误判。
+**Option B: pure key detection** — saves 1 line of meta setup, but if flicking/tracking summary keys ever overlap (e.g. both add `ptc` in the future), it will misclassify.
 
-**选 A**：显式 > 隐式，少歧义。flicking 调用方加 `meta={"summary_type": "flicking"}`，tracking 加 `"tracking"`，是调用方的本就拿在手上的信息。
+**Choose A**: explicit > implicit, less ambiguity. Flicking callers add `meta={"summary_type": "flicking"}`, tracking callers add `"tracking"` — information the caller already has on hand.
 
-### 5.3 summary normalize（建议）
+### 5.3 summary normalize (recommended)
 
-`metrics.json` 的两层嵌套（`tension / loss`）对 `advise_tracking` 不友好。建议 build_report 调用前 flatten：
+The two-level nesting of `metrics.json` (`tension / loss`) is unfriendly to `advise_tracking`. Recommend flattening before calling build_report:
 
 ```python
 def _flatten_metrics(metrics_json: dict) -> dict:
     return {**metrics_json.get("tension", {}), **metrics_json.get("loss", {})}
 ```
 
-输出：`{"avg_error_px", "speed_mismatch", "accel_mismatch", "ptc", "on_target_pct", "loss_count", "total_off_time"}`——`advise_tracking` 直接读这 7 个标量。
+Output: `{"avg_error_px", "speed_mismatch", "accel_mismatch", "ptc", "on_target_pct", "loss_count", "total_off_time"}` — `advise_tracking` reads these 7 scalars directly.
 
-### 5.4 阶段化实装
+### 5.4 Phased implementation
 
-| 阶段 | 范围 | 前置 |
+| Phase | Scope | Prerequisite |
 |---|---|---|
-| **v1.0** | §3.1 A-D 四条 signal（accuracy / loss_count / off_time / avg_error） | `advice_tracking.py` 新增；`report.build_report` 加 `summary_type` 分流；analysis 输出 normalize（或 report 端 flatten）+ `ball_w` 进 summary |
-| **v1.1** | §3.1 E-G（speed_mismatch / accel_mismatch / ptc_high） + §4 profiles/knowledge 接入 | 真实数据标定阈值 |
-| **v2.0** | §3.2 SPARC / trailing / directional_bias | 时序派生 + 阈值标定 |
+| **v1.0** | §3.1 A-D four signals (accuracy / loss_count / off_time / avg_error) | Add `advice_tracking.py`; add `summary_type` routing to `report.build_report`; normalize analysis output (or flatten on the report side) + put `ball_w` into summary |
+| **v1.1** | §3.1 E-G (speed_mismatch / accel_mismatch / ptc_high) + §4 profiles/knowledge integration | Calibrate thresholds with real data |
+| **v2.0** | §3.2 SPARC / trailing / directional_bias | Time-series derivation + threshold calibration |
 
 ---
 
-## 6. 与 flicking coach 共存
+## 6. Coexistence with the flicking coach
 
-### 6.1 agent narrate 入口不变
+### 6.1 The agent narrate entry point is unchanged
 
-`coach/agent.py` 的 `narrate_diagnosis`（`agent.py` L278）是通用的——它消费 `CoachDiagnosis` dataclass（`diagnosis.py` L36-41），不分 flicking/tracking。画像 / issues / 根因链 / 处方列表的 dataclass 是共用的。
+`narrate_diagnosis` in `coach/agent.py` (`agent.py` L278) is generic — it consumes the `CoachDiagnosis` dataclass (`diagnosis.py` L36-41) and does not distinguish flicking/tracking. The dataclasses for profile / issues / root-cause chain / prescription list are shared.
 
-### 6.2 分流发生在 build_report 层
+### 6.2 Branching happens at the build_report layer
 
-`report.build_report` 按 `meta["summary_type"]`（§5.2）分流到 `advise` / `advise_tracking`，得到 `list[Finding]`。然后：
+`report.build_report` branches on `meta["summary_type"]` (§5.2) to `advise` / `advise_tracking`, producing a `list[Finding]`. Then:
 
-- `diagnosis.build_diagnosis(findings, ...)`（`diagnosis.py` L58）已经消费任意 Finding list，不需改。
-- `profiles.ROOT_CAUSES` / `profiles.ARCHETYPES` 需补 tracking signal（§4.1, §4.2）——`diagnosis._root_causes_for`（L111）会自动找到。
-- `knowledge.KNOWLEDGE` 需补 tracking signal（§4.3）——narrator 按 signal 检索自动覆盖。
-- `agent_kb.BY_SIGNAL` 可选挂 tracking signal（§4.4），v1 不阻塞。
+- `diagnosis.build_diagnosis(findings, ...)` (`diagnosis.py` L58) already consumes any Finding list; no change needed.
+- `profiles.ROOT_CAUSES` / `profiles.ARCHETYPES` need tracking signals added (§4.1, §4.2) — `diagnosis._root_causes_for` (L111) will find them automatically.
+- `knowledge.KNOWLEDGE` needs tracking signals added (§4.3) — the narrator's per-signal lookup covers them automatically.
+- `agent_kb.BY_SIGNAL` can optionally attach tracking signals (§4.4); not blocking for v1.
 
-### 6.3 diagnosis tool `coach_get_diagnosis` 返回
+### 6.3 Return value of the diagnosis tool `coach_get_diagnosis`
 
-agent 工具返回 `CoachDiagnosis`——其中 `meta["summary_type"]` 标明 flicking/tracking，agent 据此选 narrator 文案模板（例如 tracking 不讲 submovement / path_efficiency，flicking 不讲 loss_count / accuracy）。narrator 不需要分两个模块，**用同一 narrate_diagnosis + 按 signal 词表选 prompt 模板**即可。
+The agent tool returns `CoachDiagnosis` — where `meta["summary_type"]` marks flicking/tracking, and the agent uses it to choose the narrator copy template (e.g. tracking does not discuss submovement / path_efficiency, flicking does not discuss loss_count / accuracy). The narrator does not need to be split into two modules; **use the same narrate_diagnosis + choose the prompt template by signal vocabulary**.
 
-### 6.4 narrator 不区分
+### 6.4 The narrator does not distinguish
 
-`narrate_diagnosis`（`agent.py` L278）的 prompt 是按 findings 的 signal 词表动态组装的——tracking signal 自然走 tracking knowledge 检索（§4.3），flicking signal 走 flicking knowledge。不需要两个 narrator。
+The prompt of `narrate_diagnosis` (`agent.py` L278) is assembled dynamically from the signal vocabulary of the findings — tracking signals naturally go through tracking knowledge lookup (§4.3), flicking signals go through flicking knowledge. Two narrators are not needed.
 
 ---
 
-## 7. 解读层假设的诚实标注
+## 7. Honest labeling of interpretation-layer hypotheses
 
-**铁律**：narrator 文案对解读假设用 "假设 / 可能 / 推测" 而非断言；规则层不直接 emit 假设性 signal 作为 "fix" severity（用 "info" / "watch"）。
+**Iron rule**: narrator copy must use "hypothesis / possibly / speculatively" for interpretive hypotheses rather than assertions; the rule layer must not directly emit hypothetical signals with "fix" severity (use "info" / "watch").
 
-### 7.1 PTC = 张力
+### 7.1 PTC = tension
 
-- **假设性质**：生物力学假设——"miss 段加速度密度高" → "玩家发力密集" → "张力大"。每一步都是合理推断但非直接测量。
-- **验证路径**：EMG 或手部摄像头（`docs/product-strategy.md` 产品 B）。
-- **narrator 措辞**："可能张力偏大"、"提示性诊断"、"结合 SPARC / 反向修正一起读更稳"——而非 "你张力过大"。
-- **规则处理**：`ptc_high` signal severity 默认 "info"（§3.1 G）。
+- **Nature of the hypothesis**: a biomechanical hypothesis — "high acceleration density in miss segments" → "player applies force densely" → "high tension". Each step is a reasonable inference but not a direct measurement.
+- **Validation path**: EMG or a hand camera (`docs/product-strategy.md` Product B).
+- **Narrator wording**: "tension may be on the high side", "suggestive diagnosis", "more reliable when read together with SPARC / reverse corrections" — rather than "your tension is too high".
+- **Rule handling**: `ptc_high` signal severity defaults to "info" (§3.1 G).
 
-### 7.2 TBR 1.8 / 0.6 阈值
+### 7.2 TBR 1.8 / 0.6 thresholds
 
-- **假设性质**：仓库内无公式、无常模、无引用。前一份 spec 此点判断对——TBR 凭空。
-- **v1 处理**：**不实装**。`profiles.ROOT_CAUSES` / `knowledge.KNOWLEDGE` 不挂 TBR signal；不进 `advice_tracking`。
-- **未来路径**：如果要做，必须先有可计算定义（如 `ptc / mean(error_px)` 的某种比值？）+ 真实数据标定 1.8/0.6 是否对人有意义。在 v2 手部摄像头落地前不应进规则。
-- **CLAUDE.md / AGENTS.md 措辞**：声明 "J/E Ratio / TBR 是核心理论" 与代码不符（已有 memory `tracking-tbr-not-implemented.md` 记录此债）。**本 spec read-only 不改**——这是给点点的待办（§8.4）。（**更新**：AGENTS.md 已 2026-07-07 删除，CLAUDE.md 已更新为权威源并修正 J/E Ratio / TBR 措辞，见 CLAUDE.md "理论状态"段。）
+- **Nature of the hypothesis**: no formula, no norms, no citations in the repo. The previous spec was right on this point — TBR came out of thin air.
+- **v1 handling**: **not implemented**. `profiles.ROOT_CAUSES` / `knowledge.KNOWLEDGE` do not attach a TBR signal; it does not go into `advice_tracking`.
+- **Future path**: if it is to be done, there must first be a computable definition (e.g. some ratio like `ptc / mean(error_px)`?) + calibration on real data of whether 1.8/0.6 is meaningful for people. It should not enter the rules before the v2 hand camera lands.
+- **CLAUDE.md / AGENTS.md wording**: the claim "J/E Ratio / TBR is the core theory" does not match the code (the existing memory `tracking-tbr-not-implemented.md` records this debt). **This spec is read-only and does not change it** — this is a to-do for Diandian (§8.4). (**Update**: AGENTS.md was deleted on 2026-07-07; CLAUDE.md has been updated as the authoritative source with the J/E Ratio / TBR wording corrected, see the "Theory status" section of CLAUDE.md.)
 
-### 7.3 speed_mismatch 解读跳跃
+### 7.3 Interpretive leap in speed_mismatch
 
-- **算法事实**：`mean(v_rel on miss)` = miss 段目标屏幕速度（与玩家准星屏幕速度的差，准星近常数）。
-- **解读跳跃**："高速段失手多"——v_rel 高 miss 多 ⇒ 玩家在目标快时失手。**合理但有跳跃**：
-  - 跳跃 1：miss 帧采样偏差——只看 miss 段，目标速度高或许是 miss 的原因或许是结果。
-  - 跳跃 2：v_rel 含 v_c 噪声（平滑/微分引入）。
-- **narrator 措辞**："miss 段目标速度 X px/s，提示高速段可能失手多"——而非 "你高速段失手"。
-- **规则处理**：`speed_mismatch_high` severity 默认 "watch"。
+- **Algorithmic fact**: `mean(v_rel on miss)` = target screen speed in miss segments (the difference from the player's crosshair screen speed; the crosshair is near-constant).
+- **Interpretive leap**: "many misses in high-speed segments" — high v_rel with many misses ⇒ the player misses when the target is fast. **Reasonable but with leaps**:
+  - Leap 1: miss-frame sampling bias — only miss segments are examined; high target speed may be either the cause or the result of the miss.
+  - Leap 2: v_rel contains v_c noise (introduced by smoothing/differentiation).
+- **Narrator wording**: "target speed in miss segments is X px/s, suggesting possibly more misses in high-speed segments" — rather than "you miss in high-speed segments".
+- **Rule handling**: `speed_mismatch_high` severity defaults to "watch".
 
-### 7.4 总结：哪些是算法事实 vs 假设
+### 7.4 Summary: what is algorithmic fact vs hypothesis
 
-| 项 | 算法事实（可复算） | 解读假设（需验证） |
+| Item | Algorithmic fact (recomputable) | Interpretive hypothesis (needs validation) |
 |---|---|---|
-| `ptc` 数字 | ✅ | "PTC 高 = 张力大" ❌ 待 EMG |
-| `speed_mismatch` 数字 | ✅ | "高速段失手多" ⚠️ 合理跳跃 |
-| `on_target_pct` 数字 | ✅ | "整体追踪控制不足" ✅ 金标准 |
-| `loss_count` 数字 | ✅ | "速度匹配跟不上" ⚠️ 合理推断 |
-| `avg_error_px` 数字 | ✅ | "临界命中多" ✅ 直接 |
-| `total_off_time` 数字 | ✅ | "回位慢" ✅ 直接 |
+| `ptc` value | ✅ | "high PTC = high tension" ❌ pending EMG |
+| `speed_mismatch` value | ✅ | "many misses in high-speed segments" ⚠️ reasonable leap |
+| `on_target_pct` value | ✅ | "insufficient overall tracking control" ✅ gold standard |
+| `loss_count` value | ✅ | "can't keep up with speed matching" ⚠️ reasonable inference |
+| `avg_error_px` value | ✅ | "many borderline hits" ✅ direct |
+| `total_off_time` value | ✅ | "slow to return on target" ✅ direct |
 
 ---
 
-## 8. 未决问题（需要点点决定）
+## 8. Open questions (need Diandian's decision)
 
-### 8.1 真实数据校准（v1 阻塞）
+### 8.1 Real-data calibration (v1 blocking)
 
-`tracking_accuracy_low=70` / `tracking_loss_count_high=60` / `tracking_off_target_long_s=0.05` / `tracking_avg_error_ratio=0.5` 这四个初始值**都没有点点自己的真实数据支撑**。speed/accel/ptc 三个阈值连初始值都没法给。
+None of the four initial values `tracking_accuracy_low=70` / `tracking_loss_count_high=60` / `tracking_off_target_long_s=0.05` / `tracking_avg_error_ratio=0.5` **are backed by Diandian's own real data**. For the three speed/accel/ptc thresholds, not even initial values can be given.
 
-- **方案 a（推荐）**：点点提供若干段自己的 VT tracking 录像（precise / control / reactive 各跑一遍），跑 `analysis.run_analysis`，看自己指标分布，用"主观感受 + 录像回放"标定初版阈值。
-- **方案 b**：先 ship v1 用保守阈值 + 显式 "info" severity（不诊断只提示），积累数据后再调。
-- **memory**：点点有 DPI1600/48cm360/FOV103 配置（`memory/user-aim-config.md`），VT 录像应该可跑。
+- **Option a (recommended)**: Diandian provides several of his own VT tracking recordings (one pass each of precise / control / reactive), runs `analysis.run_analysis`, looks at his own metric distributions, and calibrates the initial thresholds using "subjective feel + recording playback".
+- **Option b**: ship v1 first with conservative thresholds + explicit "info" severity (no diagnosis, hints only), and tune after accumulating data.
+- **memory**: Diandian has a DPI1600/48cm360/FOV103 config (`memory/user-aim-config.md`); VT recordings should be runnable.
 
-### 8.2 SPARC 等时序派生（v2）
+### 8.2 SPARC and other time-series derivations (v2)
 
-`tracking_sparc_low` / `trailing_micros` / `directional_bias` 都基于 frame_errors.csv 的全帧时序——数据已有，不需要新 CSV。前置只是阈值标定 + 派生函数。可在 v1.1 / v2.0 阶段做。
+`tracking_sparc_low` / `trailing_micros` / `directional_bias` are all based on the full-frame time series in frame_errors.csv — the data already exists, no new CSV needed. The only prerequisites are threshold calibration + derivation functions. Can be done in the v1.1 / v2.0 stage.
 
-### 8.3 tracking reference 模式（self-only vs 跨人）
+### 8.3 Tracking reference mode (self-only vs cross-person)
 
-flicking 有高手 reference summary（`memory/ref-trajectory-csv-convention.md`）。tracking 是否引入同样的对比表？
+Flicking has a pro reference summary (`memory/ref-trajectory-csv-convention.md`). Should tracking introduce the same comparison table?
 
-- **挑战**：tracking summary 是标量，不是分布。reference 用"命中率 vs 高手命中率"这种点对比意义有限（高手命中率 95%，玩家 75%——已知差距，无须系统算）。
-- **可能更有价值的对比**：基于"理想速度匹配模型"算 gap（如 v_rel 在目标速度区间上的偏离），而非跨人。
-- **问点点**：v1 要不要 reference？还是先 self-only？**推荐 self-only**。
+- **Challenge**: the tracking summary is scalar, not a distribution. A point comparison like "hit rate vs pro hit rate" has limited value as a reference (pro hit rate 95%, player 75% — a known gap that needs no system computation).
+- **Potentially more valuable comparison**: compute the gap against an "ideal speed-matching model" (e.g. deviation of v_rel across target speed ranges), rather than cross-person.
+- **Ask Diandian**: does v1 need a reference? Or self-only first? **Recommend self-only**.
 
-### 8.4 CLAUDE.md / AGENTS.md 文档对齐（已解决）
+### 8.4 CLAUDE.md / AGENTS.md documentation alignment (resolved)
 
-CLAUDE.md / AGENTS.md 的 "J/E Ratio / TBR 是核心理论" 与代码不符——是已记录的债（`memory/tracking-tbr-not-implemented.md`、README L77 自我否认）。**已解决**：AGENTS.md 已 2026-07-07 删除（过时双胞胎），CLAUDE.md 已更新为权威源并修正措辞（见 CLAUDE.md "理论状态"段：PTC 命名误导、J/E Ratio / TBR 已确认不成立）。
+The claim "J/E Ratio / TBR is the core theory" in CLAUDE.md / AGENTS.md does not match the code — a recorded debt (`memory/tracking-tbr-not-implemented.md`, README L77 self-disclaimer). **Resolved**: AGENTS.md was deleted on 2026-07-07 (outdated twin); CLAUDE.md has been updated as the authoritative source with the wording corrected (see the "Theory status" section of CLAUDE.md: the PTC naming is misleading, J/E Ratio / TBR confirmed invalid).
 
-### 8.5 dashboard.py 已删除
+### 8.5 dashboard.py has been deleted
 
-dashboard.py 已在 Phase 1B 删除，scope 已扩为 flicking + tracking 双主线。tracking coach v1 输出走 webapp frontend / coach Plotly figures + agent narrator，不走 Streamlit。
+dashboard.py was deleted in Phase 1B, and scope has been expanded to the dual flicking + tracking main lines. Tracking coach v1 output goes through the webapp frontend / coach Plotly figures + agent narrator, not Streamlit.
 
 ---
 
-## 附：与前一稿的修正对照（一行 summary）
+## Appendix: Corrections vs the previous draft (one-line summary)
 
-| 前一稿的判断 | 新稿的修正 |
+| Previous draft's judgment | New draft's correction |
 |---|---|
-| `speed_mismatch` 是 "bug-shaped"，要改名 `target_speed_on_miss` | 算法在跑且命名准确（v_rel 是 mismatch），保留原名 |
-| 准星硬编码画面中心是 "根 bug" | 是设计——flicking.py L4-5 明示 KovaaK 视角平移模型 |
-| PTC / speed_mismatch 是 "aspirational" | 算法在跑写真数字；aspirational 只形容解读层（"PTC 高=张力大"） |
-| TBR / J-E "从 v1 完全移除" | TBR v1 不实装但保留为解读层假设（§7.2）；J-E = PTC 别名 |
-| `tracking_sparc_low` 前置 "真实准星轨迹" | frame_errors.csv 时序已够，前置是阈值标定 |
-| 候选 signal 4 条（accuracy/loss/off_time/avg_error） | 扩到 7 条（加 speed/accel/ptc 三条），pacing 一致 |
+| `speed_mismatch` is "bug-shaped" and should be renamed `target_speed_on_miss` | The algorithm runs and the name is accurate (v_rel is the mismatch); keep the original name |
+| Crosshair hardcoded to screen center is the "root bug" | It is by design — flicking.py L4-5 explicitly states the KovaaK view-translation model |
+| PTC / speed_mismatch are "aspirational" | The algorithms run and write real numbers; "aspirational" only describes the interpretation layer ("high PTC = high tension") |
+| TBR / J-E "completely removed from v1" | TBR not implemented in v1 but kept as an interpretation-layer hypothesis (§7.2); J-E = PTC alias |
+| `tracking_sparc_low` prerequisite is "real crosshair trajectory" | The frame_errors.csv time series is sufficient; the prerequisite is threshold calibration |
+| 4 candidate signals (accuracy/loss/off_time/avg_error) | Expanded to 7 (adding speed/accel/ptc), consistent pacing |
 
 ---
 
-## 工作量估算
+## Effort estimate
 
-| 阶段 | 工作量（人时） | 说明 |
+| Stage | Effort (person-hours) | Notes |
 |---|---|---|
-| v1.0 实装（advice_tracking + report 分流 + summary normalize + 4 signal） | 4-6h | 含 THRESHOLDS dict + advise_tracking 函数 + report 改 summary_type 分流 + 单测 |
-| v1.0 测试（构造 fake tracking summary，验证 4 signal 触发 + 不触发） | 2-3h | 仿 advice.py 的测试风格 |
-| v1.1 profiles + knowledge 接入（archetype + root_causes + knowledge dict） | 2-3h | profiles.py / knowledge.py 数据追加 |
-| 真实数据校准（跑自己 VT 录像 + 调阈值） | 2-4h | 取决于录像数量 |
-| **v1 总计** | **10-16h** | 不含 narrator 文案打磨（另算） |
+| v1.0 implementation (advice_tracking + report branching + summary normalize + 4 signals) | 4-6h | Includes THRESHOLDS dict + advise_tracking function + report change to summary_type branching + unit tests |
+| v1.0 testing (construct fake tracking summary, verify 4 signals trigger + don't trigger) | 2-3h | Mirror the testing style of advice.py |
+| v1.1 profiles + knowledge integration (archetype + root_causes + knowledge dict) | 2-3h | Data additions to profiles.py / knowledge.py |
+| Real-data calibration (run own VT recordings + tune thresholds) | 2-4h | Depends on number of recordings |
+| **v1 total** | **10-16h** | Excludes narrator copy polishing (counted separately) |
 
-narrator 文案打磨 + agent prompt 适配 tracking signal 词表：另 4-6h（在 v1.1 / v1.2 阶段）。
+Narrator copy polishing + adapting the agent prompt to the tracking signal vocabulary: another 4-6h (in the v1.1 / v1.2 stage).

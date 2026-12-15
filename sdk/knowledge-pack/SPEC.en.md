@@ -1,6 +1,6 @@
 # Aiming Cookie Knowledge Pack Specification (SPEC)
 
-> 中文版：[SPEC.md](SPEC.md)
+> Chinese version: [SPEC.md](SPEC.md)
 > Version: 2026-09-20 (frozen with the product v1 contract) · Applies to: `coach_knowledge_pack.v1` / `coach_knowledge_registry.v3` / `coach_mapping.v1`
 > Audience: third-party authors who want to build a knowledge pack for Aiming Cookie (coaches / content creators / top-ranked players). **You do not need to know how to program** — you only write JSON text files; the product does the execution.
 > Code paths referenced in this document are relative to the Aiming Cookie repository root. The validator code lives in `kovaak_tracker/coach/knowledge_pack.py` (pack level), `kovaak_tracker/coach/knowledge_registry.py` (registry level), and `kovaak_tracker/coach/mapping_rules.py` (mapping level).
@@ -475,7 +475,7 @@ $ python -m kovaak_tracker.coach.knowledge_pack validate my-kb
 OK com.coachwang.static-kb@1.0.0 has_mapping=True
 
 $ python -m kovaak_tracker.coach.knowledge_pack validate my-broken-kb
-ERROR signal_out_of_vocabulary [knowledge/registry.json]: entries[0].signals item '我的自定义信号' is not in the frozen official vocabulary (signals); extend signal_aliases instead
+ERROR signal_out_of_vocabulary [knowledge/registry.json]: entries[0].signals item 'my custom signal' is not in the frozen official vocabulary (signals); extend signal_aliases instead
 FAILED with 1 error(s)
 ```
 

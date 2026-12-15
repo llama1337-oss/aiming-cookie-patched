@@ -7,10 +7,11 @@ const STEAM_APP_ID: &str = "824270";
 const SCENARIOS_RELATIVE: &str = "FPSAimTrainer/Saved/SaveGames/Scenarios";
 const MAX_SCENARIO_NAME_LEN: usize = 200;
 
-/// KovaaK 场景启动结果：`status` 是稳定枚举码（scenario_dispatched /
-/// desktop_unavailable / scenario_unmapped / deep_link_dispatch_failed）。
-/// 展示文案按 status 在前端字典查表（lib/desktop.ts 的 SCENARIO_STATUS_KEYS），
-/// Rust 不持自然语言句子——与浏览器兜底文案共用同一事实源。
+/// KovaaK scenario launch result: `status` is a stable enum code (scenario_dispatched /
+/// desktop_unavailable / scenario_unmapped / deep_link_dispatch_failed).
+/// Display text is looked up by status in a frontend dictionary (SCENARIO_STATUS_KEYS in
+/// lib/desktop.ts); Rust holds no natural-language sentences - it shares a single source of truth
+/// with the browser fallback text.
 #[derive(Debug, Serialize)]
 pub struct ScenarioOpenResult {
     pub status: String,
@@ -235,7 +236,7 @@ fn build_uri(display_name: &str) -> String {
 
 #[cfg(windows)]
 fn dispatch_uri(uri: &str) -> Result<(), String> {
-    // cmd 是控制台程序；不加 CREATE_NO_WINDOW 每次派发都会闪现黑色命令行窗口。
+    // cmd is a console program; without CREATE_NO_WINDOW every dispatch flashes a black console window.
     use std::os::windows::process::CommandExt;
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     let status = Command::new("cmd")

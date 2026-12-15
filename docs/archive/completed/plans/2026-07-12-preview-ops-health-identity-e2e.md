@@ -1,18 +1,18 @@
-# 预览可运营：Health + 身份边界 + Browser E2E 骨架 — 可执行施工图
+# Preview Operability: Health + Identity Boundary + Browser E2E Skeleton — Executable Work Plan
 
-> **状态：completed（2026-07-12，Task 1–4）。**
-> **白话目标**：服务活着能查；预览环境不靠浏览器伪造用户；有一条浏览器自动点通主路径。
+> **Status: completed (2026-07-12, Task 1–4).**
+> **Plain-language goal**: whether the service is alive can be checked; the preview environment does not rely on browser-forged users; there is one browser path that automatically clicks through the main flow.
 
 ## Frozen
 
-1. `GET /healthz`：进程活着 → 200。
-2. `GET /readyz`：DB 可连 +（若配置了 sidecar）sidecar health 可达 → 200，否则 503。
-3. **身份（预览）**：
-   - 默认 dev：仍可 `X-User-Id`（本地开发）。
-   - `TRUST_PROXY_USER=1` 时：只信任 `X-Forwarded-User`（或 `Remote-User`），**忽略**客户端乱填的 `X-User-Id`。
-   - 文档写清：生产/预览前面必须有 VPN/SSO 反代。
-4. Browser E2E：**Playwright** 最小一条（或项目已有工具则复用）：打开首页不崩；有 fixture 时再加上传（可 mock API）。不阻塞无浏览器 CI 的开发机——测试标 skip if no browser。
-5. 不做完整 Clerk/OAuth。
+1. `GET /healthz`: process alive → 200.
+2. `GET /readyz`: DB reachable + (if a sidecar is configured) sidecar health reachable → 200, otherwise 503.
+3. **Identity (preview)**:
+   - Default dev: `X-User-Id` still allowed (local development).
+   - When `TRUST_PROXY_USER=1`: trust only `X-Forwarded-User` (or `Remote-User`), and **ignore** any arbitrary `X-User-Id` supplied by the client.
+   - Documentation must state clearly: production/preview must sit behind a VPN/SSO reverse proxy.
+4. Browser E2E: one minimal **Playwright** test (or reuse the project's existing tool if there is one): opening the home page does not crash; add upload once a fixture exists (API may be mocked). Must not block dev machines running CI without a browser — mark tests skip if no browser.
+5. No full Clerk/OAuth.
 
 ## Tasks
 
@@ -20,18 +20,18 @@
 
 **Allowed:** `routes.py` or `health.py`, `main` app include, tests
 
-### Task 2 — 可信用户头模式
+### Task 2 — Trusted user header mode
 
-**Allowed:** config, auth helper, routes 取 user 的唯一入口, tests（伪造 X-User-Id 在 trust 模式下无效）
+**Allowed:** config, auth helper, the single entry point where routes obtain the user, tests (a forged X-User-Id has no effect in trust mode)
 
-### Task 3 — Playwright 骨架 + 文档
+### Task 3 — Playwright skeleton + docs
 
-**Allowed:** `webapp/frontend` e2e 或 `webapp/tests/e2e_browser`, package devDep（需点点接受加依赖时再装）, PROGRESS, deployment-guide 一小段
+**Allowed:** `webapp/frontend` e2e or `webapp/tests/e2e_browser`, package devDep (install only once Diandian agrees to adding the dependency), PROGRESS, a short section in deployment-guide
 
-### Task 4 — 回归
+### Task 4 — Regression
 
-**Verify:** pytest + tsc；browser 测有则跑
+**Verify:** pytest + tsc; run browser tests if present
 
 ---
 
-完成定义：readyz 可给部署探活；trust 模式测过；至少 1 条 browser 骨架测试文件存在。
+Definition of done: readyz can serve as a deployment liveness probe; trust mode is tested; at least 1 browser skeleton test file exists.

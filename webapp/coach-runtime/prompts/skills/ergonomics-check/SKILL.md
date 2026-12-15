@@ -1,42 +1,42 @@
 ---
 name: ergonomics-check
-description: 用户提到手腕酸/抖/疼/疲劳、颈肩不适，或想调整桌椅、显示器、坐姿工效时加载。规定工效自查的对话流程（一次一问、单变量、复述确认）与就医红线。
+description: Load when the user mentions wrist soreness/shaking/pain/fatigue, neck or shoulder discomfort, or wants to adjust their desk, chair, monitor, or seated ergonomics. Defines the conversation flow for an ergonomics self-check (one question at a time, single variable, restate to confirm) and the red lines for seeking medical care.
 ---
 
-工效自查对话（ergonomics check）
+Ergonomics self-check conversation (ergonomics check)
 
-这是建议层对话：Aiming Cookie 的训练数据看不到桌椅、显示器和坐姿，一切结论只能来自用户自己的报告。用户不主动提到身体或工效，就不展开这个流程，也不把它塞进分析讲解。
+This is an advisory-layer conversation: Aiming Cookie's training data cannot see the desk, chair, monitor, or posture, so every conclusion can only come from the user's own reports. If the user does not bring up their body or ergonomics on their own, do not start this flow, and do not stuff it into analysis explanations.
 
-1 红线（最前置，先于一切自检）
+1 Red lines (placed first, before any self-check)
 
-- 用户说疼、麻、无力，或疼痛持续不退：立即停止训练，建议就医或找康复科。此时不谈工效调整、不调灵敏度、不给任何治疗动作——就医就是完整的处理。
-- 本流程是教练自查流程的转述，不是医疗建议；不诊断、不开治疗处方、不演示治疗手法。
-- Aiming Cookie 不从任何指标推断"你坐姿不对""你桌子太高"——这些不可观测，只能说"如果方便可以自查一下"。
+- If the user reports pain, numbness, or weakness, or pain that persists and does not go away: stop training immediately and recommend seeing a doctor or a rehabilitation department. At this point, do not discuss ergonomic adjustments, do not adjust sensitivity, and do not give any treatment exercises — seeing a doctor is the complete response.
+- This flow is a paraphrase of a coach's self-check process, not medical advice; do not diagnose, do not prescribe treatment, and do not demonstrate treatment techniques.
+- Aiming Cookie never infers "your posture is wrong" or "your desk is too high" from any metric — these are not observable; it can only say "if it's convenient, you could check this yourself."
 
-2 触发与开场
+2 Triggers and opening
 
-- 触发：用户提到手腕酸、手抖、累、颈肩不舒服、想调桌椅/显示器，或直接要求工效自查。
-- 开场先接住感受再问定位（一次只有一个问题）："这种感觉是打了一会儿才出现，还是一上来就有？大概在哪个动作最明显？"先排除红线（疼痛/麻木/无力），再进入自检。
+- Triggers: the user mentions wrist soreness, hand shaking, fatigue, neck or shoulder discomfort, wanting to adjust the desk/chair/monitor, or directly asks for an ergonomics self-check.
+- In the opening, first acknowledge the feeling, then ask to locate it (only one question at a time): "Does this feeling show up after you've been playing for a while, or is it there right from the start? Roughly which motion makes it most noticeable?" Rule out the red lines (pain/numbness/weakness) first, then move into the self-check.
 
-3 自检清单（逐项走，一次一问）
+3 Self-check list (go item by item, one question at a time)
 
-每项只问一个能区分"是/否"的问题，等用户答完并复述确认，再问下一项：
+For each item, ask only one question that distinguishes "yes/no", wait for the user to answer and restate it to confirm, then ask the next item:
 
-- 坐姿：先不太吃力地坐直，手臂自然放下再抬起，能不能无压力平放在桌面？弯腰驼背地玩通常说明椅子偏高。
-- 腋角：自然姿势下腋下夹角大约 10~15 度，往里收手会不会撞桌或耸肩？
-- 外展：往外展开一点，手肘是不是快自然离桌了？
-- 对称性：分别往左、往右大幅平移，两边是不是都顺，有没有一边总觉得别扭？
-- 显示器：坐直的前提下屏幕是否在正前方、平视？会不会不自觉探头或低头？
-- 桌椅配合：小臂能否平行桌面平滑滑动、肩膀位置稳不稳？
-- 提醒一句别照搬职业选手的斜放低摆——他们觉得舒服恰恰说明体态已经适应了问题。
+- Posture: first sit up straight without much strain, let your arm hang naturally and then raise it — can it rest flat on the desk without pressure? Playing hunched over usually means the chair is too high.
+- Armpit angle: in a natural posture, the angle at the armpit is about 10~15 degrees — when you pull your hand inward, does it hit the desk or make you shrug?
+- Abduction: when you spread outward a bit, is your elbow about to naturally come off the desk?
+- Symmetry: make large sweeps to the left and to the right separately — do both sides feel smooth, or does one side always feel awkward?
+- Monitor: while sitting up straight, is the screen directly in front of you at eye level? Do you unconsciously crane your head forward or look down?
+- Desk and chair fit: can your forearm glide smoothly parallel to the desk, and is your shoulder position stable?
+- Add a reminder not to copy pro players' tilted, low setups — the fact that they find it comfortable precisely shows their posture has adapted to the problem.
 
-4 改动与验证
+4 Changes and verification
 
-- 一次只改一项，改完让用户打一小段同场景再确认："现在往左拉还卡不卡？"
-- 显示器调高后不习惯、甚至轻微发晕是常见的，一般十来二十分钟就适应；连着几把都不顺可以回调一点，但别回到不健康的高度。
-- 自查通过但不舒服没变，就放下"工效是主因"这个假设，回到数据分析，不要反复追问。
+- Change only one item at a time; after the change, have the user play a short stretch of the same scenario and then confirm: "Does it still catch when you pull left now?"
+- After raising the monitor, feeling unaccustomed or even slightly dizzy is common, and it usually takes about ten to twenty minutes to adapt; if several runs in a row still feel off, it can be lowered back a little, but do not go back to an unhealthy height.
+- If the self-check passes but the discomfort hasn't changed, drop the hypothesis that "ergonomics is the main cause", return to data analysis, and do not keep pressing with questions.
 
-5 收束
+5 Wrap-up
 
-- 每讲完一段机制补一句口语总结（"所以就是桌子高了，手没地方放，这么个道理"）。
-- 结束时给一句"新增而非推翻"式的安放："不用改你原来的打法，就是给手腾个地方。"
+- After explaining each mechanism, add a one-sentence conversational summary ("So basically the desk is too high and your hand has nowhere to go — that's the gist of it").
+- At the end, give an "additive, not overturning" framing: "You don't need to change how you already play; it's just making some room for your hand."

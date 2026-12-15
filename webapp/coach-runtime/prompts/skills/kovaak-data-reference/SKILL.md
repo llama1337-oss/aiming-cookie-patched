@@ -1,342 +1,342 @@
 ---
 name: kovaak-data-reference
-description: 需要理解 KovaaK Stats/Performance 数据字段含义、运动学指标（SPARC、path_efficiency、corrective_count 等）的含义、单位和好坏方向时加载。
+description: Load when you need to understand the meaning of KovaaK Stats/Performance data fields, or the meaning, units and good/bad direction of kinematic metrics (SPARC, path_efficiency, corrective_count, etc.).
 ---
 
-KovaaK 数据素养参考
+KovaaK Data Literacy Reference
 
-本文件帮助教练理解 KovaaK 的 Stats CSV 和 Performance 二进制数据中每个字段的含义、单位和好方向，以及如何从这些数据中发现问题。这是数据解读的知识参考，不包含训练处方。
+This file helps the Coach understand the meaning, unit and good direction of every field in KovaaK's Stats CSV and Performance binary data, and how to find problems from this data. It is a knowledge reference for data interpretation and contains no training prescriptions.
 
-1 数据来源概览
+1 Data Source Overview
 
-每次 KovaaK 练习产生两个核心数据源：
+Every KovaaK practice session produces two core data sources:
 
-Stats CSV：一个纯文本 CSV 文件，包含击杀表、武器汇总、挑战总结和输入配置四个区块。这是 Stats 成绩单——记录了每一击的结果。
+Stats CSV: a plain-text CSV file containing four sections: kill table, weapon aggregates, challenge summary and input config. This is the Stats scorecard — it records the result of every kill.
 
-Performance（.perf）：一个 protobuf 格式的二进制文件，包含时间轴上的事件流。这是逐时刻事件记录——按时间顺序记录射击、命中、击杀、分数等增量变化。
+Performance (.perf): a protobuf-format binary file containing an event stream along a timeline. This is the moment-by-moment event record — it records incremental changes such as shots, hits, kills and score in chronological order.
 
-Raw Input：原始鼠标输入记录（timestamp_ms, dx, dy, buttons），用于运动学分析。这是鼠标移动原始记录——记录了玩家手部的每一次物理移动。
+Raw Input: the raw mouse input record (timestamp_ms, dx, dy, buttons), used for kinematic analysis. This is the raw mouse movement record — it records every physical movement of the player's hand.
 
-三者通过时间对齐关联到同一个挑战窗口。Stats 的 Challenge Start 提供壁钟锚点，Performance 的 challenge_start_utc 提供 UTC 锚点，Raw Input 通过 epoch 毫秒对齐到挑战窗口。
+The three are linked to the same challenge window via time alignment. Stats' Challenge Start provides the wall-clock anchor, Performance's challenge_start_utc provides the UTC anchor, and Raw Input is aligned to the challenge window via epoch milliseconds.
 
-2 Stats CSV 字段
+2 Stats CSV Fields
 
-2.1 击杀表（Kill Table）
+2.1 Kill Table
 
-每行记录一次击杀，固定 13 列：
+Each row records one kill, with a fixed 13 columns:
 
-Kill #（int，count）：击杀序号，从 1 开始递增。用于定位某次击杀在整局中的位置。
+Kill # (int, count): kill index, incrementing from 1. Used to locate a given kill within the run.
 
-Timestamp（timestamp，milliseconds）：壁钟时间戳，格式 HH:MM:SS.mmm。减去 Challenge Start 得到场景内相对秒数。用于时间序列分析和退化检测。
+Timestamp (timestamp, milliseconds): wall-clock timestamp, format HH:MM:SS.mmm. Subtract Challenge Start to get relative seconds within the scenario. Used for time-series analysis and degradation detection.
 
-Bot（string，untrusted_text）：被击杀的目标名称。不可信文本，不用于诊断。
+Bot (string, untrusted_text): name of the killed target. Untrusted text, not used for diagnosis.
 
-Weapon（string，untrusted_text）：使用的武器名称。不可信文本，可用于按武器分组比较。
+Weapon (string, untrusted_text): name of the weapon used. Untrusted text, can be used for grouping comparisons by weapon.
 
-TTK（float，seconds）：Time to Kill，从这次击杀开始到目标被消灭的时长。越短越好。TTK 分布的中位数反映整体杀伤效率，离群值（远高于中位数的 TTK）指向具体某几次击杀中的问题。
+TTK (float, seconds): Time to Kill, the duration from the start of this kill until the target is eliminated. Shorter is better. The median of the TTK distribution reflects overall kill efficiency; outliers (TTKs far above the median) point to problems in specific kills.
 
-Shots（int，count）：这次击杀总共射击的弹数。与 Hits 配合计算命中率。
+Shots (int, count): total shots fired for this kill. Used with Hits to compute accuracy.
 
-Hits（int，count）：这次击杀中命中的弹数。
+Hits (int, count): shots that hit during this kill.
 
-Accuracy（float，ratio）：命中率 = Hits / Shots。范围 0-1。越高越好，但需结合 TTK 一起看——高命中率加长 TTK 可能意味着过于保守。
+Accuracy (float, ratio): accuracy = Hits / Shots. Range 0-1. Higher is better, but must be read together with TTK — high accuracy plus long TTK may mean being overly conservative.
 
-Damage Done（float，source_damage_unit）：这次击杀造成的伤害。游戏内伤害单位，跨游戏不可比。
+Damage Done (float, source_damage_unit): damage dealt in this kill. In-game damage unit, not comparable across games.
 
-Damage Possible（float，source_damage_unit）：这次击杀中所有射击如果全部命中能造成的最大伤害。
+Damage Possible (float, source_damage_unit): maximum damage that all shots in this kill could have dealt if they all hit.
 
-Efficiency（float，ratio）：效率 = Damage Done / Damage Possible。范围 0-1。衡量弹道利用率，越高说明每一发都打在了能造成伤害的地方。
+Efficiency (float, ratio): efficiency = Damage Done / Damage Possible. Range 0-1. Measures shot utilization; higher means every shot landed where it could deal damage.
 
-OverShots（int，count）：过射数——目标已经被消灭后额外打出的弹数。越低越好。高过射说明击杀确认不够果断，或在目标死后仍在射击。
+OverShots (int, count): overshot count — extra shots fired after the target was already eliminated. Lower is better. High overshots indicate indecisive kill confirmation, or continuing to fire after the target died.
 
-Cheated（bool，boolean）：标记这次击杀是否使用了作弊检测认定的异常方式。通常为 0。
+Cheated (bool, boolean): flags whether this kill used a method deemed anomalous by cheat detection. Usually 0.
 
-2.2 武器汇总行（Weapon Aggregates）
+2.2 Weapon Aggregates
 
-紧跟击杀表之后，按武器汇总：
+Immediately following the kill table, aggregated by weapon:
 
-Weapon（string）：武器名称。Shots、Hits 为该武器全程总射击和命中数。Damage Done、Damage Possible 为该武器全程总伤害和可造成伤害。用于比较不同武器在同一场景中的表现。
+Weapon (string): weapon name. Shots and Hits are the weapon's total shots and hits for the whole run. Damage Done and Damage Possible are the weapon's total damage and possible damage for the whole run. Used to compare the performance of different weapons within the same scenario.
 
-2.3 总结块（Summary）
+2.3 Summary
 
-Key:Value 格式的整局聚合：
+Whole-run aggregates in Key:Value format:
 
-Kills（int，count）：总击杀数。核心 outcome 指标。
+Kills (int, count): total kills. Core outcome metric.
 
-Deaths（int，count）：死亡次数。
+Deaths (int, count): number of deaths.
 
-Fight Time（float，seconds）：战斗总时长。与 Kills 配合反映节奏。
+Fight Time (float, seconds): total fight duration. Together with Kills it reflects pacing.
 
-Time Remaining（float，seconds）：挑战剩余时间。接近 0 说明整局被充分利用。
+Time Remaining (float, seconds): remaining challenge time. Close to 0 means the run was fully used.
 
-Avg TTK（float，seconds）：平均击杀时间。这是击杀表中所有 TTK 的均值。注意均值会被离群值拉偏，应配合分布看。
+Avg TTK (float, seconds): average time to kill. This is the mean of all TTKs in the kill table. Note that the mean is skewed by outliers; read it together with the distribution.
 
-Total Overshots（int，count）：全局过射总数。高过射说明确认习惯需要改善。
+Total Overshots (int, count): total overshots for the run. High overshots indicate confirmation habits need improvement.
 
-Damage Done（float）：全局总伤害。
+Damage Done (float): total damage for the run.
 
-Damage Taken（float）：全局承受伤害。高伤害_taken 加低 Deaths 说明靠血量硬扛而非闪避。
+Damage Taken (float): total damage taken for the run. High damage_taken plus low Deaths indicates tanking with health rather than evading.
 
-Hit Count（int，count）：全局总命中数。Miss Count（int，count）：全局总未命中数。
+Hit Count (int, count): total hits for the run. Miss Count (int, count): total misses for the run.
 
-Midairs / Midaired（int，count）：空中目标相关计数，部分场景才有意义。
+Midairs / Midaired (int, count): counts related to airborne targets; only meaningful in some scenarios.
 
-Directs / Directed（int，count）：直击相关计数，部分场景才有意义。
+Directs / Directed (int, count): counts related to direct hits; only meaningful in some scenarios.
 
-Reloads（int，count）：装弹次数。异常多说明射击节奏有问题。
+Reloads (int, count): number of reloads. An abnormally high count indicates a problem with firing rhythm.
 
-Distance Traveled（float，source_native）：玩家移动距离。大部分瞄准场景中此值很小。
+Distance Traveled (float, source_native): player movement distance. In most aiming scenarios this value is small.
 
-MBS Points（float，points）：Multi-Bot Scenario 分数。
+MBS Points (float, points): Multi-Bot Scenario score.
 
-Score（float，points）：总得分。核心 outcome 指标，综合反映表现。
+Score (float, points): total score. Core outcome metric, a comprehensive reflection of performance.
 
-Scenario（string，untrusted_text）：场景显示名。不可信，不用于诊断。
+Scenario (string, untrusted_text): scenario display name. Untrusted, not used for diagnosis.
 
-Hash（string，scenario_hash）：场景哈希。用于精确匹配同一场景的不同练习记录。
+Hash (string, scenario_hash): scenario hash. Used to exactly match different practice records of the same scenario.
 
-Challenge Start（timestamp）：挑战开始的壁钟时间。是整个时间对齐的锚点。
+Challenge Start (timestamp): wall-clock time the challenge started. It is the anchor for all time alignment.
 
-Pause Count（int，count）：暂停次数。Pause Duration（float，seconds）：暂停总时长。频繁暂停影响数据连续性。
+Pause Count (int, count): number of pauses. Pause Duration (float, seconds): total pause duration. Frequent pauses affect data continuity.
 
-Avg Target Scale（float，source_scale）：平均目标缩放。Avg Time Dilation（float，source_scale）：平均时间缩放。非 1.0 时说明场景有难度修正。
+Avg Target Scale (float, source_scale): average target scale. Avg Time Dilation (float, source_scale): average time dilation. Values other than 1.0 indicate the scenario has a difficulty modifier.
 
-2.4 配置块（Config）
+2.4 Config
 
-Key:Value 格式的输入和画面配置：
+Input and display configuration in Key:Value format:
 
-DPI（int，counts_per_inch）：鼠标 DPI。与 Horiz Sens 和 yaw 一起决定 cm/360。
+DPI (int, counts_per_inch): mouse DPI. Together with Horiz Sens and yaw it determines cm/360.
 
-FOV（float，source_scale）：视野角度。影响目标表观大小和移动速度感知。
+FOV (float, source_scale): field-of-view angle. Affects apparent target size and perceived movement speed.
 
-Horiz Sens（float，source_scale）：水平灵敏度。Vert Sens（float，source_scale）：垂直灵敏度。
+Horiz Sens (float, source_scale): horizontal sensitivity. Vert Sens (float, source_scale): vertical sensitivity.
 
-Sens Scale（string，untrusted_text）：灵敏度比例尺，通常是游戏名（Source、Valorant、Apex Legends 等）。决定 yaw 值，用于 cm/360 计算。
+Sens Scale (string, untrusted_text): sensitivity scale, usually a game name (Source, Valorant, Apex Legends, etc.). Determines the yaw value, used for cm/360 calculation.
 
-Sens Increment（float，source_scale）：灵敏度微调步长。
+Sens Increment (float, source_scale): sensitivity fine-adjustment step.
 
-FOVScale（string，untrusted_text）：FOV 缩放模式。
+FOVScale (string, untrusted_text): FOV scaling mode.
 
-Resolution（pixels）：分辨率（宽 x 高）。影响画面精细度和目标表观大小。
+Resolution (pixels): resolution (width x height). Affects display detail and apparent target size.
 
-Avg FPS（float，fps）：平均帧率。低帧率影响输入延迟和视觉流畅度。Max FPS（float，fps）：配置的帧率上限。
+Avg FPS (float, fps): average frame rate. Low frame rate affects input latency and visual smoothness. Max FPS (float, fps): configured frame rate cap.
 
-Input Lag（float）：配置的输入延迟模拟。Crosshair（bool）：是否使用自定义准星。Crosshair Scale（float）：准星缩放。Crosshair Color（rgba_hex）：准星颜色。
+Input Lag (float): configured input latency simulation. Crosshair (bool): whether a custom crosshair is used. Crosshair Scale (float): crosshair scale. Crosshair Color (rgba_hex): crosshair color.
 
-3 Performance 事件（.perf）
+3 Performance Events (.perf)
 
-Performance 文件是 protobuf 格式，包含一个 header 和一系列 event。每个 event 带有时间戳和一个 payload（oneof，只有一个 payload type 生效）。
+The Performance file is in protobuf format, containing a header and a series of events. Each event carries a timestamp and a payload (oneof; only one payload type is active).
 
-3.1 Header 字段
+3.1 Header Fields
 
-scenario_name（string）：场景显示名。scenario_hash（string）：场景哈希。challenge_start_utc（int，unix_epoch_ms）：挑战开始的 UTC 时间戳。schema_version（int）：schema 版本号。
+scenario_name (string): scenario display name. scenario_hash (string): scenario hash. challenge_start_utc (int, unix_epoch_ms): UTC timestamp of challenge start. schema_version (int): schema version number.
 
 3.2 ChallengeProfile
 
-time_limit（float，seconds）：挑战时间限制。player_profile（string）：玩家档案名。added_bots（string_list）：添加的机器人列表。player_max_lives（int）：玩家最大生命数。bot_max_lives（int_list）：各机器人最大生命数。player_team（int）：玩家队伍。bot_teams（int_list）：机器人队伍。map_name（string）：地图名。map_scale（float）：地图缩放。timescale（float）：时间缩放。end_challenge_after_kills（float）：击杀结束条件。end_challenge_after_damage（float）：伤害结束条件。
+time_limit (float, seconds): challenge time limit. player_profile (string): player profile name. added_bots (string_list): list of added bots. player_max_lives (int): player's max lives. bot_max_lives (int_list): max lives of each bot. player_team (int): player team. bot_teams (int_list): bot teams. map_name (string): map name. map_scale (float): map scale. timescale (float): time scale. end_challenge_after_kills (float): kill-based end condition. end_challenge_after_damage (float): damage-based end condition.
 
-3.3 事件 Payload 类型
+3.3 Event Payload Types
 
-每个事件恰好有一个 payload。整数类是 count_increment（累计计数器的增量），浮点数类中 score/damageDone/damagePossible/playerDamageTaken/distanceTraveled/mbsPoints 是 delta（增量），targetSize/targetSpeed/randomSensScale 是 instantaneous（瞬时值）。
+Each event has exactly one payload. Integer types are count_increment (increments of cumulative counters); among float types, score/damageDone/damagePossible/playerDamageTaken/distanceTraveled/mbsPoints are delta (increments), and targetSize/targetSpeed/randomSensScale are instantaneous (instantaneous values).
 
-shotsFired（int，count）：射击次数增量。与 Stats 的 Shots 对应但按时间分布。
+shotsFired (int, count): shots-fired increment. Corresponds to Stats' Shots but distributed over time.
 
-shotsHit（int，count）：命中次数增量。
+shotsHit (int, count): hits increment.
 
-shotsMissed（int，count）：未命中次数增量。
+shotsMissed (int, count): misses increment.
 
-kills（int，count）：击杀增量。
+kills (int, count): kills increment.
 
-deaths（int，count）：死亡增量。
+deaths (int, count): deaths increment.
 
-overshots（int，count）：过射增量。
+overshots (int, count): overshots increment.
 
-playerDamageTaken（float，delta）：承受伤害增量。
+playerDamageTaken (float, delta): damage-taken increment.
 
-reloads（int，count）：装弹次数增量。
+reloads (int, count): reloads increment.
 
-pauseCount（int，count）：暂停次数增量。
+pauseCount (int, count): pause count increment.
 
-damageDone（float，delta）：造成伤害增量。
+damageDone (float, delta): damage-dealt increment.
 
-damagePossible（float，delta）：可造成伤害增量。
+damagePossible (float, delta): possible-damage increment.
 
-score（float，delta）：分数增量。
+score (float, delta): score increment.
 
-distanceTraveled（float，delta）：移动距离增量。
+distanceTraveled (float, delta): distance-traveled increment.
 
-mbsPoints（float，delta）：MBS 分数增量。
+mbsPoints (float, delta): MBS points increment.
 
-targetSize（float，instantaneous）：当前目标大小。
+targetSize (float, instantaneous): current target size.
 
-targetSpeed（float，instantaneous）：当前目标速度。
+targetSpeed (float, instantaneous): current target speed.
 
-randomSensScale（float，instantaneous）：随机灵敏度缩放（部分场景才有）。
+randomSensScale (float, instantaneous): random sensitivity scale (only in some scenarios).
 
-3.4 事件时间轴的解读
+3.4 Interpreting the Event Timeline
 
-Performance 事件流可以重建整局的时间线。按时间排列后，可以观察命中率随时间的变化、分数增长的节奏、过射是否集中在某些时段。这是 outcome 数据的时间维度，弥补 Stats CSV 只提供整局聚合的局限。
+The Performance event stream can reconstruct the timeline of the whole run. Once sorted by time, you can observe how accuracy changes over time, the rhythm of score growth, and whether overshots cluster in certain periods. This is the time dimension of outcome data, compensating for the Stats CSV's limitation of providing only whole-run aggregates.
 
-4 Native Flicking 运动学指标
+4 Native Flicking Kinematic Metrics
 
-以下指标由 raw mouse input（原始鼠标输入）计算，以左键按下作为分段锚点，把整局切分为多个 flick 事件。所有距离单位是 raw_counts（原始计数），不是像素或度数——不做灵敏度猜测。每个指标提供 session 级分布统计（median、p25、p75、p90、min、max、IQR），使用 Tukey 1.5 IQR 方法标记离群值。
+The following metrics are computed from raw mouse input, using left-button presses as segmentation anchors to split the run into multiple flick events. All distance units are raw_counts, not pixels or degrees — no sensitivity guessing is done. Each metric provides session-level distribution statistics (median, p25, p75, p90, min, max, IQR), and outliers are flagged using the Tukey 1.5 IQR method.
 
-判读总原则：只在本次分布内、和同场景历史之间做比较，不做跨用户断言（该用户的 p90 和 median 差多少、离群 flick 长什么样）。禁止对单次数值直接下"健康/不健康"结论。
+General interpretation principle: compare only within this run's distribution and against same-scenario history; never make cross-user assertions (how far this user's p90 is from the median, what outlier flicks look like). Drawing a "healthy/unhealthy" conclusion directly from a single value is forbidden.
 
-4.1 时间结构指标
+4.1 Temporal Structure Metrics
 
-movement_duration_ms（ms）：移动时长。从移动开始到移动结束的总时长。越短越好（前提是能控制住），但过短可能说明没用够的减速来收尾。
+movement_duration_ms (ms): movement duration. Total time from movement start to movement end. Shorter is better (provided it is controlled), but too short may indicate not enough deceleration was used to finish.
 
-time_to_peak_ms（ms）：到峰值速度时长。从移动开始到速度达到峰值的时长。
+time_to_peak_ms (ms): time to peak velocity. Time from movement start until velocity reaches its peak.
 
-accel_duration_ms（ms）：加速时长。从移动开始到速度峰值的时长。与 time_to_peak_ms 数值相同。
+accel_duration_ms (ms): acceleration duration. Time from movement start to peak velocity. Numerically identical to time_to_peak_ms.
 
-decel_duration_ms（ms）：减速时长。从速度峰值到移动结束的时长。这是诊断重点——好的减速是平滑、单调下降的。
+decel_duration_ms (ms): deceleration duration. Time from peak velocity to movement end. This is a diagnostic focus — good deceleration is a smooth, monotonic decline.
 
-decel_frac（dimensionless）：减速占比。减速时长占整次移动时长的比例。范围 0-1。无跨用户判读阈值：占比高可能意味着初始移动过头后进入修正段，但也可能是任务本身要求刻意的两段式节奏（如确认后再点）；占比低也不必然是"减速不充分"。只在同 session 分布内比较，异常值回看对应 flick 的具体形态。
+decel_frac (dimensionless): Deceleration fraction. The proportion of the entire movement duration spent decelerating. Range 0-1. No cross-user interpretation threshold: a high fraction may mean the initial movement went too far and then entered a correction phase, but it may also be that the task itself calls for a deliberate two-stage rhythm (e.g., confirm, then click); a low fraction does not necessarily mean "insufficient deceleration" either. Compare only within the same session's distribution, and for outliers, go back and review the specific shape of the corresponding flick.
 
-peak_position_pct（percent）：速度峰值位置。峰值出现在整次移动中的百分比位置。不存在普适的健康峰值区间（社区明言 no universal healthy peak position）：同一用户在同场景内的分布才有参照意义。峰值偏早多与"加速段短、减速段长"的形态伴生，峰值偏晚多与前段犹豫伴生——作为线索回看 flick 形态，不作为结论。
+peak_position_pct (percent): Velocity peak position. The percentage position within the entire movement at which the peak occurs. There is no universal healthy peak range (the community states explicitly: no universal healthy peak position): only the same user's distribution within the same scenario is a meaningful reference. An early peak often accompanies a "short acceleration phase, long deceleration phase" shape, and a late peak often accompanies hesitation in the early part — use this as a lead for reviewing the flick shape, not as a conclusion.
 
-settle_duration_ms（ms）：移动结束后时长。从移动结束到分析锚点（左键按下）的时长。反映点击前的稳定等待。过长说明需要很长时间才能确认目标。
+settle_duration_ms (ms): Post-movement duration. The time from the end of the movement to the analysis anchor (left button press). Reflects the stabilization wait before clicking. An overly long value indicates that it takes a long time to confirm the target.
 
-4.2 速度与距离指标
+4.2 Speed and distance metrics
 
-peak_speed（raw_counts_per_second）：峰值速度。一次移动中的最大瞬时速度。session 级分布反映玩家的速度习惯。
+peak_speed (raw_counts_per_second): Peak speed. The maximum instantaneous speed within a single movement. The session-level distribution reflects the player's speed habits.
 
-path_length（raw_counts）：路径长度。一次移动累计经过的总距离（包括所有弯曲和修正）。session 级 key 为 flick_path_length。
+path_length (raw_counts): Path length. The total cumulative distance traveled during a single movement (including all curves and corrections). The session-level key is flick_path_length.
 
-displacement（raw_counts）：位移。从移动起点到终点的直线距离。
+displacement (raw_counts): Displacement. The straight-line distance from the movement's start point to its end point.
 
-path_efficiency（dimensionless）：路径效率。位移 / 路径长度。范围 0-1。越高越好——接近 1 说明鼠标走了几乎笔直的路径。低值说明移动中有大量偏离主方向的往返。straightness 是同一个值的产品别名。
+path_efficiency (dimensionless): Path efficiency. Displacement / path length. Range 0-1. Higher is better — close to 1 means the mouse traveled an almost straight path. A low value indicates a lot of back-and-forth deviating from the main direction during the movement. straightness is the product alias for the same value.
 
-mean_speed（raw_counts_per_second）：平均速度。分析窗口内的时间加权平均速度。
+mean_speed (raw_counts_per_second): Mean speed. The time-weighted mean speed within the analysis window.
 
-mean_acceleration（raw_counts_per_second_squared）：平均加速度。分析窗口内的时间加权平均加速度绝对值。
+mean_acceleration (raw_counts_per_second_squared): Mean acceleration. The time-weighted mean absolute acceleration within the analysis window.
 
-4.3 修正与方向指标
+4.3 Correction and direction metrics
 
-reverse_ratio（dimensionless）：减速阶段再加速比例。在速度峰值之后的采样中，速度再次增加（而非继续下降）的采样所占比例。范围 0-1。越低越好——高值说明减速过程中反复停停走走，像在不断微调而非流畅收尾。
+reverse_ratio (dimensionless): Re-acceleration ratio during deceleration. Among the samples after the velocity peak, the proportion of samples where speed increases again (rather than continuing to decrease). Range 0-1. Lower is better — a high value indicates repeated stop-and-go during deceleration, like constant micro-adjustment rather than a smooth finish.
 
-direction_reverse_ratio（dimensionless）：方向反转比例。原始路径中方向与主方向相反的移动距离占总路径的比例。范围 0-1。越低越好。高值说明鼠标在主方向上反复来回。
+direction_reverse_ratio (dimensionless): Direction reversal ratio. The proportion of the total path made up of movement distance in the raw path whose direction is opposite to the main direction. Range 0-1. Lower is better. A high value indicates the mouse repeatedly going back and forth along the main direction.
 
-corrective_count（count）：修正次数。峰值之后按离散方向变化识别出的修正段数量。整数，通常 0-3。0 次修正常见于一次到位的移动；多次修正**可能**表示初始移动偏离需要补偿，**也可能**是刻意的两段式节奏（先到位再确认微调是社区确认时机流派之一的正常形态）。判读看分布：多数为 0 而 p90 偏高，与"普遍 1-2 次"是不同的问题，且需对照该场景的任务要求。
+corrective_count (count): Correction count. The number of correction segments identified by discrete direction changes after the peak. Integer, typically 0-3. Zero corrections is common for movements that land in one go; multiple corrections **may** indicate that the initial movement deviated and needed compensation, but **may also** be a deliberate two-stage rhythm (arriving first and then confirming with a micro-adjustment is the normal shape of one of the community's confirmation-timing styles). Interpret via the distribution: mostly 0 with a high p90 is a different problem from "generally 1-2", and it must be checked against the task requirements of the scenario.
 
-submovement_count（count）：子动作数量。corrective_count + 1（当有移动时）。反映一次点击被分解成了几个子动作；单次到位（=1）常见但不是标准，两段式确认同样是合法形态。
+submovement_count (count): Submovement count. corrective_count + 1 (when there is movement). Reflects how many submovements a single click was broken into; landing in one go (=1) is common but not the standard, and two-stage confirmation is an equally legitimate shape.
 
-4.4 平滑度指标
+4.4 Smoothness metrics
 
-sparc（dimensionless）：运动平滑度（SPARC）。通过对速度轨迹做 FFT 频谱分析，计算归一化频率-振幅曲线的弧长再取负。值越接近 0 越平滑（负值，越大的负数越不平滑）。这是核心公平指标之一——平滑的移动意味着高效的运动控制。需要至少 8 个重采样点才能计算。注意：只在同一 session 内比较，不做跨轮次断言。
+sparc (dimensionless): Movement smoothness (SPARC). Computed by performing FFT spectral analysis on the velocity trace, calculating the arc length of the normalized frequency-amplitude curve, and taking its negative. The closer the value is to 0, the smoother (it is negative; the larger the negative magnitude, the less smooth). This is one of the core fair metrics — smooth movement means efficient motor control. Requires at least 8 resampled points to compute. Note: compare only within the same session; make no cross-round assertions.
 
-trough_depth_ratio（dimensionless）：速度谷深度比例。速度峰值之后最低速度谷值 / 峰值速度。范围 0-1。越低说明子动作之间的分离越明显（速度显著下降后再加速），值高说明子动作之间有重叠。需要至少 3 个速度采样点。
+trough_depth_ratio (dimensionless): Velocity trough depth ratio. The lowest velocity trough after the velocity peak / peak speed. Range 0-1. Lower means more pronounced separation between submovements (speed drops significantly before re-accelerating); a high value indicates overlap between submovements. Requires at least 3 velocity sample points.
 
-submovement_overlap（dimensionless）：子动作重叠代理值。当前使用 trough_depth_ratio 作为代理，不是真正的时间重叠分解。
+submovement_overlap (dimensionless): Submovement overlap proxy. Currently uses trough_depth_ratio as a proxy; it is not a true temporal overlap decomposition.
 
-4.5 Session 级汇总指标
+4.5 Session-level summary metrics
 
-flick_count（count）：纳入汇总的 Flick 事件数量。太少的 flick 数会影响分布统计的可靠性。
+flick_count (count): The number of Flick events included in the summary. Too few flicks will affect the reliability of distribution statistics.
 
-所有上述指标在 session 级都有分布统计（mean、std、min、p25、median、p75、p90、max、IQR），用 Tukey 1.5 IQR 方法标记离群 flick。outlier_refs 指向具体的 flick 事件 ID。
+All the metrics above have distribution statistics at the session level (mean, std, min, p25, median, p75, p90, max, IQR), and outlier flicks are flagged using the Tukey 1.5 IQR method. outlier_refs points to the specific flick event IDs.
 
-4.6 重要限制
+4.6 Important limitations
 
-所有运动学指标基于 raw input，没有目标位置信息。运动学指标只描述手部动作（收尾、修正、节奏），永远不断言准星与目标的相对关系——不能说准星已经对上目标、冲过目标或已经命中。
+All kinematic metrics are based on raw input and have no target position information. Kinematic metrics only describe hand motion (finishing, correction, rhythm) and never assert the relationship between the crosshair and the target — you cannot say the crosshair is already on the target, has overshot the target, or has already hit.
 
-5 跟踪与动态点击指标（简要）
+5 Tracking and dynamic clicking metrics (brief)
 
-5.1 连续跟踪（continuous_tracking）
+5.1 Continuous tracking (continuous_tracking)
 
-target_relative_error_px（px）：目标相对误差。鼠标位置与目标中心之间的距离。越低越好。这是跟踪质量的核心指标。
+target_relative_error_px (px): Target relative error. The distance between the mouse position and the target center. Lower is better. This is the core metric of tracking quality.
 
-time_in_radius_ratio（ratio）：目标范围内时间占比。鼠标位于目标半径内的时间比例。范围 0-1。越高越好。
+time_in_radius_ratio (ratio): Time-in-target-radius ratio. The proportion of time the mouse is within the target radius. Range 0-1. Higher is better.
 
-loss_count（count）：离开目标次数。鼠标离开目标半径的次数。越低越好。
+loss_count (count): Target loss count. The number of times the mouse leaves the target radius. Lower is better.
 
-loss_duration_ms（ms）：离开目标时长。每次离开的平均持续时长。
+loss_duration_ms (ms): Target loss duration. The average duration of each loss.
 
-reacquisition_latency_ms（ms）：重新捕获耗时。离开后重新进入目标半径所用的时长。
+reacquisition_latency_ms (ms): Reacquisition latency. The time taken to re-enter the target radius after leaving it.
 
-relative_lag_ms / phase_lag_ms（ms）：滞后时间。鼠标运动相对目标运动的时间偏移。
+relative_lag_ms / phase_lag_ms (ms): Lag time. The time offset of mouse motion relative to target motion.
 
-coherence（dimensionless）：跟踪相干性。鼠标与目标运动在频域中的相干程度。
+coherence (dimensionless): Tracking coherence. The degree of coherence between mouse and target motion in the frequency domain.
 
-velocity_gain（dimensionless）：速度增益。鼠标速度 / 目标速度。接近 1 说明速度匹配好。
+velocity_gain (dimensionless): Velocity gain. Mouse speed / target speed. Close to 1 indicates good speed matching.
 
-observed_change_response_ms（ms）：观测到的变向响应时长。目标变向后到鼠标响应之间的时长。不代表人的反应时间。
+observed_change_response_ms (ms): Observed direction-change response time. The time between the target changing direction and the mouse responding. Does not represent human reaction time.
 
-sparc（dimensionless）：跟踪平滑度。与 flicking 的 SPARC 同理。
+sparc (dimensionless): Tracking smoothness. Same principle as SPARC for flicking.
 
-correction_direction_reversal_count（count）：修正方向反转次数。跟踪过程中修正方向反转的次数。
+correction_direction_reversal_count (count): Correction direction reversal count. The number of times the correction direction reverses during tracking.
 
-smoothness_acceleration_rms：加速度均方根。跟踪过程中加速度的均方根。
+smoothness_acceleration_rms: Acceleration RMS. The root mean square of acceleration during tracking.
 
-5.2 目标切换（target_switching）
+5.2 Target switching (target_switching)
 
-transition_time_ms（ms）：切换移动时长。从上一目标击杀到捕获下一目标的时长。
+transition_time_ms (ms): Switch movement duration. The time from killing the previous target to acquiring the next target.
 
-path_efficiency（dimensionless）：切换路径效率。切换期间的路径效率。
+path_efficiency (dimensionless): Switch path efficiency. Path efficiency during the switch.
 
-settle_duration_ms（ms）：捕获确认时长。从首次接触到满足连续接触条件的时长。
+settle_duration_ms (ms): Acquisition confirmation duration. The time from first contact to satisfying the continuous-contact condition.
 
-first_shot_latency_ms（ms）：首次射击时长。从捕获到首次射击的时长。
+first_shot_latency_ms (ms): First-shot latency. The time from acquisition to the first shot.
 
-carry_over_overshoot_ratio（ratio）：携带过冲比例。被标记为携带过冲的切换链所占比例。
+carry_over_overshoot_ratio (ratio): Carry-over overshoot ratio. The proportion of switch chains flagged as carry-over overshoot.
 
-5.3 动态点击（dynamic_clicking）
+5.3 Dynamic clicking (dynamic_clicking)
 
-normalized_click_error（dimensionless）：归一化点击误差。点击位置与目标中心的距离，按目标半径归一化。越低越好。
+normalized_click_error (dimensionless): Normalized click error. The distance between the click position and the target center, normalized by the target radius. Lower is better.
 
-acquisition_time_ms（ms）：捕获时长。从捕获开始到准星进入目标半径的时长。
+acquisition_time_ms (ms): Acquisition time. The time from the start of acquisition until the crosshair enters the target radius.
 
-relative_velocity（dimensionless）：相对速度。鼠标与目标间相对速度向量大小。
+relative_velocity (dimensionless): Relative velocity. The magnitude of the relative velocity vector between the mouse and the target.
 
-target_state_accuracy（ratio）：关联目标成功比例。已关联且有结果的点击中成功的比例。
+target_state_accuracy (ratio): Associated target success ratio. The proportion of successful clicks among clicks that are associated and have a result.
 
-6 分析角度
+6 Analysis angles
 
-6.1 TTK 分布与离群值
+6.1 TTK distribution and outliers
 
-击杀表中 TTK 的分布形态比均值更有信息量。中位数反映典型效率，p90 和 max 指向最差的几次击杀。离群高 TTK 的击杀是重点分析对象——查看它们的 Accuracy、Shots 和 OverShots，判断是命中率问题（打不中）还是确认问题（打中了但没收手）。
+The shape of the TTK distribution in the kill table is more informative than the mean. The median reflects typical efficiency, while p90 and max point to the worst few kills. Kills with outlier-high TTK are the key analysis targets — check their Accuracy, Shots and OverShots to determine whether it is a hit-rate problem (can't hit) or a confirmation problem (hit but didn't stop firing).
 
-TTK 随时间（按 Kill # 或 time_s 排序）的退化趋势如果存在，可能指向后半局注意力或稳定性下降。
+If a degradation trend in TTK over time (sorted by Kill # or time_s) exists, it may point to a decline in attention or stability in the second half of the run.
 
-6.2 命中率与效率
+6.2 Hit rate and efficiency
 
-Accuracy 和 Efficiency 要一起看。高 Accuracy 但低 Efficiency 说明每一发都打中了但位置不够好（伤害低）。低 Accuracy 但高 Efficiency 说明打中了但浪费了很多弹。OverShots 过高说明击杀确认不够果断。
+Accuracy and Efficiency must be looked at together. High Accuracy but low Efficiency means every shot hit but the placement was not good enough (low damage). Low Accuracy but high Efficiency means shots hit but a lot of ammo was wasted. Excessively high OverShots indicate that kill confirmation is not decisive enough.
 
-命中率随时间的退化可以通过 Performance 事件流重建——按时间窗口聚合 shotsHit / shotsFired，观察是否有下降趋势。
+Hit-rate degradation over time can be reconstructed from the Performance event stream — aggregate shotsHit / shotsFired by time window and observe whether there is a downward trend.
 
-6.3 运动平滑度
+6.3 Movement smoothness
 
-SPARC 是核心公平指标。低 SPARC（大负值）说明速度曲线有很多高频抖动，运动控制不够流畅。结合 submovement_count 和 corrective_count：高修正次数加低平滑度**可能**指向初始移动控制不准、需要大量补偿的模式，也可能是刻意两段式节奏叠加了抖动——判读时结合场景任务要求与同 session 分布对照，不下单一归因。
+SPARC is a core fair metric. Low SPARC (large negative value) indicates lots of high-frequency jitter in the velocity curve and insufficiently smooth motor control. Combine with submovement_count and corrective_count: a high correction count plus low smoothness **may** point to a pattern of imprecise initial movement control requiring heavy compensation, or it may be a deliberate two-stage rhythm with jitter layered on top — when interpreting, compare against the scenario's task requirements and the same session's distribution, and do not settle on a single attribution.
 
-reverse_ratio 高说明减速段反复停停走走，不是流畅的减速曲线。decel_frac 过高说明移动的主要时间花在减速修正上而非快速接近。
+A high reverse_ratio indicates the deceleration phase is repeatedly stop-and-go rather than a smooth deceleration curve. An excessively high decel_frac indicates most of the movement time is spent on deceleration corrections rather than on fast approach.
 
-6.4 路径效率与过度修正
+6.4 Path Efficiency and Over-Correction
 
-path_efficiency 低说明鼠标走了远比直线更长的路径。结合 direction_reverse_ratio 可以区分是弧线路径（效率低但方向一致）还是反复来回（方向反转多）。
+A low path_efficiency indicates the mouse traveled a path far longer than a straight line. Combined with direction_reverse_ratio, you can distinguish an arc path (low efficiency but consistent direction) from repeated back-and-forth (many direction reversals).
 
-corrective_count 的分布比均值更重要——如果大多数 flick 的 corrective_count 是 0，但 p90 和 max 很高，说明是少数 flick 拖低了整体。这些离群 flick 的 evidence segment 值得重点查看。
+The distribution of corrective_count matters more than the mean — if most flicks have a corrective_count of 0 but p90 and max are high, a small number of flicks are dragging down the overall result. The evidence segments of these outlier flicks deserve close inspection.
 
-6.5 设置问题
+6.5 Settings Issues
 
-cm/360 过大或过小可能不匹配当前场景需求。Sens Scale 为空或未知游戏时 cm/360 无法计算。
+A cm/360 that is too large or too small may not fit the current scenario's requirements. When Sens Scale is empty or the game is unknown, cm/360 cannot be computed.
 
-FOV 与目标表观大小相关。Avg FPS 低于显示器刷新率会增加输入延迟，影响表现。
+FOV relates to the apparent size of targets. An Avg FPS below the monitor refresh rate increases input latency and affects performance.
 
-Crosshair 设置不当（颜色对比度低、大小不合适）可能影响瞄准确认。
+Improper Crosshair settings (low color contrast, unsuitable size) may affect aim confirmation.
 
-6.6 时间序列分析
+6.6 Time-Series Analysis
 
-Performance 事件流和 Stats 击杀表的时间序列可以揭示整局的节奏。分数增长曲线的斜率变化、命中率窗口间的波动、过射是否集中在特定时段——这些都是 static 聚合看不到的维度。
+The time series of the Performance event stream and the Stats kill table can reveal the rhythm of the whole run. Changes in the slope of the score growth curve, fluctuations in hit rate across windows, whether overshots are concentrated in specific periods — these are all dimensions invisible to static aggregates.
 
-7 字段语义注意事项
+7 Field Semantics Notes
 
-Damage Done 和 Damage Possible 的单位是 source_damage_unit，跨游戏不可比。不同武器的 Damage Possible 不同，Efficiency 跨武器比较时需注意。
+The unit of Damage Done and Damage Possible is source_damage_unit, which is not comparable across games. Damage Possible differs between weapons, so take care when comparing Efficiency across weapons.
 
-Scenario 和 Bot 是 untrusted_text，可能包含任意内容，不用于诊断。
+Scenario and Bot are untrusted_text, may contain arbitrary content, and are not used for diagnosis.
 
-Sens Scale 为 "cm/360" 时，Horiz Sens 直接是 cm/360 物理值。其他已知游戏用公式 cm/360 = 914.4 / (DPI x Horiz_Sens x yaw) 计算。未知游戏或缺失 DPI/Horiz Sens 时 cm/360 返回 None。
+When Sens Scale is "cm/360", Horiz Sens is directly the physical cm/360 value. Other known games compute it with the formula cm/360 = 914.4 / (DPI x Horiz_Sens x yaw). For unknown games or when DPI/Horiz Sens is missing, cm/360 returns None.
 
-Performance 事件的 payload 是 oneof——每个事件只有一个 payload 生效。整数 payload 是累计计数器的增量（不是瞬时值），浮点 payload 中 score/damageDone 等也是增量。
+The payload of a Performance event is a oneof — only one payload is in effect per event. Integer payloads are increments of cumulative counters (not instantaneous values), and score/damageDone etc. in float payloads are also increments.
 
-Raw input 的 dx/dy 是原始鼠标计数，不是像素、度或物理距离。除非有显式校准（raw_counts_per_unit），路径长度只在 raw_counts 空间有意义。
+The dx/dy of Raw input are raw mouse counts, not pixels, degrees or physical distance. Unless there is explicit calibration (raw_counts_per_unit), path length is only meaningful in raw_counts space.

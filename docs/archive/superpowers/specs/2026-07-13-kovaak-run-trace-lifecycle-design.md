@@ -1,29 +1,29 @@
 # KovaaK Run / Raw Input Lifecycle — Design Contract
 
-> 状态：active
-> 目的：冻结 KovaaK Stats/Performance discovery、Raw Input buffer、Run persistence、trace attach 与恢复语义。
-> 上游：[`../../ARCHITECTURE.md`](../../ARCHITECTURE.md)、[`../assessments/2026-07-13-reflek-capability-adoption.md`](../assessments/2026-07-13-reflek-capability-adoption.md)
-> 自动录屏、事后 Run 切分、分析前选择与用户手动存储管理见 [`2026-07-17-automatic-run-capture-design.md`](2026-07-17-automatic-run-capture-design.md)。本文继续负责 Raw Input 的低层 buffer/trace 合同。
+> Status: active
+> Purpose: freeze the semantics of KovaaK Stats/Performance discovery, Raw Input buffer, Run persistence, trace attach and recovery.
+> Upstream: [`../../ARCHITECTURE.md`](../../ARCHITECTURE.md), [`../assessments/2026-07-13-reflek-capability-adoption.md`](../assessments/2026-07-13-reflek-capability-adoption.md)
+> For automatic screen recording, after-the-fact Run splitting, pre-analysis selection and user manual storage management, see [`2026-07-17-automatic-run-capture-design.md`](2026-07-17-automatic-run-capture-design.md). This document remains responsible for the low-level buffer/trace contract of Raw Input.
 
-## 1. 范围
+## 1. Scope
 
-本 spec 只定义：
+This spec defines only:
 
-- Stats / Performance 文件发现和配对；
-- Raw Input 采集、缓冲和 snapshot；
-- Run/trace 写入、重试和 reconciliation；
-- source availability 与 trace quality；
-- 本地 API 的稳定引用边界。
+- Stats / Performance file discovery and pairing;
+- Raw Input capture, buffering and snapshot;
+- Run/trace writing, retry and reconciliation;
+- source availability and trace quality;
+- the stable reference boundary of the local API.
 
-不定义：
+It does not define:
 
-- input-native 指标算法；
-- AnalysisResult schema；
-- History 布局；
-- Coach 上下文；
-- benchmark、云同步或删除 UI。
+- input-native metric algorithms;
+- AnalysisResult schema;
+- History layout;
+- Coach context;
+- benchmark, cloud sync or deletion UI.
 
-## 2. 核心实体
+## 2. Core entities
 
 ```text
 KovaaKRun
@@ -73,7 +73,7 @@ owner_type = kovaak_run
 owner_id = run_id
 ```
 
-## 3. Discovery / ingestion 状态机
+## 3. Discovery / ingestion state machine
 
 ```text
 discovered
@@ -84,118 +84,118 @@ discovered
   → trace_pending
   → complete | partial
 
-任何可重试失败：
+Any retryable failure:
   → retry_wait → ready
 
-不可解析/身份冲突：
+Unparseable/identity conflict:
   → invalid
 ```
 
-规则：
+Rules:
 
-1. watcher 只有在 callback/ingestion 成功提交后才能标记 source 已处理；
-2. callback future 失败必须撤销或不写 emitted/seen；
-3. Stats 与 Performance 可以先后到达，但每次补全都必须重新验证 source identity；
-4. 只凭 stem 不能把两份已冲突文件静默拼接；冲突进入 `pairing_conflict`；
-5. source 文件移动、删除或修改后，Run 保留，但 availability 更新；
-6. Desktop 自动 watcher 对每个 Stats / Performance source 目录只考虑按
-   `(mtime_ns DESC, filename casefold ASC)` 排序的最新 50 个受支持文件；这是一项
-   technical-preview discovery bound，不是用户源文件 retention，也不删除或改写窗口外文件；
-7. 新建或修改的文件因新 revision 进入窗口；已入库 Run 保留，窗口外历史的批量 backfill、
-   导入/导出与用户可调 retention 不在当前合同中，不得通过启动时全量扫描静默实现。
+1. The watcher may mark a source as processed only after the callback/ingestion has committed successfully;
+2. A failed callback future must revoke or not write emitted/seen;
+3. Stats and Performance may arrive in either order, but every completion must re-verify source identity;
+4. Two conflicting files must never be silently joined based on stem alone; conflicts go to `pairing_conflict`;
+5. After a source file is moved, deleted or modified, the Run is retained, but availability is updated;
+6. The Desktop automatic watcher considers, for each Stats / Performance source directory, only the latest 50 supported files sorted by
+   `(mtime_ns DESC, filename casefold ASC)`; this is a
+   technical-preview discovery bound, not user source file retention, and it does not delete or rewrite files outside the window;
+7. Newly created or modified files enter the window by virtue of a new revision; already ingested Runs are retained. Bulk backfill of history outside the window,
+   import/export and user-adjustable retention are not in the current contract and must not be silently implemented through a full scan at startup.
 
-## 4. Raw Input 生命周期
+## 4. Raw Input lifecycle
 
-### 4.1 授权与进程 gate
+### 4.1 Authorization and process gate
 
-- 默认关闭；
-- 仅 Windows supported；
-- 用户授权、capture enabled、KovaaK process present、runtime healthy 是不同状态；
-- 不采集键盘、桌面绝对坐标或非 KovaaK 场景的输入；
-- process exit 只停止新事件进入，不清除尚未关联数据。
+- Off by default;
+- Windows supported only;
+- User authorization, capture enabled, KovaaK process present and runtime healthy are distinct states;
+- Never capture keyboard input, absolute desktop coordinates or input from non-KovaaK scenarios;
+- Process exit only stops new events from coming in; it does not clear not-yet-associated data.
 
-### 4.2 Buffer 保留
+### 4.2 Buffer retention
 
-- process exit 不得清空 buffer 或覆盖为空 snapshot；
-- 当前默认 rolling retention 为 10 分钟；除非后续 retention spec 修改，不自行扩大或缩短；
-- process exit 不触发清空；数据保留到对应 Run attach、自然超过 10 分钟，或用户明确执行“清理未关联 buffer”；
-- disable 停止新采集，但不会把 process-exit 误当成用户清理；
-- 清理未关联 buffer 必须记录清理原因和丢弃点数；
-- orphan trace 默认进入 quarantine，不自动删除；恢复或删除必须由后续生命周期操作显式决定。
+- Process exit must not clear the buffer or overwrite it with an empty snapshot;
+- The current default rolling retention is 10 minutes; unless modified by a later retention spec, do not extend or shorten it on your own;
+- Process exit does not trigger clearing; data is retained until the corresponding Run attaches, it naturally exceeds 10 minutes, or the user explicitly performs "Clear unassociated buffer";
+- Disable stops new capture, but does not mistake process-exit for a user clear;
+- Clearing the unassociated buffer must record the clearing reason and the number of discarded points;
+- Orphan traces go into quarantine by default and are not deleted automatically; recovery or deletion must be decided explicitly by a later lifecycle operation.
 
 ### 4.3 Capture thread
 
-- `WM_INPUT` thread 只做必要解析和非阻塞 enqueue；
-- 不在 capture thread 中同步写完整 rolling snapshot；
-- snapshot/serialization/disk I/O 在独立 worker；
-- 队列有明确容量；满时记录 drop count；
-- snapshot/write/replace 错误进入 runtime status 和 diagnostics；
-- 高 polling rate 下不得因全量每秒重写而形成与 buffer 长度线性增长的持续写放大。
+- The `WM_INPUT` thread only does necessary parsing and non-blocking enqueue;
+- Never synchronously write the full rolling snapshot in the capture thread;
+- Snapshot/serialization/disk I/O happens in a separate worker;
+- The queue has an explicit capacity; when full, record the drop count;
+- Snapshot/write/replace errors go into runtime status and diagnostics;
+- At high polling rates, full per-second rewrites must not cause sustained write amplification that grows linearly with buffer length.
 
-### 4.4 时间
+### 4.4 Time
 
-- canonical event 保存 Unix epoch milliseconds；
-- 同毫秒多事件按 trace record order 保留顺序；
-- `Performance.challenge_start_utc` 是 v1 trace pairing 的 required anchor；
-- canonical window 为半开区间 `[start_ms, end_ms)`；`end_ms` 由 TimeAlignment v2 按 timescale、pause 和终止事件解析；
-- 缺少有效 Performance anchor 时不得 attach native trace；
-- raw epoch → challenge-relative 的转换由 `TimeAlignment v2` 完成；ACRI v1 record bytes 保持兼容；
-- wall-clock 回拨、非单调 timestamp、超大 gap 产生 quality warning；
-- alignment 必须记录 `clock_source`、`anchor_source`、`offset_ms`、`coverage_ratio` 和 `status`；不能把闭区间截取本身当成精确证明。
+- Canonical events store Unix epoch milliseconds;
+- Multiple events within the same millisecond preserve their order by trace record order;
+- `Performance.challenge_start_utc` is the required anchor for v1 trace pairing;
+- The canonical window is the half-open interval `[start_ms, end_ms)`; `end_ms` is resolved by TimeAlignment v2 according to timescale, pause and termination events;
+- Without a valid Performance anchor, a native trace must not be attached;
+- The raw epoch → challenge-relative conversion is done by `TimeAlignment v2`; ACRI v1 record bytes remain compatible;
+- Wall-clock rollback, non-monotonic timestamps and oversized gaps produce quality warnings;
+- Alignment must record `clock_source`, `anchor_source`, `offset_ms`, `coverage_ratio` and `status`; closed-interval slicing by itself must not be treated as proof of precision.
 
 ## 5. Trace codec
 
-- Rust/Python 使用同一版本化格式；
-- 必须有双方读取同一个 golden fixture 的测试；
-- header 至少包含 magic、version、record count 和必要 metadata reference；
-- reader 有最大文件、最大点数、最大时间跨度限制；
-- 验证 timestamp 顺序、按钮 bitmask、record length；
-- canonical point 为 `timestamp_ms / dx / dy / buttons`；
-- cumulative x/y 不写回 canonical raw trace，属于 derived artifact。
+- Rust/Python use the same versioned format;
+- There must be tests in which both sides read the same golden fixture;
+- The header contains at least magic, version, record count and the necessary metadata reference;
+- The reader has limits on maximum file size, maximum point count and maximum time span;
+- Validate timestamp order, button bitmask and record length;
+- The canonical point is `timestamp_ms / dx / dy / buttons`;
+- Cumulative x/y is not written back to the canonical raw trace; it belongs to a derived artifact.
 
-## 6. Run + trace 持久化
+## 6. Run + trace persistence
 
-文件与 SQLite 无法形成单一事务，因此使用显式状态与 reconciliation：
+Files and SQLite cannot form a single transaction, so explicit state and reconciliation are used:
 
 ```text
-1. Run/source transaction 写 trace_state = pending
-2. trace 写临时文件并完成完整性检查
-3. 原子 rename 到 managed artifact path
-4. DB transaction attach artifact id + metadata，state = attached
-5. startup reconciliation 扫描：
+1. Run/source transaction writes trace_state = pending
+2. trace is written to a temporary file and passes an integrity check
+3. atomic rename to the managed artifact path
+4. DB transaction attaches artifact id + metadata, state = attached
+5. startup reconciliation scans:
    - pending DB + file exists → validate and attach
    - pending DB + no file → retry/unavailable
    - orphan file + no DB ref → quarantine/recover/delete by explicit policy
 ```
 
-禁止：
+Forbidden:
 
-- 先把 Run 标 complete，再 best-effort 写 trace；
-- trace 写失败后保留陈旧 `mouse_trace_path`；
-- 以绝对路径作为 API business identifier。
+- Marking the Run complete first and then writing the trace best-effort;
+- Keeping a stale `mouse_trace_path` after a trace write failure;
+- Using absolute paths as API business identifiers.
 
 ## 7. Ownership / recovery / deletion boundary
 
 ### Artifact ownership
 
-- Raw Input trace 是 `KovaaKRun` owned managed artifact；
-- Analysis 只能通过 `external_inputs[]` 引用它；
-- 删除 terminal Analysis 不得删除 Run-owned trace；
-- Run/source 删除或 trace 损坏后，历史 Analysis 保留，但 evidence 状态变为 `unavailable`；
-- 用户源 Stats/Performance 文件永远不由 Aiming Cookie 删除。
+- The Raw Input trace is a `KovaaKRun`-owned managed artifact;
+- Analysis may reference it only via `external_inputs[]`;
+- Deleting a terminal Analysis must not delete the Run-owned trace;
+- After Run/source deletion or trace corruption, historical Analyses are retained, but the evidence state becomes `unavailable`;
+- User source Stats/Performance files are never deleted by Aiming Cookie.
 
 ### Default recovery policy
 
-| 状态/操作 | Run | trace | Analysis reference | 默认行为 |
+| State/operation | Run | trace | Analysis reference | Default behavior |
 |---|---|---|---|---|
-| terminal Analysis 删除 | 保留 | 保留 | 删除该 Analysis | 不级联 |
-| source moved/deleted | 保留 | 保留 | evidence `source_unavailable` | 可重新发现 |
-| trace lost/corrupt | 保留 | unavailable | native evidence unavailable | 可重试/降级 |
-| orphan trace | 不变 | quarantine | 无引用 | 不自动删除 |
-| process exit | 不变 | 保留至 attach/retention | 不变 | 不能清空 |
-| disable capture | 不变 | 未关联数据保留至 retention | 不变 | 显式清理才丢弃 |
+| terminal Analysis deleted | Retained | Retained | That Analysis deleted | No cascade |
+| source moved/deleted | Retained | Retained | evidence `source_unavailable` | Can be rediscovered |
+| trace lost/corrupt | Retained | unavailable | native evidence unavailable | Retryable/degraded |
+| orphan trace | Unchanged | quarantine | No reference | Not auto-deleted |
+| process exit | Unchanged | Retained until attach/retention | Unchanged | Must not clear |
+| disable capture | Unchanged | Unassociated data retained until retention | Unchanged | Discarded only on explicit clear |
 
-Run metadata 的整体删除、tombstone 和长期 retention 变更不在本 Task 实现。Run-owned Raw trace 的用户手动存储管理产品边界已由 [`2026-07-17-automatic-run-capture-design.md`](2026-07-17-automatic-run-capture-design.md) 冻结；精确删除事务与恢复仍须由后续 active implementation plan 授权。
+Full deletion of Run metadata, tombstones and long-term retention changes are not implemented in this Task. The product boundary for user manual storage management of Run-owned Raw traces has been frozen by [`2026-07-17-automatic-run-capture-design.md`](2026-07-17-automatic-run-capture-design.md); the exact deletion transaction and recovery must still be authorized by a later active implementation plan.
 
 ### TimeAlignment v2
 
@@ -214,28 +214,28 @@ status = aligned | partial | failed | unavailable
 warnings[]
 ```
 
-Raw Input status 以新增的 `captureClock` 字段暴露 session-start sidecar anchor；每次启用 capture 都重新建立 anchor。它只描述 Raw capture clock provenance，不改变 ACRI v1 record bytes，也不替代 Stats/Performance 提供的 challenge-relative anchor。所有 Analysis/Coach evidence range 使用 challenge-relative milliseconds；raw epoch/QPC 仅保留在本地 trace 或 validation bundle。
+Raw Input status exposes the session-start sidecar anchor via the new `captureClock` field; the anchor is re-established each time capture is enabled. It only describes Raw capture clock provenance, does not change ACRI v1 record bytes, and does not replace the challenge-relative anchor provided by Stats/Performance. All Analysis/Coach evidence ranges use challenge-relative milliseconds; raw epoch/QPC is kept only in the local trace or validation bundle.
 
-## 8. API 边界
+## 8. API boundary
 
-UI 可见：
+Visible to UI:
 
-- `run_id`；
-- basename / scenario / time；
-- source availability；
-- trace availability/quality；
-- stable artifact id；
-- pairing/alignment status；
-- warnings。
+- `run_id`;
+- basename / scenario / time;
+- source availability;
+- trace availability/quality;
+- stable artifact id;
+- pairing/alignment status;
+- warnings.
 
-UI 不可见：
+Not visible to UI:
 
-- 任意绝对 source path；
-- raw snapshot path；
-- Data root；
-- 可被前端回传用于任意文件读取的 path token。
+- any absolute source path;
+- raw snapshot path;
+- Data root;
+- path tokens that the frontend could send back for arbitrary file reads.
 
-## 9. 最小错误分类
+## 9. Minimal error taxonomy
 
 - `source_unstable`
 - `source_unreadable`
@@ -249,13 +249,13 @@ UI 不可见：
 - `alignment_partial`
 - `alignment_failed`
 
-## 10. 验收条件
+## 10. Acceptance criteria
 
-- KovaaK 退出后 delayed Performance 仍可获得 trace；
-- transient ingestion failure 自动重试；
-- source identity 冲突不会静默合并；
-- Run/trace 崩溃点均能由 reconciliation 收敛；
-- high-rate capture path 不执行同步整 buffer 磁盘写；
-- snapshot failures 可观察；
-- Rust/Python codec golden tests 通过；
-- API 不返回绝对路径。
+- After KovaaK exits, a delayed Performance can still obtain its trace;
+- Transient ingestion failures are retried automatically;
+- Source identity conflicts are not silently merged;
+- All Run/trace crash points can be converged by reconciliation;
+- The high-rate capture path does not perform synchronous whole-buffer disk writes;
+- Snapshot failures are observable;
+- Rust/Python codec golden tests pass;
+- The API does not return absolute paths.

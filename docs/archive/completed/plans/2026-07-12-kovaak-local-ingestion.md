@@ -1,62 +1,62 @@
-# KovaaK Local Ingestion — 可执行施工图
+# KovaaK Local Ingestion — Executable Construction Plan
 
-> **状态：completed（2026-07-12，Task 1）**
-> **Task 1：Stats / Performance parser + 本地目录发现基础**
-> **来源：** RefleK’s（GPL-3.0）相关实现与行为合同；实现移植到 Aiming Cookie 的 Python/Tauri 边界，不引入 Go/Wails runtime。
+> **Status: completed (2026-07-12, Task 1)**
+> **Task 1: Stats / Performance parser + local directory discovery foundation**
+> **Source:** RefleK’s (GPL-3.0) related implementation and behavior contract; the implementation is ported to Aiming Cookie's Python/Tauri boundary without introducing the Go/Wails runtime.
 
 ## Frozen
 
-1. Aiming Cookie 本项目采用 **GPL-3.0**；保留 RefleK’s 的许可证与来源说明，并在移植模块中标注 upstream provenance。
-2. 现有 `kovaak_tracker.csv_parser.parse_stats_csv` 是 Stats CSV 的事实解析入口；本 Task 不重写或复制它。
-3. `.performance` 文件实际扩展名为 `.perf`；Task 只解析 RefleK’s 已验证的 protobuf-wire 字段，未知字段必须跳过，不得因未来字段扩展而失败。
-4. 本 Task 的 watcher 只负责轮询、去重、稳定文件判断和回调发现结果；不写数据库、不改变 History schema、不触碰前端路由。
-5. Stats 与 Performance 通过规范化文件 stem 配对；缺失配对文件时仍可发出单文件发现事件。
-6. Raw Input、视频自动匹配、前端入口、Coach 工具、云同步和 benchmark UI 不属于 Task 1。
-7. 不复制 RefleK’s Wails/Go runtime；不把 sibling repo 作为 git submodule 或运行时依赖。
+1. The Aiming Cookie project adopts **GPL-3.0**; retain RefleK’s license and source notices, and mark upstream provenance in ported modules.
+2. The existing `kovaak_tracker.csv_parser.parse_stats_csv` is the de facto parsing entry point for Stats CSV; this Task does not rewrite or copy it.
+3. The actual file extension of `.performance` files is `.perf`; the Task only parses protobuf-wire fields already verified by RefleK’s; unknown fields must be skipped, and parsing must never fail due to future field extensions.
+4. The watcher in this Task is only responsible for polling, deduplication, stable-file detection and invoking callbacks with discovery results; it does not write to the database, does not change the History schema, and does not touch frontend routes.
+5. Stats and Performance are paired via normalized file stems; when the paired file is missing, a single-file discovery event can still be emitted.
+6. Raw Input, automatic video matching, frontend entry points, Coach tools, cloud sync and benchmark UI are not part of Task 1.
+7. Do not copy RefleK’s Wails/Go runtime; do not add the sibling repo as a git submodule or runtime dependency.
 
 ## Allowed files
 
-- `LICENSE`（新建）
-- `NOTICE`（新建）
+- `LICENSE` (new)
+- `NOTICE` (new)
 - `docs/superpowers/plans/README.md`
 - `docs/superpowers/plans/2026-07-12-kovaak-local-ingestion.md`
-- `kovaak_tracker/performance_parser.py`（新建）
-- `webapp/backend/kovaak_ingest.py`（新建）
-- `tests/test_performance_parser.py`（新建）
-- `webapp/tests/test_kovaak_ingest.py`（新建）
+- `kovaak_tracker/performance_parser.py` (new)
+- `webapp/backend/kovaak_ingest.py` (new)
+- `tests/test_performance_parser.py` (new)
+- `webapp/tests/test_kovaak_ingest.py` (new)
 
-不得修改其它文件。若必须扩大范围，停止并报告。
+Do not modify any other files. If the scope must be expanded, stop and report.
 
-## Task 1 — parser 与 watcher 基础
+## Task 1 — parser and watcher foundation
 
 ### Tests first
 
-1. 用内存构造的最小 protobuf-wire fixture 验证 `.perf` header、challenge profile、event payload 能解析。
-2. 验证未知 protobuf 字段被跳过。
-3. 验证损坏/截断 payload 返回明确异常。
-4. 验证 watcher 只发现 `.csv` Stats 和 `.perf` Performance 文件，忽略目录和其它扩展名。
-5. 验证 watcher 对同一路径去重，并且不会在文件仍持续写入时发出回调。
-6. 验证 stats/performance 使用规范化 stem 配对，单文件也能产生发现结果。
+1. Use a minimal in-memory protobuf-wire fixture to verify that the `.perf` header, challenge profile and event payload can be parsed.
+2. Verify that unknown protobuf fields are skipped.
+3. Verify that corrupted/truncated payloads raise an explicit exception.
+4. Verify that the watcher only discovers `.csv` Stats and `.perf` Performance files, ignoring directories and other extensions.
+5. Verify that the watcher deduplicates the same path and does not fire callbacks while a file is still being written.
+6. Verify that stats/performance are paired using normalized stems, and that a single file also produces a discovery result.
 
 ### Implementation
 
 - `kovaak_tracker/performance_parser.py`
-  - 使用标准库实现最小 protobuf wire reader，不新增 protobuf 运行依赖；
-  - 输出 dataclass，包含 header、challenge profile、events；
-  - 映射 RefleK’s 已确认 payload 类型；
-  - 对未知 field 保持 forward-compatible；
-  - 不做诊断和阈值判断。
+  - Implement a minimal protobuf wire reader with the standard library, adding no protobuf runtime dependency;
+  - Output a dataclass containing header, challenge profile and events;
+  - Map the payload types confirmed by RefleK’s;
+  - Remain forward-compatible with unknown fields;
+  - Perform no diagnosis or threshold judgments.
 
 - `webapp/backend/kovaak_ingest.py`
-  - 提供 `.stats/.csv` 和 `.perf` 路径识别；
-  - 提供规范化 stem 配对；
-  - 提供可停止的 polling watcher；
-  - 只在文件 size/mtime 连续两次扫描稳定后发出 callback；
-  - callback payload 只包含路径、文件类型、配对路径和解析摘要，不写 DB。
+  - Provide `.stats/.csv` and `.perf` path recognition;
+  - Provide normalized stem pairing;
+  - Provide a stoppable polling watcher;
+  - Only fire the callback after file size/mtime is stable across two consecutive scans;
+  - The callback payload contains only the path, file type, paired path and parse summary; it does not write to the DB.
 
 - `LICENSE` / `NOTICE`
-  - 加入 GPL-3.0 正文；
-  - 明确 Aiming Cookie 与 RefleK’s 相关移植模块的来源和修改状态。
+  - Add the GPL-3.0 full text;
+  - Clearly state the source and modification status of Aiming Cookie and the RefleK’s-related ported modules.
 
 ## Verify
 
@@ -70,16 +70,16 @@ git status --short
 
 ## Stop rule
 
-- 无法用现有 RefleK’s fixture 或构造 fixture 证明字段含义；
-- 需要引入新的 protobuf/Go/Wails runtime；
-- 需要改变已有 Stats parser、DB schema、History API 或前端；
-- 发现 GPL 归属或第三方依赖无法明确；
-- 任何超出 Allowed files 的必要改动。
+- Field meanings cannot be proven with existing RefleK’s fixtures or constructed fixtures;
+- A new protobuf/Go/Wails runtime would need to be introduced;
+- The existing Stats parser, DB schema, History API or frontend would need to be changed;
+- GPL attribution or third-party dependencies are found to be unclear;
+- Any necessary change beyond the Allowed files.
 
-## 完成定义
+## Definition of Done
 
-- Task 1 相关测试通过；
-- parser 对已知 `.perf` 样本可解析、对未知字段可兼容；
-- watcher 能稳定发现并去重 KovaaK Stats/Performance 文件；
-- Aiming Cookie 根目录具有 GPL-3.0 与 RefleK’s 归属说明；
-- 不引入 Wails/Go runtime，不改变现有业务 API 和用户路径。
+- Task 1 related tests pass;
+- The parser can parse known `.perf` samples and is compatible with unknown fields;
+- The watcher reliably discovers and deduplicates KovaaK Stats/Performance files;
+- The Aiming Cookie root directory contains GPL-3.0 and RefleK’s attribution notices;
+- No Wails/Go runtime is introduced, and existing business APIs and user paths are unchanged.

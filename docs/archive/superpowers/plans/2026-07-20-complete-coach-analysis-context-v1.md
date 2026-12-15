@@ -1,45 +1,45 @@
 # Complete Coach Analysis and Evidence Context v1 - Implementation Plan
 
-> **状态：active。** 2026-07-20 已完成采集集成与 pre-activation 文档治理，点点已批准激活并授权从 Task 1 起继续推进。每次仍只执行一个 Task，并遵守 Allowed files、Tests first、冻结决策和 Stop rule。
+> **Status: active.** On 2026-07-20, capture integration and pre-activation documentation governance were completed; Diandian approved activation and authorized continuing from Task 1 onward. Still execute only one Task at a time, and obey Allowed files, Tests first, frozen decisions and Stop rule.
 > **For executor:** implement only the explicitly authorized Task; obey Allowed files, Tests first, frozen decisions and Stop rule.
-> 依赖 spec：[`../specs/2026-07-20-complete-coach-analysis-context-design.md`](../specs/2026-07-20-complete-coach-analysis-context-design.md)
-> 相关 spec：[`../specs/2026-07-13-analysis-evidence-coach-context-design.md`](../specs/2026-07-13-analysis-evidence-coach-context-design.md)、[`../specs/2026-07-14-versioned-coach-knowledge-registry-design.md`](../specs/2026-07-14-versioned-coach-knowledge-registry-design.md)、[`../specs/2026-07-17-automatic-run-capture-design.md`](../specs/2026-07-17-automatic-run-capture-design.md)
+> Dependent spec: [`../specs/2026-07-20-complete-coach-analysis-context-design.md`](../specs/2026-07-20-complete-coach-analysis-context-design.md)
+> Related specs: [`../specs/2026-07-13-analysis-evidence-coach-context-design.md`](../specs/2026-07-13-analysis-evidence-coach-context-design.md), [`../specs/2026-07-14-versioned-coach-knowledge-registry-design.md`](../specs/2026-07-14-versioned-coach-knowledge-registry-design.md), [`../specs/2026-07-17-automatic-run-capture-design.md`](../specs/2026-07-17-automatic-run-capture-design.md)
 
-**Goal:** 把 Run-owned Raw、Stats、Performance 与 optional MP4 转成覆盖 static/dynamic clicking、tracking 和 target switching 的可追溯分析，并通过有界证据工具驱动 Coach、画像、训练计划和复测闭环。
+**Goal:** Turn Run-owned Raw, Stats, Performance and optional MP4 into traceable analysis covering static/dynamic clicking, tracking and target switching, and use bounded evidence tools to drive the Coach, profile, training plan and retest loop.
 
-**Architecture:** 先统一时间和场景语义，再把高频完整时间序列留在私有 derived artifacts；每个 aim family 使用独立 analyzer 产出覆盖全部分析单位的 ProcessedEventTable、统一 MetricRecord/EvidenceSegment 和确定性候选 diagnosis。Coach 默认获得预算内的完整规范化 Run facts、动作表目录与安全摘要，通过现有 owner-scoped product-command bridge 对完整 processed rows 做固定的精确、排序、筛选、聚合、共同出现、时序与反例分析，再形成最终教学解释。
+**Architecture:** First unify time and scenario semantics, then keep high-frequency full time series in private derived artifacts; each aim family uses an independent analyzer to produce a ProcessedEventTable covering all analysis units, unified MetricRecord/EvidenceSegment, and deterministic candidate diagnoses. By default the Coach receives within-budget complete normalized Run facts, an action-table catalog and safe summaries, and through the existing owner-scoped product-command bridge performs fixed exact, sorting, filtering, aggregation, co-occurrence, temporal and counterexample analysis over the full processed rows, before forming the final teaching explanation.
 
-**Tech Stack:** Python 3.9、FastAPI、SQLite/app-owned workspace、现有 Pi TypeScript runtime、OpenCV/NumPy/Pandas、JSON schema、pytest/Node tests。
+**Tech Stack:** Python 3.9, FastAPI, SQLite/app-owned workspace, existing Pi TypeScript runtime, OpenCV/NumPy/Pandas, JSON schema, pytest/Node tests.
 
 ---
 
-## 1. 当前实现事实
+## 1. Current implementation facts
 
-- 正式 worker 只有 static flicking producer；`analysis_type` 的存储字段可接受字符串不等于 tracking/switching 已接通。
-- `kovaak_tracker/tracking.py`、`analysis.py`、`advice_tracking.py` 是候选/旧实现，不能直接当成 v2 producer。
-- Coach 已有 allow-list context、Knowledge Registry 和 owner-scoped `run_product_command` bridge；新 evidence query 应复用这条通道。
-- 生产 Training Plan 是安全持久化命令；旧 `coach/planning.py` 的确定性计划逻辑没有接到当前产品主链。
-- capture closeout commit `b8c8502` 已通过正常 Git merge 集成，保留 `time_alignment.v2`、Run window persistence、Capture Coordinator/Finalizer 与 lifecycle repair 的实现和证据。
-- 合入后的 worker snapshot 仍未冻结并传递 CanonicalTimeWindow；native analyzer 会重新 resolve source，legacy duration 路径仍含 end-inclusive compatibility。Stats/Performance parser 的 presence/order、跨午夜、per-weapon、multi-payload 和 timestamp validity 也仍是 Task 1 delta；必须先修 correctness，再扩 analyzer。
-- capture 实现与验证是 Task 1 的基线；本计划只修列明的 correctness delta，不重做或回退已经闭合的采集能力。
+- The production worker only has a static flicking producer; the fact that the `analysis_type` storage field accepts strings does not mean tracking/switching are wired up.
+- `kovaak_tracker/tracking.py`, `analysis.py` and `advice_tracking.py` are candidate/legacy implementations and must not be used directly as v2 producers.
+- The Coach already has allow-list context, the Knowledge Registry and the owner-scoped `run_product_command` bridge; new evidence queries should reuse this channel.
+- The production Training Plan is a safe persistence command; the deterministic planning logic in the legacy `coach/planning.py` is not connected to the current product main path.
+- Capture closeout commit `b8c8502` has been integrated via a normal Git merge, preserving the implementation and evidence of `time_alignment.v2`, Run window persistence, Capture Coordinator/Finalizer and lifecycle repair.
+- After the merge, the worker snapshot still does not freeze and pass a CanonicalTimeWindow; the native analyzer re-resolves the source, and the legacy duration path still contains end-inclusive compatibility. Stats/Performance parser presence/order, midnight crossing, per-weapon, multi-payload and timestamp validity are also still Task 1 deltas; correctness must be fixed first, before expanding analyzers.
+- The capture implementation and verification are the baseline for Task 1; this plan only fixes the listed correctness deltas and does not redo or roll back capture capabilities that are already closed.
 
-## 2. 全局冻结决策
+## 2. Global frozen decisions
 
-1. Coach 不接收 Raw、完整私有 signal arrays、未经过 allow-list 的内部 event payload、MP4、frames、路径或任意查询语言；完整、类型化、字段白名单化的 ProcessedEventTable 不属于禁止项。
-2. Coach 可以接收当前 schema 下完整 CanonicalRunFacts、完整 processed event table 的目录/预算内紧凑索引，并按预算用固定操作查询全部 processed rows、whole-run/segment outcome timeline 与规范化 events；不得把原始 CSV/protobuf/private parser/analyzer payload 冒充这些事实。
-3. 用户启用 Coach 并选择 Provider 后，L1-L3 bounded context/tool results 可以作为普通 Coach turn 数据发送给该 Provider，不设逐 Run consent；L0 不发送是成本/体量/可消费性边界，不是敏感数据分级。
-4. Coach 通过既有 product-command bridge 查询受限 evidence，不新建任意数据通道。
-5. MP4 在 v1 只由本地确定性预处理器消费；Coach 引用 EvidenceSegment，用户在 UI 播放本地片段。
-6. 当前不让 Coach 读取视频是能力/成本边界，不是永久禁令；未来视觉模型必须另立版本化、显式授权、限定片段合同。
-7. scenario hash 是正式身份；名称 heuristic 不能驱动 family-specific diagnosis。
-8. static clicking、dynamic clicking、tracking、switching 分别有 analyzer；共享 schema，不共享未经验证的阈值。
-9. movement aiming 在没有玩家移动遥测时保持 outcome-only。
-10. 未校准 metric 可以做分布、自身 baseline 和 matched comparison，不能硬写绝对健康线。
-11. 每个用户问题默认 1 个主 EvidenceSegment，最多 2 个补充片段；这是解释/视频回放引用上限，不是 Coach 可见动作数量上限。
-12. measured/derived 数值、事件、时间、来源、质量和 limitations 是不可改写事实；deterministic diagnosis/prescription 是候选观察与初始排序。Coach 可依据支持证据、反例、历史和知识接受、降低或拒绝候选解释，但不得重算正式指标或把假设写成测量。
-13. 所有 schema、metric、scenario、analyzer、alignment 和 knowledge 引用都必须版本化并可回放。
+1. The Coach does not receive Raw, full private signal arrays, internal event payloads that have not passed the allow-list, MP4, frames, paths or any arbitrary query language; a complete, typed, field-allow-listed ProcessedEventTable is not among the forbidden items.
+2. The Coach may receive the complete CanonicalRunFacts under the current schema, a catalog/within-budget compact index of the complete processed event table, and may, within budget, use fixed operations to query all processed rows, the whole-run/segment outcome timeline and normalized events; raw CSV/protobuf/private parser/analyzer payloads must never be passed off as these facts.
+3. Once the user enables the Coach and selects a Provider, L1-L3 bounded context/tool results may be sent to that Provider as ordinary Coach turn data, with no per-Run consent; not sending L0 is a cost/volume/consumability boundary, not a sensitive-data classification.
+4. The Coach queries restricted evidence through the existing product-command bridge; no new arbitrary data channel is created.
+5. In v1, MP4 is consumed only by the local deterministic preprocessor; the Coach references EvidenceSegments, and the user plays local clips in the UI.
+6. Not letting the Coach read video at present is a capability/cost boundary, not a permanent ban; future vision models must have a separate versioned, explicitly authorized, clip-scoped contract.
+7. Scenario hash is the formal identity; name heuristics must not drive family-specific diagnosis.
+8. Static clicking, dynamic clicking, tracking and switching each have their own analyzer; they share the schema but do not share unvalidated thresholds.
+9. Movement aiming stays outcome-only when there is no player movement telemetry.
+10. Uncalibrated metrics may be used for distributions, self-baselines and matched comparisons, but must not have absolute health lines hard-coded.
+11. By default each user question gets 1 primary EvidenceSegment and at most 2 supplementary clips; this is a cap on explanation/video-playback references, not a cap on the number of actions visible to the Coach.
+12. Measured/derived values, events, times, sources, quality and limitations are immutable facts; deterministic diagnoses/prescriptions are candidate observations and initial rankings. The Coach may accept, downgrade or reject candidate explanations based on supporting evidence, counterexamples, history and knowledge, but must never recompute formal metrics or write hypotheses as measurements.
+13. All schema, metric, scenario, analyzer, alignment and knowledge references must be versioned and replayable.
 
-## 3. 执行顺序
+## 3. Execution order
 
 ```text
 Pre-activation upstream reconciliation/activation (not an executable Task)
@@ -60,13 +60,13 @@ Pre-activation upstream reconciliation/activation (not an executable Task)
   -> Task 12 integrated release gates
 ```
 
-Task 10R 研究前置已完成，但不替代 Task 6 的代码和真实 visual-quality Gate。Task 6A 先补齐 Stats outcome、Raw click 与 reviewed visual track 的版本化关联合同，并修复 kill/first-damage 语义；没有 accepted rule/profile 时继续 fail closed。Task 10 只有在 Task 6/6A 完成后才可正式通过 Gate，并且是 Task 7、8、9 的前置条件；它先补 definition/scope/limitation 和 prescription/verification 的最小知识覆盖。Task 7、8、9 随后可以分别开发，但共享 contract 或 worker dispatch 的改动必须串行合入并分别回归，不能让多个 executor 同时编辑同一文件。
+The Task 10R research prerequisite is complete, but it does not replace Task 6's code and real visual-quality Gate. Task 6A first completes the versioned association contract among Stats outcomes, Raw clicks and reviewed visual tracks, and fixes kill/first-damage semantics; without an accepted rule/profile it continues to fail closed. Task 10 can formally pass its Gate only after Task 6/6A are complete, and it is a prerequisite for Tasks 7, 8 and 9; it first fills in minimum knowledge coverage for definition/scope/limitation and prescription/verification. Tasks 7, 8 and 9 can then be developed separately, but changes to shared contracts or worker dispatch must be merged serially with separate regression runs; multiple executors must never edit the same file at the same time.
 
 ## Pre-activation governance record - completed 2026-07-20
 
-### 目的
+### Purpose
 
-采集分支已通过正常 Git merge 集成；架构/文档治理会话已把点点确认的完整 Coach 上线目标写回主责任事实源，解决原 PRD “v1 flicking-first / tracking later” 与新目标的冲突，并完成 spec/plan 激活。本节仅保留激活审计记录，不是可重复执行的 plan Task。
+The capture branch has been integrated via a normal Git merge; the architecture/documentation governance session has written the complete Coach launch goal confirmed by Diandian back into the primary-responsibility sources of truth, resolved the conflict between the original PRD's "v1 flicking-first / tracking later" and the new goal, and completed spec/plan activation. This section only retains the activation audit record and is not a repeatable plan Task.
 
 ### Reconciliation scope
 
@@ -90,49 +90,49 @@ Task 10R 研究前置已完成，但不替代 Task 6 的代码和真实 visual-q
 
 ### Acceptance
 
-- PRD 明确 launch scope、阶段承诺和 movement aiming outcome-only 边界；
-- PRD/Architecture 明确 L1-L3 是普通 Provider Coach context，不增加逐 Run consent；L0 边界由成本/体量/可消费性解释。
-- Architecture 冻结数据归属、依赖方向、Evidence Broker 与视频当前/未来边界；
-- Roadmap 给出采集 Gate 与下游 Task 的真实顺序；
-- Progress 只记录当时实现/验证快照，不复制长期合同；
-- spec/plan index 状态、反向链接和文档入口一致。
-- 自动采集 spec 与 CanonicalTimeWindow 对 Stats 精确锚、Performance 身份校验和 source precision 的主从关系一致；明确修订旧合同还是由新 active 合同取代。
-- active Analysis/Coach spec 的“完整原始 CSV/performance payload”禁令被精确化为 L0 原始载体/私有 parser payload 禁止，同时允许完整 allow-listed CanonicalRunFacts、分页 exact timeline 和规范化 events；不得让两份 active spec 对 Coach 数据权限给出相反结论。
-- active Coach commands、Knowledge、frontend UI/UX/spec/plan 逐份给出“修订、由新合同 supersede、或保持兼容”的结论；清除旧 Raw 可经普通确认进入 context、flicking-only UI 和旧 knowledge coverage 与完整 Coach 的冲突。
-- Provider onboarding 只需清楚列出当前版本会发送的 L1-L3 字段类别与 L0 禁止项；按点点已拍板的普通 Coach context 规则，不新增逐 Run consent 或新的敏感数据状态机。
-- 合入后的 `time_alignment.py`、worker/snapshot 逐项对照 Task 1；已经完成的步骤从计划中标记/拆除，不能重复实现或回退采集验证。
+- The PRD clearly states the launch scope, phase commitments and the movement aiming outcome-only boundary;
+- PRD/Architecture clearly state that L1-L3 is ordinary Provider Coach context, with no added per-Run consent; the L0 boundary is explained by cost/volume/consumability.
+- Architecture freezes data ownership, dependency direction, the Evidence Broker and the current/future video boundary;
+- The Roadmap gives the real order of the capture Gate and downstream Tasks;
+- Progress only records the implementation/verification snapshot at the time and does not copy long-term contracts;
+- Spec/plan index status, backlinks and documentation entry points are consistent.
+- The automatic capture spec and CanonicalTimeWindow are consistent on the primary/secondary relationship for Stats exact anchors, Performance identity checks and source precision; it is made explicit whether the old contract is revised or superseded by the new active contract.
+- The active Analysis/Coach spec's ban on "complete raw CSV/performance payload" is narrowed precisely to a ban on L0 raw carriers/private parser payloads, while allowing complete allow-listed CanonicalRunFacts, a paginated exact timeline and normalized events; the two active specs must never reach opposite conclusions on Coach data permissions.
+- Active Coach commands, Knowledge, and frontend UI/UX spec/plan each give a conclusion of "revised, superseded by the new contract, or kept compatible"; conflicts between the complete Coach and the old rule that Raw can enter context via ordinary confirmation, the flicking-only UI and old knowledge coverage are cleared.
+- Provider onboarding only needs to clearly list the L1-L3 field categories the current version will send and the L0 forbidden items; per the ordinary Coach context rule already signed off by Diandian, no per-Run consent or new sensitive-data state machine is added.
+- The merged `time_alignment.py` and worker/snapshot are checked item by item against Task 1; already completed steps are marked/removed from the plan and must not be reimplemented, nor may capture verification be rolled back.
 
 ### Completed review steps
 
-1. [x] 采集 worktree 通过正常 Git merge 集成，双方提交均保留。
-2. [x] PRD/Architecture/Roadmap 与本 spec 完成分层协调，产品/稳定合同只写入对应主责任文档。
-3. [x] 本 spec 的硬预算、scope 和未来 vision extension 已审阅。
-4. [x] 点点批准 spec/plan 从 proposed 转为 active，并授权从 Task 1 起继续推进。
-5. [x] 链接、状态、冲突标记、diff 与回归检查纳入本次集成验证。
+1. [x] The capture worktree was integrated via a normal Git merge, with commits from both sides preserved.
+2. [x] PRD/Architecture/Roadmap and this spec completed layered reconciliation; product/stable contracts are written only into the corresponding primary-responsibility documents.
+3. [x] This spec's hard budgets, scope and future vision extension have been reviewed.
+4. [x] Diandian approved moving the spec/plan from proposed to active and authorized continuing from Task 1 onward.
+5. [x] Link, status, conflict-marker, diff and regression checks were included in this integration verification.
 
 ### Verify
 
 ```powershell
-rg -n "complete-coach-analysis-context|状态：active|状态：proposed" docs
+rg -n "complete-coach-analysis-context|Status: active|Status: proposed" docs
 git diff --check
 git status --short
 ```
 
 ### Activation stop rule - closed
 
-- 采集提交、上游 scope、文档归属与激活授权均已闭合；若未来再次出现这些条件，必须重新停止而不是沿用本记录绕过治理。
+- The capture commit, upstream scope, documentation ownership and activation authorization are all closed; if these conditions arise again in the future, work must stop again rather than reusing this record to bypass governance.
 
 ## Task 1 - Canonical Challenge time window
 
-### 目的
+### Purpose
 
-修复精确 Stats 起点没有进入 worker analyzer 的 correctness 缺口，使 Raw、MP4、Stats、Performance、events 和所有 analyzer 消费同一个 `[start, end)` window。
+Fix the correctness gap where the exact Stats start point does not reach the worker analyzer, so that Raw, MP4, Stats, Performance, events and all analyzers consume the same `[start, end)` window.
 
 ### Allowed files
 
 - `kovaak_tracker/csv_parser.py`
 - `kovaak_tracker/performance_parser.py`
-- `kovaak_tracker/time_alignment.py`（采集分支合入后的 canonical 文件）
+- `kovaak_tracker/time_alignment.py` (the canonical file after the capture branch merge)
 - `kovaak_tracker/native_flicking_analysis.py`
 - `webapp/backend/kovaak_run_store.py`
 - `webapp/backend/worker.py`
@@ -147,29 +147,29 @@ git status --short
 
 ### Tests first
 
-- Stats `Challenge Start` 含 `.797` 时，snapshot/result 保留到毫秒且所有 source 使用相同 zero；
-- Stats time-of-day 单独存在时不伪造 UTC；只有 fixture 提供显式、版本化 local-to-UTC mapping 时才验证与 Performance epoch 的日期映射。Stats 内部 `23:59:59.xxx -> 00:00:00.xxx` 使用 24 小时 unwrap 得到正的 challenge-relative time，但仍不称为 UTC；
-- Performance 与 Stats anchor 一致、轻微差异、冲突、缺失各有稳定 status/warning；
-- 60 秒 window 使用 `[0, 60000)`，边界上的 Raw/event 不重复或越界；
-- native analyzer 当前 `<= end_ms` 的回归测试先失败，再改为 end-exclusive；
-- high polling 同毫秒 samples 以 record order 保序；
-- synthetic 118 click events、118 Stats shots 不因 offset 丢成 117；
-- Stats per-weapon aggregate row 解析 `Weapon/Shots/Hits/Damage Done/Damage Possible`，不得把 header 空分隔列之后、row 中不存在的值复制为 weapon facts；
-- Performance 合法 event 只允许一个 `oneof` payload；同一 event 含多个已知 payload 时 v1 必须 reject，不能保留当前“后一个覆盖前一个”的有损行为或自行拆分；
-- Performance parser 为 header/profile/event 保存已知 field presence，区分 source 明确写入 `0/0.0/""/[]` 与 wire field 缺失；无法区分时不得标 complete；
-- Performance event 缺 timestamp 或无任何 payload 时 reject；只有 unknown payload 的 future event 从 L1 record omitted、标 source detected + timeline partial，但保留其 top-level index 空位；每个 accepted record 保存 immutable `source_event_index`，duplicate timestamp 仍按 source order 稳定输出；
-- unknown Performance fields 的 observability 明确为 detected/none/not-observable；当前 parser 静默跳过时不能声称没有 unknown fields；
-- Performance float32 timestamp 必须 finite 且非负；canonical ms 固定为非负值上的 `floor(float32_seconds * 1000 + 0.5)`，同时保留 source-native value。量化后只接受 `[0, duration_ms)`；NaN/Infinity、负值、end 边界和超窗 records 进入明确 error/partial policy；
-- retry 消费同一 frozen CanonicalTimeWindow，不重新读取漂移源文件。
+- When Stats `Challenge Start` contains `.797`, the snapshot/result preserves millisecond precision and all sources use the same zero;
+- When Stats time-of-day exists alone, UTC is not fabricated; the date mapping to the Performance epoch is verified only when the fixture provides an explicit, versioned local-to-UTC mapping. Within Stats, `23:59:59.xxx -> 00:00:00.xxx` uses a 24-hour unwrap to obtain a positive challenge-relative time, but it is still not called UTC;
+- Performance and Stats anchors being consistent, slightly different, conflicting or missing each have a stable status/warning;
+- A 60-second window uses `[0, 60000)`; Raw/events on the boundary are neither duplicated nor out of bounds;
+- The regression test for the native analyzer's current `<= end_ms` first fails, then is changed to end-exclusive;
+- High-polling samples within the same millisecond preserve record order;
+- Synthetic 118 click events and 118 Stats shots are not reduced to 117 due to offset;
+- The Stats per-weapon aggregate row parses `Weapon/Shots/Hits/Damage Done/Damage Possible`, and must never copy values that come after empty-delimited header columns and do not exist in the row as weapon facts;
+- A valid Performance event allows only one `oneof` payload; when the same event contains multiple known payloads, v1 must reject it, and must not keep the current lossy "later overwrites earlier" behavior or split it on its own;
+- The Performance parser saves known field presence for header/profile/event, distinguishing source explicitly writing `0/0.0/""/[]` from a missing wire field; when this cannot be distinguished, it must not be marked complete;
+- A Performance event missing a timestamp or with no payload at all is rejected; a future event with only an unknown payload is omitted from the L1 record and marked source detected + timeline partial, but its top-level index slot is kept; each accepted record saves an immutable `source_event_index`, and duplicate timestamps are still output stably in source order;
+- Observability of unknown Performance fields is explicitly detected/none/not-observable; while the parser currently skips them silently, it must not claim there are no unknown fields;
+- Performance float32 timestamps must be finite and non-negative; canonical ms is fixed as `floor(float32_seconds * 1000 + 0.5)` over non-negative values, while preserving the source-native value. After quantization only `[0, duration_ms)` is accepted; NaN/Infinity, negative values, the end boundary and out-of-window records go into an explicit error/partial policy;
+- Retries consume the same frozen CanonicalTimeWindow and do not re-read drifting source files.
 
-### 实施步骤
+### Implementation steps
 
-1. 写 synthetic 亚秒、跨午夜、end-exclusive、per-weapon 与 multi-payload regression fixtures，先证明当前路径失败或有损。
-2. 修正 Stats/Performance parser：保留 source-native precision、known-field presence 与 source record order，解析 per-weapon aggregate，拒绝非法/缺字段 event，并暴露可证明的 unknown-field observability。
-3. 在 Run snapshot 冻结 Stats/Performance observed anchors 与选中的 CanonicalTimeWindow。
-4. 让 worker 把 frozen window 显式传给 analyzer；移除 analyzer 内部独立选择 anchor 的生产路径，并统一使用 `[start, end)`。
-5. 把 alignment/coverage/warnings 投影到 AnalysisResult v2；unknown/failed fail-closed。
-6. 回归当前 static flicking metrics 和 Run ingestion。
+1. Write synthetic sub-second, midnight-crossing, end-exclusive, per-weapon and multi-payload regression fixtures, first proving the current path fails or is lossy.
+2. Fix the Stats/Performance parsers: preserve source-native precision, known-field presence and source record order, parse per-weapon aggregates, reject invalid/missing-field events, and expose provable unknown-field observability.
+3. Freeze the Stats/Performance observed anchors and the selected CanonicalTimeWindow in the Run snapshot.
+4. Have the worker explicitly pass the frozen window to the analyzer; remove the production path where the analyzer independently selects an anchor internally, and uniformly use `[start, end)`.
+5. Project alignment/coverage/warnings into AnalysisResult v2; unknown/failed fail closed.
+6. Run regression on current static flicking metrics and Run ingestion.
 
 ### Verify
 
@@ -180,17 +180,17 @@ python -m pytest tests/test_csv_parser.py tests/test_performance_parser.py tests
 
 ### Stop rule
 
-- 合入后的 `time_alignment.py` 合同与本 spec 冲突且无法通过兼容 adapter 解决；
-- Stats wall-clock 缺 timezone/locale 证据，需要猜 UTC；
-- 需要修改采集时钟或 capture coordinator；
-- 真实差异无法区分 source clock error 与 parser bug。
-- 无法在不猜日期/时区的前提下解释 Stats time-of-day 与 Performance UTC 的映射。
+- The merged `time_alignment.py` contract conflicts with this spec and cannot be resolved via a compatibility adapter;
+- Stats wall-clock lacks timezone/locale evidence, requiring UTC to be guessed;
+- The capture clock or capture coordinator needs to be modified;
+- Real discrepancies cannot distinguish source clock error from parser bugs.
+- The mapping between Stats time-of-day and Performance UTC cannot be explained without guessing the date/timezone.
 
 ## Task 2 - Versioned ScenarioProfile registry
 
-### 目的
+### Purpose
 
-建立 hash-first、人工审核、fail-closed 的 scenario taxonomy，使 worker 能选择正确 analyzer，未知项目退化为 outcome-only。
+Establish a hash-first, human-reviewed, fail-closed scenario taxonomy so the worker can select the correct analyzer, with unknown items degrading to outcome-only.
 
 ### Allowed files
 
@@ -212,28 +212,28 @@ python -m pytest tests/test_csv_parser.py tests/test_performance_parser.py tests
 
 ### Tests first
 
-- exact scenario hash 返回稳定 family/subdomain/allowed analyzers/metrics；
-- 同名不同 hash 不合并，同 hash 显示名变化仍保持 identity；
-- name-only heuristic 只能返回 candidate/unknown，不能 dispatch 正式 analyzer；
-- unknown/pending/retired hash 不 dispatch family analyzer；Task 2 过渡结果可不含 family metrics、severity 或处方，完整 outcome + 通用 input metrics 由 Task 3 接管；
-- schema 拒绝跨 entry duplicate hash、同一 hash 多个 active version、重复 entry version、unknown enums、空 limitations、越界 Registry；同一 entry 的历史 hash version 可回放；
-- classification ref/source/review/supersession 可回放，旧 Analysis 继续解析当时 version；
-- Registry version 与 scenario profile ref 进入 result/comparability；
-- 首发对外宣称支持的每个 static/dynamic/tracking/switching scenario 都在 exact hash manifest 中有 fixture、审核来源、family/motion/target-count、allowed analyzer/metric 和 limitation；manifest 外一律 outcome-only；
-- manifest status 只允许 `pending_gate | active | retired`；Task 2 可先登记 future-family `pending_gate` entry，但它不能 dispatch 正式 analyzer 或被 UI/Coach 宣称为支持。Task 5/7/8/9 分别在对应 Gate 通过后改为 `active`，Task 12 验证四个 launch family 齐全；
-- 生产 Registry/manifest 在没有真实可分发 hash fixture 与审核证据时允许为空；空集合不宣称支持，不得由名称或测试 hash 填充；
-- `classification_confidence` 只允许 `confirmed | candidate | unknown`；
-- Task 2 新 snapshot 使用 `analysis_input_snapshot.v3` 并强制完整 `scenario_resolution.v1`；仅迁移前 v1/v2 缺失 resolution 时可进入 legacy compatibility，v3 缺失时 fail closed；
-- 迁移前已冻结的 `analysis_type=flicking` request 仍能走受限 `legacy_static_compatibility`；新 unknown Run 不能自动继承。用户显式声明 static 的语义固定为 `classification_source=user_declaration`、`claim_ceiling=descriptive_only`、`family_analyzer_dispatch=none`，但真实输入入口延期到包含 request/route/UI Allowed files 的后续 Task；Task 2 不从现有字段猜测声明。
+- An exact scenario hash returns stable family/subdomain/allowed analyzers/metrics;
+- Same name with different hashes is not merged; same hash with a changed display name still keeps its identity;
+- A name-only heuristic may only return candidate/unknown and cannot dispatch a formal analyzer;
+- An unknown/pending/retired hash does not dispatch a family analyzer; the Task 2 transitional result may omit family metrics, severity or prescriptions, and the complete outcome + general input metrics are taken over by Task 3;
+- The schema rejects cross-entry duplicate hashes, multiple active versions for the same hash, duplicate entry versions, unknown enums, empty limitations, and an out-of-bounds Registry; historical hash versions of the same entry are replayable;
+- Classification ref/source/review/supersession are replayable, and old Analyses continue to resolve the version in effect at that time;
+- The Registry version and scenario profile ref enter the result/comparability;
+- Every static/dynamic/tracking/switching scenario publicly claimed as supported at launch has, in the exact hash manifest, a fixture, review source, family/motion/target-count, allowed analyzer/metric and limitation; anything outside the manifest is uniformly outcome-only;
+- Manifest status only allows `pending_gate | active | retired`; Task 2 may first register future-family `pending_gate` entries, but they cannot dispatch a formal analyzer or be claimed as supported by the UI/Coach. Tasks 5/7/8/9 each change them to `active` after the corresponding Gate passes, and Task 12 verifies that all four launch families are present;
+- The production Registry/manifest may be empty when there is no real distributable hash fixture and review evidence; an empty set claims no support and must not be populated from names or test hashes;
+- `classification_confidence` only allows `confirmed | candidate | unknown`;
+- New Task 2 snapshots use `analysis_input_snapshot.v3` and require a complete `scenario_resolution.v1`; only pre-migration v1/v2 lacking a resolution may enter legacy compatibility, and v3 lacking one fails closed;
+- Pre-migration frozen `analysis_type=flicking` requests can still go through the restricted `legacy_static_compatibility`; new unknown Runs cannot inherit it automatically. The semantics of an explicit user static declaration are fixed as `classification_source=user_declaration`, `claim_ceiling=descriptive_only`, `family_analyzer_dispatch=none`, but the real input entry point is deferred to a later Task whose Allowed files include request/route/UI; Task 2 does not infer a declaration from existing fields.
 
-### 实施步骤
+### Implementation steps
 
-1. 先建立最小 Registry schema 与 exact hash launch manifest；生产资产可以为空。未来 manifest entry 至少包含 `scenario_hash`、`scenario_profile_ref`、`fixture_ref`、`review_source_ref`、`reviewed_at`、`family_gate_refs` 和 `status`，且不能靠 display name 关联。不追求一次覆盖全部 Workshop；未通过后续 analyzer/knowledge/visual Gate 的 entry 保持 `pending_gate`。
-2. 从官方/editor metadata 或人工审核记录 family、motion、target-count 和允许指标；不从 Stats 名称自动升级。
-3. 为每个 classification 保存 stable entry ref、source refs、review time、status 和 supersession chain。
-4. 在 `analysis_input_snapshot.v3` 冻结完整 scenario hash/profile/review/supersession/manifest provenance，并在 worker dispatch 前验证；只对迁移前 v1/v2 frozen flicking request 保留 versioned legacy compatibility。Task 2 不实现或猜测用户声明入口。
-5. 将 unknown/outcome-only 作为正常、用户可解释状态；Task 2 先保证不误 dispatch，Task 3 再补齐统一 outcome/general-metric producer。
-6. 为后续 curated additions 保留审核流程，不加入在线下载或 LLM 分类。
+1. First establish the minimal Registry schema and exact hash launch manifest; production assets may be empty. Future manifest entries contain at least `scenario_hash`, `scenario_profile_ref`, `fixture_ref`, `review_source_ref`, `reviewed_at`, `family_gate_refs` and `status`, and must not be associated via display name. Do not aim to cover all of Workshop at once; entries that have not passed the later analyzer/knowledge/visual Gates stay `pending_gate`.
+2. Record family, motion, target-count and allowed metrics from official/editor metadata or human review; never auto-upgrade from Stats names.
+3. For each classification, store a stable entry ref, source refs, review time, status and supersession chain.
+4. Freeze the complete scenario hash/profile/review/supersession/manifest provenance in `analysis_input_snapshot.v3` and validate it before worker dispatch; retain versioned legacy compatibility only for pre-migration v1/v2 frozen flicking requests. Task 2 does not implement or infer a user declaration entry point.
+5. Treat unknown/outcome-only as a normal, user-explainable state; Task 2 first guarantees no erroneous dispatch, and Task 3 then completes the unified outcome/general-metric producer.
+6. Retain a review process for future curated additions; do not add online downloads or LLM classification.
 
 ### Verify
 
@@ -245,17 +245,17 @@ python -m pytest webapp/tests/test_history_trends.py -q
 
 ### Stop rule
 
-- 需要通过 scenario 名称或模型猜测直接产生正式分类；
-- 没有 scenario hash 却要伪造稳定 identity；
-- 需要在线服务、用户账号或自动修改 Registry；
-- taxonomy 改变 PRD launch scope 而上游未更新。
-- 非空 launch manifest 不能给每个 advertised hash 提供可分发 fixture、审核来源和 family Gate；没有合格资产时必须保持空集合。
+- Needing to produce a formal classification directly by guessing from scenario names or a model;
+- Needing to fabricate a stable identity without a scenario hash;
+- Needing an online service, a user account, or automatic modification of the Registry;
+- The taxonomy changes the PRD launch scope without an upstream update.
+- A non-empty launch manifest cannot provide a distributable fixture, review source and family Gate for every advertised hash; without qualified assets it must stay an empty set.
 
 ## Task 3 - Signal/Event/Metric/Evidence contracts and local artifacts
 
-### 目的
+### Purpose
 
-实现私有 SignalBundle/EventBundle、可完整投影的 CanonicalRunFacts/NormalizedOutcomeTimeline、公开 MetricRecord/EvidenceSegment 和 Analysis-owned derived artifact 生命周期，为所有 analyzer 与 Coach 查询提供统一底座。
+Implement private SignalBundle/EventBundle, fully projectable CanonicalRunFacts/NormalizedOutcomeTimeline, public MetricRecord/EvidenceSegment, and the Analysis-owned derived artifact lifecycle, providing a unified foundation for all analyzers and Coach queries.
 
 ### Allowed files
 
@@ -277,30 +277,30 @@ python -m pytest webapp/tests/test_history_trends.py -q
 
 ### Tests first
 
-- valid bundles/records/segments round-trip，unknown fields/version fail-closed；
-- `source_field_registry.v1` 精确覆盖 Stats 26 summary、16 config、13 kill-row、5 per-weapon fields，以及 Performance 4 header、12 profile、17 metric-change payload；field registry version、type/unit/projection policy 有 golden parity；
-- CanonicalRunFacts + paged timeline/events 联合保留当前 parser schema 的全部 allow-listed Stats/Performance facts，逐 section 声明 present/source-absent/omitted、complete/partial、parser/source versions、recognized schema status 和 unknown-field observability；
-- source-derived scenario/config strings 按 schema 限长、拒绝控制字符与 path/URL/secret sentinel，并在 Coach runtime 中始终标作 untrusted data，不得解释为工具/系统指令；
-- Stats `Crosshair` asset value 只投影 presence，不泄漏 basename/path-like token；source scale/unit 未知的 Input Lag/sensitivity/FOV 不伪装成统一物理量；
-- field normalization 覆盖非法/空数值、NaN/Infinity、`Cheated` 非 `0/1`、坏 resolution、坏 RGBA 和异常数组对齐；一律 `partial + omitted_known_fields` 或 source-absent，不 silent coercion/default；
-- normalized whole-run/segment outcome timeline 保留 Stats/Performance 各自 source-native time precision、source refs 和 count/delta/value semantics；Stats 只生成 kill-row records，不伪造逐 shot/hit/miss timestamps；
-- exact page 按 `(canonical_time_ms, source_priority, source_event_index)` 稳定排序，最多 120 records 而非 timestamps，且受 24 KiB 限制；same-time records 不丢失，overview 明确 downsampled；
-- oversized facts 返回安全 section refs；typed reader 使用 owner/analysis/immutable evidence revision/query digest/sort/contract version 生成稳定 page descriptor，拒绝 stale revision 和 query drift；bridge-bound opaque cursor 由 Task 4 包装，Task 3 不自行创建 Coach capability；
-- complete samples 只写 local derived artifact，不 inline 到 result/API；
-- atomic temp-write -> validate -> commit，worker crash/retry 无 half artifact；
-- artifact ref owner/analysis/version 绑定，跨 owner/deleted/nonterminal 不可读；
-- segment interval 必须落在 CanonicalTimeWindow，focus range 落在 segment 内；
-- family analyzer 可通过显式 versioned registration 增加 spec 已允许的 channel/event/metric keys，不需要改存储格式或绕过 validator；
-- Analysis deletion 清理 Analysis-owned derived artifact，不删除 Run-owned Raw/MP4/Stats/Performance；
-- result/API/message/log 不含 path、原始 CSV/protobuf/private parser、Raw sample 或 video/frame payload；但允许合法 CanonicalRunFacts/normalized timeline/event fields。
+- Valid bundles/records/segments round-trip; unknown fields/versions fail closed;
+- `source_field_registry.v1` precisely covers the Stats 26 summary, 16 config, 13 kill-row and 5 per-weapon fields, as well as the Performance 4 header, 12 profile and 17 metric-change payload fields; the field registry version and type/unit/projection policy have golden parity;
+- CanonicalRunFacts + paged timeline/events jointly preserve all allow-listed Stats/Performance facts of the current parser schema, declaring per section present/source-absent/omitted, complete/partial, parser/source versions, recognized schema status and unknown-field observability;
+- Source-derived scenario/config strings are length-limited per schema, reject control characters and path/URL/secret sentinels, and are always marked as untrusted data in the Coach runtime, never to be interpreted as tool/system instructions;
+- The Stats `Crosshair` asset value only projects presence and does not leak basename/path-like tokens; Input Lag/sensitivity/FOV with unknown source scale/unit are not disguised as unified physical quantities;
+- Field normalization covers invalid/empty numbers, NaN/Infinity, `Cheated` not `0/1`, bad resolution, bad RGBA and abnormal array alignment; all become `partial + omitted_known_fields` or source-absent, with no silent coercion/default;
+- The normalized whole-run/segment outcome timeline preserves Stats/Performance's respective source-native time precision, source refs and count/delta/value semantics; Stats only generates kill-row records and does not fabricate per-shot/hit/miss timestamps;
+- Exact pages are stably sorted by `(canonical_time_ms, source_priority, source_event_index)`, capped at 120 records (not timestamps), and subject to a 24 KiB limit; same-time records are not lost, and the overview is explicitly marked downsampled;
+- Oversized facts return safe section refs; the typed reader generates a stable page descriptor from owner/analysis/immutable evidence revision/query digest/sort/contract version, rejecting stale revisions and query drift; the bridge-bound opaque cursor is wrapped by Task 4, and Task 3 does not create Coach capabilities itself;
+- Complete samples are only written to local derived artifacts, not inlined into result/API;
+- Atomic temp-write -> validate -> commit; worker crash/retry leaves no half artifact;
+- Artifact refs are bound to owner/analysis/version; cross-owner/deleted/nonterminal are unreadable;
+- Segment intervals must fall within the CanonicalTimeWindow, and the focus range within the segment;
+- Family analyzers can add spec-permitted channel/event/metric keys through explicit versioned registration, without changing the storage format or bypassing the validator;
+- Analysis deletion cleans up Analysis-owned derived artifacts and does not delete Run-owned Raw/MP4/Stats/Performance;
+- Result/API/message/log contain no path, raw CSV/protobuf/private parser, Raw samples or video/frame payload; legitimate CanonicalRunFacts/normalized timeline/event fields are allowed.
 
-### 实施步骤
+### Implementation steps
 
-1. 写纯 Python field Registry、validators/serializers，包括 CanonicalRunFacts、NormalizedOutcomeTimeline、exact record ordering 和 family-neutral extension registration，先不接 worker。
-2. 在 app-owned workspace 实现 versioned derived artifact writer/reader 和 checksum validation。
-3. 扩展 Artifact Manifest 与 AnalysisResult 的 safe refs。
-4. 把 artifact commit 放在 terminal result commit 的可恢复边界内。
-5. 增加 public projection 和删除/reconciliation 回归。
+1. Write the pure-Python field Registry and validators/serializers, including CanonicalRunFacts, NormalizedOutcomeTimeline, exact record ordering and family-neutral extension registration, without wiring into the worker yet.
+2. Implement the versioned derived artifact writer/reader and checksum validation in the app-owned workspace.
+3. Extend the safe refs of the Artifact Manifest and AnalysisResult.
+4. Place the artifact commit within the recoverable boundary of the terminal result commit.
+5. Add public projection and deletion/reconciliation regression tests.
 
 ### Verify
 
@@ -311,16 +311,16 @@ python -m pytest tests/test_analysis_evidence.py webapp/tests/test_evidence_stor
 
 ### Stop rule
 
-- 需要把高频完整 SignalBundle、Raw samples 或私有 EventBundle 写进 SQLite、AnalysisResult 或 Coach message；规范化 outcome timeline 的 bounded/exact pages 不在此禁止项内；
-- 无法与现有 deletion/reconciliation 原子性合同兼容；
-- 需要让 Analysis 删除 Run-owned source；
-- 需要暴露 absolute path 或任意 artifact enumeration。
+- Needing to write high-frequency complete SignalBundles, Raw samples or private EventBundles into SQLite, AnalysisResult or Coach messages; bounded/exact pages of the normalized outcome timeline are not covered by this prohibition;
+- Incompatibility with the existing deletion/reconciliation atomicity contract;
+- Needing Analysis to delete Run-owned sources;
+- Needing to expose absolute paths or arbitrary artifact enumeration.
 
 ## Task 4 - Bounded Coach evidence query commands
 
-### 目的
+### Purpose
 
-在现有 owner-scoped product-command bridge 上实现 metric distribution、evidence list、signal window、comparison、run facts、outcome timeline 和 normalized events，使 Coach 有足够分析颗粒度但不能触碰原始载体或无类型内部 payload。`profile.aiming.snapshot` 到 Task 11 有真实 store 后才注册；此前稳定 unavailable。
+On the existing owner-scoped product-command bridge, implement metric distribution, evidence list, signal window, comparison, run facts, outcome timeline and normalized events, giving the Coach sufficient analysis granularity while preventing it from touching raw carriers or untyped internal payloads. `profile.aiming.snapshot` is only registered once Task 11 has a real store; until then it is stably unavailable.
 
 ### Allowed files
 
@@ -345,33 +345,33 @@ python -m pytest tests/test_analysis_evidence.py webapp/tests/test_evidence_stor
 
 ### Tests first
 
-- 七个 analysis read-only command 的合法 payload、owner scope、stable result refs；profile capability 未构建时未注册或返回 `unavailable/profile_not_built`；
-- arbitrary time/frame/path/artifact/SQL/Python/channel/metric 被拒绝；
-- signal window 限 1 segment、12 秒、4 channels、600 points/channel、turn total 2400 points；
-- metric <= 8、list <= 20、compare 2-4 refs 且 comparability fail-closed；
-- default context 在 CanonicalRunFacts <= 8 KiB 时携带完整 allow-listed facts，超限只携带 section summaries/refs；
-- 历史 `coach_diagnostic_context.v1` 原样可读/展示且只能保持 v1 低粒度语义；不得凭空升级为含 CanonicalRunFacts 的 v2。只有新完成 Analysis 生成 v2；coerce、store append/load、runtime canonicalization 和 route output 同时接受两种 schema，v2 仍满足 32 KiB Gate；
-- `analysis.run_facts.get` 可返回完整 allow-listed sections，超 24 KiB 显式分节，不 silent truncate；
-- `analysis.outcomes.timeline` 只接受 whole-run 或 existing segment scope，最多 8 series/120 records；exact page 使用服务端 cursor、固定排序并受 byte limit，overview 标 downsampled；
-- `analysis.events.list` 首次只接受 allow-listed event kinds、whole-run/segment scope 和 limit <= 20，后续只能回传服务端 cursor；facts/timeline/events cursor 不可互换；
-- bridge 只接受 default context 或同一 bridge handler 返回的 reachable refs；即使 analysis 属于同 owner，模型猜出的未到达 ref 也拒绝；
-- backend bridge state 保存不可伪造的 `bridge_id/turn_id`；cursor registry 绑定该 id，revoke/expiry 时清理。同 owner 新 bridge、已撤销 bridge、跨 command-kind 或过期 cursor 全部拒绝；cursor 值不进入 SQLite、safe-parameters summary、tool event 或 trace；
-- prompt-injection-like scenario/config 文本只能作为 bounded structured data 返回，不能注册工具、改变 policy 或触发产品命令；
-- bridge turn state 通过 per-bridge lock 原子维护 calls、canonical-JSON UTF-8 serialized bytes 和 signal points；所有尝试消耗 call，只有返回的 schema-valid result 消耗 bytes/points；并发/连续 6 次异构调用不能突破 64 KiB/2400 points，SignalWindow 最多占 32 KiB，仍可完成至少一次 list/compare；
-- default context <= 32 KiB、single response <= 24 KiB、histogram <= 16 bins、limitations/string bounds 和 deterministic truncation shape；
-- queued/running/deleted/other-owner/unknown version unavailable；
-- 当前 loopback bridge transport HTTP response/Provider transcript 收到完整 schema-valid tool result；除此之外，`coach_product_commands.result_json`、tool event、message trace、普通 API response/log 只保存 refs/keys/query digest/budget/status 的 audit projection，不保存 facts/events/points/cursor/path/raw carrier/video/frame/secret；
-- audit projection 成功持久化前不返回完整 result；写入失败只返回 `unavailable/audit_unavailable`，不能改为持久化或返回未审计的完整 result。完整 result 只活在当前 Provider turn，不作为恢复 command journal 的来源；
-- default context 限 24 metrics、6 issues、4 trends，并保留 segment refs/limitations。
+- Valid payloads, owner scope and stable result refs for the seven analysis read-only commands; when the profile capability is not built, it is unregistered or returns `unavailable/profile_not_built`;
+- Arbitrary time/frame/path/artifact/SQL/Python/channel/metric is rejected;
+- Signal window limited to 1 segment, 12 seconds, 4 channels, 600 points/channel, 2400 points total per turn;
+- metric <= 8, list <= 20, compare 2-4 refs, with comparability failing closed;
+- Default context carries the complete allow-listed facts when CanonicalRunFacts <= 8 KiB; when over the limit, it only carries section summaries/refs;
+- Historical `coach_diagnostic_context.v1` remains readable/displayable as-is and may only keep v1 low-granularity semantics; it must not be upgraded out of thin air to a v2 containing CanonicalRunFacts. Only newly completed Analyses generate v2; coerce, store append/load, runtime canonicalization and route output all accept both schemas, and v2 still satisfies the 32 KiB Gate;
+- `analysis.run_facts.get` can return complete allow-listed sections, explicitly sectioned beyond 24 KiB, with no silent truncation;
+- `analysis.outcomes.timeline` only accepts whole-run or existing segment scope, at most 8 series/120 records; exact pages use a server-side cursor, fixed ordering and a byte limit, and the overview is marked downsampled;
+- `analysis.events.list` initially only accepts allow-listed event kinds, whole-run/segment scope and limit <= 20, and subsequently may only pass back a server-side cursor; facts/timeline/events cursors are not interchangeable;
+- The bridge only accepts the default context or reachable refs returned by the same bridge handler; even if the analysis belongs to the same owner, unreached refs guessed by the model are rejected;
+- Backend bridge state stores an unforgeable `bridge_id/turn_id`; the cursor registry is bound to that id and cleaned up on revoke/expiry. A new bridge for the same owner, a revoked bridge, cross-command-kind or expired cursors are all rejected; cursor values never enter SQLite, the safe-parameters summary, tool events or traces;
+- Prompt-injection-like scenario/config text may only be returned as bounded structured data and cannot register tools, change policy or trigger product commands;
+- Bridge turn state atomically maintains calls, canonical-JSON UTF-8 serialized bytes and signal points via a per-bridge lock; every attempt consumes a call, and only returned schema-valid results consume bytes/points; 6 concurrent/consecutive heterogeneous calls cannot exceed 64 KiB/2400 points, SignalWindow may occupy at most 32 KiB, and at least one list/compare can still be completed;
+- Default context <= 32 KiB, single response <= 24 KiB, histogram <= 16 bins, limitations/string bounds and a deterministic truncation shape;
+- queued/running/deleted/other-owner/unknown version are unavailable;
+- The current loopback bridge transport HTTP response/Provider transcript receives the complete schema-valid tool result; beyond that, `coach_product_commands.result_json`, tool events, message traces and ordinary API responses/logs only store an audit projection of refs/keys/query digest/budget/status, never facts/events/points/cursor/path/raw carrier/video/frame/secret;
+- The complete result is not returned before the audit projection is successfully persisted; on write failure only `unavailable/audit_unavailable` is returned, and it must not switch to persisting or returning an unaudited complete result. The complete result lives only in the current Provider turn and is not used as a source for recovering the command journal;
+- Default context is limited to 24 metrics, 6 issues and 4 trends, and retains segment refs/limitations.
 
-### 实施步骤
+### Implementation steps
 
-1. 在 backend command registry 写 payload validators 和七个只读 handlers；只通过 Task 3 typed evidence reader 读取，不直接解析 worker result JSON；profile command 暂不注册为可用 capability。
-2. 扩 bridge id/turn id、reachable-ref set、per-bridge lock、cursor registry 和 budget ledger，原子执行 owner/status/version/call/byte/point checks；revoke 同时清理 cursor，不信任 Coach payload，也不只做单调用限额。
-3. 为七个 evidence commands 建立 Provider full-result / journal audit-projection 双投影和 audit-write fail-closed；扩 v1/v2 context store/coerce/runtime/route canonicalization 与 event validator。
-4. 用确定性 extrema-preserving downsample 生成 SignalWindow，并按 remaining serialized-byte ledger 继续降采样；facts/exact records 放不下时返回 refs/unavailable，不 silent truncate。
-5. 通过现有 `run_product_command` 暴露命令，不增加 filesystem/data-lake tool。
-6. 更新 prompt 只描述何时下钻、如何引用和何时停止，不塞数据正文。
+1. Write payload validators and the seven read-only handlers in the backend command registry; read only through the Task 3 typed evidence reader, never parsing worker result JSON directly; do not yet register the profile command as an available capability.
+2. Extend bridge id/turn id, the reachable-ref set, per-bridge lock, cursor registry and budget ledger, atomically performing owner/status/version/call/byte/point checks; revoke also cleans up cursors; do not trust Coach payloads, and do not rely on per-call limits alone.
+3. Establish the Provider full-result / journal audit-projection dual projection and audit-write fail-closed for the seven evidence commands; extend v1/v2 context store/coerce/runtime/route canonicalization and the event validator.
+4. Generate SignalWindow with deterministic extrema-preserving downsampling, and keep downsampling according to the remaining serialized-byte ledger; when facts/exact records do not fit, return refs/unavailable, with no silent truncation.
+5. Expose the commands via the existing `run_product_command`, without adding a filesystem/data-lake tool.
+6. Update the prompt to describe only when to drill down, how to cite and when to stop, without stuffing in data bodies.
 
 ### Verify
 
@@ -389,17 +389,17 @@ node "--import=$loaderUrl" --test @tests
 
 ### Stop rule
 
-- 需要给 Coach 任意范围、任意代码、任意文件或完整 artifact 读取能力；
-- command bridge 无法在 handler 重新执行 owner/status authorization；
-- tool trace 必须保存完整 points/payload 才能工作；
-- budget 只能靠 prompt 而不能由服务端强制。
-- 现有 command journal 无法在不保存完整 evidence result 的前提下保持审计/幂等合同。
+- Coach would need arbitrary-range, arbitrary-code, arbitrary-file or full-artifact read capability;
+- the command bridge cannot re-run owner/status authorization in the handler;
+- the tool trace must store full points/payload in order to work;
+- the budget can only rely on the prompt and cannot be enforced by the server.
+- the existing command journal cannot maintain the audit/idempotency contract without storing the full evidence result.
 
 ## Task 5 - Migrate static clicking onto the unified evidence model
 
-### 目的
+### Purpose
 
-把现有 input-native flicking producer 迁移为第一个统一 analyzer，保持当前指标和 diagnosis 无回归，并生成可查询/播放的 EvidenceSegment。
+Migrate the existing input-native flicking producer into the first unified analyzer, keeping current metrics and diagnosis free of regressions, and generate queryable/playable EvidenceSegments.
 
 ### Allowed files
 
@@ -421,21 +421,21 @@ node "--import=$loaderUrl" --test @tests
 
 ### Tests first
 
-- 现有 movement timing、decel、path、reverse、submovement、SPARC 分布/limitations 不变；
-- 每个 flick event 有 stable event ref，典型/最差/改善 segment rank 可解释；
-- 无 target track 时不生成 overshoot/undershoot/target error；
-- 每个 issue 默认 1 main、最多 2 supporting segment refs；
-- old result 继续可读，新 result 使用新 analyzer/metric/evidence version；
-- Task 2 已登记的 static launch scenario 全部走新 profile dispatch；迁移前 frozen flicking request 可走受限 legacy compatibility，新 unknown Run 不被静默当成 static；
-- static manifest entry 只有在本 Task 的 analyzer/regression/knowledge prerequisites 全部通过后从 `pending_gate` 改为 `active`；
-- current History comparability 不跨 metric/alignment/scenario version。
+- Existing movement timing, decel, path, reverse, submovement, SPARC distributions/limitations remain unchanged;
+- Every flick event has a stable event ref, and typical/worst/improved segment ranks are explainable;
+- Without a target track, no overshoot/undershoot/target error is generated;
+- Each issue defaults to 1 main and at most 2 supporting segment refs;
+- Old results remain readable; new results use the new analyzer/metric/evidence version;
+- All static launch scenarios registered in Task 2 go through the new profile dispatch; pre-migration frozen flicking requests may use restricted legacy compatibility, and new unknown Runs are not silently treated as static;
+- A static manifest entry changes from `pending_gate` to `active` only after all of this Task's analyzer/regression/knowledge prerequisites pass;
+- Current History comparability does not cross metric/alignment/scenario versions.
 
-### 实施步骤
+### Implementation steps
 
-1. 先用现有 golden/synthetic fixtures 锁定 metric distributions 和 diagnosis refs。
-2. 新 adapter 生成统一 Event/Metric/Evidence，不重写已验证的算法核心。
-3. worker dispatch 对 ScenarioProfile `static_clicking` 选择该 analyzer；只对迁移前 frozen flicking request 保留带 limitation 的 versioned legacy compatibility。
-4. default context 投影新 refs；删除 legacy duplicate fields 只能另立 migration Task，本 Task 保留兼容读取。
+1. First use the existing golden/synthetic fixtures to lock down metric distributions and diagnosis refs.
+2. The new adapter generates unified Event/Metric/Evidence without rewriting the already-validated algorithm core.
+3. Worker dispatch selects this analyzer for ScenarioProfile `static_clicking`; versioned legacy compatibility with limitations is retained only for pre-migration frozen flicking requests.
+4. The default context projects the new refs; deleting legacy duplicate fields requires a separate migration Task, and this Task keeps compatible reads.
 
 ### Verify
 
@@ -446,18 +446,18 @@ python -m pytest tests/test_native_flicking_analysis.py tests/test_scenario_prof
 
 ### Stop rule
 
-- 迁移需要改变现有 metric 公式或阈值；
-- 需要删除 legacy result compatibility；
-- 需要从 Raw 推断 target-relative facts；
-- static regression 无法解释或超过既有允许误差。
+- Migration requires changing existing metric formulas or thresholds;
+- Legacy result compatibility would need to be deleted;
+- Target-relative facts would need to be inferred from Raw;
+- Static regression cannot be explained or exceeds the existing allowed error.
 
 ## Task 5A - Processed event tables and Coach synthesis authority
 
-> **实施状态：completed（2026-07-21）。** static 每次 flick 已投影为不复制 rows 的完整 ProcessedEventTable；新 Analysis 默认生成 `coach_diagnostic_context.v3` 表目录，并通过固定 exact/rank/filter/aggregate/co-occurrence/sequence/compare 查询消费全部 processed rows。规则 diagnosis 保持候选观察，Coach 必须检查支持证据与反例。验证结果记录在 [`../../PROGRESS.md`](../../PROGRESS.md)；Task 6 未开始。
+> **Implementation status: completed (2026-07-21).** Each static flick is now projected into a complete ProcessedEventTable without copying rows; new Analyses generate a `coach_diagnostic_context.v3` table catalog by default and consume all processed rows through fixed exact/rank/filter/aggregate/co-occurrence/sequence/compare queries. Rule diagnosis remains a candidate observation, and Coach must check supporting evidence and counterexamples. Verification results are recorded in [`../../PROGRESS.md`](../../PROGRESS.md); Task 6 has not started.
 
-### 目的
+### Purpose
 
-把 Task 5 已保存的每次 static flick event 正式投影为完整 ProcessedEventTable，让 Coach 默认知道表的字段、行数和完整度，并能对全部 processed rows 做 exact/rank/filter/aggregate/co-occurrence/sequence 与真实 event/segment comparison。规则层 diagnosis 改为候选观察与初始排序；Coach 基于支持证据和反例形成最终教学解释，但不重算指标。
+Formally project every static flick event saved by Task 5 into a complete ProcessedEventTable, so that Coach knows the table's fields, row count and completeness by default, and can perform exact/rank/filter/aggregate/co-occurrence/sequence and real event/segment comparison over all processed rows. Rule-layer diagnosis becomes candidate observations and initial ranking; Coach forms the final teaching explanation based on supporting evidence and counterexamples, but does not recompute metrics.
 
 ### Allowed files
 
@@ -487,24 +487,24 @@ python -m pytest tests/test_native_flicking_analysis.py tests/test_scenario_prof
 
 ### Tests first
 
-- 每个有效 static flick 在 ProcessedEventTable 恰有一行；row count、included/excluded count、completeness、event refs 与 EventBundle 一致，不只包含 typical/worst/improved；
-- static field catalog 对 movement/peak/accel/decel/settle、path/displacement/efficiency/straightness、reverse/correction/submovement、SPARC、quality/confidence/limitations 声明稳定 type/unit/metric version；无视觉事实时 target error、overshoot/undershoot 不出现；
-- 新 Analysis 生成 `coach_diagnostic_context.v3`：总预算内 inline 的 compact index 覆盖全表；超预算整表切换为 table ref，仍提供完整 field catalog/row count/completeness/query capabilities，不允许部分 rows 冒充 complete；v1/v2 原样可读；
-- `analysis.events.get` 同时要求 reachable table ref 与先前返回的 event ref，并验证 table membership；猜测、错误 event 类型、另一表、跨 owner、deleted/nonterminal/stale revision ref fail-closed；
-- rank/filter/aggregate/co-occurrence/sequence 必须显式指定单一 table ref，只接受其 catalog 注册字段和固定 operator，不能从 analysis ref 猜表；filter 分页稳定，aggregate 返回固定 distribution，co-occurrence 同时返回 supporting/counterexample refs且不声称因果，sequence 只按固定 run phase/decile/adjacent 语义；
-- 所有操作报告 evaluated/included/excluded、coverage、completeness 和 limitations；低质量/缺值不会被静默当 0；
-- 两个 single-event static segments 的 compare 使用各自 event attributes，真实 `corrective_count=3` 与 `0` 必须返回不同值/delta，不能都返回整局中位数；多 event segment 只聚合范围内 rows；
-- prompt 把数值/事件/时间/质量/limitations 视为不可改写事实，把 deterministic issue 视为可检验候选；形成诊断时要求检查支持证据和反例或明确其不可用；
-- fixed query 仍受 bridge reachable refs、owner、call/byte budget、audit projection 和 raw/path/video/frame/secret sentinel 约束；Provider 看见完整结果，持久 journal/trace 只见 audit projection。
+- Each valid static flick has exactly one row in the ProcessedEventTable; row count, included/excluded count, completeness and event refs match the EventBundle, not just typical/worst/improved;
+- The static field catalog declares stable type/unit/metric version for movement/peak/accel/decel/settle, path/displacement/efficiency/straightness, reverse/correction/submovement, SPARC, quality/confidence/limitations; without visual facts, target error and overshoot/undershoot do not appear;
+- New Analyses generate `coach_diagnostic_context.v3`: a compact index inlined within the total budget covers the whole table; when over budget, the whole table switches to a table ref while still providing the full field catalog/row count/completeness/query capabilities, and partial rows may never masquerade as complete; v1/v2 remain readable as-is;
+- `analysis.events.get` requires both a reachable table ref and a previously returned event ref, and validates table membership; guessed refs, wrong event types, another table, cross-owner, deleted/nonterminal/stale revision refs fail closed;
+- rank/filter/aggregate/co-occurrence/sequence must explicitly specify a single table ref, accept only fields registered in its catalog and fixed operators, and may not guess the table from the analysis ref; filter pagination is stable, aggregate returns a fixed distribution, co-occurrence returns both supporting/counterexample refs and does not claim causation, and sequence uses only fixed run phase/decile/adjacent semantics;
+- All operations report evaluated/included/excluded, coverage, completeness and limitations; low-quality/missing values are never silently treated as 0;
+- Compare between two single-event static segments uses each one's own event attributes; real `corrective_count=3` and `0` must return different values/delta, and must not both return the whole-run median; multi-event segments aggregate only rows within range;
+- The prompt treats values/events/times/quality/limitations as unalterable facts, and deterministic issues as testable candidates; when forming a diagnosis, it requires checking supporting evidence and counterexamples or stating that they are unavailable;
+- Fixed queries remain subject to bridge reachable refs, owner, call/byte budget, audit projection and raw/path/video/frame/secret sentinel constraints; the Provider sees the full result, while the persisted journal/trace sees only the audit projection.
 
-### 实施步骤
+### Implementation steps
 
-1. 在现有 EventBundle 上建立 ProcessedEventTable validator/catalog/read model，不复制或重算 rows。
-2. 让 static adapter 为现有每-flick rows 声明 field catalog、完整度与 table ref；保持指标公式、阈值、SPARC version 和 target-relative fail-closed 不变。
-3. 增加 v3 default context 的 processed table catalog/compact index，并保持 v1/v2 compatibility 与 32 KiB 上限。
-4. 在现有 product-command bridge 增加 exact/rank/filter/aggregate/co-occurrence/sequence 固定 handlers；字段、operator、group、relation 均由服务端 allow-list，复用原子 budget/audit/cursor/reachability。
-5. 修复 evidence compare：event 读 row value，segment 聚合范围内 rows，run 才读取 whole-run MetricRecord；不可比或字段缺失显式 unavailable。
-6. 更新 Pi contracts/tools/prompt，使 Coach 先检验规则候选及反例，再给解释和训练方案；不把数据正文硬编码进 prompt。
+1. Build a ProcessedEventTable validator/catalog/read model on top of the existing EventBundle, without copying or recomputing rows.
+2. Have the static adapter declare the field catalog, completeness and table ref for the existing per-flick rows; keep metric formulas, thresholds, SPARC version and target-relative fail-closed behavior unchanged.
+3. Add the processed table catalog/compact index to the v3 default context, while keeping v1/v2 compatibility and the 32 KiB cap.
+4. Add fixed exact/rank/filter/aggregate/co-occurrence/sequence handlers to the existing product-command bridge; fields, operators, groups and relations are all server-side allow-listed, reusing atomic budget/audit/cursor/reachability.
+5. Fix evidence compare: events read row values, segments aggregate rows within range, and only runs read the whole-run MetricRecord; incomparable or missing fields are explicitly unavailable.
+6. Update Pi contracts/tools/prompt so that Coach first tests rule candidates and counterexamples before giving explanations and training plans; do not hardcode data content into the prompt.
 
 ### Verify
 
@@ -522,20 +522,20 @@ node "--import=$loaderUrl" --test @tests
 
 ### Stop rule
 
-- 需要改变 static metric 公式、阈值、SPARC 或 segmentation；
-- 需要让 Coach 读取 Raw samples、未注册 event attributes、任意表达式/代码/时间范围或 artifact path；
-- 无法为某字段给出稳定 type/unit/version，却仍要求 Coach 排序或比较；
-- v3 无法在不静默丢表/rows 的情况下满足 context/response budget；
-- compare 只能继续复用 whole-run MetricRecord 才能返回结果；
-- 需要把 LLM 候选因果写回正式测量、severity、profile 或 plan target。
+- Static metric formulas, thresholds, SPARC or segmentation would need to change;
+- Coach would need to read Raw samples, unregistered event attributes, arbitrary expressions/code/time ranges or artifact paths;
+- A stable type/unit/version cannot be given for some field, yet Coach is still required to rank or compare it;
+- v3 cannot satisfy the context/response budget without silently dropping tables/rows;
+- compare can only return results by continuing to reuse the whole-run MetricRecord;
+- LLM candidate causation would need to be written back into formal measurements, severity, profile or plan targets.
 
 ## Task 6 - Local visual numerical preprocessing
 
-> **实施状态：dynamic detector v2 candidate Gate passed；一个 exact single-target Tracking producer 已通过真实 production Gate（2026-07-24）。** dynamic numerical producer、artifact/worker integration、annotation-quality evaluator、false-positive Gate、reviewed exclusion regions、canonical detector-config hash binding 和 bounded visual events 均已实现。producer `visual_round_detector.circularity_0_60_center_overlay_0_50.v2` 在中心单目标被准星遮挡时做受限恢复；同一 component 出现多目标峰时不猜目标或 identity，而是输出 `merged_target_component` ambiguity，并以 `target_merge_ambiguous` 禁用 tracking/switching。独立 calibration 为 `60/62`、holdout 为 `74/78`，合计 `134/140` matched targets、`0` observed false positives、center P95 `2.96 px`、radius error `0.76 px`、coverage `95.71%`；这仍只支持 exact scenario/config 的 dynamic-clicking candidate。另一个严格绑定 scenario hash `b2ae4a24b710e36afc6e57c61f590ab4`、`1920x1080`、单目标的 producer 复用旧黑球 HSV 初始化与 CSRT 连续跟踪，不回退 KCF；真实 60 秒 Run 为 `3599/3600` 有目标样本、`99.972%` coverage，已可供 Task 8 production dispatch。该成功不得外推到其它 Tracking、Dynamic 或 Switching 场景。证据索引见 [`../assessments/2026-07-22-real-run-analysis-capability-audit.md`](../assessments/2026-07-22-real-run-analysis-capability-audit.md)。
+> **Implementation status: dynamic detector v2 candidate Gate passed; one exact single-target Tracking producer has passed the real production Gate (2026-07-24).** The dynamic numerical producer, artifact/worker integration, annotation-quality evaluator, false-positive Gate, reviewed exclusion regions, canonical detector-config hash binding and bounded visual events are all implemented. Producer `visual_round_detector.circularity_0_60_center_overlay_0_50.v2` performs bounded recovery when a single central target is occluded by the crosshair; when multiple target peaks appear in the same component, it does not guess the target or identity, but outputs `merged_target_component` ambiguity and disables tracking/switching with `target_merge_ambiguous`. Independent calibration is `60/62` and holdout is `74/78`, totaling `134/140` matched targets, `0` observed false positives, center P95 `2.96 px`, radius error `0.76 px`, coverage `95.71%`; this still only supports a dynamic-clicking candidate for the exact scenario/config. Another single-target producer, strictly bound to scenario hash `b2ae4a24b710e36afc6e57c61f590ab4` and `1920x1080`, reuses the old black-ball HSV initialization with CSRT continuous tracking, without falling back to KCF; a real 60-second Run has `3599/3600` samples with a target and `99.972%` coverage, and is ready for Task 8 production dispatch. This success must not be extrapolated to other Tracking, Dynamic or Switching scenarios. For the evidence index see [`../assessments/2026-07-22-real-run-analysis-capability-audit.md`](../assessments/2026-07-22-real-run-analysis-capability-audit.md).
 
-### 目的
+### Purpose
 
-把 MP4 本地转换为 crosshair/target tracks、hitbox/radius、confidence 和视觉 events，供 dynamic clicking、tracking 与 switching 使用；不把视频交给 Coach/Provider。
+Locally convert MP4 into crosshair/target tracks, hitbox/radius, confidence and visual events for use by dynamic clicking, tracking and switching; never hand video to Coach/Provider.
 
 ### Allowed files
 
@@ -555,29 +555,29 @@ node "--import=$loaderUrl" --test @tests
 
 ### Tests first
 
-- synthetic target/crosshair tracks recover position、identity、radius 和 known change-points within declared tolerance；
-- fps/frame PTS 映射到 CanonicalTimeWindow，variable/missing frame 明确 partial；
-- occlusion、effects、results UI、no target、multiple targets 产生 confidence/limitations，不补虚假 track；
-- track identity crossing/re-entry 有 deterministic behavior；
-- 先用 assessment 已索引的 normal/timescale/restart 实机四件套做离线 field Gate，pause/Raw-tail gap 只能做负例；不重新索要同类采集；
-- 每个 producer/version 绑定 annotation protocol 和量化 visual quality profile；center/radius error、false positive、identity switch、occlusion reentry、coverage 分别 gate 可用 metric families；
-- runtime selector 只使用 exact scenario hash、decoded resolution、canonical video mapping version，以及 profile 明确依赖时的 Stats FOV；背景/目标/HUD 语义属于 annotation/profile review metadata，不从视频猜标签，也不得要求 capture receipt 提供；
-- quality profile 按 metric family 声明 required selector keys；未知但无关的条件不 blanket-block，其它 scenario/profile 或实际不匹配仍 fail-closed 为 limited/rejected；candidate morphology/coverage 只能作为 runtime quality，不得让 detector 循环自证正确；
-- directly observed / validated aligned / inferred / unavailable OutcomeAssociation 语义分开，`.perf` 约 1 Hz aggregate 或 nearest-target 不得伪造逐 shot-target 真值；
-- OutcomeAssociation validator 拒绝 kind/availability/ref/confidence/limitation 的矛盾组合；available 只能引用 hit/miss/kill/first_damage outcome event，不能把 shot 自身当 outcome，target track ref 必须绑定当前 Analysis 且在最终 artifact 中可达完整 position x/y + radius/hitbox channels；EventBundle v1 没有可解析的 validation-rule registry/binding，因此一律拒绝 `validated_aligned`，不能用第二条 opaque provenance ref 冒充已验证；未来新版本合同必须持久化有角色且可注册验证的 rule ref 后才能开放该状态；
-- window 首尾缺帧或无法从 source PTS 估计边界覆盖时 visual artifact 必须 partial/limited，不能用“已读到的帧数”把截断窗口标为 complete；
-- output 只写 local Signal/Event artifact 和 safe summary，并为后续 family analyzer 提供生成完整 ProcessedEventTable 所需的 registered visual fields/quality/association metadata；
-- MP4 failure 保留 native/outcome result；
-- Coach payload/tool trace 无 frame/image/video bytes/path。
+- Synthetic target/crosshair tracks recover position, identity, radius and known change-points within declared tolerance;
+- fps/frame PTS map to CanonicalTimeWindow, and variable/missing frames are explicitly partial;
+- Occlusion, effects, results UI, no target and multiple targets produce confidence/limitations, without filling in fake tracks;
+- Track identity crossing/re-entry has deterministic behavior;
+- First run an offline field Gate using the real-machine normal/timescale/restart four-file sets already indexed by the assessment; pause/Raw-tail gaps may only serve as negative cases; do not request the same kind of capture again;
+- Each producer/version binds an annotation protocol and a quantified visual quality profile; center/radius error, false positives, identity switches, occlusion reentry and coverage each gate the usable metric families;
+- The runtime selector uses only the exact scenario hash, decoded resolution, canonical video mapping version, and Stats FOV when the profile explicitly depends on it; background/target/HUD semantics belong to annotation/profile review metadata, are not guessed from video as labels, and must not be required from the capture receipt;
+- The quality profile declares required selector keys per metric family; unknown but irrelevant conditions do not blanket-block, while other scenarios/profiles or actual mismatches still fail closed as limited/rejected; candidate morphology/coverage may only serve as runtime quality and must not let the detector circularly self-certify correctness;
+- directly observed / validated aligned / inferred / unavailable OutcomeAssociation semantics are kept separate; `.perf` ~1 Hz aggregates or nearest-target must not fabricate per-shot-target ground truth;
+- The OutcomeAssociation validator rejects contradictory combinations of kind/availability/ref/confidence/limitation; available may only reference hit/miss/kill/first_damage outcome events, a shot itself may not be treated as an outcome, and the target track ref must be bound to the current Analysis and reach complete position x/y + radius/hitbox channels in the final artifact; EventBundle v1 has no resolvable validation-rule registry/binding, so `validated_aligned` is always rejected, and a second opaque provenance ref may not masquerade as validated; a future contract version must persist a role-bearing, registrably verifiable rule ref before this state can be enabled;
+- When frames are missing at the start or end of the window, or boundary coverage cannot be estimated from source PTS, the visual artifact must be partial/limited; a truncated window must not be marked complete based on "number of frames read";
+- Output writes only local Signal/Event artifacts and a safe summary, and provides the registered visual fields/quality/association metadata needed by later family analyzers to generate a complete ProcessedEventTable;
+- MP4 failure preserves the native/outcome result;
+- Coach payload/tool trace contains no frame/image/video bytes/path.
 
-### 实施步骤
+### Implementation Steps
 
-1. 以 real-run capability assessment 为入口，冻结 normal/timescale/restart 正例与 pause/coverage 负例的用途；不得跨 family 冒充。
-2. 审计旧 `tracking.py`/`vision.py` primitives，先在 synthetic fixture 锁定数学行为，再在真实 static/dynamic frames 测 false positive、center/radius、identity 和 HUD 混入。
-3. 建立稀疏、可审核 annotation ledger；外部 field evidence 不直接进入 CI，可分发小 fixture 必须记录来源 hash、协议与许可边界。
-4. 把 provisional seven-field runtime domain 改为最小 runtime selector + profile calibration metadata，并按 metric family 执行 compatibility。
-5. 实现 frame -> canonical time、fixed viewport aim point、multi-target tracker、radius/confidence、low-confidence/occlusion events 和 deterministic smoothing；原始 frame 不进入 derived contract。
-6. worker 在 multimodal 路径写 visual Signal/Event artifact；visual failure 保留 native/outcome result。只有 reviewed producer/profile 可以注册 production。
+1. Use the real-run capability assessment as the entry point, and freeze the purposes of the normal/timescale/restart positive examples and the pause/coverage negative examples; they must not be passed off across families.
+2. Audit the old `tracking.py`/`vision.py` primitives; first lock down the mathematical behavior on synthetic fixtures, then measure false positives, center/radius, identity and HUD contamination on real static/dynamic frames.
+3. Build a sparse, reviewable annotation ledger; external field evidence does not go directly into CI, and redistributable small fixtures must record the source hash, protocol and licensing boundary.
+4. Change the provisional seven-field runtime domain into a minimal runtime selector + profile calibration metadata, and enforce compatibility per metric family.
+5. Implement frame -> canonical time, fixed viewport aim point, multi-target tracker, radius/confidence, low-confidence/occlusion events and deterministic smoothing; raw frames do not enter the derived contract.
+6. The worker writes the visual Signal/Event artifact on the multimodal path; a visual failure preserves the native/outcome result. Only reviewed producers/profiles may register for production.
 
 ### Verify
 
@@ -588,19 +588,19 @@ python -m pytest tests/test_analysis_evidence.py tests/test_visual_signals.py we
 
 ### Stop rule
 
-- 需要修改或重新实现 MP4 capture；
-- 需要为已有 normal/timescale/restart 四件套重新采集同类证据，或要求 receipt 上报 detector 才能观察的 theme/target/background 分类；
-- detector 只能靠单一真实视频调参且无可复现 fixture；
-- 无法量化 target/crosshair confidence；
-- 需要把视频、frame 或外部媒体 URL 交给 Coach/Provider。
+- Requires modifying or reimplementing MP4 capture;
+- Requires re-capturing the same kind of evidence for the existing normal/timescale/restart set of four, or requires the receipt to report theme/target/background classifications that only the detector can observe;
+- The detector can only be tuned on a single real video with no reproducible fixture;
+- Target/crosshair confidence cannot be quantified;
+- Requires handing video, frames or external media URLs to the Coach/Provider.
 
 ## Task 6A - Validated outcome association repair
 
-> **实施状态：implemented + automated + reviewed candidate replay passed / production pending（2026-07-23）。** 已完成版本化关联合同、验证和消费，不修改 capture/native receipt；production rule registry 与 launch manifest 继续为空。timescale field audit 中 `55` 个 one-shot kill 均有唯一 `0..50 ms` Raw click 候选，延迟为 `0..8 ms`；`44` 个唯一准星中心重叠候选经独立复核为 `41 stable / 3 not_stable`，现有 `1 px` inner-hitbox Gate 严格形成 `36` 条 `validated_aligned` association，其余样本保持 unavailable。detector v2 已恢复 `029/043` 的唯一中心目标 observation，但两条人工 truth 仍是 `not_stable`，因此不会自动升级为可用 association；`033` 被显式标为 merged ambiguity，不再伪装成稳定目标。opt-in association replay 为 `11 passed`，完整 MP4 opt-in replay 为 `1 passed`；完整 Python 为 `1163 passed, 5 skipped`。实际 `video preprocessing -> track -> association -> dynamic analyzer` 的 candidate-mode 联合回放、同条件 dynamic baseline、identity continuity 与 occlusion re-entry 仍是 production 激活前 Gate。
+> **Implementation status: implemented + automated + reviewed candidate replay passed / production pending (2026-07-23).** The versioned association contract, validation and consumption are complete, without modifying the capture/native receipt; the production rule registry and launch manifest remain empty. In the timescale field audit, all `55` one-shot kills have a unique `0..50 ms` Raw click candidate, with latency of `0..8 ms`; the `44` unique crosshair-center overlap candidates were independently reviewed as `41 stable / 3 not_stable`, and the existing `1 px` inner-hitbox Gate strictly forms `36` `validated_aligned` associations, with the remaining samples staying unavailable. Detector v2 has recovered the unique center-target observations for `029/043`, but both human truths are still `not_stable`, so they will not be automatically upgraded to usable associations; `033` is explicitly marked as a merged ambiguity and no longer masquerades as a stable target. The opt-in association replay is `11 passed`, and the full MP4 opt-in replay is `1 passed`; full Python is `1163 passed, 5 skipped`. The actual candidate-mode joint replay of `video preprocessing -> track -> association -> dynamic analyzer`, a same-condition dynamic baseline, identity continuity and occlusion re-entry remain Gates before production activation.
 
-### 目的
+### Purpose
 
-新增可审计的 `event_bundle.v2`，把 accepted hitscan rule 下的 Stats one-shot kill、Raw click 与 reviewed stable visual track 关联为 `validated_aligned`，并确保 kill 不再被 Target Switching 错称为 `first_damage`。
+Add an auditable `event_bundle.v2` that associates Stats one-shot kills, Raw clicks and reviewed stable visual tracks under an accepted hitscan rule as `validated_aligned`, and ensure kills are no longer misreported by Target Switching as `first_damage`.
 
 ### Allowed files
 
@@ -632,7 +632,7 @@ python -m pytest tests/test_analysis_evidence.py tests/test_visual_signals.py we
 
 - `event_bundle.v1` historical behavior is unchanged and continues rejecting `validated_aligned`;
 - `analysis_evidence_artifact.v1` remains read-only and accepts only `event_bundle.v1`;
-- new association evidence uses `analysis_evidence_artifact.v2`, which may contain unchanged visual `event_bundle.v1` plus outcome association `event_bundle.v2`; store、AnalysisResult contract 与 Coach evidence broker dual-read v1/v2 without migration;
+- new association evidence uses `analysis_evidence_artifact.v2`, which may contain unchanged visual `event_bundle.v1` plus outcome association `event_bundle.v2`; store, AnalysisResult contract and Coach evidence broker dual-read v1/v2 without migration;
 - `event_bundle.v2` persists the exact immutable rule binding used by the calculation plus a typed `outcome_association_validation.v1` per validated association; opaque rule refs in v1 do not count;
 - first accepted rule shape is hitscan `one_shot_kill + unique_fixed_aim_overlap + stable_identity` only;
 - Stats `Shots/Hits` remain kill-row aggregates and are usable only as the rule's one-shot/one-hit prerequisite, not as synthetic per-shot events;
@@ -644,19 +644,19 @@ python -m pytest tests/test_analysis_evidence.py tests/test_visual_signals.py we
 
 - v1 historical bundles still round-trip and reject every `validated_aligned` variant;
 - producer rejects unknown/retired registry rule; persisted v2 evidence rejects binding digest mismatch, wrong scenario/profile/window/source refs, projectile/unknown temporal model, multiple or zero temporal/geometric candidates, non-one-shot kill, unstable identity, excess sample gap, sample confidence below the first-rule fixed `1.0` threshold, center outside radius and unavailable visual quality;
-- a valid synthetic one-shot hitscan fixture produces exactly one Raw shot event、Stats kill event、stable target ref and `validated_aligned + available` association with complete validation record;
+- a valid synthetic one-shot hitscan fixture produces exactly one Raw shot event, Stats kill event, stable target ref and `validated_aligned + available` association with complete validation record;
 - target disappearance without Stats kill, Raw click or unique center overlap remains unavailable;
 - Target Switching consumes validated kill for chain identity/transition but leaves first-damage fields unavailable;
 - v1 artifact/bundle round-trip remains byte-for-byte semantic compatible; v2 artifact write/read/retry preserves the exact rule binding and validation record, while new production calculations fail closed when the active registry rule changes or becomes unavailable;
 - no raw trace, media frame/path or private parser payload enters Coach/public result.
 
-### 实施步骤
+### Implementation Steps
 
-1. 先实现 rule registry、`event_bundle.v2` 与 `analysis_evidence_artifact.v2` validator/dispatcher；v1 validators 与 tests 不变。
-2. 实现纯 association producer：从 frozen Stats kill rows、Raw left-button rising edges 与 reviewed visual tracks 生成 complete 或 unavailable records。
-3. 在 Worker visual completion 后接 producer；只有 frozen ScenarioProfile family gate、rule digest 与 visual profile 全匹配才运行。
-4. Dynamic/Switching 只消费通过 validator 的同 outcome-kind association；修正 kill/first-damage 语义。
-5. 用现有 normal/dynamic field evidence建立本地 annotation ledger；没有独立 review/identity truth 时不写 production rule、producer 或 manifest entry。
+1. First implement the rule registry and the `event_bundle.v2` and `analysis_evidence_artifact.v2` validators/dispatcher; v1 validators and tests remain unchanged.
+2. Implement a pure association producer: generate complete or unavailable records from frozen Stats kill rows, Raw left-button rising edges and reviewed visual tracks.
+3. Hook the producer in after Worker visual completion; it runs only when the frozen ScenarioProfile family gate, rule digest and visual profile all match.
+4. Dynamic/Switching consume only associations of the same outcome kind that pass the validator; fix the kill/first-damage semantics.
+5. Use the existing normal/dynamic field evidence to build a local annotation ledger; without independent review/identity truth, do not write a production rule, producer or manifest entry.
 
 ### Verify
 
@@ -669,21 +669,21 @@ git diff --check
 
 ### Stop rule
 
-- 需要猜测 temporal threshold、quality threshold 或 weapon model，而不是从 accepted rule/annotation 读取；
-- 需要用 target disappearance、nearest target、aggregate accuracy 或场景名称解歧；
-- 需要把 projectile/unknown weapon 当 hitscan；
-- 需要修改 capture/native receipt、重新采集已有 static/dynamic evidence，或提交私人原始数据；
-- 无法保持 v1 historical artifact 可读，或必须迁移/放宽 v1 才能验证 v2 artifact。
+- Requires guessing a temporal threshold, quality threshold or weapon model instead of reading it from an accepted rule/annotation;
+- Requires disambiguating via target disappearance, nearest target, aggregate accuracy or scenario name;
+- Requires treating a projectile/unknown weapon as hitscan;
+- Requires modifying the capture/native receipt, re-capturing existing static/dynamic evidence, or committing private raw data;
+- Cannot keep v1 historical artifacts readable, or must migrate/relax v1 in order to validate v2 artifacts.
 
 ## Task 7 - Dynamic clicking analyzer
 
-> **实施状态：implemented + automated + opt-in real replay passed / production pending（2026-07-23）。** analyzer、advice、Worker、History 与 synthetic fixtures 已存在；exact timescale replay 已验证 `5,142` 帧、`36` 个 bounded visual events、`127` 个完整 click rows。真实 visual artifact 在可唯一绑定目标的 click 上可提供 normalized click error、acquisition/relative-motion 等描述；没有 directly observed/validated hit-or-miss outcome 时，`target_state_accuracy` 与 Coach candidate advice 继续保持 unavailable/empty，Stats kill 不升级为 hit。跨帧稳定 identity、occlusion re-entry 和 predictive-lead 仍未通过真实 Gate；真实 replay 不修改 production registry/manifest。正式激活仍需要第二条同 exact scenario/profile/condition 的完整 Run、动态可比基线和 production producer/profile registration。
+> **Implementation status: implemented + automated + opt-in real replay passed / production pending (2026-07-23).** The analyzer, advice, Worker, History and synthetic fixtures exist; the exact timescale replay has verified `5,142` frames, `36` bounded visual events and `127` complete click rows. On clicks that can be uniquely bound to a target, the real visual artifact can provide descriptions such as normalized click error and acquisition/relative motion; without a directly observed/validated hit-or-miss outcome, `target_state_accuracy` and Coach candidate advice remain unavailable/empty, and Stats kills are not upgraded to hits. Cross-frame stable identity, occlusion re-entry and predictive-lead have still not passed a real Gate; the real replay does not modify the production registry/manifest. Formal activation still requires a second complete Run with the same exact scenario/profile/condition, a dynamic comparable baseline, and production producer/profile registration.
 
-### 目的
+### Purpose
 
-实现目标移动条件下的 acquisition/click error/relative velocity 指标、证据片段和确定性 diagnosis，不把 static flicking 阈值直接套用到动态目标。
+Implement acquisition/click error/relative velocity metrics, evidence segments and deterministic diagnosis under moving-target conditions, without directly applying static flicking thresholds to dynamic targets.
 
-前置：Task 10 已为本 family 提供可解析的 definition/scope/limitation/prescription/verification knowledge refs。
+Prerequisite: Task 10 has provided resolvable definition/scope/limitation/prescription/verification knowledge refs for this family.
 
 ### Allowed files
 
@@ -704,23 +704,23 @@ git diff --check
 
 ### Tests first
 
-- known target motion/click fixtures 正确计算 normalized error、miss vector、target-state conditioned accuracy、relative velocity；
-- predictable、reactive、unknown motion 使用不同允许 claim；
-- target/click association ambiguous 时 event unavailable，不强配；
-- 没有 directly observed/validated OutcomeAssociation 时 click-relative error 可用，但 target-conditioned accuracy/outcome claim unavailable；
-- `predictive_lead` 需要 segment-level scripted/periodic/repeatability/model-fit evidence；只有 ScenarioProfile 标签时仅输出 relative lag/lead descriptor；
-- MotionPredictabilityEvidence 保存 segment/model/version/fit metric/value/threshold/source refs；正式 predictive-lead metric 缺该 accepted ref 时 schema/validator 拒绝 mechanism claim；
-- 视觉 confidence/coverage 不足时降级 input-only/outcome-only；
-- static-matched comparison 只有 comparability 成立才出现；
-- diagnosis 使用 observation -> alternatives -> prescription -> retest，未校准不产生绝对 severity。
-- dynamic-clicking manifest entry 只有在 analyzer、knowledge、fixture 与 visual-quality prerequisites 全部通过后从 `pending_gate` 改为 `active`；
+- Known target motion/click fixtures correctly compute normalized error, miss vector, target-state conditioned accuracy and relative velocity;
+- Predictable, reactive and unknown motion use different allowed claims;
+- When target/click association is ambiguous, the event is unavailable and is not force-matched;
+- Without a directly observed/validated OutcomeAssociation, click-relative error is available, but target-conditioned accuracy/outcome claims are unavailable;
+- `predictive_lead` requires segment-level scripted/periodic/repeatability/model-fit evidence; with only a ScenarioProfile label, output only a relative lag/lead descriptor;
+- MotionPredictabilityEvidence stores segment/model/version/fit metric/value/threshold/source refs; when a formal predictive-lead metric lacks this accepted ref, the schema/validator rejects the mechanism claim;
+- When visual confidence/coverage is insufficient, degrade to input-only/outcome-only;
+- Static-matched comparison appears only when comparability holds;
+- Diagnosis uses observation -> alternatives -> prescription -> retest, and produces no absolute severity when uncalibrated.
+- The dynamic-clicking manifest entry changes from `pending_gate` to `active` only after the analyzer, knowledge, fixture and visual-quality prerequisites all pass;
 
-### 实施步骤
+### Implementation Steps
 
-1. 先实现纯 analyzer synthetic fixtures，不接 worker。
-2. 为每次 acquisition/flick/click 生成完整 ProcessedEventTable，再生成 MetricRecords 和典型/失败/对照 EvidenceSegments；代表片段不得替代完整 rows。
-3. 添加只依赖正式 metrics/processed rows 的 deterministic candidate advice rules，并保留 supporting/counterexample row refs。
-4. 接 ScenarioProfile dispatch、Coach projection 和 History comparability。
+1. First implement pure analyzer synthetic fixtures, without hooking up the worker.
+2. Generate a complete ProcessedEventTable for every acquisition/flick/click, then generate MetricRecords and typical/failure/control EvidenceSegments; representative segments must not replace complete rows.
+3. Add deterministic candidate advice rules that depend only on formal metrics/processed rows, and retain supporting/counterexample row refs.
+4. Hook up ScenarioProfile dispatch, Coach projection and History comparability.
 
 ### Verify
 
@@ -731,20 +731,20 @@ python -m pytest tests/test_dynamic_clicking_analysis.py tests/test_scenario_pro
 
 ### Stop rule
 
-- target identity/click association 无法可靠建立；
-- 需要用 target 名称或最终 accuracy 猜 predictive/reactive 机制；
-- 需要发明未经校准的 target-speed 阈值；
-- 需要修改 visual producer 合同而未先版本化。
+- Target identity/click association cannot be reliably established;
+- Requires guessing the predictive/reactive mechanism from target names or final accuracy;
+- Requires inventing uncalibrated target-speed thresholds;
+- Requires modifying the visual producer contract without versioning it first.
 
 ## Task 8 - Continuous tracking analyzer
 
-> **实施状态：implemented + automated + one exact real product Gate passed（2026-07-24）。** analyzer、advice、Worker、History 与 synthetic fixtures 已存在；scenario hash `b2ae4a24b710e36afc6e57c61f590ab4` 的单目标 `1920x1080` 路径已通过真实 `analysis.create_from_run -> Worker -> evidence -> profile` 回放并进入 production manifest。其它 Tracking 场景继续 fail closed，不能从这一条 exact Gate 推断 family-wide production readiness。
+> **Implementation status: implemented + automated + one exact real product Gate passed (2026-07-24).** The analyzer, advice, Worker, History and synthetic fixtures exist; the single-target `1920x1080` path for scenario hash `b2ae4a24b710e36afc6e57c61f590ab4` has passed a real `analysis.create_from_run -> Worker -> evidence -> profile` replay and entered the production manifest. Other Tracking scenarios continue to fail closed, and family-wide production readiness cannot be inferred from this single exact Gate.
 
-### 目的
+### Purpose
 
-实现 error/time-on-target、loss/reacquisition、lag/gain、change response、correction burden 和 smoothness，并区分 predictable/reactive/control 条件。
+Implement error/time-on-target, loss/reacquisition, lag/gain, change response, correction burden and smoothness, and distinguish predictable/reactive/control conditions.
 
-前置：Task 10 已为本 family 提供可解析的 definition/scope/limitation/prescription/verification knowledge refs。
+Prerequisite: Task 10 has provided resolvable definition/scope/limitation/prescription/verification knowledge refs for this family.
 
 ### Allowed files
 
@@ -766,24 +766,24 @@ python -m pytest tests/test_dynamic_clicking_analysis.py tests/test_scenario_pro
 
 ### Tests first
 
-- zero lag、known lag、under/over gain、loss/reacquisition、change-point fixtures 精确恢复已知结果；
-- alignment offset 与 human response descriptor 分开，系统误差不能标成人的反应时间；
-- hitbox/radius 缺失时 time-on-target unavailable；
-- frequency/coherence 只在足够长且近似平稳片段可用；
-- reactive/predictable/control scenario 不互套阈值；
-- predictable tracking 的 predictive-lead claim 同样要求 accepted MotionPredictabilityEvidence ref；场景标签或 analyzer 内部布尔值不足；
-- low confidence/occlusion segments 不进入 severity；
-- visual producer quality profile 未通过对应 metric-family threshold 时只 descriptive/outcome-only，不进入 profile/plan；
-- 旧 `analysis.py` 数值只有通过 parity/review 的部分才迁移，其余保持 legacy。
-- tracking manifest entry 只有在 analyzer、knowledge、fixture 与 visual-quality prerequisites 全部通过后从 `pending_gate` 改为 `active`；
+- zero lag, known lag, under/over gain, loss/reacquisition, and change-point fixtures precisely recover the known results;
+- alignment offset is kept separate from the human response descriptor; systematic error must not be labeled as human reaction time;
+- time-on-target is unavailable when hitbox/radius is missing;
+- frequency/coherence is only available on sufficiently long and approximately stationary segments;
+- reactive/predictable/control scenarios do not share thresholds with each other;
+- the predictive-lead claim for predictable tracking likewise requires an accepted MotionPredictabilityEvidence ref; a scenario label or an analyzer-internal boolean is insufficient;
+- low confidence/occlusion segments do not enter severity;
+- when the visual producer quality profile does not pass the corresponding metric-family threshold, it is descriptive/outcome-only and does not enter the profile/plan;
+- only the parts of the old `analysis.py` values that pass parity/review are migrated; the rest stays legacy.
+- the tracking manifest entry changes from `pending_gate` to `active` only after the analyzer, knowledge, fixture and visual-quality prerequisites all pass;
 
-### 实施步骤
+### Implementation steps
 
-1. 用 analytical synthetic signals 锁定每个 metric 的定义、方向和窗口。
-2. 实现 tracking episodes/change-points/loss/reacquisition events，并为 episode 与固定分析窗口声明不同 row kind/field catalog。
-3. 生成覆盖全部分析单位的 ProcessedEventTable、MetricRecords 与 best/typical/failure/recovery EvidenceSegments；重叠 row kind 不得被当成独立样本聚合。
-4. 审查并迁移 `advice_tracking.py`：`None`/未校准阈值保持 info/experimental。
-5. 接 worker、Coach context/tools 和 exact/matched History。
+1. Use analytical synthetic signals to lock down the definition, direction and window of each metric.
+2. Implement tracking episodes/change-points/loss/reacquisition events, and declare distinct row kinds/field catalogs for episodes and fixed analysis windows.
+3. Generate a ProcessedEventTable, MetricRecords and best/typical/failure/recovery EvidenceSegments covering all analysis units; overlapping row kinds must not be aggregated as independent samples.
+4. Review and migrate `advice_tracking.py`: `None`/uncalibrated thresholds stay info/experimental.
+5. Wire up the worker, Coach context/tools and exact/matched History.
 
 ### Verify
 
@@ -794,20 +794,20 @@ python -m pytest tests/test_tracking_analysis.py tests/test_scenario_profiles.py
 
 ### Stop rule
 
-- 没有 target/crosshair/hitbox 真值却要求 target-relative metric；
-- lag 无法与 capture/alignment latency 分离；
-- 需要把 correction count 直接解释为张力/视觉/认知原因；
-- 旧模块结果无法通过新 fixture 仍要原样接入生产。
+- A target-relative metric is required without target/crosshair/hitbox ground truth;
+- lag cannot be separated from capture/alignment latency;
+- correction count would need to be directly interpreted as a tension/visual/cognitive cause;
+- old module results fail the new fixtures but are still required to be wired into production as-is.
 
 ## Task 9 - Target switching analyzer
 
-> **实施状态：implemented + automated / real and production Gate pending（2026-07-22）。** analyzer、advice、Worker、History 与 direct-outcome synthetic fixtures 已存在；Task 6A 前 `validated_aligned` 不可用，且尚无同 family 完整真实 Run/identity-outcome 标注，未生产启用。
+> **Implementation status: implemented + automated / real and production Gate pending (2026-07-22).** The analyzer, advice, Worker, History and direct-outcome synthetic fixtures exist; `validated_aligned` is unavailable before Task 6A, and there is not yet a complete real Run/identity-outcome annotation for the same family, so it is not enabled in production.
 
-### 目的
+### Purpose
 
-实现 previous outcome -> leave -> candidate/selection -> transition -> acquire -> settle/fire/damage 事件链，并把 selection、transition 和 terminal control 与普通 flick 区分。
+Implement the previous outcome -> leave -> candidate/selection -> transition -> acquire -> settle/fire/damage event chain, and distinguish selection, transition and terminal control from ordinary flicks.
 
-前置：Task 10 已为本 family 提供可解析的 definition/scope/limitation/prescription/verification knowledge refs。
+Prerequisite: Task 10 has provided resolvable definition/scope/limitation/prescription/verification knowledge refs for this family.
 
 ### Allowed files
 
@@ -829,22 +829,22 @@ python -m pytest tests/test_tracking_analysis.py tests/test_scenario_profiles.py
 
 ### Tests first
 
-- synthetic multi-target identities 产生正确 transition/acquire/first-shot events；
-- known distance/direction fixtures 正确归一化 transition time/path efficiency；
-- concurrent candidates 下 selection observable/unobservable 分开；
-- `previous outcome` 和 outcome-kind 一致的 target-conditioned metrics 可消费 directly observed/validated OutcomeAssociation；validated one-shot kill 只支持 previous/next target identity、transition 与 first-shot anchor，`first_damage` 只消费 source 直接提供的 first-damage evidence 或未来独立 first-damage rule；`.perf` aggregate 或 nearest-target association 不足时 unavailable；
-- target identity 丢失时退化为 `unclassified_discrete_acquisition`，不生成 selection error；
-- carry-over overshoot 与普通 terminal correction 分开；
-- issue/segment/plan refs 完整且不复用 static absolute thresholds。
-- switching manifest entry 只有在 analyzer、knowledge、fixture 与 visual-quality prerequisites 全部通过后从 `pending_gate` 改为 `active`；
+- synthetic multi-target identities produce correct transition/acquire/first-shot events;
+- known distance/direction fixtures correctly normalize transition time/path efficiency;
+- under concurrent candidates, selection observable/unobservable are kept separate;
+- `previous outcome` and target-conditioned metrics consistent with the outcome-kind may consume directly observed/validated OutcomeAssociation; a validated one-shot kill only supports previous/next target identity, transition and the first-shot anchor; `first_damage` only consumes first-damage evidence provided directly by the source or a future independent first-damage rule; unavailable when only `.perf` aggregate or nearest-target association is present;
+- when target identity is lost, degrade to `unclassified_discrete_acquisition` and generate no selection error;
+- carry-over overshoot is kept separate from ordinary terminal correction;
+- issue/segment/plan refs are complete and do not reuse static absolute thresholds.
+- the switching manifest entry changes from `pending_gate` to `active` only after the analyzer, knowledge, fixture and visual-quality prerequisites all pass;
 
-### 实施步骤
+### Implementation steps
 
-1. 先冻结 switching event state machine 和 ambiguous transitions。
-2. 实现 distance/direction/target-state conditioned metrics。
-3. 为每条可观测 switching chain 生成完整 ProcessedEventTable，再生成 transition、selection、acquisition、settle 的独立 EvidenceSegments。
-4. 添加确定性 candidate advice、supporting/counterexample row refs 与 verification targets。
-5. 接 worker、Coach tools/context 和 History。
+1. First freeze the switching event state machine and ambiguous transitions.
+2. Implement distance/direction/target-state conditioned metrics.
+3. Generate a complete ProcessedEventTable for each observable switching chain, then generate independent EvidenceSegments for transition, selection, acquisition and settle.
+4. Add deterministic candidate advice, supporting/counterexample row refs and verification targets.
+5. Wire up the worker, Coach tools/context and History.
 
 ### Verify
 
@@ -855,24 +855,24 @@ python -m pytest tests/test_target_switching_analysis.py tests/test_scenario_pro
 
 ### Stop rule
 
-- 无法稳定识别 target identity/previous outcome；
-- 需要把多个 click-anchored flick 直接命名为 switching；
-- 需要猜“正确目标”或 selection priority；
-- 需要跨 aim family 复用未经验证的阈值。
+- target identity/previous outcome cannot be reliably identified;
+- multiple click-anchored flicks would need to be directly named switching;
+- the "correct target" or selection priority would need to be guessed;
+- unvalidated thresholds would need to be reused across aim families.
 
 ## Task 10R - Cross-family Coach knowledge research prerequisite (completed 2026-07-22)
 
-本节是已完成的 research prerequisite，不是可重复执行的 implementation Task。证据审计、社区教练术语、运动控制边界、跨 family coverage matrix 与 v2 建议见 [`../assessments/2026-07-22-task10-cross-family-coach-knowledge-research.md`](../assessments/2026-07-22-task10-cross-family-coach-knowledge-research.md)。
+This section is a completed research prerequisite, not a repeatable implementation Task. For the evidence audit, community coaching terminology, motor-control boundaries, cross-family coverage matrix and v2 recommendations, see [`../assessments/2026-07-22-task10-cross-family-coach-knowledge-research.md`](../assessments/2026-07-22-task10-cross-family-coach-knowledge-research.md).
 
-研究结论只证明已有足够材料编写保守的首发最小知识合同，不证明 Task 6 visual producer、Task 10 Registry v2、Task 7-9 analyzer 或完整 Coach 已完成。社区材料提供 taxonomy、观察词和 cue；学术材料约束机制、测量与复测；产品合同决定何时可观测、何时 fail closed。三类来源不得互相冒充。
+The research conclusions only prove that sufficient material exists to write a conservative minimal launch knowledge contract; they do not prove that the Task 6 visual producer, Task 10 Registry v2, Task 7-9 analyzers or the complete Coach are done. Community material provides taxonomy, observation vocabulary and cues; academic material constrains mechanisms, measurement and retesting; product contracts decide when something is observable and when to fail closed. The three source types must never impersonate one another.
 
 ## Task 10 - Minimum cross-family Knowledge Registry and diagnosis contracts
 
-> **实施状态：implemented + automated / formal upstream Gate pending（2026-07-22）。** Registry v2、migration audit、Python/TypeScript retrieval 与新 turn 默认 v2 已存在并通过自动化；Task 6/6A 的 reviewed visual/outcome Gate 未闭合，因此不能称跨-family production-ready，也不得重复实现 v2。
+> **Implementation status: implemented + automated / formal upstream Gate pending (2026-07-22).** Registry v2, the migration audit, Python/TypeScript retrieval and v2-by-default for new turns exist and pass automation; the reviewed visual/outcome Gate of Task 6/6A is not closed, so it cannot be called cross-family production-ready, and v2 must not be reimplemented.
 
-### 目的
+### Purpose
 
-在 Task 6 完成后、Task 7-9 前，依据已完成的 Task 10R assessment 补齐 dynamic clicking、tracking 和 switching 的 definition、scope、limitations、处方、feedback 与 transfer/retest 最小知识覆盖，并冻结各 family candidate diagnosis 输出引用合同。知识只解释后续 analyzer 的正式 facts，不自己触发 diagnosis；真人教练术语必须映射到可观测 pattern 与明确反证边界。
+After Task 6 is complete and before Tasks 7-9, based on the completed Task 10R assessment, fill in minimal knowledge coverage of definition, scope, limitations, prescriptions, feedback and transfer/retest for dynamic clicking, tracking and switching, and freeze each family's candidate diagnosis output reference contract. Knowledge only explains the formal facts of the later analyzers and does not trigger diagnosis by itself; real human coach terminology must be mapped to observable patterns and explicit counterevidence boundaries.
 
 ### Allowed files
 
@@ -901,28 +901,28 @@ python -m pytest tests/test_target_switching_analysis.py tests/test_scenario_pro
 
 ### Tests first
 
-- Task 6 shared visual producer 已完成真实 normal/timescale field Gate，visual observation context 可由既有 Run facts + producer observation 重放，不依赖新增 capture receipt；OutcomeAssociation 明确拒绝 `inferred + available` 等不一致组合，EventBundle v1 对没有可解析 rule registry/binding 的 `validated_aligned` fail closed；正式 outcome claim 当前只能由 `directly_observed` 支撑，未来新合同只有在验证规则可注册、可重放时才可开放 `validated_aligned`；
-- v1 schema/registry/trace 原样可解析；v2 是新 turn 的唯一 active retrieval，历史解析按 `registry_version + entry_ref` 精确选择版本，同 entry ref 跨 Registry 不串读；
-- spec 已冻结的每个新增 canonical signal/metric 至少有 active entry 和 limitations，后续 analyzer 可以从第一条正式 issue 起引用；
-- static、dynamic、predictable/reactive/control tracking 与 switching 全部通过 spec 9.1 的 knowledge coverage matrix；每项含 definition/scope/quality prerequisite/expected direction/limitations/counterevidence/cue/dose guardrail/matched retest/near-transfer retest，且 direction 只能使用冻结 enum；
-- 每个 v2 active entry 是可独立消费的完整 observation -> explanation -> cue -> retest record；claim-bearing section 各自有 claim level/source refs，community first-party cue 可以与 academic mechanism 同 entry 存在但不能互相升级；
-- community source 保存作者/组织、标题、发布时间（若可得）、访问日期、locator、适用场景和 supports sections；单一 coach/organization source 不得标为 community consensus；
-- movement outcome-only 的 cue/dose/retest 固定 `not_applicable`，并验证不能生成 issue、prescription、profile contribution 或 plan item；
-- academic/community/product/experimental claim level 不越级；
-- predictable/reactive、smoothness/correction、switching/ordinary flick 边界明确；
-- `reading`、`speed matching`、`confirmation`、`tension management` 等教练词各自列出可支持的 processed fields/conditions、替代解释和不可观测边界：reading 只能由 target motion/change-conditioned response 间接支持；speed matching 需要 target/crosshair relative motion；confirmation 需要 click/settle/outcome 时序；tension 没有身体传感器或单变量实验时只能是候选假设；
-- exact signal/metric/topic retrieval 最多 3 条，零命中不全库 fallback；
-- Python/TS/backend trace parity、v1 -> v2 migration audit、historical refs 可解析；tool event 只保存 registry/entry/section/source/claim refs，不保存知识正文；
-- knowledge entry 不生成 measured fact、最终 severity 或自动处方；规则 severity 只是 candidate issue 的初始排序。
+- The Task 6 shared visual producer has completed the real normal/timescale field Gate; the visual observation context can be replayed from existing Run facts + producer observation without depending on a new capture receipt; OutcomeAssociation explicitly rejects inconsistent combinations such as `inferred + available`; EventBundle v1 fails closed on `validated_aligned` without a resolvable rule registry/binding; formal outcome claims can currently only be supported by `directly_observed`; future new contracts may open `validated_aligned` only when validation rules are registrable and replayable;
+- v1 schema/registry/trace parse as-is; v2 is the only active retrieval for new turns; historical parsing selects the version exactly by `registry_version + entry_ref`, and the same entry ref is never cross-read across Registries;
+- every new canonical signal/metric frozen in the spec has at least an active entry and limitations, so later analyzers can reference them from the first formal issue;
+- static, dynamic, predictable/reactive/control tracking and switching all pass the knowledge coverage matrix in spec 9.1; each item contains definition/scope/quality prerequisite/expected direction/limitations/counterevidence/cue/dose guardrail/matched retest/near-transfer retest, and direction may only use the frozen enum;
+- every v2 active entry is an independently consumable complete observation -> explanation -> cue -> retest record; each claim-bearing section has its own claim level/source refs; community first-party cues may coexist with academic mechanisms in the same entry but must not upgrade each other;
+- community sources store author/organization, title, publication date (if available), access date, locator, applicable scenarios and supports sections; a single coach/organization source must not be labeled community consensus;
+- movement outcome-only cue/dose/retest are fixed to `not_applicable`, and it is verified that they cannot generate an issue, prescription, profile contribution or plan item;
+- academic/community/product/experimental claim levels do not exceed their level;
+- boundaries between predictable/reactive, smoothness/correction and switching/ordinary flick are explicit;
+- coaching terms such as `reading`, `speed matching`, `confirmation` and `tension management` each list their supportable processed fields/conditions, alternative explanations and unobservable boundaries: reading can only be indirectly supported by target motion/change-conditioned response; speed matching requires target/crosshair relative motion; confirmation requires click/settle/outcome timing; tension can only be a candidate hypothesis without body sensors or single-variable experiments;
+- exact signal/metric/topic retrieval returns at most 3 entries, and zero hits do not fall back to the whole library;
+- Python/TS/backend trace parity, the v1 -> v2 migration audit and historical refs are resolvable; tool events only store registry/entry/section/source/claim refs and do not store knowledge body text;
+- knowledge entries do not generate measured facts, final severity or automatic prescriptions; rule severity is only the initial ranking of candidate issues.
 
-### 实施步骤
+### Implementation steps
 
-1. 先写失败测试：v1 historical replay、v2 exact retrieval、跨 Registry 防串读、字段级 source/claim ceiling 和完整处方链。
-2. 建共享 `family-contracts.v2.json`，冻结 processed field/signal/metric -> observation/coach-term -> knowledge coverage matrix；fixture 只引用 spec 已冻结的 future analyzer contract，不伪装成 analyzer 已实现。
-3. 实现独立 v2 schema/loader 和 registry-version resolver；v1 assets 不改，new-turn active retrieval 切到 v2，历史 trace 仍按精确版本验证。
-4. 优先迁移 definition、scope、quality、direction、limitation、alternatives 和 forbidden inference，再加入 cue/dose/retest；学术来源锚定 mechanism/validation，社区来源只锚定其 taxonomy/observation/cue section。
-5. 完成 v1 -> v2 migration audit、legacy Python adapter、Python/TS/backend trace parity 和 bounded refs-only event。
-6. 用 versioned family fixture 做 diagnosis-shape -> retrieval -> Pi refs-only E2E；Task 7-9 再分别补真实 analyzer E2E。
+1. Write failing tests first: v1 historical replay, v2 exact retrieval, cross-Registry anti-cross-reading, field-level source/claim ceiling and the complete prescription chain.
+2. Build a shared `family-contracts.v2.json` and freeze the processed field/signal/metric -> observation/coach-term -> knowledge coverage matrix; the fixture only references future analyzer contracts already frozen in the spec and does not pretend that the analyzers are implemented.
+3. Implement an independent v2 schema/loader and registry-version resolver; v1 assets stay unchanged, new-turn active retrieval switches to v2, and historical traces are still validated by exact version.
+4. Migrate definition, scope, quality, direction, limitation, alternatives and forbidden inference first, then add cue/dose/retest; academic sources anchor mechanism/validation, while community sources only anchor their taxonomy/observation/cue sections.
+5. Complete the v1 -> v2 migration audit, legacy Python adapter, Python/TS/backend trace parity and bounded refs-only events.
+6. Use the versioned family fixture for diagnosis-shape -> retrieval -> Pi refs-only E2E; Tasks 7-9 then each add real analyzer E2E.
 
 ### Verify
 
@@ -939,23 +939,23 @@ node "--import=$loaderUrl" --test @tests
 
 ### Stop rule
 
-- Task 6 未完成，或 `visual_runtime_selector.v1` / OutcomeAssociation consistency Gate 未闭合；
-- 需要修改 capture/native receipt，或无法从既有 frozen Run facts + producer observation 构造可审计 visual context；
-- 没有真实 reviewed visual producer、annotation protocol、quality profile 和可分发 fixture 时，不得把空 registry 或 synthetic profile 宣称为生产视觉能力；
-- 需要修改任何 v1 asset 才能实现 v2，或 v1 historical trace 无法按原 registry version 验证；
-- v2 无法用冻结的 family contract fixture 表达完整 observation/quality/alternatives/cue/retest record；
-- 需要用知识 entry 替代 analyzer 或触发 severity；
-- 来源无法支持 claim level 或要求保留绝对未校准阈值；
-- Python/TS 不能读取同一 canonical Registry；
-- Task 10R assessment 之外出现需要新来源才能支持的 claim；executor 不在本 Task 在线搜索、使用 embedding 或让模型自动改 Registry。
+- Task 6 is not complete, or the `visual_runtime_selector.v1` / OutcomeAssociation consistency Gate is not closed;
+- the capture/native receipt would need to be modified, or an auditable visual context cannot be constructed from existing frozen Run facts + producer observation;
+- without a real reviewed visual producer, annotation protocol, quality profile and distributable fixtures, an empty registry or synthetic profile must not be claimed as a production visual capability;
+- any v1 asset would need to be modified to implement v2, or v1 historical traces cannot be validated by their original registry version;
+- v2 cannot express a complete observation/quality/alternatives/cue/retest record with the frozen family contract fixture;
+- knowledge entries would need to replace analyzers or trigger severity;
+- sources cannot support the claim level, or absolute uncalibrated thresholds are required to be kept;
+- Python/TS cannot read the same canonical Registry;
+- a claim arises outside the Task 10R assessment that needs new sources to support it; the executor does not search online, use embeddings, or let the model automatically modify the Registry in this Task.
 
 ## Task 11 - Persistent aiming profile, plan and retest loop
 
-> **实施状态：backend implemented + verified（2026-07-24）。** comparable、deterministic、available 的单项 metric 可从 partial Analysis 幂等进入画像；synthetic、outcome-only、unavailable 或 inferred metric 继续禁止。删除先失效 contribution，再清理 workspace；画像、plan item、显式用户 execution、matched/near-transfer retest、bounded Coach snapshot/context refs 均已接通。核心后端合并回归为 `543 passed`。
+> **Implementation status: backend implemented + verified (2026-07-24).** Comparable, deterministic, available individual metrics can idempotently enter the profile from a partial Analysis; synthetic, outcome-only, unavailable or inferred metrics remain forbidden. Deletion first invalidates the contribution, then cleans up the workspace; the profile, plan items, explicit user execution, matched/near-transfer retest and bounded Coach snapshot/context refs are all wired up. The combined core backend regression is `543 passed`.
 
-### 目的
+### Purpose
 
-把多 Run 的可比 evidence 聚合为可更新画像，并让当前 production Training Plan 关联 diagnosis、baseline、目标、执行、matched retest 和 near-transfer retest。
+Aggregate comparable evidence across multiple Runs into an updatable profile, and link the current production Training Plan to diagnosis, baseline, goals, execution, matched retest and near-transfer retest.
 
 ### Allowed files
 
@@ -981,25 +981,25 @@ node "--import=$loaderUrl" --test @tests
 
 ### Tests first
 
-- profile dimension 只从 comparable deterministic metrics/processed facts 更新；Coach 接受或拒绝某个候选解释的会话状态可以保存 evidence refs，但不得冒充测量维度；
-- append-only profile contribution 以 analysis ref 幂等；terminal retry 不重复，删除先 invalidation 再确定性重建，startup reconciliation 修复中断状态；
-- 单次低 confidence Run 不覆盖多次高 confidence trend；
-- conflicting evidence、counterexample refs 和 candidate hypothesis revision 保留，不被平均成单一确定因果；
-- exact scenario 与 validated cross-scenario normalized profile 分开；
-- plan item 要求 diagnosis/knowledge/scenario/baseline/target/cue/dose/retest refs；
-- plan item、plan execution、matched/near-transfer retest 有 stable owner/revision/status refs；完成剂量与用户反馈来自执行记录，不从聊天猜测；
-- matched delayed retest 与 near-transfer retest 都可记录/复盘；
-- analysis deletion 保留 Coach/profile/history 引用 tombstone，不保留已删 derived data，已删 contribution 不再支撑 current profile；
-- `profile.aiming.snapshot` 只在 store/migration ready 后注册，返回 bounded current dimensions/contribution/retest refs；
-- command idempotency、owner scope、activate/adjust/review 确认合同无回归。
+- profile dimensions are updated only from comparable deterministic metrics/processed facts; session state recording that Coach accepted or rejected a candidate explanation may store evidence refs, but must never masquerade as a measured dimension;
+- append-only profile contributions are idempotent by analysis ref; terminal retries do not duplicate, deletion first invalidates then deterministically rebuilds, and startup reconciliation repairs interrupted state;
+- a single low-confidence Run does not override a multi-run high-confidence trend;
+- conflicting evidence, counterexample refs and candidate hypothesis revisions are preserved, not averaged into a single definitive causation;
+- exact scenario and validated cross-scenario normalized profiles are kept separate;
+- plan items require diagnosis/knowledge/scenario/baseline/target/cue/dose/retest refs;
+- plan items, plan executions and matched/near-transfer retests have stable owner/revision/status refs; completed dose and user feedback come from execution records, never guessed from chat;
+- both matched delayed retests and near-transfer retests can be recorded/reviewed;
+- analysis deletion keeps Coach/profile/history reference tombstones, does not keep deleted derived data, and deleted contributions no longer support the current profile;
+- `profile.aiming.snapshot` is registered only after store/migration is ready, and returns bounded current dimensions/contribution/retest refs;
+- no regression in command idempotency, owner scope, or the activate/adjust/review confirmation contract.
 
-### 实施步骤
+### Implementation steps
 
-1. 先建 SQLite migration、append-only contribution 和 read/write model，profile update 使用 idempotent analysis ref。
-2. 扩 comparability predicate、conflict-preserving aggregation、deletion invalidation/rebuild 和 startup reconciliation。
-3. 扩 production Training Plan schema/commands，加入 plan item/execution/retest stable facts；不接回 legacy `planning.py`。
-4. 在 analysis terminal commit 后创建/替换 contribution；retry 不重复累计；删除事务先 invalidation，失败可恢复。
-5. store ready 后注册 `profile.aiming.snapshot`，default Coach context 返回 bounded profile/retest refs；LLM 候选因果只作为可修订 hypothesis state 保存，不进入正式 metric、severity 或 plan target，除非后续确定性复测合同支持。
+1. First build the SQLite migration, append-only contributions and the read/write model; profile updates use an idempotent analysis ref.
+2. Extend the comparability predicate, conflict-preserving aggregation, deletion invalidation/rebuild and startup reconciliation.
+3. Extend the production Training Plan schema/commands, adding stable facts for plan item/execution/retest; do not reconnect legacy `planning.py`.
+4. Create/replace the contribution after the analysis terminal commit; retries do not accumulate duplicates; the deletion transaction invalidates first, and failures are recoverable.
+5. Register `profile.aiming.snapshot` after the store is ready; the default Coach context returns bounded profile/retest refs; LLM candidate causation is stored only as revisable hypothesis state and does not enter formal metrics, severity or plan targets unless supported by a later deterministic retest contract.
 
 ### Verify
 
@@ -1010,18 +1010,18 @@ python -m pytest webapp/tests/test_aiming_profile_store.py webapp/tests/test_db.
 
 ### Stop rule
 
-- 需要把 experimental/inferred metric 写成正式能力画像；
-- 需要让 LLM 直接写数据库或绕过 plan commands；
-- 无法保证 retry/idempotency 或 owner isolation；
-- 需要删除 Coach/profile/plan 才能删除 Analysis。
+- experimental/inferred metrics would need to be written into the formal capability profile;
+- the LLM would need to write directly to the database or bypass plan commands;
+- retry/idempotency or owner isolation cannot be guaranteed;
+- Coach/profile/plan would need to be deleted in order to delete an Analysis.
 
 ## Task 12 - Integrated release gates and frontend handoff
 
-> **实施状态：in progress / Tracking field blockers remediated, complete release Gate blocked（2026-07-27）。** 真实 `Run 479` 已通过 source -> analyzer -> evidence -> Coach query -> profile 与 Desktop managed playback 链；后续 remediation 已闭合 video-fallback、Analysis Data、Tasks 失败域/时间一致性与产品节奏 capture lifecycle，并保持 Tracking artifact 字节 parity。当前完整 Gate 为 Python `1301 passed, 5 skipped`、Coach `75 passed`、Browser Playwright `47 passed, 3 skipped`、MSVC Rust `73 passed, 7 ignored`。本 Task 本身不创建或修改前端文件。Static、Dynamic、Switching 尚未各有一个 production-active exact scenario，高 polling-rate、AMD/Intel、真实 Provider/OAuth、真实 worker restart 与发布工程也未闭合，因此 Task 12 不得标 completed。
+> **Implementation status: in progress / Tracking field blockers remediated, complete release Gate blocked (2026-07-27).** Real `Run 479` has passed the source -> analyzer -> evidence -> Coach query -> profile chain and the Desktop managed playback chain; subsequent remediation has closed video-fallback, Analysis Data, Tasks failure domain/time consistency and product-cadence capture lifecycle, while maintaining Tracking artifact byte parity. The current complete Gate is Python `1301 passed, 5 skipped`, Coach `75 passed`, Browser Playwright `47 passed, 3 skipped`, MSVC Rust `73 passed, 7 ignored`. This Task itself does not create or modify frontend files. Static, Dynamic and Switching do not yet each have a production-active exact scenario, and high polling-rate, AMD/Intel, real Provider/OAuth, real worker restart and release engineering are also not closed, so Task 12 must not be marked completed.
 
-### 目的
+### Purpose
 
-用跨 family E2E、隐私 sentinel、性能基准和真实 Run validation 证明完整下游链可上线，并把 EvidenceSegment 本地播放接口交给正式 frontend plan。
+Use cross-family E2E, privacy sentinels, performance benchmarks and real Run validation to prove the complete downstream chain is ready to ship, and hand off the EvidenceSegment local playback interface to the formal frontend plan.
 
 ### Allowed files
 
@@ -1035,44 +1035,44 @@ python -m pytest webapp/tests/test_aiming_profile_store.py webapp/tests/test_db.
 
 ### Tests first
 
-- one E2E each for static clicking、dynamic clicking、tracking、switching、unknown/outcome-only，以及已识别 `movement_aiming` 但仍禁止机制诊断的 outcome-only；
-- 每个 launch family 的 ProcessedEventTable 覆盖全部分析单位并声明 field catalog/row count/completeness；static 明确验证全部 flick，不只代表 EvidenceSegments；
-- source -> canonical window -> analyzer -> evidence -> Coach query -> knowledge -> plan/profile refs 全链；
-- small Run 的完整 allow-listed CanonicalRunFacts 进入默认 Coach context；oversized facts 显式分节，exact timeline/events 可用 owner-bound cursor 无损分页；
-- source field Registry golden 覆盖所有首发已知 Stats/Performance fields；known field 的 present/source-absent/omitted 与 unknown-field observability 可审计；
-- Coach 能消费 scenario/config/outcome totals、whole-run/segment timeline 和完整 processed event tables；能用 rank/filter/aggregate/co-occurrence/sequence 找到支持证据与至少一个反例，并可降低/拒绝规则 candidate issue，同时原始 CSV/protobuf/private parser/unknown fields sentinel 不进入 payload/tool trace/message；
-- event/segment compare golden 证明局部真实值不复用 whole-run MetricRecord；
-- 当前 loopback bridge transport response/Provider transcript 可见完整 evidence tool result，而 SQLite command journal、tool event、message trace、普通 API response/log 只含 audit projection；恢复/retry 不依赖已丢弃的完整 result；
-- no Provider 时 deterministic analysis/evidence/History 可用；
-- raw/path/secret/video/frame sentinel 覆盖 payload、tools、trace、message、logs、API；
-- crash/retry/deletion/reconciliation/idempotency；
-- latency/CPU/peak memory/artifact size/context token/query budget 基准；
-- real Run validation 记录标注协议、validated visual domain、runtime compatibility、center/radius/identity/reentry 的量化预期/实测误差、coverage/quality profile 和未通过项；
-- OutcomeAssociation 缺失/ambiguous/projectile aggregate 时，dynamic/switching 的 target-conditioned outcome claims 正确 unavailable。
-- static/dynamic/tracking/switching 每个 launch family 至少一个 advertised scenario hash 通过对应 fixture/analyzer/knowledge/visual-quality Gate；manifest 外和 user-declared fallback 均不产生正式 family claim。
+- one E2E each for static clicking, dynamic clicking, tracking, switching, unknown/outcome-only, and outcome-only where `movement_aiming` is recognized but mechanism diagnosis is still forbidden;
+- each launch family's ProcessedEventTable covers all analysis units and declares field catalog/row count/completeness; static explicitly verifies all flicks, not just representative EvidenceSegments;
+- the full chain source -> canonical window -> analyzer -> evidence -> Coach query -> knowledge -> plan/profile refs;
+- the complete allow-listed CanonicalRunFacts of a small Run enter the default Coach context; oversized facts are explicitly sectioned, and exact timeline/events can be losslessly paginated with an owner-bound cursor;
+- the source field Registry golden covers all Stats/Performance fields known at launch; present/source-absent/omitted for known fields and unknown-field observability are auditable;
+- Coach can consume scenario/config/outcome totals, whole-run/segment timelines and complete processed event tables; can use rank/filter/aggregate/co-occurrence/sequence to find supporting evidence and at least one counterexample, and can downgrade/reject a rule candidate issue, while raw CSV/protobuf/private parser/unknown fields sentinels do not enter payload/tool trace/message;
+- event/segment compare golden proves local true values do not reuse the whole-run MetricRecord;
+- the current loopback bridge transport response/Provider transcript can see the complete evidence tool result, while the SQLite command journal, tool events, message trace, and ordinary API responses/logs contain only the audit projection; recovery/retry does not depend on the discarded complete result;
+- with no Provider, deterministic analysis/evidence/History remain available;
+- raw/path/secret/video/frame sentinels cover payload, tools, trace, message, logs, API;
+- crash/retry/deletion/reconciliation/idempotency;
+- latency/CPU/peak memory/artifact size/context token/query budget benchmarks;
+- real Run validation records the annotation protocol, validated visual domain, runtime compatibility, quantified expected/measured error for center/radius/identity/reentry, coverage/quality profile and failed items;
+- when OutcomeAssociation is missing/ambiguous/projectile aggregate, dynamic/switching target-conditioned outcome claims are correctly unavailable.
+- for each launch family static/dynamic/tracking/switching, at least one advertised scenario hash passes the corresponding fixture/analyzer/knowledge/visual-quality Gate; outside the manifest and user-declared fallback, no formal family claim is produced.
 
-### 实施步骤
+### Implementation steps
 
-1. 先列 release matrix 和 expected failures，不用单一 happy-path 冒充完整覆盖。
-2. 运行 focused/full Python、Pi、TypeScript、schema、sentinel 和 diff checks。
-3. 在不提交私人原始数据的前提下运行真实 Run validation，保存聚合/标注证据到 Progress。
-4. 冻结 EvidenceSegment API/local playback adapter，向 frontend plan 增加独立 Task；本 Task 不越权修改 UI。
-5. 只有所有 Gate 通过才把 plan 标 completed；未通过项保留在 Roadmap/Progress。
+1. First list the release matrix and expected failures; do not let a single happy path masquerade as complete coverage.
+2. Run focused/full Python, Pi, TypeScript, schema, sentinel and diff checks.
+3. Run real Run validation without committing private raw data, and save aggregated/annotated evidence to Progress.
+4. Freeze the EvidenceSegment API/local playback adapter and add a separate Task to the frontend plan; this Task does not overstep its authority to modify the UI.
+5. Mark the plan completed only when all Gates pass; failed items remain in Roadmap/Progress.
 
 ### 2026-07-27 field checkpoint
 
-| Gate | 状态 | 证据 / 阻断 |
+| Gate | Status | Evidence / blocker |
 |---|---|---|
-| Tracking source / capture | passed on current NVIDIA host | `Run 479`：60 秒，Stats / Performance / Raw / MP4 available，Raw `51,443` points / `0` drop，MP4 `3,632` packets / `0` encoder/drop error |
-| input-native | passed with limitation | `Analysis 1` 诚实保持 Preview / outcome-only，未伪造 target-relative 机制结论 |
-| multimodal Tracking | passed with latency target miss | `Analysis 3` 产品链通过；production Python 3.11 / OpenCV 5.0 三轮为 `147.242s / 151.134s / 148.039s`，中位数 `148.039s`，artifact 均与 reference 字节一致，quality `accepted`、target/crosshair coverage `99.944% / 100%`；计划 `<=130s` 目标未达到 |
-| Coach-safe context / profile / no Provider | passed | `coach_diagnostic_context.v3`、`analysis.evidence.list` 返回 3 segments、`profile_contribution.v1` 为 5 dimensions；Provider 未配置时只显示激活入口 |
-| privacy / owner / idempotency | passed for exercised path | 公开 API、context、tool result 与 UI 无 path / Raw trace / CSV / protobuf / private payload / secret / token / traceback；跨 owner 拒绝，同 key 重放返回同一 Analysis |
-| deletion / retry / restart recovery | passed | 删除探针保留 Run-owned MP4 与 deleted Coach ref；`Analysis 2 -> 3` attempt 历史在重启后找回。stale lease 使用既有 `kinematics` domain 与真实写入时间，v19 仅修复精确命中的未来异常行 |
-| video-fallback Desktop playback | passed | EvidenceSegment 与 managed MP4 availability 已解耦；无 segment 时正式 `VideoView` 仍播放 Run-owned MP4，媒体缺失局部降级为 path-free HTTP 410，artifact 损坏继续 fail-closed |
-| Analysis Data UX | passed for Tracking evidence | `frontend_analysis_data.v1` 提供 bounded events/distribution 与 120 点目标相对误差；英文限制只在技术详情，正式 UI 使用用户语义并折叠 unavailable 指标，1280/960 无横向滚动 |
-| Desktop lifecycle log | passed at product cadence / stress residual recorded | 真实 Tauri 40 次 250ms status 全 available，正常关闭四类错误为 0 且进程/端口清理；50ms 人工压力曾有 `1/120` transient unavailable，无 traceback 或 export 误分类 |
-| Static / Dynamic / Switching / cross-hardware | blocked | 缺 production-active exact scenario 实证、高 polling-rate 与 AMD/Intel 物理 Gate，不得用 Tracking 单行替代 |
+| Tracking source / capture | passed on current NVIDIA host | `Run 479`: 60 seconds, Stats / Performance / Raw / MP4 available, Raw `51,443` points / `0` drop, MP4 `3,632` packets / `0` encoder/drop error |
+| input-native | passed with limitation | `Analysis 1` honestly stays Preview / outcome-only, without fabricating target-relative mechanism conclusions |
+| multimodal Tracking | passed with latency target miss | `Analysis 3` product chain passed; production Python 3.11 / OpenCV 5.0 three rounds were `147.242s / 151.134s / 148.039s`, median `148.039s`, artifacts all byte-identical to reference, quality `accepted`, target/crosshair coverage `99.944% / 100%`; the planned `<=130s` target was not met |
+| Coach-safe context / profile / no Provider | passed | `coach_diagnostic_context.v3`, `analysis.evidence.list` returns 3 segments, `profile_contribution.v1` has 5 dimensions; when Provider is not configured only the activation entry is shown |
+| privacy / owner / idempotency | passed for exercised path | public API, context, tool result and UI have no path / Raw trace / CSV / protobuf / private payload / secret / token / traceback; cross-owner is rejected, same-key replay returns the same Analysis |
+| deletion / retry / restart recovery | passed | deletion probe keeps the Run-owned MP4 and deleted Coach ref; `Analysis 2 -> 3` attempt history is recovered after restart. Stale lease uses the existing `kinematics` domain and real write time; v19 only repairs exactly matched anomalous future rows |
+| video-fallback Desktop playback | passed | EvidenceSegment and managed MP4 availability are decoupled; with no segment, the formal `VideoView` still plays the Run-owned MP4, missing media degrades locally to path-free HTTP 410, and artifact corruption still fails closed |
+| Analysis Data UX | passed for Tracking evidence | `frontend_analysis_data.v1` provides bounded events/distribution and 120-point target-relative error; English limitations appear only in technical details, the formal UI uses user semantics and collapses unavailable metrics, no horizontal scrolling at 1280/960 |
+| Desktop lifecycle log | passed at product cadence / stress residual recorded | real Tauri 40 × 250ms status all available, normal shutdown had 0 errors across all four categories and processes/ports were cleaned up; 50ms manual stress once had `1/120` transient unavailable, with no traceback or export misclassification |
+| Static / Dynamic / Switching / cross-hardware | blocked | missing production-active exact scenario proof, high polling-rate and AMD/Intel physical Gates; the single Tracking row must not substitute for them |
 
 ### Verify
 
@@ -1092,16 +1092,16 @@ git status --short
 
 ### Stop rule
 
-- 缺少任一 launch family 的可复现 fixture 或真实验证；
-- privacy/cost/owner/correctness Gate 未通过；
-- 需要把私人 Raw/MP4/Stats/Performance 提交到仓库；
-- 需要绕过 frontend plan 直接修改正式 UI；
-- 只能靠 Coach prompt 隐藏 analyzer/contract 缺口。
+- a reproducible fixture or real validation is missing for any launch family;
+- the privacy/cost/owner/correctness Gate has not passed;
+- private Raw/MP4/Stats/Performance would need to be committed to the repository;
+- the formal UI would need to be modified directly, bypassing the frontend plan;
+- analyzer/contract gaps can only be hidden via the Coach prompt.
 
-## 4. 全局验收
+## 4. Global acceptance
 
-- 每个 completed Task 报告 changed files、验证命令/结果、未运行检查、偏差、风险和最终 `git status`。
-- 每次只执行一个已授权 Task；未经点点明确指示不 commit、不 push、不开始下一个 Task。
-- 所有 Python 测试设置不存在的 `KOVAAK_INSTALL_DIR`，不得扫描本机真实 KovaaK 数据。
-- 任何 Task 发现需要扩大 Allowed files、修改冻结合同或依赖采集 worktree 未合入改动，立即停止并回到 spec/plan 审阅。
-- 完整 Coach 的上线判断以 Task 12 Gate 为准，不以“代码路径存在”或“LLM 能回答”代替可验证完成度。
+- Each completed Task reports changed files, verification commands/results, checks not run, deviations, risks and the final `git status`.
+- Execute only one authorized Task at a time; without explicit instruction from Diandian, do not commit, do not push, and do not start the next Task.
+- All Python tests set a nonexistent `KOVAAK_INSTALL_DIR` and must never scan real KovaaK data on the local machine.
+- If any Task finds it needs to expand Allowed files, modify a frozen contract or depend on unmerged changes in the capture worktree, stop immediately and return to spec/plan review.
+- The ship decision for the complete Coach is based on the Task 12 Gate; "the code path exists" or "the LLM can answer" must not substitute for verifiable completeness.

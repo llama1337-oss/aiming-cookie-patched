@@ -1,10 +1,10 @@
 # Versioned Coach Knowledge Registry Design
 
-> **状态：active。** 点点于 2026-07-14 明确授权优先完成后端 Knowledge Registry，并要求 Flicking、Tracking、身体/张力和设置实验一起纳入；2026-07-22 增加跨 family v2 与 v1 历史兼容合同。本文只冻结 Knowledge 的事实源、版本、检索、claim 与审计合同；不授权正式前端。
+> **Status: active.** On 2026-07-14, Diandian explicitly authorized prioritizing completion of the backend Knowledge Registry, and required that Flicking, Tracking, body/tension and settings experiments all be included together; on 2026-07-22, a cross-family v2 and v1 historical compatibility contract were added. This document only freezes the source-of-truth, versioning, retrieval, claim and audit contracts for Knowledge; it does not authorize a formal frontend.
 
-## 1. 目标与非目标
+## 1. Goals and Non-Goals
 
-目标是把当前分散在 Python、TypeScript 和研究文档中的运行时知识，收敛为一份随产品版本发布、可审查、可复现的 canonical Registry：
+The goal is to consolidate the runtime knowledge currently scattered across Python, TypeScript and research documents into a single canonical Registry that ships with product versions and is reviewable and reproducible:
 
 ```text
 Analysis facts / deterministic diagnosis
@@ -16,18 +16,18 @@ get_coach_knowledge
 Pi Coach explanation + training + verification
 ```
 
-非目标：
+Non-goals:
 
-- 不把知识正文放进 system prompt；system prompt 只保留行为与 claim discipline；
-- 不让模型直接读取 Markdown、任意文件、数据库或目录；
-- 不用知识层重新计算 metric、改写 Analysis 或产生确定性 diagnosis；
-- 第一版不引入 embedding、vector database、在线搜索或 LLM 自动索引；
-- 不实现正式前端、知识管理 UI 或 Coach sidebar；
-- 不把身体、张力、握持、灵敏度或硬件候选解释写成已测事实。
+- Do not put knowledge body text into the system prompt; the system prompt keeps only behavior and claim discipline;
+- Do not let the model directly read Markdown, arbitrary files, databases or directories;
+- Do not use the knowledge layer to recompute metrics, rewrite Analysis or produce deterministic diagnosis;
+- The first version does not introduce embeddings, a vector database, online search or LLM auto-indexing;
+- Do not implement a formal frontend, a knowledge management UI or a Coach sidebar;
+- Do not write body, tension, grip, sensitivity or hardware candidate explanations as measured facts.
 
-## 2. 单一事实源与数据归属
+## 2. Single Source of Truth and Data Ownership
 
-Canonical asset 固定为仓库内、随 release 打包、受 Git review 的静态 Registry：
+The canonical asset is fixed as a static Registry that lives in the repository, is packaged with each release, and is subject to Git review:
 
 ```text
 knowledge/coach/
@@ -39,19 +39,19 @@ knowledge/coach/
   migration-audit.v2.json
 ```
 
-- v1 是已发布的 legacy wire contract；其三个 asset 在 v2 上线后保持不可变，继续服务历史 refs/trace 和 compatibility adapter，不承载新的跨 family production entry。
-- v2 上线后，`registry.v2.json` 是 active production retrieval 的唯一知识正文与索引事实源；Python 与 TypeScript 只能读取同一 active asset，不能各自维护正文副本。
-- `schema.v1.json` 是完整的 Draft 2020-12 structural wire contract（entry properties、enum、长度、唯一性与 source/claim 条件）；Python/TypeScript loader 继续叠加 unsafe sentinel、alias chain、duplicate active version 等 fail-closed 规则，并由标准 schema validation 与 parity tests 保证一致。
-- `schema.v2.json` 使用新的 `coach_knowledge_registry.v2` schema name；不得在 `coach_knowledge_registry.v1` 名下增加 required fields 或让同一 schema name 表示两种 shape。
-- `migration-audit.v1.json` 记录每个旧 Python chunk、legacy signal 和 TS seed 的 `migrate | rewrite | merge | experimental_only | reject` 处置及目标 entry refs。
-- `migration-audit.v2.json` 逐条记录 v1 entry 的 `carry_forward | rewrite | split | retire | reject`，并指向 v2 entry/section refs；未审计条目不得进入 v2 active retrieval。
-- Markdown 研究、理论、社区和处方文档继续是来源证据与审查材料，不是 runtime retrieval source。
-- SQLite 只保存 Coach 实际使用的 registry/entry/version/section/source/claim refs；不复制 Registry 正文，不与 Git asset 双写。
-- Registry 是产品级只读资产，不按 owner 变化；用户数据、Analysis、Training Plan 和对话仍按本地 owner 隔离。
+- v1 is the released legacy wire contract; its three assets remain immutable after v2 goes live, continue to serve historical refs/traces and the compatibility adapter, and do not carry new cross-family production entries.
+- After v2 goes live, `registry.v2.json` is the sole source of truth for knowledge body text and indexes for active production retrieval; Python and TypeScript may only read the same active asset and must not each maintain their own copies of the body text.
+- `schema.v1.json` is the complete Draft 2020-12 structural wire contract (entry properties, enums, lengths, uniqueness and source/claim conditions); the Python/TypeScript loaders continue to layer on fail-closed rules such as unsafe sentinels, alias chains and duplicate active versions, with consistency guaranteed by standard schema validation and parity tests.
+- `schema.v2.json` uses the new `coach_knowledge_registry.v2` schema name; never add required fields under the `coach_knowledge_registry.v1` name or let the same schema name represent two shapes.
+- `migration-audit.v1.json` records the `migrate | rewrite | merge | experimental_only | reject` disposition and target entry refs for every old Python chunk, legacy signal and TS seed.
+- `migration-audit.v2.json` records, entry by entry, the `carry_forward | rewrite | split | retire | reject` disposition of each v1 entry and points to v2 entry/section refs; unaudited entries must not enter v2 active retrieval.
+- Markdown research, theory, community and prescription documents remain source evidence and review material, not runtime retrieval sources.
+- SQLite only stores the registry/entry/version/section/source/claim refs actually used by Coach; it does not copy Registry body text and does not dual-write with the Git asset.
+- The Registry is a product-level read-only asset that does not vary by owner; user data, Analysis, Training Plan and conversations remain isolated per local owner.
 
-## 3. Registry 与 entry contract
+## 3. Registry and Entry Contract
 
-顶层：
+Top level:
 
 ```text
 coach_knowledge_registry.v1
@@ -60,7 +60,7 @@ coach_knowledge_registry.v1
   entries[]
 ```
 
-每条 entry 至少包含：
+Each entry contains at least:
 
 ```text
 entry_id
@@ -90,28 +90,28 @@ counterevidence[]
 supported_uses[]
 ```
 
-规则：
+Rules:
 
-- `entry_id` 稳定且有命名空间；正文或边界发生语义变化时递增 `entry_version`，不得覆盖历史含义。
-- 同一 `entry_id` 最多一个 active version；retired version 继续可按 ref 解析，不能进入默认检索。
-- `signal_aliases` 只做显式 canonical normalization；模型和相似度不得自行猜别名。
-- `source_level` 允许 `product_contract | academic_peer_reviewed | community_consensus | personal_experience_unverified | experimental`。
-- `max_claim_level` 允许 `deterministic_rule | research_supported | community_consensus | experimental`，不得为 `measured`。
-- `product_contract` 只能解释已冻结的 metric/diagnosis contract，不能把阈值或外部因果升级成 product fact。
-- community entry 的最高 claim 不得超过 `community_consensus`；personal/experimental、身体/张力与 settings entry 的最高 claim 必须为 `experimental`。
-- limitations 必填；身体/张力 entry 必须明确“没有身体传感器/EMG/握力测量”；未校准指标必须明确不得使用绝对健康线。
-- 单条正文、数组长度、嵌套深度和总 Registry 大小均有上限；绝对路径、secret、raw trace、URL payload 和任意原始数据不得进入 Registry。
+- `entry_id` is stable and namespaced; when the body text or boundaries change semantically, increment `entry_version`; never overwrite historical meaning.
+- The same `entry_id` has at most one active version; retired versions remain resolvable by ref but cannot enter default retrieval.
+- `signal_aliases` only performs explicit canonical normalization; the model and similarity matching must not guess aliases on their own.
+- `source_level` allows `product_contract | academic_peer_reviewed | community_consensus | personal_experience_unverified | experimental`.
+- `max_claim_level` allows `deterministic_rule | research_supported | community_consensus | experimental`, and must not be `measured`.
+- `product_contract` may only explain frozen metric/diagnosis contracts; it cannot upgrade thresholds or external causation into product facts.
+- The maximum claim of a community entry must not exceed `community_consensus`; the maximum claim of personal/experimental, body/tension and settings entries must be `experimental`.
+- limitations are required; body/tension entries must explicitly state "no body sensors/EMG/grip strength measurement"; uncalibrated metrics must explicitly state that absolute health lines must not be used.
+- Single body text, array length, nesting depth and total Registry size all have caps; absolute paths, secrets, raw traces, URL payloads and arbitrary raw data must not enter the Registry.
 
-稳定引用：
+Stable references:
 
 ```text
 knowledge:<entry_id>@<entry_version>
 registry:<registry_version>
 ```
 
-### 3.1 Cross-family v2 entry 与 claim contract
+### 3.1 Cross-family v2 entry and claim contract
 
-v2 不把一条大段正文当成完整教学知识。每条 active entry 必须是一个可校验的观察到教学闭环，至少包含：
+v2 does not treat one large block of body text as complete teaching knowledge. Each active entry must be a verifiable observation-to-teaching closed loop, containing at least:
 
 ```text
 entry identity/status/category/topics/signals/metric refs
@@ -125,35 +125,35 @@ matched_retest / near_transfer_retest / stop_adjust_rule[]
 sources[] / supported_uses[]
 ```
 
-规则：
+Rules:
 
-- `expected_direction` 只能是 `lower_better | higher_better | target_band | descriptive_only | comparison_only`；需要联合条件的 metric 不得压成无条件单向分数。
-- definition、mechanism、direction、cue、dose 与 retest 等 claim-bearing section 各自保存 stable section ref、`claim_level` 与 `source_refs[]`。同一 entry 可以同时含 research-supported mechanism 和 community-practice cue，但 Coach 必须分别表述其证据等级。
-- v2 source 至少保存 stable `source_ref`、`source_level`、`title`、`author_or_org`、optional `published_at`、`retrieved_at`、`locator`、`applicability[]` 与 `supports_sections[]`。
-- v2 source level 增加 `coach_first_party | community_organization`；它们最高只能支持 `community_practice`。单一作者/机构材料不得标为 `community_consensus`，营销/服务页只能证明其自述的流程与 taxonomy，不能证明效果。
-- product contract、academic、community practice 和 experimental claim 不得互相代替。身体/张力、意图、眼动、注意力和没有规则真值的 selection 仍只能是候选或不可观测边界。
-- v2 active entry 缺任何必需 section、section provenance 或 counterevidence 时，不得进入正式 diagnosis -> prescription chain。
-- v1 与 v2 的历史解析键是 `registry_version + entry_ref`；仅凭 `entry_ref` 不得跨 Registry 猜版本。同一 turn 只能引用一个 registry version。
-- tool result 可返回最多三条完整 bounded v2 entry；SQLite trace 只保存 registry/entry/section/source/claim refs，不复制正文。
+- `expected_direction` can only be `lower_better | higher_better | target_band | descriptive_only | comparison_only`; metrics that require joint conditions must not be collapsed into an unconditional one-directional score.
+- Claim-bearing sections such as definition, mechanism, direction, cue, dose and retest each store a stable section ref, `claim_level` and `source_refs[]`. The same entry may contain both a research-supported mechanism and a community-practice cue, but Coach must state their evidence levels separately.
+- A v2 source stores at least a stable `source_ref`, `source_level`, `title`, `author_or_org`, optional `published_at`, `retrieved_at`, `locator`, `applicability[]` and `supports_sections[]`.
+- v2 adds source levels `coach_first_party | community_organization`; they can support at most `community_practice`. Material from a single author/organization must not be labeled `community_consensus`; marketing/service pages can only prove their self-described process and taxonomy, not effectiveness.
+- Product contract, academic, community practice and experimental claims must not substitute for one another. Body/tension, intent, eye movement, attention and selection without rule-based ground truth can still only be candidates or unobservable boundaries.
+- A v2 active entry missing any required section, section provenance or counterevidence must not enter the formal diagnosis -> prescription chain.
+- The historical resolution key for v1 and v2 is `registry_version + entry_ref`; never guess the version across Registries from `entry_ref` alone. A single turn may only reference one registry version.
+- A tool result may return at most three complete bounded v2 entries; the SQLite trace only stores registry/entry/section/source/claim refs and does not copy body text.
 
-## 4. 内容范围与证据纪律
+## 4. Content Scope and Evidence Discipline
 
-首版同时覆盖：
+The first version covers all of the following:
 
-- Flicking：movement timing、peak/time-to-peak、decel fraction、linearity、SPARC、stopping/settle、reverse、corrective/submovement、path geometry、speed–precision、distribution/history comparability；
-- Dynamic clicking：只覆盖已有 analyzer/evidence 合同可观察的 relative motion、acquisition、click timing 与 outcome 条件；缺少经验证 target association 或视觉质量时只允许 outcome-only 表述；
-- Tracking：on-target、loss/off-target/reacquisition、average error、speed mismatch、acceleration mismatch、PTC scope、smooth/reactive/control tracking cue；
-- Switching：只覆盖已观察的 leave/transition/acquire/settle 与 outcome 链；目标身份或 selection 不可观测时不得生成 selection 解释或处方；
-- 身体/张力：只作为 candidate hypothesis 与单变量 cue experiment，不能产生 measured/deterministic root cause；
-- Settings/hardware：只作为可撤销单变量实验，不生成通用最佳 sensitivity/FOV/hardware 结论；
-- Practice/prescription：external focus、contextual interference、feedback fading、剂量限制、training target、comparability、retest 与 insufficient-evidence behavior；
-- limitations/counterevidence：研究任务和人群外推、短时鼠标 flick 的校准缺口、community 流派争议、指标时长/任务依赖。
+- Flicking: movement timing, peak/time-to-peak, decel fraction, linearity, SPARC, stopping/settle, reverse, corrective/submovement, path geometry, speed–precision, distribution/history comparability;
+- Dynamic clicking: covers only the relative motion, acquisition, click timing and outcome conditions observable under existing analyzer/evidence contracts; when validated target association or visual quality is missing, only outcome-only statements are allowed;
+- Tracking: on-target, loss/off-target/reacquisition, average error, speed mismatch, acceleration mismatch, PTC scope, smooth/reactive/control tracking cues;
+- Switching: covers only the observed leave/transition/acquire/settle and outcome chain; when target identity or selection is unobservable, never generate selection explanations or prescriptions;
+- Body/tension: only as candidate hypotheses and single-variable cue experiments; cannot produce measured/deterministic root causes;
+- Settings/hardware: only as reversible single-variable experiments; do not generate universal best sensitivity/FOV/hardware conclusions;
+- Practice/prescription: external focus, contextual interference, feedback fading, dose limits, training target, comparability, retest and insufficient-evidence behavior;
+- limitations/counterevidence: extrapolation from research tasks and populations, the calibration gap for short mouse flicks, community school-of-thought disputes, metric duration/task dependence.
 
-知识层可以解释 Analysis 中已经存在的 deterministic rule，但不得凭知识 entry 自己触发 severity、issue 或正式处方。身体/张力内容可以给候选实验；实验结果仍由后续可比 Analysis 判断，不能自动确认为根因。
+The knowledge layer may explain deterministic rules that already exist in Analysis, but must not trigger severity, issues or formal prescriptions on the basis of a knowledge entry alone. Body/tension content may offer candidate experiments; experiment results are still judged by subsequent comparable Analysis and cannot be automatically confirmed as root causes.
 
-## 5. 确定性检索
+## 5. Deterministic Retrieval
 
-`get_coach_knowledge` 查询允许：
+`get_coach_knowledge` queries allow:
 
 ```text
 topic?
@@ -162,66 +162,66 @@ metric_refs[]?
 supported_use?
 ```
 
-至少提供一个检索条件。第一版顺序与评分固定：
+At least one retrieval condition must be provided. The first-version order and scoring are fixed:
 
-1. canonical signal exact match；
-2. explicit signal alias normalization 后 exact match；
-3. metric ref intersection；
-4. topic exact match；
-5. supported use exact match；
-6. 过滤 retired/不安全/claim discipline 不合法 entry；
-7. 按 score descending、`entry_id` ascending、`entry_version` descending 稳定排序；
-8. 最多返回 3 条，不足则如实返回，零命中不回退整库。
+1. canonical signal exact match;
+2. exact match after explicit signal alias normalization;
+3. metric ref intersection;
+4. topic exact match;
+5. supported use exact match;
+6. filter out retired/unsafe/claim-discipline-invalid entries;
+7. stable sort by score descending, `entry_id` ascending, `entry_version` descending;
+8. return at most 3 entries; if fewer, return them truthfully; zero hits do not fall back to the whole library.
 
-不得让模型设置任意返回上限、source level 或 claim 上限来提升弱知识。所有 entry 都连同自身 `max_claim_level`、limitations 和 counterevidence 返回。
+The model must not set an arbitrary return cap, source level or claim cap to elevate weak knowledge. Every entry is returned together with its own `max_claim_level`, limitations and counterevidence.
 
-## 6. Pi、Python compatibility 与审计
+## 6. Pi, Python Compatibility and Auditing
 
-- 所有 `coach_runtime_turn.v1` 都注册 `get_analysis_summary` 和 `get_coach_knowledge`；只有存在固定 loopback product bridge 时才额外注册 `run_product_command`。
-- Knowledge tool 读取固定 Registry asset 不等于给模型 filesystem tool；模型不能提交路径或选择 Registry 文件。
-- Tool result 返回完整的 bounded selected entries；tool event 只保存安全引用：registry version、entry refs、entry versions、source refs/levels、max claim levels、topic/signal。
-- Python legacy Coach tools 改为 Registry compatibility adapter；`knowledge.py`、`agent_kb.py` 不再维护独立正文。
-- 历史 Coach message trace 保留当时实际使用的 registry/entry/version/section/source/claim refs；Registry 更新不重写历史 trace。验证或重放按 `registry_version` 加载精确的不可变 Registry，新 turn 只使用 active production Registry。
-- Analysis facts 与 Knowledge refs 分开：entry 不能冒充 metric/event/evidence ref。
+- Every `coach_runtime_turn.v1` registers `get_analysis_summary` and `get_coach_knowledge`; `run_product_command` is additionally registered only when a fixed loopback product bridge exists.
+- The Knowledge tool reading a fixed Registry asset does not equal giving the model a filesystem tool; the model cannot submit paths or choose Registry files.
+- The tool result returns the complete bounded selected entries; the tool event stores only safe references: registry version, entry refs, entry versions, source refs/levels, max claim levels, topic/signal.
+- Python legacy Coach tools become a Registry compatibility adapter; `knowledge.py` and `agent_kb.py` no longer maintain independent body text.
+- Historical Coach message traces retain the registry/entry/version/section/source/claim refs actually used at the time; Registry updates do not rewrite historical traces. Verification or replay loads the exact immutable Registry by `registry_version`; new turns use only the active production Registry.
+- Analysis facts and Knowledge refs are kept separate: an entry cannot impersonate a metric/event/evidence ref.
 
 ## 7. Migration audit
 
-必须逐项覆盖：
+Must cover item by item:
 
-- `kovaak_tracker/coach/agent_kb.py` 的 37 个 topic chunk；
-- `kovaak_tracker/coach/knowledge.py` 的 19 个 signal 条目；
-- `webapp/coach-runtime/src/knowledge-tools.ts` 的 11 个 TS seed topic。
+- the 37 topic chunks in `kovaak_tracker/coach/agent_kb.py`;
+- the 19 signal entries in `kovaak_tracker/coach/knowledge.py`;
+- the 11 TS seed topics in `webapp/coach-runtime/src/knowledge-tools.ts`.
 
-处置定义：
+Disposition definitions:
 
-- `migrate`：语义和 claim 可原样结构化；
-- `rewrite`：保留主题但修正过强、过时或混合 claim；
-- `merge`：多个重复来源合并到同一 canonical entry；
-- `experimental_only`：只保留为候选假设/实验；
-- `reject`：失实、无法核实、危险或不属于产品知识边界。
+- `migrate`: semantics and claims can be structured as-is;
+- `rewrite`: keep the topic but correct overly strong, outdated or mixed claims;
+- `merge`: multiple duplicate sources are merged into the same canonical entry;
+- `experimental_only`: kept only as a candidate hypothesis/experiment;
+- `reject`: false, unverifiable, dangerous or outside the product knowledge boundary.
 
-所有 source asset 必须有 audit row；所有非 reject row 必须指向至少一个存在的 Registry entry。
+Every source asset must have an audit row; every non-reject row must point to at least one existing Registry entry.
 
 ## 8. Tests / Gate
 
-- Draft 2020-12 schema 必须能接受 canonical Registry/合法 fixture，并拒绝 unknown fields、非法 enum、空 limitation 与 source/claim 冲突；大小、重复 ID/version、signal alias chain 与 unsafe sentinel 继续由 runtime validator fail closed；
-- v1 asset 与既有历史 trace 保持可解析；v2 active retrieval 不修改 v1 shape，并按 `registry_version + entry_ref` 防止跨版本串读；
-- v2 每个 active entry 的完整 section、字段级 claim/source provenance、community ceiling、matched/near-transfer retest 和 stop rule 均由 schema/runtime validator 强制；
-- Python/TS 对同一 query 返回相同 entry refs、versions 和顺序；
-- 37 + 19 + 11 migration audit coverage 完整；
-- Flicking 19 个 canonical signals 均至少有一个 entry；Dynamic clicking、Tracking、Switching、身体/张力、settings 与 verification 均有覆盖；
-- body/tension/settings 只能 experimental；community 不得 deterministic；Knowledge 不得 measured；
-- 所有 v1 turn 无 bridge 仍有 knowledge tool；v0 无 knowledge/product tools；
-- 每次最多 3 条，未知条件不全库 fallback；
-- trace 保存 registry/entry/version/section/source/claim refs，且不含正文、路径、secret、raw payload；
-- 真实 Analysis signal/metric → retrieval → Pi tool event E2E；
-- Python full suite、Pi runtime tests、strict TypeScript、diff/sentinel 检查通过。
+- The Draft 2020-12 schema must accept the canonical Registry/valid fixtures and reject unknown fields, invalid enums, empty limitations and source/claim conflicts; size, duplicate IDs/versions, signal alias chains and unsafe sentinels continue to fail closed via the runtime validator;
+- v1 assets and existing historical traces remain resolvable; v2 active retrieval does not modify the v1 shape and prevents cross-version mix-ups via `registry_version + entry_ref`;
+- For every v2 active entry, complete sections, field-level claim/source provenance, community ceiling, matched/near-transfer retest and stop rule are all enforced by the schema/runtime validator;
+- Python/TS return the same entry refs, versions and order for the same query;
+- 37 + 19 + 11 migration audit coverage is complete;
+- Each of the 19 Flicking canonical signals has at least one entry; Dynamic clicking, Tracking, Switching, body/tension, settings and verification all have coverage;
+- body/tension/settings can only be experimental; community must not be deterministic; Knowledge must not be measured;
+- All v1 turns without a bridge still have the knowledge tool; v0 has no knowledge/product tools;
+- At most 3 entries per call; unknown conditions do not fall back to the whole library;
+- Traces store registry/entry/version/section/source/claim refs and contain no body text, paths, secrets or raw payloads;
+- Real Analysis signal/metric → retrieval → Pi tool event E2E;
+- Python full suite, Pi runtime tests, strict TypeScript and diff/sentinel checks pass.
 
 ## 9. Stop rules
 
-- 需要模型直接读取/解析 Markdown 或任意文件；
-- 需要把 Registry 正文写入 SQLite 并与 Git asset 双写；
-- 需要用 LLM/embedding 结果触发确定性 diagnosis、severity 或自动确认身体根因；
-- 迁移要求保留未经审查的绝对健康阈值、医疗建议或强制 sensitivity 数值；
-- 无法让 Python 与 TypeScript 共享同一 Registry 或通过 parity test；
-- 需要扩大到正式前端、在线知识服务或用户可编辑知识。
+- Requires the model to directly read/parse Markdown or arbitrary files;
+- Requires writing Registry body text into SQLite and dual-writing with the Git asset;
+- Requires using LLM/embedding results to trigger deterministic diagnosis or severity, or to automatically confirm body root causes;
+- Migration requires retaining unreviewed absolute health thresholds, medical advice or mandatory sensitivity values;
+- Python and TypeScript cannot be made to share the same Registry or pass the parity test;
+- Requires expanding to a formal frontend, an online knowledge service or user-editable knowledge.

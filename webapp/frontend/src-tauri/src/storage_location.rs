@@ -1,35 +1,46 @@
-//! 自定义数据存储位置（自定义根）。
+//! Custom data storage location (custom root).
 //!
-//! 数据根的唯一权威是 Rust 壳：默认根由 Tauri `app_data_dir()` 给出。用户可在
-//! 设置里把数据根改到任意盘；指针文件 `storage-location.json` **必须留在默认
-//! 根**（它指向别处，所以自己不能被搬走），内容形如：
+//! The Rust shell is the sole authority on the data root: the default root comes from Tauri
+//! `app_data_dir()`. Users can move the data root to any drive in Settings; the pointer file
+//! `storage-location.json` **must stay in the default root** (it points elsewhere, so it cannot
+//! itself be moved). Its content looks like:
 //!
 //! ```json
 //! {"schema":1,"custom_root":"D:\\ACData","updated_at":"2026-09-28T00:00:00Z"}
 //! ```
 //!
-//! 生效根解析（`resolve_effective_root`）：无指针 / 指针损坏 / 自定义根不可用
-//! → 回落默认根并只落一行日志，绝不让坏指针挡启动；自定义根不存在时自动创建。
+//! Effective root resolution (`resolve_effective_root`): no pointer / corrupt pointer / custom
+//! root unusable → fall back to the default root and log a single line; a bad pointer must never
+//! block startup. If the custom root does not exist it is created automatically.
 //!
-//! 迁移由**迁移记录**驱动（`storage-migration.json`，与指针同在默认根）：设置
-//! 页改位置时记下 source（当时的生效根，数据实际所在）与 target（新位置），重启
-//! 时按记录执行搬迁。这样「恢复默认位置」也能知道数据原来在哪个自定义根，而不
-//! 必从指针反推。搬迁口径：逐顶层条目「逐文件比对（mtime 新者胜：目标缺失或源
-//! 更新才拷，拷走原子替换）→ 逐文件对账（文件数 + 字节数；字节数不符但目标
-//! mtime 不比源旧算目标胜，记入 superseded_files）→ 通过才删源」。迁移 pending
-//! 期间生效根已是目标根，**目标侧新写入是权威**（mtime 新者胜；已知边界：FAT/
-//! exFAT 的 mtime 粒度是 2 秒，同粒度内的先后无法区分，一律按目标胜处理），绝不
-//! 拿旧源回滚目标的新数据；**对账不过绝不删源**。单条目失败分两
-//! 类：文件被占用（os error 32/33，共享冲突/字节锁，自家后端与侧车常态持有）
-//! 只把该条目留在 pending 继续搬其余，收尾时 pending 非空即 `partial`（下次启动
-//! 续迁）；其他失败仍整体停机（`failed`），源原样保留。
+//! Migration is driven by the **migration record** (`storage-migration.json`, in the default root
+//! alongside the pointer): when the location is changed in Settings, it records the source (the
+//! effective root at that time, where the data actually lives) and the target (the new location),
+//! and the move is performed per the record on restart. This way "restore default location" also
+//! knows which custom root the data was in, without inferring it from the pointer. Move procedure,
+//! per top-level entry: "per-file comparison (newer mtime wins: copy only if the target is missing
+//! or the source is newer, copies use atomic replace) → per-file reconciliation (file count + byte
+//! count; if bytes differ but the target mtime is not older than the source, the target wins and
+//! it is recorded in superseded_files) → delete the source only on success". While a migration is
+//! pending the effective root is already the target root, so **new writes on the target side are
+//! authoritative** (newer mtime wins; known edge case: FAT/exFAT mtime granularity is 2 seconds, so
+//! ordering within the same granule cannot be distinguished and the target always wins); the
+//! target's new data is never rolled back with the old source; **the source is never deleted if
+//! reconciliation fails**. Single-entry failures fall into two classes: file in use (os error
+//! 32/33, sharing violation/byte lock, routinely held by our own backend and sidecars) only leaves
+//! that entry pending while the rest continue moving, and if pending is non-empty at the end the
+//! result is `partial` (migration resumes on next startup); any other failure stops the whole
+//! migration (`failed`), leaving the source intact.
 //!
-//! 根级**运行时痕迹不参与搬迁**（`MIGRATION_SKIP_ENTRIES` 逐项理由见常量注释）：
-//! 它们要么被本应用进程在启动时创建并持有句柄（搬 = 自锁必败，2026-09-29 真机
-//! P0 的直接成因），要么是每次启动都会重建/重写的瞬态文件，要么是权威位置就在
-//! 默认根的元数据（位置指针、迁移记录）。作为折中，迁移末尾把旧 `logs/` 里目标
-//! 尚缺的文件**复制**一份过去（不校验、不删源），保住诊断包的历史日志连续性；
-//! 日志有轮转上限（MB 级），留在原地对磁盘占用可忽略。
+//! Root-level **runtime artifacts are not migrated** (see the constant's comment for per-item
+//! reasons for `MIGRATION_SKIP_ENTRIES`): they are either created and held open by this app's own
+//! processes at startup (moving = guaranteed self-lock failure, the direct cause of the 2026-09-29
+//! real-machine P0), or transient files rebuilt/rewritten on every startup, or metadata whose
+//! authoritative location is the default root (location pointer, migration record). As a
+//! compromise, at the end of migration any files in the old `logs/` still missing from the target
+//! are **copied** over (no verification, source not deleted) to preserve historical log continuity
+//! for the diagnostics bundle; logs have a rotation cap (MB-scale), so leaving them in place has
+//! negligible disk impact.
 
 use std::fs;
 use std::io;
@@ -37,34 +48,40 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-/// 指针文件名。永远位于默认数据根（`app_data_dir()`）。
+/// Pointer file name. Always located in the default data root (`app_data_dir()`).
 pub const STORAGE_LOCATION_FILE_NAME: &str = "storage-location.json";
-/// 迁移记录文件名。与指针同在默认根。
+/// Migration record file name. Lives in the default root alongside the pointer.
 pub const STORAGE_MIGRATION_FILE_NAME: &str = "storage-migration.json";
-/// 指针 schema 版本。
+/// Pointer schema version.
 pub const STORAGE_LOCATION_SCHEMA: u32 = 1;
-/// 迁移预检保留余量：目标盘除源数据总量外还要留这么多空闲字节。
+/// Migration pre-check headroom: free bytes the target drive must have beyond the total source data.
 const MIGRATION_FREE_SPACE_HEADROOM_BYTES: u64 = 64 * 1024 * 1024;
-/// 迁移记录写失败时的重试次数与间隔（并发读窗导致的共享冲突是瞬时的）。
+/// Retry count and interval when writing the migration record fails (concurrent-read sharing
+/// violations are transient).
 const MIGRATION_WRITE_ATTEMPTS: u8 = 5;
 const MIGRATION_WRITE_RETRY_DELAY: std::time::Duration = std::time::Duration::from_millis(20);
-/// 迁移期间不搬的目录名（历史日志合并见 `merge_legacy_logs`）。
+/// Directory name not moved during migration (for historical log merging see `merge_legacy_logs`).
 const MIGRATION_LOG_DIR_NAME: &str = "logs";
-/// 迁移不搬的根级条目（目录名含 `logs/`）——壳/后端/侧车的运行时痕迹。
-/// 搬它们只有坏处：要么必然撞上本应用进程自己持有的句柄（自锁必败），
-/// 要么是每次启动都会重建/重写的瞬态文件，要么权威位置就在默认根。
-/// 逐项理由：
-/// - `.runtime.lock`：后端进程启动即创建并持独占字节锁直到退出（防双实例
-///   同根互踩）。迁移与后端同机同时启动，搬它必然以共享冲突/锁定失败收场
-///   （2026-09-29 真机 P0：首个条目即中止，整场迁移永远失败）；新根的锁由
-///   后端启动时自行创建。
-/// - `desktop-runtime.json`：壳写给子进程的运行时配置，每次启动重写。
-/// - `coach-debug.log` / `coach-error.log`：coach 侧车进程持续追加的日志，
-///   句柄常开，copy + 对账在语义上不成立（与 `logs/` 同理）。
-/// - `logs/`：壳的日志句柄启动早期就绑定生效根，壳/Python/侧车三进程并发
-///   追加，无法对账。
-/// - `storage-location.json`：位置指针，权威位置在默认根，自己不能被搬走。
-/// - `storage-migration.json`：迁移记录，续迁的驱动依据，绝不能动。
+/// Root-level entries not migrated (directory names include `logs/`): runtime artifacts of the
+/// shell/backend/sidecars. Moving them only does harm: they either inevitably hit handles held by
+/// this app's own processes (guaranteed self-lock failure), or are transient files rebuilt/rewritten
+/// on every startup, or their authoritative location is the default root.
+/// Per-item reasons:
+/// - `.runtime.lock`: the backend process creates it at startup and holds an exclusive byte lock
+///   until exit (prevents two instances clobbering the same root). Migration starts concurrently
+///   with the backend on the same machine, so moving it always ends in a sharing violation/lock
+///   failure (2026-09-29 real-machine P0: aborted at the first entry, the whole migration always
+///   failed); the lock for the new root is created by the backend itself at startup.
+/// - `desktop-runtime.json`: runtime config the shell writes for child processes, rewritten on
+///   every startup.
+/// - `coach-debug.log` / `coach-error.log`: logs continuously appended by the coach sidecar process;
+///   the handle stays open, so copy + reconcile is semantically meaningless (same as `logs/`).
+/// - `logs/`: the shell's log handle binds to the effective root early in startup, and the
+///   shell/Python/sidecar processes append concurrently, so it cannot be reconciled.
+/// - `storage-location.json`: location pointer; its authoritative location is the default root, it
+///   cannot itself be moved.
+/// - `storage-migration.json`: migration record, the basis for resuming migration; must never be
+///   touched.
 const MIGRATION_SKIP_ENTRIES: &[&str] = &[
     ".runtime.lock",
     "desktop-runtime.json",
@@ -74,11 +91,13 @@ const MIGRATION_SKIP_ENTRIES: &[&str] = &[
     STORAGE_LOCATION_FILE_NAME,
     STORAGE_MIGRATION_FILE_NAME,
 ];
-/// 原子拷贝的 temp 文件后缀：temp 命名为 `.{目标文件名}.acmigration-tmp`，与
-/// 目标同目录；写失败即清理，崩溃残留由 `cleanup_migration_temps` 续迁开始扫除。
+/// Temp file suffix for atomic copy: the temp is named `.{target file name}.acmigration-tmp`, in the
+/// same directory as the target; cleaned up on write failure, and crash leftovers are swept by
+/// `cleanup_migration_temps` when a resumed migration starts.
 const MIGRATION_TEMP_SUFFIX: &str = ".acmigration-tmp";
-/// superseded_files（目标胜清单）的条数上限：迁移记录文件被设置页轮询与反复
-/// 序列化，不能被异常多的并发改写撑爆；超出上限的只体现在 diag 汇总的计数里。
+/// Cap on superseded_files (the target-wins list) entries: the migration record file is polled by
+/// the Settings page and repeatedly serialized, so an abnormal number of concurrent rewrites must
+/// not bloat it; entries beyond the cap only show up in the diag summary count.
 const SUPERSEDED_FILES_LIMIT: usize = 200;
 
 pub const MIGRATION_PHASE_PLANNED: &str = "planned";
@@ -87,7 +106,7 @@ pub const MIGRATION_PHASE_DONE: &str = "done";
 pub const MIGRATION_PHASE_PARTIAL: &str = "partial";
 pub const MIGRATION_PHASE_FAILED: &str = "failed";
 
-// ── 指针 ────────────────────────────────────────────────────────────────────
+// ── Pointer ────────────────────────────────────────────────────────────────────
 
 #[derive(serde::Serialize, serde::Deserialize, Clone, Debug, PartialEq)]
 pub struct StorageLocationPointer {
@@ -96,7 +115,7 @@ pub struct StorageLocationPointer {
     pub updated_at: String,
 }
 
-/// 解析指针。JSON 坏 / schema 不符 / custom_root 非法 → `None`（按默认走）。
+/// Parse the pointer. Bad JSON / schema mismatch / invalid custom_root → `None` (use default).
 pub fn parse_pointer(bytes: &[u8]) -> Option<StorageLocationPointer> {
     let value: serde_json::Value = serde_json::from_slice(bytes).ok()?;
     let object = value.as_object()?;
@@ -108,7 +127,7 @@ pub fn parse_pointer(bytes: &[u8]) -> Option<StorageLocationPointer> {
         Some(serde_json::Value::String(text)) if !text.trim().is_empty() => {
             Some(text.trim().to_string())
         }
-        // 空串按「没设自定义根」处理；其他类型（数字/对象）是坏指针。
+        // Empty string means "no custom root set"; any other type (number/object) is a bad pointer.
         Some(serde_json::Value::String(_)) => None,
         Some(_) => return None,
     };
@@ -123,7 +142,8 @@ pub fn parse_pointer(bytes: &[u8]) -> Option<StorageLocationPointer> {
     })
 }
 
-/// 从默认根读指针；`(None, None)` = 无指针（用默认），`(None, Some(原因))` = 坏指针。
+/// Read pointer from the default root; `(None, None)` = no pointer (use default),
+/// `(None, Some(reason))` = bad pointer.
 pub fn read_pointer(default_root: &Path) -> (Option<StorageLocationPointer>, Option<String>) {
     let bytes = match fs::read(default_root.join(STORAGE_LOCATION_FILE_NAME)) {
         Ok(bytes) => bytes,
@@ -136,7 +156,7 @@ pub fn read_pointer(default_root: &Path) -> (Option<StorageLocationPointer>, Opt
     }
 }
 
-/// 原子写指针。`custom_root = None` 即「恢复默认位置」。
+/// Atomically write the pointer. `custom_root = None` means "restore default location".
 pub fn write_pointer(default_root: &Path, custom_root: Option<&str>) -> Result<(), String> {
     let pointer = StorageLocationPointer {
         schema: STORAGE_LOCATION_SCHEMA,
@@ -149,7 +169,7 @@ pub fn write_pointer(default_root: &Path, custom_root: Option<&str>) -> Result<(
         .map_err(|error| format!("storage_location.write_failed: {error}"))
 }
 
-/// 自定义根可用性：绝对路径、不是文件、能创建、能写。返回稳定错误码。
+/// Custom root usability: absolute path, not a file, creatable, writable. Returns stable error codes.
 pub fn custom_root_is_usable(path: &Path) -> Result<(), String> {
     if !path.is_absolute() {
         return Err("storage_location.not_absolute".to_string());
@@ -160,7 +180,7 @@ pub fn custom_root_is_usable(path: &Path) -> Result<(), String> {
     if !path.exists() {
         fs::create_dir_all(path).map_err(|_| "storage_location.create_failed".to_string())?;
     }
-    // 写权限用一次性探测文件验证（Windows 上目录 ACL 与「可创建」不等价）。
+    // Verify write permission with a one-off probe file (on Windows, directory ACL != "creatable").
     let probe = path.join(format!(".aiming-cookie-write-probe-{}", std::process::id()));
     match fs::write(&probe, b"probe") {
         Ok(()) => {
@@ -171,8 +191,9 @@ pub fn custom_root_is_usable(path: &Path) -> Result<(), String> {
     }
 }
 
-/// 校验并归一化用户选择的存储位置：`None` = 恢复默认。
-/// 拒绝：相对路径 / 指向文件 / 创建失败（盘符不存在）/ 不可写 / 与默认根互相嵌套。
+/// Validate and normalize the user-selected storage location: `None` = restore default.
+/// Rejects: relative path / points to a file / creation failed (drive letter does not exist) / not
+/// writable / nested with the default root (either direction).
 pub fn normalize_custom_root(
     default_root: &Path,
     requested: Option<&str>,
@@ -183,24 +204,25 @@ pub fn normalize_custom_root(
     let candidate = PathBuf::from(requested);
     custom_root_is_usable(&candidate)?;
     if same_path(&candidate, default_root) {
-        // 自定义根 = 默认根 → 视为恢复默认。
+        // Custom root = default root → treated as restore default.
         return Ok(None);
     }
     if is_ancestor(&candidate, default_root) || is_ancestor(default_root, &candidate) {
-        // 互相嵌套会让搬迁自我包含（源里含目标或目标里含源），必须拒绝。
+        // Mutual nesting would make the move self-containing (source contains target or vice
+        // versa); reject.
         return Err("storage_location.nested".to_string());
     }
     Ok(Some(candidate.to_string_lossy().into_owned()))
 }
 
-/// 剥掉 Windows 扩展路径前缀：`fs::canonicalize()` 在 Windows 上返回
-/// `\\?\E:\ACData`（verbatim）形态，这个形态一旦当生效根传出去（指针文件、
-/// 子进程 `DATA_ROOT`、前端「当前位置」），后端按前缀比对「哪些文件属于数据
-/// 根」就会全部失配（2026-09-29 真机：2.5GB Run 录像从占用分类里消失）。
-/// 统一在这里剥掉：`\\?\E:\ACData` → `E:\ACData`，`\\?\UNC\server\share` →
-/// `\\server\share`，其余形态原样返回。例外：剥完超过 260 字符（MAX_PATH）的
-/// 路径保留前缀——不带 `\\?\` 的 Win32 API 处理不了超长路径，此时前缀是
-/// 功能性的，不是泄漏。
+/// Strip the Windows extended-length path prefix: on Windows `fs::canonicalize()` returns the
+/// `\\?\E:\ACData` (verbatim) form. Once this form is passed out as the effective root (pointer file,
+/// child process `DATA_ROOT`, frontend "current location"), the backend's prefix matching of "which
+/// files belong to the data root" fails entirely (2026-09-29 real machine: 2.5GB of Run recordings
+/// vanished from the usage categories). Strip it uniformly here: `\\?\E:\ACData` → `E:\ACData`,
+/// `\\?\UNC\server\share` → `\\server\share`; other forms are returned unchanged. Exception: paths
+/// longer than 260 characters (MAX_PATH) after stripping keep the prefix, since Win32 APIs without
+/// `\\?\` cannot handle overlong paths; there the prefix is functional, not a leak.
 pub fn strip_extended_prefix(path: &Path) -> PathBuf {
     let text = path.to_string_lossy();
     let stripped = match text.strip_prefix(r"\\?\UNC\") {
@@ -216,14 +238,15 @@ pub fn strip_extended_prefix(path: &Path) -> PathBuf {
     PathBuf::from(stripped)
 }
 
-/// 返回解析后的绝对路径（已确认可写），供直接使用。
+/// Return the resolved absolute path (already confirmed writable) for direct use.
 pub fn resolve_custom_root(requested: &str) -> PathBuf {
     strip_extended_prefix(&fs::canonicalize(requested).unwrap_or_else(|_| PathBuf::from(requested)))
 }
 
-/// 解析「生效数据根」：指针合法 + 自定义根可用 → 自定义根；否则默认根。
-/// 返回值统一过 [`strip_extended_prefix`]：旧版本指针里可能已经落了 `\\?\`
-/// 形态，读出来也必须以干净形态交给子进程与前端。
+/// Resolve the "effective data root": valid pointer + usable custom root → custom root; otherwise
+/// the default root. The return value always goes through [`strip_extended_prefix`]: pointers from
+/// older versions may already have persisted the `\\?\` form, and when read back it must still be
+/// handed to child processes and the frontend in clean form.
 pub fn resolve_effective_root(default_root: &Path) -> PathBuf {
     let (pointer, problem) = read_pointer(default_root);
     if let Some(problem) = problem {
@@ -250,7 +273,8 @@ pub fn resolve_effective_root(default_root: &Path) -> PathBuf {
     strip_extended_prefix(&candidate)
 }
 
-/// 路径等价比较（大小写不敏感；不存在时退化为字面比较）。
+/// Path equivalence comparison (case-insensitive; falls back to literal comparison if the path does
+/// not exist).
 fn same_path(left: &Path, right: &Path) -> bool {
     let normalize = |path: &Path| -> String {
         let resolved = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
@@ -263,7 +287,7 @@ fn same_path(left: &Path, right: &Path) -> bool {
     normalize(left) == normalize(right)
 }
 
-/// `ancestor` 是否是 `path` 的祖先目录（严格包含，不含相等）。
+/// Whether `ancestor` is an ancestor directory of `path` (strict containment, equality excluded).
 fn is_ancestor(ancestor: &Path, path: &Path) -> bool {
     let normalize = |value: &Path| -> Vec<String> {
         fs::canonicalize(value)
@@ -289,7 +313,8 @@ fn now_iso_like() -> String {
     format_unix_seconds(seconds)
 }
 
-/// epoch 秒 → `YYYY-MM-DDTHH:MM:SSZ`（chrono 不在依赖里，用 days_from_civil 逆运算）。
+/// Epoch seconds → `YYYY-MM-DDTHH:MM:SSZ` (chrono is not a dependency; uses the inverse of
+/// days_from_civil).
 fn format_unix_seconds(seconds: i64) -> String {
     let days = seconds.div_euclid(86_400);
     let seconds_of_day = seconds.rem_euclid(86_400);
@@ -302,7 +327,7 @@ fn format_unix_seconds(seconds: i64) -> String {
     )
 }
 
-/// 自 1970-01-01 起的天数 → 公历日期（Howard Hinnant 的 civil_from_days）。
+/// Days since 1970-01-01 → Gregorian date (Howard Hinnant's civil_from_days).
 fn civil_from_days(days: i64) -> (i64, i64, i64) {
     let z = days + 719_468;
     let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
@@ -321,38 +346,41 @@ fn civil_from_days(days: i64) -> (i64, i64, i64) {
     (if month <= 2 { year + 1 } else { year }, month, day)
 }
 
-// ── 迁移记录 ────────────────────────────────────────────────────────────────
+// ── Migration record ────────────────────────────────────────────────────────────────
 
 #[derive(serde::Serialize, serde::Deserialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct StorageMigrationState {
-    /// 数据当前实际所在根（记录写入时的生效根）。
+    /// Root where the data currently lives (the effective root when the record was written).
     pub source_root: String,
-    /// 迁移目标根（记录写入时请求的新位置）。
+    /// Migration target root (the new location requested when the record was written).
     pub target_root: String,
     pub phase: String,
     pub moved_entries: Vec<String>,
     pub pending_entries: Vec<String>,
-    /// 迁移期间保留目标侧更新版本的文件清单（`条目名/条目内相对路径`）。目标胜
-    /// 是新者胜口径的正常结果，不是失败；有界（`SUPERSEDED_FILES_LIMIT`），旧记录
-    /// 文件缺该字段时按空清单补齐。
+    /// List of files whose newer target-side version was kept during migration
+    /// (`entry name/relative path within entry`). Target winning is the normal outcome of the
+    /// newer-wins rule, not a failure; bounded (`SUPERSEDED_FILES_LIMIT`); old record files missing
+    /// this field are filled with an empty list.
     #[serde(default)]
     pub superseded_files: Vec<String>,
-    /// 源数据总字节数（预检与进度用）。
+    /// Total bytes of source data (for precheck and progress).
     pub total_bytes: u64,
     pub copied_bytes: u64,
     pub error: Option<String>,
     pub updated_at: String,
 }
 
-/// 迁移记录读不出来时的稳定错误码（供状态命令回给前端）。
+/// Stable error code when the migration record cannot be read (returned to the frontend by the
+/// status command).
 pub fn read_migration_state(default_root: &Path) -> Option<StorageMigrationState> {
     let bytes = fs::read(default_root.join(STORAGE_MIGRATION_FILE_NAME)).ok()?;
     serde_json::from_slice(&bytes).ok()
 }
 
-/// 原子写迁移记录。设置页会轮询该文件，并发读窗可能让 Windows 的原子替换
-/// 因共享冲突失败（用户态替换不是排队操作）——短暂重试几次，仍失败才回报。
+/// Atomically write the migration record. The settings page polls this file, and concurrent reads
+/// can make the Windows atomic replace fail with a sharing violation (user-mode replace is not a
+/// queued operation), so retry briefly a few times and report only if it still fails.
 fn write_migration_state(default_root: &Path, state: &StorageMigrationState) -> Result<(), String> {
     let payload = serde_json::to_vec_pretty(state)
         .map_err(|_| "storage_migration.serialize_failed".to_string())?;
@@ -372,7 +400,8 @@ fn write_migration_state(default_root: &Path, state: &StorageMigrationState) -> 
     Err(format!("storage_migration.write_failed: {last_error}"))
 }
 
-/// 顶层条目里需要搬迁的项：排除指针、迁移记录与 logs（见模块头注释）。
+/// Top-level entries that need moving: excludes the pointer, migration record and logs (see module
+/// header comment).
 fn migratable_entries(source: &Path) -> Vec<PathBuf> {
     let Ok(entries) = fs::read_dir(source) else {
         return Vec::new();
@@ -392,8 +421,9 @@ fn migratable_entries(source: &Path) -> Vec<PathBuf> {
     paths
 }
 
-/// 源目录下的相对文件清单（相对路径 → 字节数）。符号链接不跟随（metadata 走
-/// symlink_metadata），避免对账把链接指向的外部内容算进来。
+/// Relative file list under the source directory (relative path → byte count). Symlinks are not
+/// followed (metadata uses symlink_metadata), so reconciliation does not count external content the
+/// links point to.
 fn collect_files(root: &Path) -> io::Result<Vec<(PathBuf, u64)>> {
     let mut files = Vec::new();
     let mut queue = vec![root.to_path_buf()];
@@ -426,12 +456,15 @@ fn total_bytes(files: &[(PathBuf, u64)]) -> u64 {
     files.iter().map(|(_, size)| *size).sum()
 }
 
-/// 原子拷贝：先写到目标同目录的确定性 temp（`.{文件名}.acmigration-tmp`）再原子
-/// 替换落位。两个目的：崩了不会在目标路径留半份文件（半份只在 temp 名下，续迁
-/// 开始扫除）；落位是原子 rename，读方看到的目标路径要么是旧内容要么是完整新
-/// 内容。保留源 mtime：已拷文件 mtime == 源 mtime，天然成为断点续迁判据（同
-/// mtime = 上轮已拷完）。返回是否真的拷贝落位：false = rename 前复查发现目标
-/// 已被并发写成更新版本（目标胜），放弃覆盖。
+/// Atomic copy: first write to a deterministic temp in the target's directory
+/// (`.{file name}.acmigration-tmp`), then atomically replace into place. Two purposes: a crash
+/// never leaves a half-written file at the target path (the partial file exists only under the temp
+/// name and is swept when a resumed migration starts); placement is an atomic rename, so readers see
+/// the target path with either the old content or the complete new content. Preserves the source
+/// mtime: a copied file's mtime == source mtime, which naturally serves as the resume criterion (same
+/// mtime = already copied in a previous round). Returns whether the copy was actually placed: false =
+/// the pre-rename recheck found the target had been concurrently written to a newer version (target
+/// wins), so overwriting is abandoned.
 fn copy_file(source: &Path, destination: &Path) -> io::Result<bool> {
     if let Some(parent) = destination.parent() {
         fs::create_dir_all(parent)?;
@@ -443,15 +476,17 @@ fn copy_file(source: &Path, destination: &Path) -> io::Result<bool> {
     let temp = destination.with_file_name(format!(".{file_name}{MIGRATION_TEMP_SUFFIX}"));
     let outcome = (|| -> io::Result<bool> {
         fs::copy(source, &temp)?;
-        // 给 temp 带上源修改时间：搬迁不改变「最近使用」排序，同时 mtime 是续迁判据。
+        // Give the temp the source modification time: moving does not change "recently used"
+        // ordering, and mtime is the resume criterion.
         let source_modified = fs::metadata(source)
             .and_then(|metadata| metadata.modified())
             .ok();
         if let Some(modified) = source_modified {
             let _ = filetime_set(&temp, modified);
         }
-        // rename 前复查目标 mtime，缩小「比对之后目标被改写」的竞态窗：目标已
-        // 更新 → 目标胜，放弃覆盖（源 mtime 不可读时同样保守放弃）。
+        // Recheck the target mtime before rename to narrow the race window of "target rewritten
+        // after comparison": target already newer → target wins, abandon overwrite (also
+        // conservatively abandon if the source mtime is unreadable).
         let superseded_by_target = match source_modified {
             Some(source_time) => fs::metadata(destination)
                 .and_then(|metadata| metadata.modified())
@@ -465,21 +500,23 @@ fn copy_file(source: &Path, destination: &Path) -> io::Result<bool> {
         crate::atomic_replace(&temp, destination)?;
         Ok(true)
     })();
-    // 成功时 temp 已被改名走，这里的删除是幂等空操作；失败/放弃时清掉半份拷贝。
+    // On success the temp has already been renamed away, so this delete is an idempotent no-op; on
+    // failure/abandon it cleans up the partial copy.
     let _ = fs::remove_file(&temp);
     outcome
 }
 
-/// Windows 共享冲突（32）/ 字节范围锁冲突（33）：文件正被别的句柄占用。
-/// 自家后端（数据库、`.runtime.lock`）与侧车（日志）在迁移期间常态持有这些
-/// 句柄——这是并发运行的常态，不是致命错误。
+/// Windows sharing violation (32) / byte-range lock violation (33): the file is held by another handle.
+/// Our own backend (database, `.runtime.lock`) and sidecars (logs) routinely hold these handles
+/// during migration. This is normal for concurrent operation, not a fatal error.
 fn is_lock_error(error: &io::Error) -> bool {
     matches!(error.raw_os_error(), Some(32) | Some(33))
 }
 
-/// 单条目搬迁的错误。`locked` 标记「文件被占用（os error 32/33）」：该类失败
-/// 只把条目留在 pending、继续搬其余条目，收尾记 `partial`（重启续迁）；其余
-/// 错误仍整体停机（`failed`，源原样保留）。`message` 是记录与日志用的原文。
+/// Error for migrating a single entry. `locked` marks "file in use (os error 32/33)": such failures
+/// only leave the entry in pending and continue with the remaining entries, finishing as `partial`
+/// (migration resumes on restart); other errors still halt everything (`failed`, source left intact).
+/// `message` is the raw text used for the record and logs.
 #[derive(Debug)]
 struct MigrationEntryError {
     message: String,
@@ -502,12 +539,14 @@ impl MigrationEntryError {
     }
 }
 
-/// 逐文件对账（任务口径：文件数 + 字节数）：源清单里每个文件都必须在目标存在
-/// 且字节数一致。只比对源清单，目标多出来的文件（迁移期间子进程新写的）不影响
-/// 结论——否则并发写入会让迁移永远无法通过校验。例外：字节数不符但目标 mtime
-/// 不比源旧（迁移窗口内目标侧被并发改写），按新者胜口径算目标胜——豁免并把该
-/// 相对路径记入返回的 superseded 清单（源随后随条目整体删除）；其余不符保持
-/// Err（fail-closed，源原样保留）。
+/// Per-file reconciliation (task criterion: file count + byte count): every file in the source list
+/// must exist in the target with the same byte count. Only the source list is compared; extra files
+/// in the target (newly written by child processes during migration) do not affect the result,
+/// otherwise concurrent writes would keep the migration from ever passing verification. Exception: if
+/// the byte count differs but the target mtime is not older than the source (the target side was
+/// concurrently rewritten during the migration window), the target wins under the newer-wins rule; it
+/// is exempted and the relative path is recorded in the returned superseded list (the source is then
+/// deleted along with the whole entry). Any other mismatch stays Err (fail-closed, source left intact).
 fn verify_copy(source: &Path, destination: &Path) -> Result<(u64, u64, Vec<String>), String> {
     let files = relative_files(source, source).map_err(|error| format!("scan: {error}"))?;
     let mut missing_relative: Option<PathBuf> = None;
@@ -524,7 +563,7 @@ fn verify_copy(source: &Path, destination: &Path) -> Result<(u64, u64, Vec<Strin
                 let target_time = metadata.modified().ok();
                 let target_won = match (source_time, target_time) {
                     (Some(source_time), Some(target_time)) => target_time >= source_time,
-                    // mtime 不可读时无法证明目标更新：保持 fail-closed。
+                    // If mtime is unreadable we cannot prove the target is newer: stay fail-closed.
                     _ => false,
                 };
                 if target_won {
@@ -550,15 +589,19 @@ fn verify_copy(source: &Path, destination: &Path) -> Result<(u64, u64, Vec<Strin
     Ok((files.len() as u64, total_bytes(&files), superseded))
 }
 
-/// 把源目录搬进目标：逐文件补齐（mtime 新者胜）→ 逐文件对账 → 通过才删源。
+/// Move the source directory into the target: fill in file by file (mtime newer wins) → reconcile
+/// file by file → delete the source only if it passes.
 ///
-/// 目标目录**只增不删**：迁移是重启时后台跑的，同一进程的子进程已经把新数据写进
-/// 目标根（新会话、新日志、新的 run），清整目录会把它们一起删掉。迁移期间**目标
-/// 侧新写入是权威**（mtime 新者胜）：目标缺失或源 mtime 更新才拷贝覆盖；目标同
-/// mtime 或更新就保留目标——同 mtime 同字节数视为上轮已拷完（`copy_file` 保留源
-/// mtime），字节数不同的由 `verify_copy` 统一豁免并记入 superseded 清单。已知
-/// 边界：FAT/exFAT 的 mtime 粒度是 2 秒，同粒度内的先后无法区分，一律按目标胜
-/// 处理——宁可少覆盖，不回滚目标的新数据。
+/// The target directory is **add-only, never deleted from**: migration runs in the background on
+/// restart, and child processes of the same process have already written new data into the target
+/// root (new sessions, new logs, new runs); clearing the whole directory would delete them too. During
+/// migration, **new target-side writes are authoritative** (mtime newer wins): copy and overwrite only
+/// if the target is missing or the source mtime is newer; if the target has the same or newer mtime,
+/// keep the target. Same mtime and same byte count is treated as already copied in a previous round
+/// (`copy_file` preserves the source mtime); differing byte counts are uniformly exempted by
+/// `verify_copy` and recorded in the superseded list. Known edge case: FAT/exFAT mtime granularity is
+/// 2 seconds, so ordering within the same granule cannot be distinguished and is always treated as
+/// target wins. Better to overwrite less than to roll back new data in the target.
 fn migrate_entry(
     source: &Path,
     destination: &Path,
@@ -567,8 +610,8 @@ fn migrate_entry(
         .map_err(|error| MigrationEntryError::from_io("scan", &error))?;
     for (relative, _) in &files {
         let target = destination.join(relative);
-        // 断点续迁判据（mtime 新者胜）：目标缺失或源更新才拷；目标同 mtime 或
-        // 更新一律不动目标。
+        // Resume criterion (mtime newer wins): copy only if the target is missing or the source is
+        // newer; never touch the target if it has the same or a newer mtime.
         if let Ok(target_metadata) = fs::metadata(&target) {
             let source_time = fs::metadata(source.join(relative))
                 .and_then(|metadata| metadata.modified())
@@ -576,30 +619,32 @@ fn migrate_entry(
             let target_time = target_metadata.modified().ok();
             let source_wins = match (source_time, target_time) {
                 (Some(source_time), Some(target_time)) => source_time > target_time,
-                // mtime 不可读：无证据不覆盖，保守按目标胜处理。
+                // mtime unreadable: no evidence, no overwrite; conservatively treat as target wins.
                 _ => false,
             };
             if !source_wins {
                 continue;
             }
         }
-        // false = rename 前复查发现目标已更新（目标胜），由下方对账豁免记录。
+        // false = the pre-rename recheck found the target already newer (target wins); exempted and
+        // recorded by the reconciliation below.
         let _copied = copy_file(&source.join(relative), &target).map_err(|error| {
             MigrationEntryError::from_io(&format!("copy {}", relative.display()), &error)
         })?;
     }
     let (_, bytes, superseded) =
         verify_copy(source, destination).map_err(MigrationEntryError::other)?;
-    // 对账通过（字节数逐文件对上，目标侧改写的已按目标胜豁免）才允许删源；失败
-    // 就在这里停，源原样保留。删源也可能撞上仍被持有的句柄（如正开着的数据库）
-    // → 同样按锁定类留在 pending。
+    // Only delete the source once reconciliation passes (per-file byte counts match; files rewritten
+    // on the target side are exempted as target-wins); on failure stop here and leave the source
+    // untouched. Deleting the source can also hit a still-held handle (e.g. an open database)
+    // → likewise treated as locked and left in pending.
     fs::remove_dir_all(source)
         .map_err(|error| MigrationEntryError::from_io("remove source", &error))?;
     Ok((bytes, superseded))
 }
 
-/// 单文件条目的搬迁：同样新者胜判据，先对账后删源。返回 (字节数, 目标胜清单
-/// ——单文件条目就是文件名本身)。
+/// Single-file entry migration: same newer-wins rule, reconcile before deleting the source. Returns
+/// (bytes, target-wins list -- for a single-file entry that is just the file name itself).
 fn migrate_file(
     source: &Path,
     destination: &Path,
@@ -616,23 +661,26 @@ fn migrate_file(
         let target_time = target_metadata.modified().ok();
         let source_wins = match (source_time, target_time) {
             (Some(source_time), Some(target_time)) => source_time > target_time,
-            // mtime 不可读：无证据不覆盖，保守按目标胜处理。
+            // mtime unreadable: no evidence, no overwrite; conservatively treat as target wins.
             _ => false,
         };
         if !source_wins {
-            // 同 mtime 同字节数 = 上轮已拷完（copy_file 保留源 mtime）：只补删源。
+            // Same mtime and size = already copied last round (copy_file keeps source mtime): just
+            // delete source.
             if target_metadata.len() == size {
                 fs::remove_file(source)
                     .map_err(|error| MigrationEntryError::from_io("remove source", &error))?;
                 return Ok((size, Vec::new()));
             }
-            // 目标侧更新（或同 mtime 内容不同）：目标胜，不覆盖、记入清单。
+            // Target is newer (or same mtime, different content): target wins; don't overwrite, add
+            // to list.
             fs::remove_file(source)
                 .map_err(|error| MigrationEntryError::from_io("remove source", &error))?;
             return Ok((size, vec![name]));
         }
     }
-    // false = rename 前复查发现目标已更新（目标胜），保留目标、删源。
+    // false = re-check before rename found the target already updated (target wins); keep target,
+    // delete source.
     let copied = copy_file(source, destination)
         .map_err(|error| MigrationEntryError::from_io("copy", &error))?;
     if !copied {
@@ -643,8 +691,9 @@ fn migrate_file(
     let target_metadata = fs::metadata(destination)
         .map_err(|error| MigrationEntryError::from_io("verify", &error))?;
     if target_metadata.len() != size {
-        // 拷完后目标又被并发改写：目标 mtime 不比源旧 → 目标胜，保留新内容并删
-        // 源；否则对不上账，fail-closed（源原样保留）。
+        // Target was concurrently rewritten after the copy: target mtime not older than source →
+        // target wins, keep the new content and delete the source; otherwise reconciliation fails,
+        // fail-closed (source left untouched).
         let target_won = match (source_time, target_metadata.modified().ok()) {
             (Some(source_time), Some(target_time)) => target_time >= source_time,
             _ => false,
@@ -664,7 +713,8 @@ fn migrate_file(
     Ok((size, Vec::new()))
 }
 
-/// 目标盘可用空间（字节）。取不到返回 None（跳过预检，不阻塞迁移）。
+/// Free space on the target drive (bytes). Returns None if unavailable (skip precheck, don't block
+/// migration).
 #[cfg(windows)]
 fn available_space(path: &Path) -> Option<u64> {
     use std::os::windows::ffi::OsStrExt;
@@ -689,14 +739,15 @@ fn available_space(_path: &Path) -> Option<u64> {
     None
 }
 
-/// 目录总字节数（预检用）。
+/// Total bytes of a directory (for the precheck).
 pub fn directory_total_bytes(root: &Path) -> u64 {
     collect_files(root)
         .map(|files| total_bytes(&files))
         .unwrap_or(0)
 }
 
-/// 待迁顶层条目的总字节数（进度与预检的口径：不含 logs 与指针等跳过项）。
+/// Total bytes of top-level entries to migrate (basis for progress and precheck: excludes skipped
+/// items like logs and the pointer).
 fn entries_total_bytes(entries: &[PathBuf]) -> u64 {
     entries
         .iter()
@@ -712,7 +763,7 @@ fn entries_total_bytes(entries: &[PathBuf]) -> u64 {
         .sum()
 }
 
-/// 迁移前预检：目标盘可用空间必须容得下源数据总量 + 余量。
+/// Pre-migration check: target drive free space must fit the total source data + headroom.
 pub fn precheck_free_space(source_root: &Path, target_root: &Path) -> Result<(), (u64, u64)> {
     let required = directory_total_bytes(source_root);
     match available_space(target_root) {
@@ -723,7 +774,8 @@ pub fn precheck_free_space(source_root: &Path, target_root: &Path) -> Result<(),
     }
 }
 
-/// 设置文件修改时间：搬迁不改变「最近使用」排序（std 的 `File::set_modified`）。
+/// Set the file modification time: migration doesn't change the "recently used" ordering (std's
+/// `File::set_modified`).
 fn filetime_set(path: &Path, modified: SystemTime) -> io::Result<()> {
     std::fs::OpenOptions::new()
         .write(true)
@@ -731,8 +783,9 @@ fn filetime_set(path: &Path, modified: SystemTime) -> io::Result<()> {
         .set_modified(modified)
 }
 
-/// 旧日志目录的文件级合并：目标缺失的同名文件复制一份过去，不校验、不删源。
-/// 唯一目的是让诊断包在改位置后仍能读到历史日志（失败只落一行日志）。
+/// File-level merge of the legacy log directory: copy over same-named files missing on the target,
+/// no verification, no source deletion. The sole purpose is to let the diagnostics bundle still read
+/// historical logs after a location change (failure only writes one log line).
 fn merge_legacy_logs(source_root: &Path, target_root: &Path) {
     let source_logs = source_root.join(MIGRATION_LOG_DIR_NAME);
     if !source_logs.is_dir() {
@@ -754,8 +807,9 @@ fn merge_legacy_logs(source_root: &Path, target_root: &Path) {
     }
 }
 
-/// 扫除目标树里崩溃残留的原子拷贝 temp（`.名字.acmigration-tmp`）：temp 与目标
-/// 同目录，可能嵌在任何子层级。删不掉就留着（隐藏文件，不参与对账，无碍）。
+/// Sweep atomic-copy temps (`.name.acmigration-tmp`) left by crashes in the target tree: temps sit
+/// in the same directory as their target and may be nested at any level. If deletion fails, leave
+/// them (hidden files, excluded from reconciliation, harmless).
 fn cleanup_migration_temps(root: &Path) {
     let Ok(files) = collect_files(root) else {
         return;
@@ -770,7 +824,7 @@ fn cleanup_migration_temps(root: &Path) {
     }
 }
 
-/// 执行迁移（重启时在后台线程调用）。
+/// Run the migration (called on a background thread at restart).
 pub fn run_migration(
     default_root: &Path,
     source_root: &Path,
@@ -797,7 +851,8 @@ pub fn run_migration(
     if let Err(error) = fs::create_dir_all(target_root) {
         return fail(state, format!("target_unavailable: {error}"));
     }
-    // 续迁开始先扫掉上次崩溃残留在目标侧的半份拷贝 temp（原子拷贝的落点）。
+    // When resuming, first sweep half-copied temps left on the target by a previous crash (atomic
+    // copy landing spots).
     cleanup_migration_temps(target_root);
     if let Err((required, available)) = precheck_free_space(source_root, target_root) {
         return fail(
@@ -847,8 +902,8 @@ pub fn run_migration(
             Ok((bytes, entry_superseded)) => {
                 copied_bytes += bytes;
                 moved.push(name.clone());
-                // 目标胜清单：条目名做前缀定位到顶层条目；有界，超出上限的只进
-                // diag 汇总计数。
+                // Target-wins list: entry name used as prefix to locate the top-level entry; bounded,
+                // entries beyond the limit only count toward the diag summary.
                 superseded_count += entry_superseded.len();
                 for relative in entry_superseded {
                     if state.superseded_files.len() < SUPERSEDED_FILES_LIMIT {
@@ -861,8 +916,9 @@ pub fn run_migration(
                     }
                 }
             }
-            // 文件被占用（os error 32/33）：条目留在 pending、继续搬其余。
-            // 0929 真机的教训：第一个条目失败就全盘放弃，流程每次启动必失败。
+            // File in use (os error 32/33): leave the entry in pending, keep moving the rest.
+            // Lesson from the 0929 real machine: giving up entirely on the first failed entry made
+            // the flow fail on every launch.
             Err(error) if error.locked => {
                 crate::diag_log::write_line(&format!(
                     "storage-migration: {name} is in use, left pending for next launch ({})",
@@ -900,7 +956,8 @@ pub fn run_migration(
         }
     }
 
-    // 目标胜汇总：全量清单在迁移记录里（有界），diag 只落一条有界摘要。
+    // Target-wins summary: the full list is in the migration record (bounded); diag only gets one
+    // bounded summary.
     if superseded_count > 0 {
         let samples: Vec<String> = state.superseded_files.iter().take(8).cloned().collect();
         crate::diag_log::write_line(&format!(
@@ -911,8 +968,9 @@ pub fn run_migration(
         ));
     }
 
-    // 仍有被占用而搬不动的条目：phase=partial，指针保持 set_location 写下的
-    // 目标方向（迁移完成时才会刷新），下次启动 start_pending_migration 续迁。
+    // Some entries are still in use and couldn't be moved: phase=partial, the pointer keeps the target
+    // direction written by set_location (refreshed only when migration completes), and
+    // start_pending_migration resumes on next launch.
     if !state.pending_entries.is_empty() {
         state.phase = MIGRATION_PHASE_PARTIAL.to_string();
         state.error = Some(format!(
@@ -934,7 +992,8 @@ pub fn run_migration(
         return state;
     }
 
-    // 日志目录特殊处理：只补目标缺失的历史日志，不搬不删。
+    // Special handling for the log directory: only fill in historical logs missing on the target,
+    // no move or delete.
     merge_legacy_logs(source_root, target_root);
 
     state.phase = MIGRATION_PHASE_DONE.to_string();
@@ -948,8 +1007,9 @@ pub fn run_migration(
             "storage-migration: migrated but status write failed: {error}"
         ));
     }
-    // 迁移成功 = 指针里的位置真正生效：原子重写一次指针（刷新 updated_at）。
-    // 目标就是默认根时写 null（「恢复默认」的语义，而不是把默认根记成自定义根）。
+    // Migration success = the pointer's location truly takes effect: atomically rewrite the pointer
+    // once (refreshing updated_at). If the target is the default root, write null ("restore
+    // default" semantics, rather than recording the default root as a custom root).
     let pointer_target =
         (!same_path(target_root, default_root)).then(|| target_root.to_string_lossy().into_owned());
     if let Err(error) = write_pointer(default_root, pointer_target.as_deref()) {
@@ -965,9 +1025,10 @@ pub fn run_migration(
     state
 }
 
-// ── Tauri 状态与命令支撑 ────────────────────────────────────────────────────
+// ── Tauri state and command support ────────────────────────────────────────────────────
 
-/// 设置命令的错误：只回稳定码 + 可选数字（文案在前端字典）。
+/// Settings command error: returns only a stable code + optional numbers (text lives in the
+/// frontend dictionary).
 #[derive(serde::Serialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct StorageLocationError {
@@ -993,28 +1054,32 @@ impl StorageLocationError {
 pub struct StorageLocationStatus {
     pub effective_root: String,
     pub default_root: String,
-    /// 指针里请求的自定义根（可能尚未生效/正在迁移）。
+    /// Custom root requested in the pointer (may not be in effect yet / migration in progress).
     pub custom_root: Option<String>,
-    /// 请求的位置 ≠ 生效根：需要重启才会切换。
+    /// Requested location != effective root: a restart is required to switch.
     pub restart_required: bool,
     pub migration: Option<StorageMigrationState>,
 }
 
-/// 未完成记录下改目标是否安全：只有数据仍全部在 source（source == 当前生效根）
-/// 时覆盖记录才不丢续迁入口、不把旧目标错当权威。
+/// Whether retargeting is safe while a record is unfinished: only when all data is still in source
+/// (source == current effective root) does overwriting the record avoid losing the resume entry point
+/// and avoid mistaking the old target for authoritative.
 fn retargeting_is_safe(record: &StorageMigrationState, effective_root: &Path) -> bool {
     let source_matches_effective = same_path(Path::new(&record.source_root), effective_root);
     match record.phase.as_str() {
-        // 还没重启生效过：数据全在 source，改目标只是改主意。
+        // Not yet applied by a restart: all data is in source; retargeting is just a change of mind.
         MIGRATION_PHASE_PLANNED => source_matches_effective,
-        // 目标侧预检类失败（建目标目录失败 / 目标盘空间不足）发生在任何条目搬迁
-        // 之前，且只有从未进过搬迁循环的记录才会带这类 error：进过循环的记录
-        // 收尾时 pending = 全部条目（至少含失败条目），后续预检失败只覆盖 error
-        // 不清 pending。所以 moved 与 pending 都空 + 预检类 error = 任何一轮都
-        // 没进过循环，旧目标至多是空目录，source 完整。moved 非空（旧目标已有
-        // 权威数据）、pending 非空（上轮可能有部分拷贝）或 source != 生效根
-        // （重启后新写入已落旧目标）都不能放行；source_missing 因前缀不符天然
-        // 被挡（源目录缺失时无法证明数据还在 source）。
+        // Target-side precheck failures (failed to create target dir / insufficient space on target
+        // drive) happen before any entry is moved, and only records that never entered the move
+        // loop carry this kind of error: records that entered the loop finish with pending = all
+        // entries (at least including the failed entry), and later precheck failures only
+        // overwrite error without clearing pending. So moved and pending both empty + precheck
+        // error = no round ever entered the loop, the old target is at most an empty directory,
+        // and source is complete. Non-empty moved (old target already holds authoritative data),
+        // non-empty pending (the last round may have partially copied) or source != effective root
+        // (new writes after restart already landed in the old target) cannot be allowed;
+        // source_missing is naturally blocked by the prefix mismatch (when the source directory is
+        // missing we cannot prove the data is still in source).
         MIGRATION_PHASE_FAILED => {
             source_matches_effective
                 && record.moved_entries.is_empty()
@@ -1024,12 +1089,12 @@ fn retargeting_is_safe(record: &StorageMigrationState, effective_root: &Path) ->
                         || error.starts_with("insufficient_space")
                 })
         }
-        // partial / running：目标已被写入或正在写入，一律走续迁，不放行。
+        // partial / running: target already written or being written; always resume, never allow.
         _ => false,
     }
 }
 
-/// 壳内单例：默认根、生效根与迁移现场。
+/// In-shell singleton: default root, effective root and migration state.
 pub struct StorageLocationState {
     default_root: PathBuf,
     effective_root: PathBuf,
@@ -1037,7 +1102,8 @@ pub struct StorageLocationState {
 }
 
 impl StorageLocationState {
-    /// 解析生效根（坏指针只落日志、按默认走），返回单例。
+    /// Resolve the effective root (a bad pointer is only logged, falling back to default); return
+    /// the singleton.
     pub fn initialize(default_root: PathBuf) -> Self {
         let effective_root = resolve_effective_root(&default_root);
         Self {
@@ -1059,7 +1125,8 @@ impl StorageLocationState {
             .map(PathBuf::from)
             .unwrap_or_else(|| self.default_root.clone());
         let restart_required = !same_path(&requested_root, &self.effective_root);
-        // 迁移现场优先取本进程内存态（字节级进度更细），否则读记录文件。
+        // Prefer this process's in-memory migration state (finer byte-level progress), else read
+        // the record file.
         let migration = self
             .migration
             .lock()
@@ -1075,7 +1142,8 @@ impl StorageLocationState {
         }
     }
 
-    /// 启动时若有未完成的迁移记录，则起后台线程续迁（不阻塞主线程与 UI）。
+    /// On startup, if there is an unfinished migration record, resume it on a background thread
+    /// (not blocking main thread/UI).
     pub fn start_pending_migration(self: &Arc<Self>) {
         let Some(mut state) = read_migration_state(&self.default_root) else {
             return;
@@ -1086,7 +1154,8 @@ impl StorageLocationState {
         let source_root = PathBuf::from(&state.source_root);
         let target_root = PathBuf::from(&state.target_root);
         if !source_root.is_dir() {
-            // 源目录不在（外置盘未插好等）：记录 failed，源既不删也只等下次启动。
+            // Source dir missing (external drive not plugged in, etc.): record failed, keep source,
+            // wait for next launch.
             state.phase = MIGRATION_PHASE_FAILED.to_string();
             state.error = Some(format!("source_missing: {}", source_root.display()));
             state.updated_at = now_iso_like();
@@ -1106,9 +1175,10 @@ impl StorageLocationState {
             return;
         }
         if let Ok(mut guard) = self.migration.lock() {
-            // 先把内存态置为 running 再起线程：setup 完成前 WebView 不能发命令，
-            // 此后 set_location 就会因 migration_running 而拒绝——避免用户在后台
-            // 搬迁进行中改写记录（记录被覆盖会让搬迁搬去旧目标）。
+            // Set the in-memory state to running before spawning the thread: WebView cannot send
+            // commands before setup completes, and afterwards set_location rejects due to
+            // migration_running, preventing the user from rewriting the record while a background
+            // move is in progress (an overwritten record would make the move go to the old target).
             state.phase = MIGRATION_PHASE_RUNNING.to_string();
             state.updated_at = now_iso_like();
             *guard = Some(state.clone());
@@ -1122,7 +1192,8 @@ impl StorageLocationState {
         });
     }
 
-    /// 迁移是否在进行中（设置命令据此拒绝并发改位置）。
+    /// Whether a migration is in progress (the settings command uses this to reject concurrent
+    /// location changes).
     fn migration_running(&self) -> bool {
         self.migration
             .lock()
@@ -1131,7 +1202,8 @@ impl StorageLocationState {
             .is_some_and(|phase| phase == MIGRATION_PHASE_RUNNING)
     }
 
-    /// 设置存储位置：校验 → 预检空间 → 原子写指针 + 迁移记录（重启生效）。
+    /// Set storage location: validate → precheck space → atomically write pointer + migration
+    /// record (restart to apply).
     pub fn set_location(
         &self,
         requested: Option<String>,
@@ -1141,13 +1213,15 @@ impl StorageLocationState {
                 "storage_location.migration_in_progress",
             ));
         }
-        // 未完成的迁移记录挡住改位置（含恢复默认）：记录的 source_root 指向仍有
-        // 待迁数据的旧根，覆盖记录会让旧数据失去续迁入口。两类例外（数据都还没
-        // 离开 source，覆盖记录才安全）：planned 且 source == 当前生效根（还没
-        // 重启生效过）；failed 且 source == 当前生效根、错误是目标侧预检类、
-        // moved 与 pending 都空（任何一轮都没进过搬迁循环，判定见
-        // retargeting_is_safe）。其余（source_missing、已搬过条目、上轮进过循环、
-        // source != 生效根）一律仍挡。done 代表旧源已清空，不挡。
+        // An unfinished migration record blocks changing the location (including restoring default):
+        // the record's source_root points to the old root that still holds data to migrate, and
+        // overwriting the record would lose the resume entry point for that data. Two exceptions
+        // (data has not yet left source, so overwriting the record is safe): planned and source ==
+        // current effective root (not yet applied by a restart); failed and source == current
+        // effective root, the error is a target-side precheck error, and moved and pending are
+        // both empty (no round ever entered the move loop, see retargeting_is_safe). Everything
+        // else (source_missing, entries already moved, last round entered the loop, source !=
+        // effective root) is still blocked. done means the old source is cleared, not blocked.
         if let Some(record) = read_migration_state(&self.default_root) {
             if record.phase != MIGRATION_PHASE_DONE
                 && !retargeting_is_safe(&record, &self.effective_root)
@@ -1158,7 +1232,8 @@ impl StorageLocationState {
             }
         }
         if let Some(problem) = read_pointer(&self.default_root).1 {
-            // 坏指针不阻止用户覆盖写入新位置（新指针会把坏文件原子替换掉）。
+            // A bad pointer does not stop the user overwriting with a new location (new pointer
+            // atomically replaces it).
             crate::diag_log::write_line(&format!(
                 "storage-location: overwriting pointer ({problem})"
             ));
@@ -1169,7 +1244,7 @@ impl StorageLocationState {
             Some(path) => resolve_custom_root(path),
             None => self.default_root.clone(),
         };
-        // 预检目标盘空间：不足直接拒绝（不写指针）。
+        // Precheck free space on the target drive: reject outright if insufficient (no pointer write).
         if !same_path(&resolved_effective, &self.effective_root) {
             if let Err((required, available)) =
                 precheck_free_space(&self.effective_root, &resolved_effective)
@@ -1181,10 +1256,11 @@ impl StorageLocationState {
                 });
             }
         }
-        // record-first：先落迁移记录（planned）再写指针。指针写失败时记录已在，
-        // 下次启动 start_pending_migration 自动续迁（run_migration 完成时本就会
-        // 写指针）；若先写指针，失败会让指针指向新根却无迁移记录，旧数据看似
-        // 全丢（实际滞留旧根）。
+        // record-first: persist the migration record (planned) before writing the pointer. If the
+        // pointer write fails the record is already there, and start_pending_migration resumes on
+        // next launch (run_migration writes the pointer on completion anyway); if the pointer were
+        // written first, a failure would leave the pointer at the new root with no migration
+        // record, making old data look entirely lost (actually stranded in the old root).
         let state = StorageMigrationState {
             source_root: self.effective_root.to_string_lossy().into_owned(),
             target_root: resolved_effective.to_string_lossy().into_owned(),
@@ -1230,7 +1306,8 @@ mod tests {
         root
     }
 
-    /// 默认根之外的目标目录（自定义根不能嵌在默认根里，否则搬迁自我包含）。
+    /// Target dir outside the default root (a custom root can't be nested in it, or the move would
+    /// contain itself).
     fn custom_root_outside(name: &str) -> PathBuf {
         let root = std::env::temp_dir().join(format!(
             "aiming-cookie-storage-location-{}-{name}-outside",
@@ -1296,20 +1373,20 @@ mod tests {
     #[test]
     fn resolve_effective_root_falls_back_on_missing_malformed_or_unusable_pointers() {
         let root = scratch("resolve");
-        // 无指针 → 默认根
+        // No pointer → default root
         assert_eq!(resolve_effective_root(&root), root);
-        // 坏指针 → 默认根（不挡启动）
+        // Bad pointer → default root (does not block startup)
         fs::write(root.join(STORAGE_LOCATION_FILE_NAME), "{").expect("write malformed");
         assert_eq!(resolve_effective_root(&root), root);
-        // 指向不存在盘符 → 默认根
+        // Points to nonexistent drive letter → default root
         write_pointer_json(&root, Some("Q:\\aiming-cookie-does-not-exist"));
         assert_eq!(resolve_effective_root(&root), root);
-        // 合法自定义根 → 自定义根，且不存在时自动创建
+        // Valid custom root → custom root, created automatically if missing
         let custom = root.join("custom-root");
         write_pointer_json(&root, Some(&custom.to_string_lossy()));
         assert_eq!(resolve_effective_root(&root), custom);
         assert!(custom.is_dir());
-        // 自定义根 = 默认根 → 视为默认，不触发迁移
+        // Custom root = default root → treated as default, no migration triggered
         write_pointer_json(&root, Some(&root.to_string_lossy()));
         assert_eq!(resolve_effective_root(&root), root);
         let _ = fs::remove_dir_all(&root);
@@ -1317,17 +1394,17 @@ mod tests {
 
     #[test]
     fn strip_extended_prefix_strips_verbatim_and_unc_prefixes_but_keeps_long_paths() {
-        // verbatim 盘符路径 → 干净形态
+        // verbatim drive-letter path → clean form
         assert_eq!(
             strip_extended_prefix(Path::new(r"\\?\E:\ACData")),
             PathBuf::from(r"E:\ACData")
         );
-        // verbatim UNC → 普通 UNC
+        // verbatim UNC → plain UNC
         assert_eq!(
             strip_extended_prefix(Path::new(r"\\?\UNC\server\share")),
             PathBuf::from(r"\\server\share")
         );
-        // 普通路径（盘符 / UNC / 含正斜杠）原样返回
+        // Plain paths (drive letter / UNC / forward slashes) are returned as-is
         assert_eq!(
             strip_extended_prefix(Path::new(r"E:\ACData")),
             PathBuf::from(r"E:\ACData")
@@ -1340,7 +1417,7 @@ mod tests {
             strip_extended_prefix(Path::new("E:/ACData")),
             PathBuf::from("E:/ACData")
         );
-        // 长路径（剥完 > 260 字符）：保留前缀，否则 Win32 API 处理不了
+        // Long path (> 260 chars after stripping): keep the prefix, otherwise Win32 APIs can't handle it
         let long = format!(r"\\?\E:\{}", "a".repeat(300));
         assert_eq!(
             strip_extended_prefix(Path::new(&long)),
@@ -1351,8 +1428,9 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn resolve_effective_root_strips_a_verbatim_prefix_stored_in_the_pointer() {
-        // 旧版本写下的指针已经带 \\?\ 前缀：生效根读出来必须是干净形态
-        //（子进程 DATA_ROOT 与前端「当前位置」的出口都在这里）。
+        // A pointer written by an older version already carries the \\?\ prefix: the effective root
+        // must be read back in clean form
+        // (both the child-process DATA_ROOT and the frontend "current location" exit through here).
         let root = scratch("verbatim-pointer");
         let custom = custom_root_outside("verbatim-pointer");
         fs::create_dir_all(&custom).expect("mkdir");
@@ -1366,8 +1444,8 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn set_location_records_a_clean_target_root_without_verbatim_prefix() {
-        // set_location 对目标做 canonicalize（Windows 返回 \\?\ 形态），
-        // 落进迁移记录 target_root 的值必须已剥干净。
+        // set_location canonicalizes the target (Windows returns the \\?\ form);
+        // the value persisted into the migration record's target_root must already be stripped.
         let root = scratch("set-verbatim");
         let custom = custom_root_outside("set-verbatim");
         let state = StorageLocationState::initialize(root.clone());
@@ -1424,15 +1502,15 @@ mod tests {
             normalize_custom_root(&root, Some(&file.to_string_lossy())),
             Err("storage_location.not_a_directory".to_string())
         );
-        // 空串 / 空白 / None → 恢复默认
+        // Empty string / whitespace / None → restore default
         assert_eq!(normalize_custom_root(&root, None), Ok(None));
         assert_eq!(normalize_custom_root(&root, Some("   ")), Ok(None));
-        // 与默认根等价 → 恢复默认
+        // Equivalent to the default root → restore default
         assert_eq!(
             normalize_custom_root(&root, Some(&root.to_string_lossy())),
             Ok(None)
         );
-        // 默认根的父/子目录都拒绝（搬迁会自我包含）
+        // Reject both parent and child directories of the default root (the move would contain itself)
         let child = root.join("nested-child");
         fs::create_dir_all(&child).expect("mkdir");
         assert_eq!(
@@ -1444,7 +1522,7 @@ mod tests {
             normalize_custom_root(&root, Some(&parent.to_string_lossy())),
             Err("storage_location.nested".to_string())
         );
-        // 正常路径（默认根之外的同级目录）：返回解析后的绝对路径
+        // Normal path (sibling directory outside the default root): return the resolved absolute path
         let outside = std::env::temp_dir().join(format!(
             "aiming-cookie-storage-location-{}-normalize-outside",
             std::process::id()
@@ -1468,7 +1546,7 @@ mod tests {
         fs::write(source.join("runs/7/meta.json"), b"meta").expect("write");
         fs::write(source.join("runs/7/video.mp4"), vec![b'v'; 128]).expect("write");
         fs::write(source.join("desktop-runtime.json"), b"{}").expect("write");
-        // 指针 / 迁移记录 / logs 留在默认根，绝不跟着搬。
+        // The pointer / migration record / logs stay in the default root and never move along.
         fs::write(source.join(STORAGE_LOCATION_FILE_NAME), b"{}").expect("write");
         fs::write(source.join(STORAGE_MIGRATION_FILE_NAME), b"{}").expect("write");
         fs::create_dir_all(source.join("logs")).expect("mkdir");
@@ -1502,13 +1580,13 @@ mod tests {
         assert!(!source.join("runs").exists());
         assert!(source.join(STORAGE_LOCATION_FILE_NAME).is_file());
         assert!(source.join(STORAGE_MIGRATION_FILE_NAME).is_file());
-        // 日志：只补目标缺失的历史日志，源日志目录保留。
+        // Logs: only fill in historical logs missing from the target; the source log dir is kept.
         assert_eq!(
             fs::read(target.join("logs/backend.log.1")).expect("read"),
             b"rotated"
         );
         assert!(source.join("logs/backend.log.1").is_file());
-        // 记录里落的是完成态，指针被原子刷新为迁移目标。
+        // The record persists the done state, and the pointer is atomically refreshed to the target.
         let record = read_migration_state(&root).expect("record");
         assert_eq!(record.phase, MIGRATION_PHASE_DONE);
         let pointer = fs::read(root.join(STORAGE_LOCATION_FILE_NAME)).expect("pointer");
@@ -1526,7 +1604,7 @@ mod tests {
         let target = root.join("target");
         fs::create_dir_all(source.join("runs")).expect("mkdir");
         fs::write(source.join("runs/meta.json"), b"meta").expect("write");
-        // 目标根被占成普通文件：copy 阶段就失败，源必须原样保留。
+        // Target root is occupied by a regular file: fails in the copy phase; source must stay intact.
         fs::write(&target, b"blocked").expect("write");
         let state = StorageMigrationState {
             source_root: source.to_string_lossy().into_owned(),
@@ -1564,17 +1642,17 @@ mod tests {
         fs::create_dir_all(source.join("runs/7")).expect("mkdir");
         fs::write(source.join("runs/7/meta.json"), b"meta").expect("write");
         fs::write(source.join("runs/7/video.mp4"), vec![b'v'; 64]).expect("write");
-        // 上一轮已拷完的文件（copy_file 保留源 mtime）：同 mtime 同字节数 → 跳过不重拷。
+        // File already copied last round (copy_file keeps source mtime): same mtime and size → skip.
         fs::create_dir_all(target.join("runs/7")).expect("mkdir");
         copy_file(&source.join("runs/7/video.mp4"), &target.join("runs/7/video.mp4"))
             .expect("precopy");
-        // 断点处目标被并发改写（内容更新、mtime 更晚）：目标胜，保留目标新内容。
+        // Target concurrently rewritten at the breakpoint (newer content, later mtime): target wins.
         fs::write(target.join("runs/7/meta.json"), b"stale-but-newer").expect("write");
         let newer = std::time::SystemTime::now() + std::time::Duration::from_secs(3600);
         filetime_set(&target.join("runs/7/meta.json"), newer).expect("set newer mtime");
-        // 目标独有文件：不参与对账，更不许被清掉。
+        // Target-only file: not part of reconciliation, and must never be cleaned up.
         fs::write(target.join("runs/7/partial.tmp"), b"partial").expect("write");
-        // 已搬完但未删源的条目：只补删源目录。
+        // Entry already moved but source not deleted: only finish deleting the source directory.
         fs::create_dir_all(source.join("analyses")).expect("mkdir");
         fs::write(source.join("analyses/overview.json"), b"overview").expect("write");
         fs::create_dir_all(target.join("analyses")).expect("mkdir");
@@ -1583,7 +1661,8 @@ mod tests {
             &target.join("analyses/overview.json"),
         )
         .expect("precopy");
-        // 迁移期间子进程写进目标的新文件：不参与对账，更不许被清掉。
+        // New files written to the target by child processes during migration: not reconciled,
+        // never cleaned.
         fs::create_dir_all(target.join("sessions")).expect("mkdir");
         fs::write(target.join("sessions/1.json"), b"fresh").expect("write");
 
@@ -1602,12 +1681,12 @@ mod tests {
         let finished = run_migration(&root, &source, &target, state);
 
         assert_eq!(finished.phase, MIGRATION_PHASE_DONE, "{:?}", finished.error);
-        // 同 mtime 同字节数（上轮已拷完）：跳过，内容原样。
+        // Same mtime and same size (copied last round): skipped, content unchanged.
         assert_eq!(
             fs::read(target.join("runs/7/video.mp4")).expect("read"),
             vec![b'v'; 64]
         );
-        // 目标被改写的文件保留目标侧新内容，不被旧源回滚。
+        // A rewritten target file keeps its newer target-side content, not rolled back by old source.
         assert_eq!(
             fs::read(target.join("runs/7/meta.json")).expect("read"),
             b"stale-but-newer"
@@ -1620,7 +1699,7 @@ mod tests {
             "superseded must record the target-won file: {:?}",
             finished.superseded_files
         );
-        // 目标目录只增不删：新会话写进去的数据与「目标独有」的文件都原样保留。
+        // Target dir only grows: new-session data and "target-only" files are all kept as-is.
         assert_eq!(
             fs::read(target.join("sessions/1.json")).expect("read"),
             b"fresh"
@@ -1633,19 +1712,23 @@ mod tests {
 
     #[test]
     fn run_migration_keeps_newer_target_files_and_records_them_as_superseded() {
-        // 核心回归：迁移 pending 期间生效根已是目标根，子进程往目标写新数据。
-        // 源里的同名文件是旧内容，续迁绝不能拿旧源覆盖目标的新文件（mtime 新者胜）。
+        // Core regression: while migration is pending, the effective root is already the target root,
+        // and child processes write new data to the target. Same-named files in the source hold old
+        // content; resuming must never overwrite the target's new files with the old source
+        // (newer mtime wins).
         let root = scratch("target-wins");
         let source = root.join("source");
         let target = root.join("target");
         fs::create_dir_all(source.join("sessions")).expect("mkdir");
         fs::write(source.join("sessions/meta.json"), br#"{"v":1}"#).expect("write");
         fs::create_dir_all(target.join("sessions")).expect("mkdir");
-        // 目标内容更新且字节数不同：旧判据（同字节数跳过、否则覆盖）会拿旧源
-        // 回滚目标——这正是本回归要钉死的缺陷。
+        // Target content is newer and differs in size: the old rule (skip if same size, else
+        // overwrite) would roll back the target with the old source - exactly the defect this
+        // regression pins down.
         fs::write(target.join("sessions/meta.json"), br#"{"v":2,"bigger":true}"#)
             .expect("write");
-        // mtime 显式拨晚 1 小时：免疫文件系统时间戳粒度，保证「目标严格更新」。
+        // Explicitly push mtime 1 hour later: immune to FS timestamp granularity, ensures "target
+        // newer".
         let newer = std::time::SystemTime::now() + std::time::Duration::from_secs(3600);
         filetime_set(&target.join("sessions/meta.json"), newer).expect("set newer mtime");
 
@@ -1664,13 +1747,14 @@ mod tests {
         let finished = run_migration(&root, &source, &target, state);
 
         assert_eq!(finished.phase, MIGRATION_PHASE_DONE, "{:?}", finished.error);
-        // 目标新内容原样保留，没被旧源覆盖；源随条目搬迁删除。
+        // Target's new content kept intact, not overwritten by old source; source deleted with
+        // entry move.
         assert_eq!(
             fs::read(target.join("sessions/meta.json")).expect("read"),
             br#"{"v":2,"bigger":true}"#
         );
         assert!(!source.join("sessions").exists());
-        // 目标胜清单（条目名/相对路径）落进完成态记录。
+        // The target-wins list (entry names / relative paths) is persisted into the done-state record.
         assert!(
             finished
                 .superseded_files
@@ -1686,7 +1770,8 @@ mod tests {
 
     #[test]
     fn run_migration_sweeps_crash_leftover_temp_files_from_target() {
-        // 原子拷贝的 temp 与目标同目录；崩溃残留（任意嵌套层级）在续迁开始时清掉。
+        // The atomic-copy temp file lives in the same directory as the target; crash leftovers (at
+        // any nesting depth) are swept when a resumed migration starts.
         let root = scratch("temp-cleanup");
         let source = root.join("source");
         let target = root.join("target");
@@ -1746,10 +1831,11 @@ mod tests {
             br#"{"enabled":true}"#
         );
         assert!(!source.join("capture-enabled").exists());
-        // coach-error.log 在排除清单里（侧车常开的运行时痕迹）：留在源，不搬。
+        // coach-error.log is on the exclusion list (a runtime trace the sidecar keeps open): it
+        // stays at the source and is not moved.
         assert!(source.join("coach-error.log").is_file());
         assert!(!target.join("coach-error.log").exists());
-        // total 只算数据条目（capture-enabled 的 16 字节）。
+        // total counts only data entries (the 16 bytes of capture-enabled).
         assert_eq!(finished.total_bytes, 16);
         let _ = fs::remove_dir_all(&root);
     }
@@ -1761,14 +1847,15 @@ mod tests {
         let target = root.join("target");
         fs::create_dir_all(source.join("runs")).expect("mkdir");
         fs::write(source.join("runs/meta.json"), b"meta").expect("write");
-        // 运行时痕迹：本应用自己启动就会创建/持有/重写的文件。
+        // Runtime traces: files this app itself creates/holds/rewrites as soon as it starts.
         fs::write(source.join(".runtime.lock"), b"locked").expect("write");
         fs::write(source.join("desktop-runtime.json"), b"{}").expect("write");
         fs::write(source.join("coach-debug.log"), b"debug").expect("write");
         fs::write(source.join("coach-error.log"), b"error").expect("write");
         fs::create_dir_all(source.join("logs")).expect("mkdir");
         fs::write(source.join("logs/native.log"), b"log").expect("write");
-        // 指针与迁移记录（源 = 默认根方向的镜像）：权威位置在默认根，绝不搬。
+        // Pointer and migration record (source = mirror toward the default root): the authoritative
+        // copy lives in the default root; never move them.
         fs::write(source.join(STORAGE_LOCATION_FILE_NAME), b"{}").expect("write");
         fs::write(source.join(STORAGE_MIGRATION_FILE_NAME), b"{}").expect("write");
 
@@ -1789,10 +1876,10 @@ mod tests {
 
         assert_eq!(finished.phase, MIGRATION_PHASE_DONE, "{:?}", finished.error);
         assert_eq!(finished.pending_entries, Vec::<String>::new());
-        // 数据条目正常搬迁。
+        // Data entries are migrated normally.
         assert!(target.join("runs/meta.json").is_file());
         assert!(!source.join("runs").exists());
-        // 运行时痕迹一项都不搬：留在源，目标不出现。
+        // None of the runtime traces are moved: they stay at the source and do not appear at the target.
         for name in [
             ".runtime.lock",
             "desktop-runtime.json",
@@ -1805,7 +1892,8 @@ mod tests {
             assert!(!target.join(name).exists(), "{name} must not migrate");
         }
         assert!(source.join("logs/native.log").is_file());
-        // total 只算数据条目（runs/meta.json 的 4 字节），运行时痕迹不计入。
+        // total counts only data entries (the 4 bytes of runs/meta.json); runtime traces are not
+        // counted.
         assert_eq!(finished.total_bytes, 4);
         let _ = fs::remove_dir_all(&root);
     }
@@ -1827,8 +1915,9 @@ mod tests {
         fs::write(source.join("runs/meta.json"), b"meta").expect("write");
         fs::write(source.join("aiming_cookie.db"), vec![b'd'; 32]).expect("write");
 
-        // 模拟自家后端持有的字节范围锁：对 db 首字节加排他锁（LockFileEx），
-        // 迁移复制读取该区域即触发 os error 33（ERROR_LOCK_VIOLATION）路径。
+        // Simulate a byte-range lock held by our own backend: take an exclusive lock on the db's first
+        // byte (LockFileEx), so the migration copy reading that region hits the os error 33
+        // (ERROR_LOCK_VIOLATION) path.
         let held = fs::OpenOptions::new()
             .read(true)
             .open(source.join("aiming_cookie.db"))
@@ -1862,8 +1951,9 @@ mod tests {
 
         let finished = run_migration(&root, &source, &target, state);
 
-        // 被锁条目留在 pending（phase=partial），其余条目照常搬完——这正是
-        // 0929 真机 P0 的场景：不能因第一个条目被占用就放弃整场迁移。
+        // The locked entry stays in pending (phase=partial) while the other entries finish moving as
+        // usual. This is exactly the 0929 real-machine P0 scenario: the whole migration must not be
+        // abandoned just because the first entry is in use.
         assert_eq!(
             finished.phase, MIGRATION_PHASE_PARTIAL,
             "{:?}",
@@ -1876,7 +1966,7 @@ mod tests {
         assert_eq!(finished.moved_entries, vec!["runs".to_string()]);
         assert!(target.join("runs/meta.json").is_file());
         assert!(!source.join("runs").exists());
-        // 锁住的源文件原地保留，目标侧没有它的半份拷贝。
+        // The locked source file stays in place, and the target side has no half-copy of it.
         assert!(source.join("aiming_cookie.db").is_file());
         assert!(!target.join("aiming_cookie.db").exists());
         let record = read_migration_state(&root).expect("record");
@@ -1894,7 +1984,8 @@ mod tests {
         fs::write(source.join("runs/meta.json"), vec![b'x'; 1024]).expect("write");
         assert_eq!(directory_total_bytes(&source), 1024);
         if available_space(&root).is_none() {
-            // 非 Windows 取不到可用空间 → 预检跳过（不阻塞迁移）。
+            // Non-Windows cannot get available space → the precheck is skipped (does not block
+            // migration).
             assert_eq!(precheck_free_space(&source, &root), Ok(()));
         } else {
             assert_eq!(precheck_free_space(&source, &root), Ok(()));
@@ -1911,7 +2002,8 @@ mod tests {
         let status = state
             .set_location(Some(custom.to_string_lossy().into_owned()))
             .expect("set location");
-        // 指针与迁移记录立即写入，但生效根要到重启才切换。
+        // The pointer and migration record are written immediately, but the effective root only
+        // switches after a restart.
         assert_eq!(state.effective_root(), root.as_path());
         assert!(status.restart_required);
         assert_eq!(
@@ -1922,7 +2014,8 @@ mod tests {
             status.migration.map(|migration| migration.phase),
             Some(MIGRATION_PHASE_PLANNED.to_string())
         );
-        // 恢复默认：指针写 null，记录目标回到默认根。
+        // Restore default: the pointer is written as null and the record's target returns to the
+        // default root.
         let restored = state.set_location(None).expect("restore");
         assert_eq!(restored.custom_root, None);
         assert_eq!(
@@ -1951,7 +2044,7 @@ mod tests {
                 .code,
             "storage_location.nested"
         );
-        // 拒绝时不留任何指针：仍是「使用默认根」。
+        // On rejection no pointer is left behind: still "use the default root".
         assert!(!root.join(STORAGE_LOCATION_FILE_NAME).exists());
         assert!(!state.status().restart_required);
         let _ = fs::remove_dir_all(&root);
@@ -1959,9 +2052,9 @@ mod tests {
 
     #[test]
     fn set_location_keeps_an_unfinished_partial_record_instead_of_overwriting_it() {
-        // 2026-10-16 review 第 5 条：A→B 迁移重启切到 B 后仍有条目被占用留在 A
-        //（phase=partial）。此时 B→C 或恢复默认都必须被拒：覆盖记录会让 A 的
-        // 待迁条目失去续迁入口。
+        // 2026-10-16 review item 5: after an A→B migration restarts and switches to B, some entries are
+        // still in use and left in A (phase=partial). At that point both B→C and restore-default must
+        // be rejected: overwriting the record would leave A's pending entries with no resume path.
         let root = scratch("retarget-partial");
         let old_source = custom_root_outside("retarget-partial-a");
         let current = custom_root_outside("retarget-partial-b");
@@ -1969,13 +2062,15 @@ mod tests {
         fs::create_dir_all(old_source.join("runs")).expect("mkdir");
         fs::write(old_source.join("runs/meta.json"), b"meta").expect("write");
         fs::create_dir_all(&current).expect("mkdir");
-        // 重启切到 B 后的现场：指针指向 B（生效根 = B），partial 记录指向旧源 A。
+        // State after restarting into B: the pointer points to B (effective root = B), and the
+        // partial record points to the old source A.
         write_pointer_json(&root, Some(&current.to_string_lossy()));
         let partial = StorageMigrationState {
             source_root: old_source.to_string_lossy().into_owned(),
             target_root: current.to_string_lossy().into_owned(),
             phase: MIGRATION_PHASE_PARTIAL.to_string(),
-            // 与上方 fixture 一致：A 只有 runs 一个数据条目，整条被占用留 pending。
+            // Matches the fixture above: A has only one data entry, runs, held in use as a whole
+            // and left pending.
             moved_entries: Vec::new(),
             pending_entries: vec!["runs".to_string()],
             superseded_files: Vec::new(),
@@ -1988,7 +2083,7 @@ mod tests {
         let state = StorageLocationState::initialize(root.clone());
         assert!(same_path(state.effective_root(), &current));
 
-        // B→C 被拒，记录与指针原样保留。
+        // B→C is rejected; the record and pointer are kept unchanged.
         let error = state
             .set_location(Some(next.to_string_lossy().into_owned()))
             .unwrap_err();
@@ -2000,7 +2095,7 @@ mod tests {
                 .and_then(|pointer| pointer.custom_root),
             Some(current.to_string_lossy().into_owned())
         );
-        // 恢复默认走同一道门。
+        // Restore default goes through the same gate.
         let restore = state.set_location(None).unwrap_err();
         assert_eq!(restore.code, "storage_location.migration_unfinished");
         assert_eq!(read_migration_state(&root).expect("record"), partial);
@@ -2011,8 +2106,9 @@ mod tests {
 
     #[test]
     fn set_location_keeps_a_failed_record_even_when_pending_entries_are_empty() {
-        // 源缺失 failed（外置盘曾拔出）：pending_entries 为空不能证明旧源没有
-        // 数据（盘插回来就有了），不得凭空清单放行覆盖。
+        // Source-missing failed (external drive was unplugged): empty pending_entries does not prove the
+        // old source has no data (it reappears once the drive is plugged back in), so an empty list must
+        // not be allowed to permit an overwrite.
         let root = scratch("retarget-failed");
         let old_source = custom_root_outside("retarget-failed-a");
         let current = custom_root_outside("retarget-failed-b");
@@ -2048,9 +2144,11 @@ mod tests {
 
     #[test]
     fn set_location_allows_retargeting_when_a_precheck_failed_migration_never_moved_data() {
-        // 真实路径：计划 A→B 后目标位置被占成文件（盘拔出/路径被占的确定性形态），
-        // 重启解析生效根回落 A，迁移在目标预检处失败、一条没搬。此时换目标/恢复
-        // 默认必须放行——一刀切会堵死用户绕开坏目标的出路。
+        // Real path: after planning A→B, the target location gets occupied by a file (the
+        // deterministic form of an unplugged drive / occupied path), so on restart the effective
+        // root falls back to A and the migration fails at the target precheck without moving
+        // anything. Retargeting / restoring the default must then be allowed; a blanket block would
+        // cut off the user's way around a bad target.
         let root = scratch("retarget-precheck-fail");
         let broken = custom_root_outside("retarget-precheck-fail-b");
         let next = custom_root_outside("retarget-precheck-fail-c");
@@ -2060,10 +2158,10 @@ mod tests {
         planner
             .set_location(Some(broken.to_string_lossy().into_owned()))
             .expect("plan A -> B");
-        // 目标位置此后被占成普通文件。
+        // The target location is then occupied by a regular file.
         fs::remove_dir(&broken).expect("drop target dir");
         fs::write(&broken, b"blocked").expect("occupy target with a file");
-        // 重启：生效根回落 A（B 已不可用）。
+        // Restart: the effective root falls back to A (B is no longer usable).
         let state = Arc::new(StorageLocationState::initialize(root.clone()));
         assert!(same_path(state.effective_root(), &root));
 
@@ -2088,10 +2186,10 @@ mod tests {
             failed.error
         );
         assert!(failed.moved_entries.is_empty());
-        // 数据原样留在 A。
+        // The data stays in A untouched.
         assert!(root.join("runs/meta.json").is_file());
 
-        // 换目标放行：新记录 planned，source 仍是 A，指针指向新目标。
+        // Retarget allowed: new record is planned, source is still A, pointer points at the new target.
         let status = state
             .set_location(Some(next.to_string_lossy().into_owned()))
             .expect("retarget past a precheck failure");
@@ -2109,7 +2207,7 @@ mod tests {
             status.migration.map(|migration| migration.phase),
             Some(MIGRATION_PHASE_PLANNED.to_string())
         );
-        // 恢复默认同样放行（planned 未生效现场）。
+        // Restoring the default is likewise allowed (planned, not yet in effect).
         let restored = state.set_location(None).expect("restore default");
         assert_eq!(
             restored.migration.map(|migration| migration.phase),
@@ -2122,7 +2220,8 @@ mod tests {
 
     #[test]
     fn set_location_allows_retargeting_a_space_precheck_failure_that_moved_nothing() {
-        // 空间预检失败同样是搬迁前的失败：一条没搬、source==生效根 → 允许换目标。
+        // A space precheck failure is also a pre-move failure: nothing moved, source==effective
+        // root → retarget allowed.
         let root = scratch("retarget-space-fail");
         let current = custom_root_outside("retarget-space-fail-b");
         let next = custom_root_outside("retarget-space-fail-c");
@@ -2165,8 +2264,9 @@ mod tests {
 
     #[test]
     fn set_location_blocks_a_failed_migration_that_already_moved_entries() {
-        // failed 且已搬走部分条目：旧目标已有权威数据。pending 为空也不能放行
-        //——放行判据是 moved 清单与 source==生效根，不是 pending 空不空。
+        // failed with some entries already moved: the old target already holds authoritative data.
+        // Even with pending empty it must not be allowed - the criterion is the moved list and
+        // source==effective root, not whether pending is empty.
         let root = scratch("retarget-failed-moved");
         let current = custom_root_outside("retarget-failed-moved-b");
         let next = custom_root_outside("retarget-failed-moved-c");
@@ -2200,9 +2300,10 @@ mod tests {
 
     #[test]
     fn set_location_blocks_a_failed_record_that_once_entered_the_migration_loop() {
-        // 上轮进过搬迁循环（首个条目内部分拷贝后硬失败收尾：pending = 全部条目、
-        // moved 空），随后一次预检失败把 error 覆盖成 target_unavailable——
-        // pending 非空仍要挡：旧目标可能有上轮的部分拷贝，不能凭 moved 空放行。
+        // The previous round entered the move loop (hard failure after a partial copy inside the
+        // first entry: pending = all entries, moved empty), then a precheck failure overwrote error
+        // with target_unavailable - a non-empty pending must still block: the old target may hold a
+        // partial copy from the previous round, so an empty moved list cannot justify allowing it.
         let root = scratch("retarget-loop-failed");
         let next = custom_root_outside("retarget-loop-failed-c");
         let failed = StorageMigrationState {
@@ -2234,8 +2335,9 @@ mod tests {
 
     #[test]
     fn set_location_still_allows_retargeting_a_planned_migration_that_never_started() {
-        // planned 且数据仍全在源（source == 当前生效根）：改目标 / 恢复默认合法，
-        // 这是「还没重启就反悔」的正常路径，不能被未完成门误伤。
+        // planned with all data still in the source (source == current effective root): retarget /
+        // restore default is legal. This is the normal "changed my mind before restarting" path and
+        // must not be wrongly blocked by the unfinished gate.
         let root = scratch("retarget-planned");
         let first = custom_root_outside("retarget-planned-b");
         let second = custom_root_outside("retarget-planned-c");
@@ -2252,7 +2354,7 @@ mod tests {
         assert_eq!(record.phase, MIGRATION_PHASE_PLANNED);
         assert!(same_path(Path::new(&record.source_root), &root));
         assert!(same_path(Path::new(&record.target_root), &second));
-        // 恢复默认同样允许。
+        // Restoring the default is likewise allowed.
         let restored = state.set_location(None).expect("restore");
         assert_eq!(
             restored.migration.map(|migration| migration.phase),
@@ -2265,7 +2367,8 @@ mod tests {
 
     #[test]
     fn set_location_allows_changing_location_again_after_a_done_migration() {
-        // done 记录：旧源已清空，改位置不受未完成门限制；新记录 source 是当前生效根。
+        // done record: old source already emptied, changing location is not gated; new record
+        // source is the current effective root.
         let root = scratch("retarget-done");
         let current = custom_root_outside("retarget-done-b");
         let next = custom_root_outside("retarget-done-c");
@@ -2301,9 +2404,9 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn set_location_blocks_retarget_until_a_locked_migration_finishes_resuming() {
-        // 组合行为（走真实路径，不手工拼状态）：真实文件锁让 A→B 迁移留 partial
-        // → 改目标被拒且记录原样 → 释放锁后 start_pending_migration 续迁到 done
-        // → 再改目标恢复允许。
+        // Combined behavior (real path, no hand-built state): a real file lock leaves the A→B
+        // migration partial → retarget is rejected and the record is untouched → after releasing the
+        // lock, start_pending_migration resumes to done → retargeting is allowed again.
         use std::os::windows::io::AsRawHandle;
         use winapi::shared::ntdef::HANDLE;
         use winapi::um::fileapi::LockFileEx;
@@ -2316,7 +2419,8 @@ mod tests {
         let next = custom_root_outside("retarget-resume-c");
         fs::create_dir_all(root.join("runs")).expect("mkdir");
         fs::write(root.join("runs/meta.json"), b"meta").expect("write");
-        // 模拟自家后端持有的字节范围锁：runs/meta.json 首字节排他锁。
+        // Simulate a byte-range lock held by our own backend: exclusive lock on the first byte of
+        // runs/meta.json.
         let held = fs::OpenOptions::new()
             .read(true)
             .open(root.join("runs/meta.json"))
@@ -2335,7 +2439,8 @@ mod tests {
         };
         assert_ne!(locked, 0, "LockFileEx must succeed");
 
-        // 计划 A→B 后按记录执行迁移：runs 被锁 → partial，条目留在源。
+        // After planning A→B, run the migration from the record: runs is locked → partial, entry
+        // stays in source.
         let state = Arc::new(StorageLocationState::initialize(root.clone()));
         state
             .set_location(Some(target.to_string_lossy().into_owned()))
@@ -2349,7 +2454,8 @@ mod tests {
         );
         assert_eq!(finished.pending_entries, vec!["runs".to_string()]);
 
-        // partial 现场改目标被拒：旧源 runs 仍有待迁数据，记录不得被覆盖。
+        // Retarget in the partial state is rejected: old source runs still has data to migrate; the
+        // record must not be overwritten.
         let error = state
             .set_location(Some(next.to_string_lossy().into_owned()))
             .unwrap_err();
@@ -2359,7 +2465,8 @@ mod tests {
             MIGRATION_PHASE_PARTIAL
         );
 
-        // 释放锁后重启入口续迁：runs 搬到 B，记录落 done。
+        // After releasing the lock, the restart entry point resumes: runs moves to B, record
+        // persisted as done.
         drop(held);
         state.start_pending_migration();
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
@@ -2378,8 +2485,9 @@ mod tests {
         assert!(target.join("runs/meta.json").is_file());
         assert!(!root.join("runs").exists());
 
-        // done 之后改目标恢复允许：重新 initialize 模拟重启后的壳（续迁完成时
-        // 指针已刷新，生效根 = B），新记录的 source 必须是 B 而不是旧 A。
+        // After done, retargeting is allowed again: re-initialize to simulate the restarted shell
+        // (the pointer was refreshed when the resume finished, effective root = B); the new record's
+        // source must be B, not the old A.
         let restarted = StorageLocationState::initialize(root.clone());
         assert!(same_path(restarted.effective_root(), &target));
         let status = restarted
@@ -2455,7 +2563,7 @@ mod tests {
 
         state.start_pending_migration();
 
-        // 后台线程：等到记录落成完成态。
+        // Background thread: wait until the record is persisted in the done state.
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
         while std::time::Instant::now() < deadline {
             if read_migration_state(&root)
@@ -2478,7 +2586,8 @@ mod tests {
         let custom = root.join("custom");
         fs::create_dir_all(custom.join("runs")).expect("mkdir");
         fs::write(custom.join("runs/meta.json"), b"meta").expect("write");
-        // 恢复默认方向：源 = 自定义根，目标 = 默认根（= 指针所在处）。
+        // Restore-default direction: source = custom root, target = default root (= where the
+        // pointer lives).
         write_pointer_json(&root, Some(&custom.to_string_lossy()));
         let state = StorageMigrationState {
             source_root: custom.to_string_lossy().into_owned(),
@@ -2499,7 +2608,8 @@ mod tests {
         assert!(root.join("runs/meta.json").is_file());
         assert!(!custom.join("runs").exists());
         assert_eq!(resolve_effective_root(&root), root);
-        // 恢复默认后指针必须是 null（而不是把默认根记成自定义根）。
+        // After restoring the default the pointer must be null (not recording the default root as a
+        // custom root).
         assert_eq!(
             read_pointer(&root)
                 .0

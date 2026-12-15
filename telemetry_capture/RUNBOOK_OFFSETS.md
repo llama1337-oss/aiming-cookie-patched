@@ -1,9 +1,9 @@
-# RUNBOOK_OFFSETS（内部手册，未随开源仓库分发）
+# RUNBOOK_OFFSETS (internal handbook, not distributed with the open-source repository)
 
-本手册为 Aiming Cookie 团队内部运维文档，出于产品与上游游戏 ToS 考虑不随开源仓库分发。
+This handbook is an internal operations document of the Aiming Cookie team and, for product and upstream game ToS reasons, is not distributed with the open-source repository.
 
-游戏更新后的偏移恢复由四级自适应链自动完成（包内表 → DATA_ROOT 缓存 →
-offsets.aimingcookie.com 云表 → GUOA 运行时自定位），全部失败时按 fail-fast
-报错并提示人工重取。人工重取流程、RVA 定位与二进制比对方法见内部文档。
+Offset recovery after a game update is performed automatically by a four-tier adaptive chain (bundled table → DATA_ROOT cache →
+offsets.aimingcookie.com cloud table → GUOA runtime self-location); if all tiers fail, it reports an error fail-fast
+and prompts for manual re-acquisition. For the manual re-acquisition procedure, RVA location and binary diffing methods, see the internal documentation.
 
-—— Aiming Cookie 维护组
+— Aiming Cookie maintainers

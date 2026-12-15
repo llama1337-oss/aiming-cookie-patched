@@ -1,40 +1,40 @@
-# affiliate-links —— 型号→购买链接微服务
+# affiliate-links — model → purchase link microservice
 
-Cloudflare Worker：输入鼠标品牌/型号，返回淘宝联盟（物料搜索，结果自带推广短链）
-和拼多多多多客（搜索+转链）的购买链接。联盟密钥全部存 Worker Secrets，客户端只拿短链，
-佣金归属与账号信息见内部运营文档。供 AC coach 与 mousedle（将来）共用。
+Cloudflare Worker: takes a mouse brand/model as input and returns purchase links from Taobao Union (material search; results come with promotional short links)
+and Pinduoduo Duoduoke (search + link conversion). All affiliate keys are stored in Worker Secrets; the client only receives short links.
+For commission attribution and account information, see the internal operations docs. Shared by AC coach and mousedle (in the future).
 
 ## API
 
-- `GET /health` → `{ok, tb, pdd, kv}`（布尔，不回显密钥）
-- `POST /links`，header `x-ac-token`，body：
+- `GET /health` → `{ok, tb, pdd, kv}` (booleans; keys are never echoed back)
+- `POST /links`, header `x-ac-token`, body:
 
 ```json
 { "items": [ { "brand": "Logitech", "model": "G Pro X Superlight 2", "variant": "SE" } ] }
 ```
 
-- 返回：`{ "results": [ { "q", "taobao": {title, price, sales, url} | {miss, reason}, "pdd": 同形 } ] }`
-- `GET /debug?q=...`（同 token）：返回淘宝原始响应结构，排查选品问题用。
-- 最多 6 个 item/次；taobao 命中缓存 7 天，miss 缓存 24h（KV，key 前缀 v2:）。
+- Returns: `{ "results": [ { "q", "taobao": {title, price, sales, url} | {miss, reason}, "pdd": same shape } ] }`
+- `GET /debug?q=...` (same token): returns the raw Taobao response structure, for troubleshooting product selection issues.
+- At most 6 items per request; taobao hits are cached for 7 days, misses for 24h (KV, key prefix v2:).
 
-## 选品规则（worker.js）
+## Product selection rules (worker.js)
 
-配件词过滤（不能用裸"线"字，"无线鼠标"会全中枪）→ 类目/标题须含"鼠标" →
-两级标题匹配（严格=全部型号词命中；放宽=一半以上且品牌对）→ 按 `annual_vol` 销量排序。
-型号词支持中文俗名映射（viper→毒蝰、gpw→狗屁王等，见 `MODEL_CN`）。
+Accessory-word filtering (the bare Chinese character for "cable" must not be used, since "wireless mouse" in Chinese contains it and would all be caught) → category/title must contain the Chinese word for "mouse" →
+two-tier title matching (strict = all model keywords hit; relaxed = more than half hit and the brand matches) → sort by `annual_vol` sales volume.
+Model words support Chinese colloquial-name mapping (viper → "Du Kui" (Viper), gpw → "Gou Pi Wang" (GPW), etc.; see `MODEL_CN`).
 
-## 部署
+## Deployment
 
 ```bash
 cd affiliate-worker
-npx wrangler deploy        # 自定义域名 affiliate.example.invalid（workers.dev 已关，国内不可达）
+npx wrangler deploy        # custom domain affiliate.example.invalid (workers.dev is disabled; unreachable from mainland China)
 ```
 
-Secrets（wrangler secret put <NAME>）：`TB_APP_KEY` `TB_APP_SECRET` `TB_ADZONE_ID`
-`PDD_CLIENT_ID` `PDD_CLIENT_SECRET` `PDD_PID` `AC_SHARED_TOKEN`。
-凭证由维护者本地保存，不随仓库分发。
+Secrets (wrangler secret put <NAME>): `TB_APP_KEY` `TB_APP_SECRET` `TB_ADZONE_ID`
+`PDD_CLIENT_ID` `PDD_CLIENT_SECRET` `PDD_PID` `AC_SHARED_TOKEN`.
+Credentials are stored locally by the maintainer and are not distributed with the repository.
 
-## 冒烟
+## Smoke test
 
 ```bash
 curl -q -X POST https://affiliate.example.invalid/links \
@@ -42,7 +42,7 @@ curl -q -X POST https://affiliate.example.invalid/links \
   -d '{"items":[{"brand":"Logitech","model":"G304"}]}'
 ```
 
-## 已知边界（2026-09-11）
+## Known limitations (2026-09-11)
 
-- 京东：转链接口只支持网站/APP 推广位（要 ICP 备案），B站媒体位不可转——不进本服务；
-  AC 侧继续用 marketplace-mapping 的静态直链做末位兜底（准确性未核验，被反爬拦无法批量验）。
+- JD.com: the link conversion API only supports website/APP promotion slots (requires ICP filing); Bilibili media slots cannot be converted — not included in this service;
+  the AC side continues to use the static direct links from marketplace-mapping as the last-resort fallback (accuracy unverified; blocked by anti-scraping, so batch verification is impossible).

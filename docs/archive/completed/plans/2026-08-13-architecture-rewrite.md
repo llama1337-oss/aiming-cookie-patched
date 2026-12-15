@@ -1,152 +1,152 @@
-# 2026-08-13 架构重写授权与计划
+# 2026-08-13 Architecture Rewrite Authorization and Plan
 
-> **状态：已完成并归档。** 当前系统合同以 [`ARCHITECTURE.md`](../../../ARCHITECTURE.md) 为准。下文保留 2026-08-13 授权原文，不构成施工授权。
+> **Status: completed and archived.** The current system contract is defined by [`ARCHITECTURE.md`](../../../ARCHITECTURE.md). The original 2026-08-13 authorization text is preserved below and does not constitute a work authorization.
 
-## 1. 授权背景
+## 1. Authorization Background
 
-当前架构（Python backend + Node sidecar + SQLite）从 Web 应用时代遗留而来，包含大量过度工程：context attach 机制、云服务级安全约束、50+ API 端点、~20 个 DB CRUD 模块。这些中间层严重阻碍了核心功能——Coach 无法直接读取用户的分析数据，导致对话功能完全受阻。
+The current architecture (Python backend + Node sidecar + SQLite) is a legacy of the web-app era and contains a great deal of over-engineering: the context attach mechanism, cloud-service-grade security constraints, 50+ API endpoints, and ~20 DB CRUD modules. These intermediate layers severely obstruct core functionality — Coach cannot directly read the user's analysis data, which leaves the conversation feature completely blocked.
 
-点点授权进行彻底的架构简化，目标是：**Coach 直接读写文件，后端只做不可替代的计算（MP4/Raw Input 处理），消除一切不必要的中转。**
+Diandian has authorized a thorough architectural simplification, with the goal: **Coach reads and writes files directly, the backend does only irreplaceable computation (MP4/Raw Input processing), and all unnecessary relaying is eliminated.**
 
-## 2. 新架构
+## 2. New Architecture
 
 ```text
-Tauri (Rust) — 保留 Raw Input、WGC 窗口录制、Capture Coordinator、Media Protocol
+Tauri (Rust) — retains Raw Input, WGC window recording, Capture Coordinator, Media Protocol
   │
-  ├─ Python backend (瘦身后)
-  │   ├─ KovaaK 文件发现（Stats/Performance watcher）— 留在 Python
-  │   ├─ 分析计算（kovaak_tracker: Raw Input + MP4 → 数值证据）— 不可替代的核心
-  │   ├─ 分析结果输出为渐进式披露 JSON 文档到 app-data/analyses/
-  │   └─ Provider OAuth 等复杂认证流程
+  ├─ Python backend (slimmed down)
+  │   ├─ KovaaK file discovery (Stats/Performance watcher) — stays in Python
+  │   ├─ Analysis computation (kovaak_tracker: Raw Input + MP4 → numeric evidence) — irreplaceable core
+  │   ├─ Analysis results output as progressive-disclosure JSON documents to app-data/analyses/
+  │   └─ Complex authentication flows such as Provider OAuth
   │
-  └─ Node Coach (Pi AgentHarness + 文件系统)
-      ├─ read/write/ls 工具直接读写 app-data/
-      ├─ JSONL 对话持久化（Pi 原生 JsonlSessionRepo）
-      ├─ 用户画像、训练计划等 → JSON 文件读写
-      └─ 直接和用户对话，零中转
+  └─ Node Coach (Pi AgentHarness + file system)
+      ├─ read/write/ls tools read and write app-data/ directly
+      ├─ JSONL conversation persistence (Pi-native JsonlSessionRepo)
+      ├─ User profile, training plan, etc. → JSON file reads/writes
+      └─ Talks directly to the user, zero relaying
 ```
 
-## 3. 文件系统结构
+## 3. File System Structure
 
 ```text
 app-data/
   runs/
     {id}/
-      meta.json           ← KovaaKRun metadata（Python 写）
-      trace-{uuid}.bin    ← Run-owned mouse trace（Raw window extract）
-    _counter.json         ← run id 计数器
-    _evidence_tombstones.json   ← Run evidence 删除 tombstone
-    _incomplete_tombstones.json ← 未完成采集删除 tombstone
+      meta.json           ← KovaaKRun metadata (written by Python)
+      trace-{uuid}.bin    ← Run-owned mouse trace (Raw window extract)
+    _counter.json         ← run id counter
+    _evidence_tombstones.json   ← Run evidence deletion tombstone
+    _incomplete_tombstones.json ← incomplete capture deletion tombstone
   sessions/
-    {id}.json             ← Analysis Session/job（Python 写）
-    {id}/                 ← managed workspace（上传输入副本、视频 alias 等）
-    _counter.json         ← session id 计数器
-    _deletion_tombstones.json   ← Analysis 删除 tombstone
+    {id}.json             ← Analysis Session/job (written by Python)
+    {id}/                 ← managed workspace (uploaded input copies, video alias, etc.)
+    _counter.json         ← session id counter
+    _deletion_tombstones.json   ← Analysis deletion tombstone
   analyses/{id}/
-    overview.json       ← 诊断概览（Coach 日常读这个，≤32KB）
-    metrics.json        ← 完整指标分布
-    events.json         ← 事件级数据（每次 flick/click）
-    evidence.json       ← 完整 evidence artifact（按需深挖）
-    stats.txt           ← 原始 Stats CSV 副本（Coach 可直接读）
-    video.mp4           ← managed 回放视频（前端播放，Coach 不读）
-  profile.json          ← 用户画像
+    overview.json       ← diagnostic overview (Coach reads this day-to-day, ≤32KB)
+    metrics.json        ← full metric distributions
+    events.json         ← event-level data (every flick/click)
+    evidence.json       ← full evidence artifact (deep dive on demand)
+    stats.txt           ← copy of the original Stats CSV (Coach can read directly)
+    video.mp4           ← managed replay video (played by the frontend, not read by Coach)
+  profile.json          ← user profile
   training/
-    plan.json           ← 当前训练计划
+    plan.json           ← current training plan
     scores.json         ← KovaaK benchmark records
   conversations/
-    {id}.jsonl          ← 对话记录（Pi JSONL 格式）
+    {id}.jsonl          ← conversation record (Pi JSONL format)
   config/
-    provider.json       ← Provider 配置 + API key（明文 local-first）
-    onboarding.json     ← 首次启动 onboarding 状态
-    settings.json       ← 应用设置
+    provider.json       ← Provider config + API key (plaintext, local-first)
+    onboarding.json     ← first-launch onboarding state
+    settings.json       ← app settings
   raw-input/
-    buffer.bin          ← Raw Input 采集缓冲区（Rust 写）
+    buffer.bin          ← Raw Input capture buffer (written by Rust)
 ```
 
-**Coach 文件系统权限：**
-- 读：`analyses/`, `profile.json`, `training/`, `conversations/`, `config/`, `runs/`, `sessions/`
-- 写：`profile.json`, `training/`, `conversations/`
-- 不能写：`analyses/`（Python 后端写）、`raw-input/`（Rust 写）
-- 不能删除用户文件（系统提示词限制）
+**Coach file system permissions:**
+- Read: `analyses/`, `profile.json`, `training/`, `conversations/`, `config/`, `runs/`, `sessions/`
+- Write: `profile.json`, `training/`, `conversations/`
+- Cannot write: `analyses/` (written by the Python backend), `raw-input/` (written by Rust)
+- Cannot delete user files (enforced by the system prompt)
 
-## 4. 废弃清单
+## 4. Deprecation List
 
-### Python backend 废弃（~15 个模块）
-- `coach_runtime.py`（1755 行代理层）
+### Python backend deprecations (~15 modules)
+- `coach_runtime.py` (1755-line proxy layer)
 - `coach_service.py`, `coach_store.py`, `coach_agent_runs.py`
 - `coach_context_refs.py`, `coach_confirmations.py`, `coach_commands.py`
 - `coach_context.py`, `coach_guidance.py`, `coach_problem_compiler.py`
 - `coach_evidence_bridge.py`, `coach_engine.py`
 - `coach_steam_profiles.py`, `coach_retest_decision.py`
 
-### Node sidecar 废弃
-- `analysis-summary-tool.ts`（~1380 行）
+### Node sidecar deprecations
+- `analysis-summary-tool.ts` (~1380 lines)
 - `skill-loader.ts`
-- context attach 逻辑（`sidecar-coach-data.ts` 中 attach/detach/cards 部分）
-- product command 中的读命令和 evidence 命令（Coach 直接读文件替代）
+- context attach logic (the attach/detach/cards portions of `sidecar-coach-data.ts`)
+- read commands and evidence commands in product command (replaced by Coach reading files directly)
 
-### 前端废弃
-- CoachPanel.tsx 中的批量分析编排（~150 行）
+### Frontend deprecations
+- Batch analysis orchestration in CoachPanel.tsx (~150 lines)
 - context attach/detach UI
-- evidence card 后端推导
-- 大量 legacy API 函数
+- Backend derivation of evidence cards
+- Large numbers of legacy API functions
 
-### 完全废弃
-- SQLite 数据库（内测阶段清空重来，不迁移历史数据）
+### Fully deprecated
+- SQLite database (wiped and restarted during the internal testing phase; historical data is not migrated)
 
-## 5. 渐进式披露文档格式
+## 5. Progressive-Disclosure Document Format
 
-分析完成后 Python worker 输出 4 层 JSON 文档：
+After analysis completes, the Python worker outputs 4 layers of JSON documents:
 
-| 文件 | 内容 | Coach 用途 |
+| File | Contents | Coach usage |
 |---|---|---|
-| `overview.json` | 诊断 issues、关键指标摘要、scenario 信息、evidence 可用性 | 日常对话读这层够用 |
-| `metrics.json` | 完整指标分布（median/p25/p75/p90/mean/std/min/max） | 深入讨论指标时读 |
-| `events.json` | 每次事件的运动学详情（flick/click/episode） | 定位具体问题时读 |
-| `evidence.json` | 完整 evidence artifact（现有格式迁移） | 复杂查询时读 |
+| `overview.json` | Diagnostic issues, key metric summary, scenario info, evidence availability | This layer is sufficient for day-to-day conversation |
+| `metrics.json` | Full metric distributions (median/p25/p75/p90/mean/std/min/max) | Read when discussing metrics in depth |
+| `events.json` | Kinematic details for each event (flick/click/episode) | Read when pinpointing specific problems |
+| `evidence.json` | Full evidence artifact (migrated from the existing format) | Read for complex queries |
 
-`stats.txt` 是 Stats CSV 的纯文本副本，Coach 可以直接读，理解场景名、击杀/命中、FOV/DPI/Sensitivity 等字段。
+`stats.txt` is a plain-text copy of the Stats CSV; Coach can read it directly to understand fields such as scenario name, kills/hits, FOV/DPI/Sensitivity.
 
-## 6. 分阶段计划
+## 6. Phased Plan
 
-### Phase 1 — Node sidecar 改造（核心）
-1. 迁移到 AgentHarness + NodeExecutionEnv(cwd=app-data)
-2. 注册 Pi 文件系统工具（read/write/ls）
-3. JSONL 对话持久化（JsonlSessionRepo 替代 SQLite）
-4. 重写系统提示词（移除限制，指导 Coach 直接读文件）
-5. 删除 analysis-summary-tool、skill-loader、context attach 逻辑
+### Phase 1 — Node sidecar overhaul (core)
+1. Migrate to AgentHarness + NodeExecutionEnv(cwd=app-data)
+2. Register Pi file system tools (read/write/ls)
+3. JSONL conversation persistence (JsonlSessionRepo replaces SQLite)
+4. Rewrite the system prompt (remove restrictions, instruct Coach to read files directly)
+5. Delete analysis-summary-tool, skill-loader, and context attach logic
 
-### Phase 2 — Python backend 瘦身
-1. worker 完成后输出渐进式披露 JSON 文档到文件系统
-2. 保留 KovaaK ingestion、analysis worker、Provider auth
-3. 删除 Coach 代理层
+### Phase 2 — Python backend slimming
+1. After the worker completes, output progressive-disclosure JSON documents to the file system
+2. Retain KovaaK ingestion, analysis worker, Provider auth
+3. Delete the Coach proxy layer
 
-### Phase 3 — 前端简化
-1. CoachPanel 瘦身（删除批量分析、context attach）
-2. 时间段链接（解析 Coach 消息中 `@3.4s` 标记 → 可点击跳转视频）
-3. SessionRail 简化
+### Phase 3 — Frontend simplification
+1. Slim down CoachPanel (remove batch analysis, context attach)
+2. Timestamp links (parse `@3.4s` markers in Coach messages → clickable jump in the video)
+3. Simplify SessionRail
 
-### Phase 4 — 清理
-1. 清空 SQLite，全新开始
-2. 废弃 DB 相关代码
-3. 更新所有文档
+### Phase 4 — Cleanup
+1. Wipe SQLite and start fresh
+2. Deprecate DB-related code
+3. Update all documentation
 
-## 7. 关键决策记录
+## 7. Key Decision Log
 
-| 决策 | 选择 | 理由 |
+| Decision | Choice | Rationale |
 |---|---|---|
-| 历史数据 | 清空重来 | 内测阶段，不值得写迁移脚本 |
-| 时间段链接格式 | `@3.4s` | 简洁，前端 regex 解析 |
-| KovaaK watcher | 留在 Python | 和 analysis worker 在一起，减少改动 |
-| SQLite | 完全废弃 | 本地单用户应用不需要 DB |
-| Coach 权限 | 全部文件读写（除删除用户文件） | 本地应用，无安全风险 |
-| Provider API key | 明文 JSON 文件 | local-first，用户自己的机器 |
+| Historical data | Wipe and restart | Internal testing phase; not worth writing migration scripts |
+| Timestamp link format | `@3.4s` | Concise; parsed by frontend regex |
+| KovaaK watcher | Stays in Python | Kept together with the analysis worker to minimize changes |
+| SQLite | Fully deprecated | A local single-user app does not need a DB |
+| Coach permissions | Read/write all files (except deleting user files) | Local app, no security risk |
+| Provider API key | Plaintext JSON file | local-first, the user's own machine |
 
-## 8. 上游文档同步要求
+## 8. Upstream Documentation Sync Requirements
 
-本重写完成后需更新：
-- `docs/PRD.md` — 移除 context attach、evidence card 推导等产品描述
-- `docs/ARCHITECTURE.md` — 全面重写为新架构
-- `docs/ROADMAP.md` — 重写优先级替换为 Phase 1-4
-- `docs/DEVELOPMENT.md` — 更新启动和开发流程
-- `CLAUDE.md` / `AGENTS.md` — 更新架构描述
+After this rewrite is complete, the following must be updated:
+- `docs/PRD.md` — remove product descriptions such as context attach and evidence card derivation
+- `docs/ARCHITECTURE.md` — fully rewrite for the new architecture
+- `docs/ROADMAP.md` — replace the rewrite priorities with Phase 1-4
+- `docs/DEVELOPMENT.md` — update startup and development workflow
+- `CLAUDE.md` / `AGENTS.md` — update architecture description

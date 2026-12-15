@@ -1,48 +1,48 @@
 # Full Review Remediation - Implementation Plan
 
-> **状态：complete，本地分批 commit 已收口，尚未 push。** 点点于 2026-07-24 批准 backend full review 的推荐决策，并明确授权按三路 `gpt-5.6-terra high` 并行修复、主审验收、最终分批 commit；需要新产品面、发布系统或新 caller context 的项目保留为 Gate。
-> **For executor:** 每个 agent 每次只执行一个明确 Task；只修改 Allowed files；tests first；不得启动 KovaaK、读取真实产品 DB、修改 PRD、提交或推送。
-> **2026-07-24 size audit：** 不再把全部 27 个 finding 等同于立即增加代码。只实施当前正确性缺陷、已冻结的 Knowledge 边界和能用 benchmark/golden 证明的删除型优化；frontend、packaging、release、长期规模与低价值 P3 保留为 Gate。
+> **Status: complete; local batched commits are wrapped up, not yet pushed.** On 2026-07-24 Diandian approved the recommended decisions of the backend full review and explicitly authorized parallel fixes via three `gpt-5.6-terra high` lanes, main-reviewer acceptance, and final batched commits; items that require a new product surface, a release system, or a new caller context are kept as Gates.
+> **For executor:** each agent executes only one explicit Task at a time; only modify Allowed files; tests first; never launch KovaaK, read the real product DB, modify the PRD, commit or push.
+> **2026-07-24 size audit:** No longer treat all 27 findings as equivalent to immediately adding code. Only implement current correctness defects, the frozen Knowledge boundary, and deletion-type optimizations provable with benchmark/golden; frontend, packaging, release, long-term scale and low-value P3 are kept as Gates.
 > **Assessment:** [`2026-07-24-backend-full-review-ledger.md`](../../../superpowers/assessments/2026-07-24-backend-full-review-ledger.md)
 
-**Goal:** 收敛 assessment 的 27 个 confirmed findings，并把无法在仓库内自动闭合的真实硬件、签名、法律和未来来源工作保留为明确 No-Go Gate。
+**Goal:** Converge the assessment's 27 confirmed findings, and keep real-hardware, signing, legal and future-source work that cannot be closed automatically within the repo as explicit No-Go Gates.
 
-**Architecture:** 先修测试隔离和 SQLite transaction ownership，恢复可信验证基础；再修 capture/recovery/evidence quality；随后处理长期存储、Coach/公开合同、性能和 frontend adapter；最后补 CI/工具链与事实源文档。保留现有 KovaaK source adapter、跨进程独立验证和 family-specific analyzer，不借审计修复引入通用插件或大规模重构。
+**Architecture:** First fix test isolation and SQLite transaction ownership to restore a trustworthy verification foundation; then fix capture/recovery/evidence quality; next handle long-term storage, Coach/public contracts, performance and frontend adapters; finally fill in CI/toolchain and source-of-truth docs. Keep the existing KovaaK source adapter, cross-process independent validation and family-specific analyzers; do not use audit fixes as an excuse to introduce generic plugins or large-scale refactoring.
 
-**Tech Stack:** Python/FastAPI/aiosqlite、Rust/Tauri/Windows Raw Input/WGC、TypeScript/Pi Coach runtime、Next.js adapters、SQLite、pytest/Node test/Cargo MSVC/GitHub Actions。
+**Tech Stack:** Python/FastAPI/aiosqlite, Rust/Tauri/Windows Raw Input/WGC, TypeScript/Pi Coach runtime, Next.js adapters, SQLite, pytest/Node test/Cargo MSVC/GitHub Actions.
 
 ---
 
-## 1. 冻结决策
+## 1. Frozen decisions
 
-1. Capture：已知 finalizer drain 后立即 release；无进展时 30 秒 hard grace，超时后晚到来源只能 partial/unavailable。
-2. Raw：按 metric/family fail closed，不因局部缺失整局失败；任何缺失都不能声明完整 native evidence。
-3. QoS：游戏、Raw 与下一局优先；KovaaK 存活时重型 finalizer 并发上限 1，退出后才可提高吞吐。
-4. Evidence：原始 Run/Raw 不降采样；正式 metric 使用完整数据或数学等价 streaming aggregate；只有 UI projection 可有界降采样并记录 provenance。
-5. Knowledge：默认 strict family lock；cross-family 只允许显式 transfer mode，并保留适用性标注。
-6. Preview：unsigned owner 仅限 loopback dev/test；非 loopback 必须 trusted proxy，否则 fail closed。
-7. Recovery data：计入 Storage、用户显式删除、无自动 TTL 或静默清理。
-8. CI：hosted Linux + Windows MSVC；无真实 Provider secret/产品 DB；硬件矩阵继续人工 Gate。
-9. Distribution：未来 installer 必须自包含 runtime；本计划不在正式 frontend 缺失时伪造可发布安装包。
+1. Capture: release immediately after known finalizers drain; 30-second hard grace when there is no progress; after timeout, late-arriving sources can only be partial/unavailable.
+2. Raw: fail closed per metric/family; a whole run does not fail due to local gaps; any gap must never claim complete native evidence.
+3. QoS: the game, Raw and the next run take priority; while KovaaK is alive, heavy finalizer concurrency is capped at 1; throughput may be raised only after it exits.
+4. Evidence: raw Run/Raw is never downsampled; formal metrics use complete data or mathematically equivalent streaming aggregates; only UI projections may be downsampled in a bounded way, with provenance recorded.
+5. Knowledge: strict family lock by default; cross-family is only allowed in explicit transfer mode, with applicability annotations retained.
+6. Preview: unsigned owner is limited to loopback dev/test; non-loopback must use a trusted proxy, otherwise fail closed.
+7. Recovery data: counted in Storage, deleted explicitly by the user, no automatic TTL or silent cleanup.
+8. CI: hosted Linux + Windows MSVC; no real Provider secret/product DB; the hardware matrix remains a manual Gate.
+9. Distribution: future installers must bundle a self-contained runtime; this plan does not fake a releasable installer while the formal frontend is missing.
 
-## 2. 并行与恢复规则
+## 2. Parallelism and recovery rules
 
-- 每波最多 3 个 agent；同波 Allowed files 不重叠。若实际需要扩大到另一 Task 的文件，立即停止并交回主审串行处理。
-- agent 先新增失败回归，再做最小实现；不得删除或覆盖审计前的 dirty 改动。
-- 主审在每波后阅读完整 diff、运行 focused tests、更新本计划状态，再启动下一波。
-- Web 全量 pytest 只有 Task 1 通过进程隔离回归后才能运行；所有测试显式把 `KOVAAK_INSTALL_DIR` 指向不存在路径并使用 temp DB/root。
-- subagent 不 commit。所有 commits 由主审在全量收敛后按逻辑批次创建。
+- At most 3 agents per wave; Allowed files within the same wave do not overlap. If it actually becomes necessary to expand into another Task's files, stop immediately and hand back to the main reviewer for serial handling.
+- Agents first add a failing regression, then do the minimal implementation; never delete or overwrite dirty changes that predate the audit.
+- After each wave, the main reviewer reads the full diff, runs focused tests, and updates this plan's status before launching the next wave.
+- Full Web pytest may run only after Task 1 passes the process-isolation regression; all tests explicitly point `KOVAAK_INSTALL_DIR` at a nonexistent path and use a temp DB/root.
+- Subagents do not commit. All commits are created by the main reviewer in logical batches after full convergence.
 
-### 2.1 增量控制
+### 2.1 Increment control
 
-- 开审前已有 104 个 dirty 条目；当前 Git 总增量不能归因于本计划，任何 agent 必须按自己实际 patch 单独报告生产/测试净增。
-- 测试行数不是免责理由。只保留能在修复前失败、保护跨进程 wire shape，或锁定恢复/并发安全语义的回归。
-- 性能 Task 必须 production net-neutral 或净减少；没有 golden/benchmark 证据不得以“优化”为名新增 abstraction。
-- frontend、sidecar packaging、CI/release、长期 Storage/History 只记录 Gate，等待相应产品面或发布计划开工，不在本轮提前实现。
+- There were 104 dirty entries before the review started; the current total Git increment cannot be attributed to this plan, and every agent must separately report the production/test net increase of its own actual patch.
+- Test line count is not an excuse. Keep only regressions that fail before the fix, protect cross-process wire shape, or lock in recovery/concurrency safety semantics.
+- Performance Tasks must be production net-neutral or a net reduction; without golden/benchmark evidence, never add abstraction in the name of "optimization".
+- Frontend, sidecar packaging, CI/release, and long-term Storage/History only record Gates, waiting for the corresponding product surface or release plan to start; do not implement them early in this round.
 
-## 3. 执行矩阵
+## 3. Execution matrix
 
-| Wave | Task | Finding | 状态 |
+| Wave | Task | Finding | Status |
 |---:|---:|---|---|
 | 1 | 1 | P0-02 test DB isolation | verified: sentinel + DB/queue 99 passed |
 | 1 | 2 | P0-03 SQLite transaction ownership | verified: DB/queue/provider/plan 115 passed |
@@ -242,7 +242,7 @@
 
 ## 4. Final acceptance and commit batches
 
-主审只有在所有可执行 Task verified、剩余项都有外部 Gate 后才能提交：
+The lead reviewer may commit only after every executable Task is verified and every remaining item has an external Gate:
 
 1. Test/data transaction safety.
 2. Capture/recovery/evidence quality.
@@ -251,4 +251,4 @@
 5. Frontend adapters/toolchain/CI.
 6. Product-state documentation and assessment.
 
-每批 commit 前运行该批 focused tests 与 `git diff --check`；最后运行安全的全量 Python/Coach/frontend/MSVC matrix。不得把失败、未运行或 hardware-only Gate 写成通过。
+Before each batch commit, run that batch's focused tests and `git diff --check`; finally, run the safe full Python/Coach/frontend/MSVC matrix. Never record a failed, unrun or hardware-only Gate as passed.

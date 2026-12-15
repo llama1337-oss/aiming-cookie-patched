@@ -1,50 +1,50 @@
 # Windows Desktop Pre-Frontend Gates Implementation Plan
 
-> **状态：completed。** Task 1–2 已完成；本文归档后仅保留实施与验证证据，不再作为 executor 入口。
-> **Executor:** 历史执行遵守各 Task 的 Allowed files、Tests first、冻结决策与 Stop rule；未提交、推送或在本计划内进入正式 frontend。
+> **Status: completed.** Tasks 1–2 are complete; after archiving, this document retains only implementation and verification evidence and no longer serves as an executor entry point.
+> **Executor:** Historical execution followed each Task's Allowed files, Tests first, frozen decisions and Stop rule; nothing was committed, pushed, or carried into the formal frontend within this plan.
 
-**Goal:** 闭合当前 Windows 机器可自动验证的 bounded KovaaK 自动发现与 launch-token 子进程隔离 Gate。
+**Goal:** Close the bounded KovaaK auto-discovery and launch-token subprocess isolation Gates that can be automatically verified on the current Windows machine.
 
-**Architecture:** 继续使用现有 Desktop local-first 边界：Tauri 只启动 loopback Python runtime，Python runtime 负责 KovaaK watcher 与 Coach fallback subprocess。Steam discovery 只读取 Windows Steam registry、`libraryfolders.vdf` 与 app `824270` manifest，不扫描磁盘；watcher 对每个 source 目录只观察 lifecycle spec 冻结的最新 50 个 supported files；安全边界只收紧现有 launch token 传播，不新增账号、鉴权、后台服务或 restart policy。
+**Architecture:** Continue using the existing Desktop local-first boundary: Tauri only launches the loopback Python runtime, and the Python runtime is responsible for the KovaaK watcher and the Coach fallback subprocess. Steam discovery only reads the Windows Steam registry, `libraryfolders.vdf` and the app `824270` manifest, without scanning the disk; for each source directory the watcher only observes the latest 50 supported files frozen by the lifecycle spec; the security boundary only tightens existing launch token propagation and adds no accounts, authentication, background services or restart policy.
 
-**Tech Stack:** Python 3.11、Windows `winreg`、Steam VDF/ACF text、asyncio/uvicorn、pytest/pytest-asyncio。
+**Tech Stack:** Python 3.11, Windows `winreg`, Steam VDF/ACF text, asyncio/uvicorn, pytest/pytest-asyncio.
 
-**Contracts:** [`../../../ARCHITECTURE.md`](../../../ARCHITECTURE.md)、[`../../../superpowers/specs/2026-07-13-kovaak-run-trace-lifecycle-design.md`](../../../superpowers/specs/2026-07-13-kovaak-run-trace-lifecycle-design.md)、[`../../../ROADMAP.md`](../../../ROADMAP.md)。
+**Contracts:** [`../../../ARCHITECTURE.md`](../../../ARCHITECTURE.md), [`../../../superpowers/specs/2026-07-13-kovaak-run-trace-lifecycle-design.md`](../../../superpowers/specs/2026-07-13-kovaak-run-trace-lifecycle-design.md), [`../../../ROADMAP.md`](../../../ROADMAP.md).
 
 ---
 
 ## Task 1 — Steam multi-library KovaaK discovery
 
-**状态：completed。**
+**Status: completed.**
 
 ### Allowed files
 
 - `webapp/backend/config.py`
 - `webapp/backend/kovaak_ingest.py`
 - `webapp/backend/desktop_runtime.py` only for passing the frozen candidate limit
-- `webapp/tests/test_config.py`（new）
+- `webapp/tests/test_config.py` (new)
 - `webapp/tests/test_kovaak_ingest.py`
 
 ### Tests first
 
-1. `KOVAAK_INSTALL_DIR` 显式 override 保持最高优先级，不读取 registry/VDF，也不要求路径已存在；
-2. Windows Steam root 的主 library 与 `libraryfolders.vdf` 中的附加 library 均可参与发现，重复路径去重；
-3. 只有存在 `steamapps/appmanifest_824270.acf`、manifest `appid=824270`、安全单目录 `installdir` 且最终 install dir 存在时才返回；
-4. malformed/missing registry、VDF、manifest、错误 appid、绝对/父级/多段 `installdir` 均 fail closed，不扫描 drive，也不返回不存在的默认 C 盘路径；多个不同有效安装 fail closed，必须由显式 override 消歧；
-5. `KOVAAK_STATS_DIR` / `KOVAAK_PERFORMANCE_DIR` 继续分别覆盖自动推导值；非 Windows 且无 override 时继续返回 `None`；
-6. watcher 每个 source 目录只把按 `(mtime_ns DESC, filename casefold ASC)` 排序的最新 50 个 supported files 纳入 state/group/emission；窗口外文件不 callback、不删除，修改后可因新 revision 进入窗口；
-7. Stats/Performance 后到补全、async callback retry 与 revision re-emit 在 bounded window 内保持现有行为；
-8. 本机只读 live Gate 在无 override 时解析到实际 Steam library，且推导出的 `FPSAimTrainer/stats` 与 `performances` 均存在；首次 watcher scan callback 数不超过冻结窗口。
+1. The explicit `KOVAAK_INSTALL_DIR` override keeps the highest priority, does not read the registry/VDF, and does not require the path to already exist;
+2. Both the main library of the Windows Steam root and the additional libraries in `libraryfolders.vdf` can participate in discovery, with duplicate paths deduplicated;
+3. A result is returned only when `steamapps/appmanifest_824270.acf` exists, the manifest has `appid=824270`, a safe single-directory `installdir`, and the final install dir exists;
+4. Malformed/missing registry, VDF, manifest, wrong appid, and absolute/parent/multi-segment `installdir` all fail closed, without scanning drives and without returning a nonexistent default C drive path; multiple distinct valid installs fail closed and must be disambiguated by an explicit override;
+5. `KOVAAK_STATS_DIR` / `KOVAAK_PERFORMANCE_DIR` continue to override the auto-derived values respectively; on non-Windows with no override, `None` continues to be returned;
+6. For each source directory, the watcher only includes the latest 50 supported files sorted by `(mtime_ns DESC, filename casefold ASC)` in state/group/emission; files outside the window get no callback and are not deleted, and may enter the window after modification due to a new revision;
+7. Late Stats/Performance completion, async callback retry and revision re-emit keep existing behavior within the bounded window;
+8. The local read-only live Gate, with no override, resolves to the actual Steam library, and both the derived `FPSAimTrainer/stats` and `performances` exist; the callback count of the first watcher scan does not exceed the frozen window.
 
 ### Implementation
 
-- 新增小型 Windows Steam root/library/appmanifest helper；只使用 stdlib，不引入通用 VDF dependency；
-- Steam root 来源按稳定顺序读取 HKCU `Software\\Valve\\Steam` 的 `SteamPath`、HKLM `SOFTWARE\\WOW6432Node\\Valve\\Steam` 的 `InstallPath`，再使用存在的默认 Program Files Steam root；
-- 对每个 root 只读取其 `steamapps/libraryfolders.vdf`，并把 root 本身作为 library candidate；
-- 对每个 library 读取 `steamapps/appmanifest_824270.acf`，验证 exact app id 与安全 `installdir` 后返回存在的 `steamapps/common/{installdir}`；
-- 若发现多个不同的有效 app install dir，返回 `None`，要求 `KOVAAK_INSTALL_DIR` 显式消歧；
-- `KovaaKDirectoryWatcher` 在 stat 后按冻结顺序截取最新 50 个 supported files，再进入现有 stable/retry/pairing 状态机；Desktop service 显式传入该冻结上限；
-- 不创建、不修改、不移动 Steam/KovaaK 文件；不递归扫描盘符；不缓存绝对路径到新持久化位置。
+- Add a small Windows Steam root/library/appmanifest helper; use only the stdlib, without introducing a general-purpose VDF dependency;
+- Steam root sources are read in a stable order: `SteamPath` from HKCU `Software\\Valve\\Steam`, `InstallPath` from HKLM `SOFTWARE\\WOW6432Node\\Valve\\Steam`, then the default Program Files Steam root if it exists;
+- For each root, read only its `steamapps/libraryfolders.vdf`, and treat the root itself as a library candidate;
+- For each library, read `steamapps/appmanifest_824270.acf`, validate the exact app id and a safe `installdir`, then return the existing `steamapps/common/{installdir}`;
+- If multiple distinct valid app install dirs are found, return `None`, requiring explicit disambiguation via `KOVAAK_INSTALL_DIR`;
+- After stat, `KovaaKDirectoryWatcher` takes the latest 50 supported files in the frozen order, then enters the existing stable/retry/pairing state machine; the Desktop service explicitly passes in this frozen limit;
+- Do not create, modify or move Steam/KovaaK files; do not recursively scan drive letters; do not cache absolute paths to a new persisted location.
 
 ### Verify
 
@@ -55,19 +55,19 @@
 git diff --check -- webapp/backend/config.py webapp/backend/kovaak_ingest.py webapp/backend/desktop_runtime.py webapp/tests/test_config.py webapp/tests/test_kovaak_ingest.py
 ```
 
-Expected: unit/focused tests pass；本机输出实际安装目录与存在的 Stats/Performance 目录；无 Steam/KovaaK 写入。
+Expected: unit/focused tests pass; the local machine outputs the actual install directory and the existing Stats/Performance directories; no Steam/KovaaK writes.
 
 ### Stop rule
 
-- 需要扫描整个磁盘、调用 Steam CLI、修改 Steam registry/VDF/manifest 或自动移动用户文件；
-- 需要改变显式 override precedence；
-- 需要引入第三方 VDF parser、后台 indexer 或新的持久化 schema；
-- 需要把 50-file bound 改成时间 retention、用户配置或后台历史 backfill；
-- 本机 manifest 与实际安装目录不一致，或出现多个有效安装且没有显式 override。
+- Requires scanning the entire disk, invoking the Steam CLI, modifying Steam registry/VDF/manifest, or automatically moving user files;
+- Requires changing the explicit override precedence;
+- Requires introducing a third-party VDF parser, a background indexer or a new persistence schema;
+- Requires changing the 50-file bound to time-based retention, user configuration or background history backfill;
+- The local manifest is inconsistent with the actual install directory, or multiple valid installs appear with no explicit override.
 
 ## Task 2 — Launch-token descendant isolation
 
-**状态：completed。**
+**Status: completed.**
 
 ### Allowed files
 
@@ -76,15 +76,15 @@ Expected: unit/focused tests pass；本机输出实际安装目录与存在的 S
 
 ### Tests first
 
-1. Coach fallback subprocess 继续保留普通 caller env 与 pinned `PI_SOURCE_DIR` / `TSX_TSCONFIG_PATH`；
-2. `AIMING_COOKIE_DESKTOP_TOKEN` 永不出现在 Node child env；
-3. turn-scoped product bridge 仍只通过 versioned request payload 携带必要的 desktop token，并继续通过现有 secret redaction/fail-closed tests；
-4. sidecar HTTP 成功路径不启动 fallback subprocess。
+1. The Coach fallback subprocess continues to retain the normal caller env and the pinned `PI_SOURCE_DIR` / `TSX_TSCONFIG_PATH`;
+2. `AIMING_COOKIE_DESKTOP_TOKEN` never appears in the Node child env;
+3. The turn-scoped product bridge still carries the necessary desktop token only via the versioned request payload, and continues to pass the existing secret redaction/fail-closed tests;
+4. The sidecar HTTP success path does not launch the fallback subprocess.
 
 ### Implementation
 
-- 从 fallback subprocess env 的副本中显式移除 Desktop launch token；
-- 不改 Provider credential、tool bridge schema、sidecar URL、fallback policy 或通用环境 allow-list。
+- Explicitly remove the Desktop launch token from a copy of the fallback subprocess env;
+- Do not change the Provider credential, tool bridge schema, sidecar URL, fallback policy or the general environment allow-list.
 
 ### Verify
 
@@ -96,14 +96,14 @@ git diff --check -- webapp/backend/coach_runtime.py webapp/tests/test_coach_runt
 
 ### Stop rule
 
-- 需要把 Desktop launch token 持久化、写日志或改成产品账号/JWT；
-- 需要重新设计 Provider credential/env contract 或移除现有 subprocess fallback；
-- 需要把任意 shell/filesystem authority 暴露给 Coach runtime。
+- Requires persisting the Desktop launch token, writing it to logs, or turning it into a product account/JWT;
+- Requires redesigning the Provider credential/env contract or removing the existing subprocess fallback;
+- Requires exposing arbitrary shell/filesystem authority to the Coach runtime.
 
 ## Global verification and remaining manual Gates
 
-- Windows pytest 单进程串行，避免 SQLite `WinError 32`；
-- `AGENTS.md` / `CLAUDE.md` byte parity；
-- 报告真实 changed files、focused/full tests、未运行检查、偏差、剩余风险与 `git status --short`；
-- 本计划不定义 READY 后自动 restart/fatal-state、Rust cached connection 失效或 token 轮换；这些需要独立 spec/plan；
-- 本计划不宣称 Windows Raw Input 前台 KovaaK gate、实机注册/持续采集、高 polling-rate 性能、真实 input-native/multimodal/video-fallback 素材、GUI、installer、签名或 updater 已通过。
+- Run Windows pytest in a single process serially to avoid SQLite `WinError 32`;
+- `AGENTS.md` / `CLAUDE.md` byte parity;
+- Report actual changed files, focused/full tests, checks not run, deviations, remaining risks and `git status --short`;
+- This plan does not define automatic restart/fatal-state after READY, Rust cached connection invalidation or token rotation; these require a separate spec/plan;
+- This plan does not claim that the Windows Raw Input foreground KovaaK gate, real-machine registration/continuous capture, high polling-rate performance, real input-native/multimodal/video-fallback material, GUI, installer, signing or updater have passed.

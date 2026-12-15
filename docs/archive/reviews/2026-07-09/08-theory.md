@@ -1,339 +1,339 @@
-# 2026-07-09 Review — 理论一致性
+# 2026-07-09 Review — Theoretical Consistency
 
-> 审查日期：2026-07-09 · 审查类型：理论一致性深度验证 + 命名债统一清单
-> 审查范围：flicking 指标学术锚点验证、tracking 理论债核查、spec §1 v_c=0 数学矛盾裁决
+> Review date: 2026-07-09 · Review type: in-depth theoretical consistency verification + unified naming-debt list
+> Review scope: flicking metric academic anchor verification, tracking theory debt check, ruling on the spec §1 v_c=0 mathematical contradiction
 
 ---
 
-## 健康度总览
+## Health Overview
 
-### 理论项分级
+### Theory Item Classification
 
-| 类别 | 数量 | 占比 |
+| Category | Count | Share |
 |---|---|---|
-| **实现 bug**（公式错误/量纲不成立） | 0 | 0% |
-| **命名债**（实现合理但名字/文档误导） | 4 | 100% |
-| **文档措辞**（澄清不足/歧义） | 3 | — |
+| **Implementation bug** (wrong formula / dimensions don't hold) | 0 | 0% |
+| **Naming debt** (sound implementation but misleading name/docs) | 4 | 100% |
+| **Documentation wording** (insufficient clarification / ambiguity) | 3 | — |
 
-**综合评分：8.5/10** — 无实现错误，4 项命名债已充分标记，诊断规则安全。
+**Overall score: 8.5/10** — no implementation errors, the 4 naming-debt items are adequately flagged, diagnostic rules are safe.
 
 ---
 
-## 5a5bb84 submovement_overlap docstring 验证
+## 5a5bb84 submovement_overlap docstring verification
 
-### 修改内容
+### Changes
 
 ```python
-# flicking.py:417 字段注释
-submovement_overlap: float   # 实为 trough depth ratio（谷深/主峰），非 Novak time-overlap 字面义；high=流体融合, low=两阶段 (§6.2, 见 _submovement_structure 命名注)
+# flicking.py:417 field comment
+submovement_overlap: float   # actually trough depth ratio (trough depth / main peak), not the literal meaning of Novak time-overlap; high=fluid blending, low=two-phase (§6.2, see _submovement_structure naming note)
 
-# flicking.py:513-519 docstring 扩展
-**命名注**：实为 *trough depth ratio*（谷深 / 主峰速度），非 Novak 2002
-time-overlap 的字面实现——命名沿用便于下游消费，但语义是"减速段谷有多深"
-（高 = 两阶段界限清晰、低 = 流体融合），与 tracking PTC 同型的"实现合理
-但名字误导"。
+# flicking.py:513-519 docstring extension
+**Naming note**: actually *trough depth ratio* (trough depth / main peak speed), not a literal implementation of Novak 2002
+time-overlap — the name is kept for downstream convenience, but the semantics are "how deep the deceleration-phase trough is"
+(high = clearly separated two phases, low = fluid blending), the same kind of "sound implementation
+but misleading name" as tracking PTC.
 ```
 
-### 验证结论
+### Verification Conclusion
 
-**✅ 准确且充分**。修改明确承认了：
-1. 实现是 `trough / peak_v`（谷深/主峰），不是 Novak 2002 的 time-window overlap
-2. 保留命名是"便于下游消费"的实用决策
-3. 与 tracking PTC 同型（"实现合理但名字误导"）
+**✅ Accurate and sufficient**. The change explicitly acknowledges:
+1. The implementation is `trough / peak_v` (trough depth / main peak), not Novak 2002's time-window overlap
+2. Keeping the name is a pragmatic decision "for downstream convenience"
+3. It is the same kind as tracking PTC ("sound implementation but misleading name")
 
-**与代码实现一致**：`flicking.py:535` `trough / peak_v` 确实是 trough depth ratio。
+**Consistent with the code**: `flicking.py:535` `trough / peak_v` is indeed a trough depth ratio.
 
-**严重度**：低（已修复）
-
----
-
-## 命名债统一清单
-
-### #1 submovement_overlap（flicking）
-
-- **位置**：`kovaak_tracker/flicking.py:417, 513-519`
-- **命名**：`submovement_overlap`
-- **实际**：`trough_depth_ratio = trough / peak_v`（谷深/主峰速度）
-- **学术名义**：Novak 2002 overlapping submovements（时间窗重叠比例）
-- **误导程度**：中 — 名字暗示时间维度，实现是速度维度
-- **修正状态**：✅ 已在 5a5bb84 修正（docstring 明确标注）
-- **阻塞性**：否（advice 不用绝对值，仅作趋势参考）
-- **建议**：v2 重命名为 `trough_ratio` 或 `corrective_dip_ratio`
-
-### #2 PTC（tracking）
-
-- **位置**：`kovaak_tracker/analysis.py:121, 138, 156`
-- **命名**：`Pure Tension Coeff (PTC)`
-- **实际**：`mean(a_rel | miss) / max(mean(error_px | miss), 1.0)`
-- **学术名义**：肌肉张力测量（需 EMG 验证）
-- **误导程度**：高 — "Pure Tension" 暗示直接测肌肉张力
-- **修正状态**：✅ 文档已诚实标注（CLAUDE.md + tracking-coach spec §2.1 + README）
-- **量纲**：`(px/s²) / px = 1/s² = Hz²`（量纲成立，但 Hz² 语义不规范）
-- **阻塞性**：否（threshold=None，仅 severity=info 提示性诊断）
-- **建议**：v2 重命名为 `accel_error_density` 或 `miss_frame_accel_density`
-
-### #3 speed_mismatch（tracking）
-
-- **位置**：`kovaak_tracker/analysis.py:118, 135`
-- **命名**：`speed_mismatch`
-- **实际**：`mean(v_rel | miss)`，默认模式 `v_c=0` → `v_rel ≈ speed_t`（目标屏幕速度）
-- **学术名义**：玩家准星速度 vs 目标速度的失配
-- **误导程度**：中高 — 名字暗示"玩家误差"，实现主要描述"目标速度"
-- **修正状态**：⚠️ 跨文档矛盾（CLAUDE.md 对，spec §1.1 错）
-- **证据**：
-  - `tracking.py:57` `cross_pos = (width//2, height//2)` 硬编码中心
-  - `analysis.py:68-72` Savitzky-Golay 平滑 + np.gradient 对常量严格返回 0
-  - `advice_tracking.py:155` 文案承认"v_rel 含准星噪声，**主导项是目标速度**"
-- **阻塞性**：否（threshold=None，仅作 watch 提示）
-- **建议**：spec §1.1-1.3 承认 CLAUDE.md 对；metric 作 info/watch 保留
-
-### #4 accel_mismatch（tracking）
-
-- **位置**：`kovaak_tracker/analysis.py:119, 136`
-- **命名**：`accel_mismatch`
-- **实际**：`mean(a_rel | miss)`，默认模式 `a_c=0` → `a_rel ≈ accel_t`（目标加速度）
-- **学术名义**：玩家准星加速度 vs 目标加速度的失配
-- **误导程度**：中 — 与 speed_mismatch 同型
-- **修正状态**：⚠️ 跨文档矛盾（同 #3）
-- **阻塞性**：否（threshold=None）
-- **建议**：同 #3
-
-### 命名债模式总结
-
-四项命名债的共同特征：
-1. **实现算法正确** — 产出的数字本身有意义
-2. **名字与学术名义不符** — submovement_overlap ≠ time overlap、PTC ≠ 张力、mismatch ≠ 玩家误差
-3. **诊断规则安全** — 全部用 None threshold / info / watch severity，不触发硬诊断
-4. **已充分标记** — 文档都承认了命名误导
-
-**最该修**：PTC（误导程度最高），但 v2 重构处理，不阻塞 v1。
+**Severity**: Low (fixed)
 
 ---
 
-## flicking 指标 vs 学术锚点（逐项验证）
+## Unified Naming-Debt List
 
-### SPARC（频域平滑度，Balasubramanian 2012）
+### #1 submovement_overlap (flicking)
 
-**公式**（`flicking.py:462-497`）：
+- **Location**: `kovaak_tracker/flicking.py:417, 513-519`
+- **Name**: `submovement_overlap`
+- **Actual**: `trough_depth_ratio = trough / peak_v` (trough depth / main peak speed)
+- **Academic nominal meaning**: Novak 2002 overlapping submovements (time-window overlap ratio)
+- **How misleading**: Medium — the name implies a time dimension, the implementation is a speed dimension
+- **Fix status**: ✅ Fixed in 5a5bb84 (docstring explicitly annotated)
+- **Blocking**: No (advice doesn't use the absolute value, only as a trend reference)
+- **Recommendation**: rename to `trough_ratio` or `corrective_dip_ratio` in v2
+
+### #2 PTC (tracking)
+
+- **Location**: `kovaak_tracker/analysis.py:121, 138, 156`
+- **Name**: `Pure Tension Coeff (PTC)`
+- **Actual**: `mean(a_rel | miss) / max(mean(error_px | miss), 1.0)`
+- **Academic nominal meaning**: muscle tension measurement (requires EMG validation)
+- **How misleading**: High — "Pure Tension" implies directly measuring muscle tension
+- **Fix status**: ✅ Docs honestly annotated (CLAUDE.md + tracking-coach spec §2.1 + README)
+- **Dimensions**: `(px/s²) / px = 1/s² = Hz²` (dimensionally valid, but Hz² is semantically non-standard)
+- **Blocking**: No (threshold=None, severity=info advisory diagnostic only)
+- **Recommendation**: rename to `accel_error_density` or `miss_frame_accel_density` in v2
+
+### #3 speed_mismatch (tracking)
+
+- **Location**: `kovaak_tracker/analysis.py:118, 135`
+- **Name**: `speed_mismatch`
+- **Actual**: `mean(v_rel | miss)`, default mode `v_c=0` → `v_rel ≈ speed_t` (target on-screen speed)
+- **Academic nominal meaning**: mismatch between player crosshair speed vs target speed
+- **How misleading**: Medium-high — the name implies "player error", the implementation mainly describes "target speed"
+- **Fix status**: ⚠️ Cross-document contradiction (CLAUDE.md is right, spec §1.1 is wrong)
+- **Evidence**:
+  - `tracking.py:57` `cross_pos = (width//2, height//2)` hardcoded center
+  - `analysis.py:68-72` Savitzky-Golay smoothing + np.gradient strictly returns 0 for constants
+  - `advice_tracking.py:155` copy admits "v_rel contains crosshair noise, **the dominant term is target speed**"
+- **Blocking**: No (threshold=None, only a watch hint)
+- **Recommendation**: spec §1.1-1.3 should acknowledge CLAUDE.md is right; keep the metric as info/watch
+
+### #4 accel_mismatch (tracking)
+
+- **Location**: `kovaak_tracker/analysis.py:119, 136`
+- **Name**: `accel_mismatch`
+- **Actual**: `mean(a_rel | miss)`, default mode `a_c=0` → `a_rel ≈ accel_t` (target acceleration)
+- **Academic nominal meaning**: mismatch between player crosshair acceleration vs target acceleration
+- **How misleading**: Medium — same kind as speed_mismatch
+- **Fix status**: ⚠️ Cross-document contradiction (same as #3)
+- **Blocking**: No (threshold=None)
+- **Recommendation**: same as #3
+
+### Naming-Debt Pattern Summary
+
+Common traits of the four naming-debt items:
+1. **Implementation algorithm is correct** — the numbers produced are meaningful in themselves
+2. **Name doesn't match the academic nominal meaning** — submovement_overlap ≠ time overlap, PTC ≠ tension, mismatch ≠ player error
+3. **Diagnostic rules are safe** — all use None threshold / info / watch severity, never triggering hard diagnoses
+4. **Adequately flagged** — the docs all acknowledge the misleading naming
+
+**Most worth fixing**: PTC (most misleading), but handled in the v2 refactor, not blocking v1.
+
+---
+
+## flicking metrics vs academic anchors (item-by-item verification)
+
+### SPARC (frequency-domain smoothness, Balasubramanian 2012)
+
+**Formula** (`flicking.py:462-497`):
 ```python
-spectrum = np.abs(np.fft.rfft(speed)) / spectrum[0]  # DC 归一化
+spectrum = np.abs(np.fft.rfft(speed)) / spectrum[0]  # DC normalization
 above = np.where(spectrum > 0.05)[0]
 fc = int(above.max())
 return -np.sum(np.sqrt(np.diff(f_v) ** 2 + np.diff(V_v) ** 2))
 ```
 
-| 维度 | 论文 | 实现 | 判定 |
+| Dimension | Paper | Implementation | Verdict |
 |---|---|---|---|
-| FFT 类型 | rfft | `np.fft.rfft` | ✓ |
-| DC 归一化 | /V(0) | `/= spectrum[0]` | ✓ |
+| FFT type | rfft | `np.fft.rfft` | ✓ |
+| DC normalization | /V(0) | `/= spectrum[0]` | ✓ |
 | amp_th ε | 0.05 | `0.05` | ✓ |
-| 弧长公式 | $-\sum\sqrt{\Delta\omega^2 + \Delta\hat{V}^2}$ | 同 | ✓ |
-| 截止频率 fc | max freq 使 $\hat{V} > \epsilon$ | `above.max()` | ✓ |
+| Arc-length formula | $-\sum\sqrt{\Delta\omega^2 + \Delta\hat{V}^2}$ | Same | ✓ |
+| Cutoff frequency fc | max freq such that $\hat{V} > \epsilon$ | `above.max()` | ✓ |
 
-**验证结论**：✅ 公式数学正确，与 Balasubramanian 2012 一致。
+**Verification conclusion**: ✅ The formula is mathematically correct and consistent with Balasubramanian 2012.
 
-**已知局限**：短 flick（<16 帧）NaN — 文档已诚实标注（`flicking.py:473-479`）。
+**Known limitation**: short flicks (<16 frames) give NaN — honestly annotated in the docs (`flicking.py:473-479`).
 
-### Fitts throughput（bits/s）
+### Fitts throughput (bits/s)
 
-**公式**（`flicking.py:591-594`）：
+**Formula** (`flicking.py:591-594`):
 ```python
 D_deg = straight_px * deg_per_px
 throughput = float(np.log2(D_deg / target_width_deg + 1)) / duration_s
 ```
 
-| 维度 | Shannon 1947 | 实现 | 判定 |
+| Dimension | Shannon 1947 | Implementation | Verdict |
 |---|---|---|---|
-| ID 公式 | $\log_2(D/W+1)$ | 同 | ✓ |
-| TP = ID/MT | 是 | 是 | ✓ |
-| D 语义 | 运动距离 | 起终点直线距离 | ✓（合理近似） |
-| W 语义 | 目标宽度 | 全局中位数 bbox 宽 | ✓（1w6ts 假设成立） |
+| ID formula | $\log_2(D/W+1)$ | Same | ✓ |
+| TP = ID/MT | Yes | Yes | ✓ |
+| D semantics | Movement distance | Straight-line distance from start to end | ✓ (reasonable approximation) |
+| W semantics | Target width | Global median bbox width | ✓ (1w6ts assumption holds) |
 
-**验证结论**：✅ 公式正确，归一化合理（对 1w6ts 场景）。
+**Verification conclusion**: ✅ The formula is correct and the normalization is reasonable (for the 1w6ts scenario).
 
-### submovement（Novak 2002）
+### submovement (Novak 2002)
 
-**实现**（`flicking.py:500-536`）：
-- `prominence = peak_v * 0.2`（学术 50%）
-- `distance = max(1, int(0.08 * fps))`（学术 200ms）
-- `overlap = trough / peak_v`（非 Novak time-overlap）
+**Implementation** (`flicking.py:500-536`):
+- `prominence = peak_v * 0.2` (academic: 50%)
+- `distance = max(1, int(0.08 * fps))` (academic: 200ms)
+- `overlap = trough / peak_v` (not Novak time-overlap)
 
-**验证结论**：⚠️ 实现 ≠ 学术标准，但**命名债已标注**（5a5bb84）。
+**Verification conclusion**: ⚠️ Implementation ≠ academic standard, but **the naming debt is annotated** (5a5bb84).
 
-### linearity（恒定制动）
+### linearity (constant deceleration)
 
-**实现**（`flicking.py:561-565`）：
+**Implementation** (`flicking.py:561-565`):
 ```python
-fit = np.polyfit(t, decel, 1)  # deg=1 直线
+fit = np.polyfit(t, decel, 1)  # deg=1 straight line
 resid = decel - np.polyval(fit, t)
 linearity = float(np.sqrt(np.mean(resid ** 2)) / peak_v)
 ```
 
-**验证结论**：✅ 正确。理论锚点是 **constant-deceleration**（非 min-jerk），已修正（`research.md §6.1`）。
+**Verification conclusion**: ✅ Correct. The theoretical anchor is **constant-deceleration** (not min-jerk), already corrected (`research.md §6.1`).
 
-### decel_frac（减速段占比）
+### decel_frac (deceleration-phase share)
 
-**实现**（`flicking.py:572`）：
+**Implementation** (`flicking.py:572`):
 ```python
 decfrac = (e - p) / max(1.0, (e - s))
 ```
 
-**验证结论**：✅ 正确。健康带 [0.40, 0.65] 合理（Becker 2020）。
+**Verification conclusion**: ✅ Correct. The healthy band [0.40, 0.65] is reasonable (Becker 2020).
 
-### path_efficiency（路径效率）
+### path_efficiency (path efficiency)
 
-**实现**（`flicking.py:578-584`）：
+**Implementation** (`flicking.py:578-584`):
 ```python
 seg_len = float(np.sum(np.hypot(np.diff(xs), np.diff(ys))))
 straight_px = float(np.hypot(xs[-1] - xs[0], ys[-1] - ys[0]))
 path_eff = straight_px / seg_len
 ```
 
-**验证结论**：✅ 正确。值域 [0, 1]，1 = 完美直线。
+**Verification conclusion**: ✅ Correct. Range [0, 1], 1 = perfectly straight line.
 
-### reverse_ratio（反向修正比）
+### reverse_ratio (reverse correction ratio)
 
-**实现**（`flicking.py:571`）：
+**Implementation** (`flicking.py:571`):
 ```python
 da = accel[p:e + 1]
 reverse = float(np.mean(da > 0))
 ```
 
-**验证结论**：✅ 正确。度量减速段正加速度帧占比。
+**Verification conclusion**: ✅ Correct. Measures the share of positive-acceleration frames in the deceleration phase.
 
-### peak_speed_deg（峰值角速度）
+### peak_speed_deg (peak angular speed)
 
-**实现**（`flicking.py:600`）：
+**Implementation** (`flicking.py:600`):
 ```python
 peak_speed_deg = round(peak_v * deg_per_px, 2)
 # deg_per_px = fov / meta.width
 ```
 
-**问题**：x/y 各向同性近似未文档化（`deg_per_px` 仅水平 FOV，垂直低 17%）。
+**Issue**: the x/y isotropy approximation is undocumented (`deg_per_px` uses horizontal FOV only; vertical is 17% lower).
 
-**验证结论**：⚠️ 量纲近似，建议 docstring 加注。
-
----
-
-## tracking 理论债 + J/E+TBR 残留核查
-
-### PTC 公式量纲验证
-
-**公式**：`ptc = mean(a_rel | miss) / max(mean(error_px | miss), 1.0)`
-
-**量纲推演**：
-- `a_rel`：`‖a_c − a_t‖`，单位 `px/s²`
-- `error_px`：`‖b - c‖`，单位 `px`
-- `ptc`：`(px/s²) / px = 1/s²`
-
-**Hz² vs s⁻²**：
-- `Hz = 1/s`，所以 `Hz² = 1/s²` — 量纲上等价
-- 但 `Hz` 通常指周期频率，PTC 不是频率 — 语义不规范
-
-**验证结论**：✅ 量纲成立，单位命名可选（Hz² 或 s⁻² 均可接受）。
-
-### J/E Ratio / TBR 残留核查
-
-**代码搜索结果**（`kovaak_tracker/` 全包）：
-- `TBR` / `tension_balance` / `TensionBalance`：0 命中
-- `J/E` / `JitterError` / `jitter_error`：0 命中
-- `1.8` / `0.6`（TBR 阈值）：0 命中
-
-**文档核查**：
-- 所有提及都在"已弃/否认/历史"语境（`CLAUDE.md L20, L118`、`README L77`、`tracking-coach spec §7.2`）
-- `youtube doc L95` 主动纠正："PTC（...，**常被误称** J/E Ratio）"
-
-**验证结论**：✅ J/E Ratio / TBR 清理**干净**，无残留。
-
-### spec §1.1-1.3 v_c=0 数学矛盾裁决
-
-**spec §1.3 论证**：
-> "CSV 中 `cross_x/y` 是逐帧采样（不是常数标量），**所以 `v_c` 通常 ≠ 0**"
-
-**数学事实核查**：
-1. `tracking.py:57` `cross_pos = (width//2, height//2)` — **硬编码常量**
-2. `analysis.py:51-52` 读 `cross_x/y` 列 → **每行同一常量**
-3. `analysis.py:68` Savitzky-Golay 平滑 — **线性滤波器，常量输入 → 常量输出**
-4. `analysis.py:68` `calc_derivative = np.gradient(..., 1/fps)` — **中心差分，常量数组 → 严格返回 0**
-
-**结论**：**spec §1.3 的数学论证错误**。
-- Savitzky-Golay 不向常量注入噪声
-- `np.gradient` 对常量数组严格返回 0
-- 默认模式下 `v_cx = v_cy = 0` 字面成立
-
-**CLAUDE.md 对错判定**：
-- CLAUDE.md "只描述目标运动，不描述玩家追踪误差" — ✅ **对**（默认模式字面成立）
-- spec §1.1 标 CLAUDE.md 为"错" — ❌ **错**（基于数学误解）
-
-**advice_tracking.py 立场**（L155）：
-> "v_rel 含准星噪声，**主导项是目标速度**" — 与 CLAUDE.md 一致，与 spec 矛盾
-
-**建议**：
-- spec §1.1-1.3 需修正，承认默认模式 `v_c=0` 是实现事实
-- 保留 metric 的实践结论（info/watch），理由改为"目标速度本身是有用情境信号"
+**Verification conclusion**: ⚠️ Dimensional approximation; recommend adding a docstring note.
 
 ---
 
-## 短 flick SPARC NaN 率
+## tracking theory debt + J/E+TBR residue check
 
-**现象**：60fps 下 < 16 帧（< 0.27s）的 flick 返回 NaN。
+### PTC formula dimensional verification
 
-**根因**（`flicking.py:482-493`）：
+**Formula**: `ptc = mean(a_rel | miss) / max(mean(error_px | miss), 1.0)`
+
+**Dimensional derivation**:
+- `a_rel`: `‖a_c − a_t‖`, unit `px/s²`
+- `error_px`: `‖b - c‖`, unit `px`
+- `ptc`: `(px/s²) / px = 1/s²`
+
+**Hz² vs s⁻²**:
+- `Hz = 1/s`, so `Hz² = 1/s²` — dimensionally equivalent
+- But `Hz` usually denotes cyclic frequency, and PTC is not a frequency — semantically non-standard
+
+**Verification conclusion**: ✅ Dimensions hold; unit naming is optional (Hz² or s⁻² both acceptable).
+
+### J/E Ratio / TBR residue check
+
+**Code search results** (entire `kovaak_tracker/` package):
+- `TBR` / `tension_balance` / `TensionBalance`: 0 hits
+- `J/E` / `JitterError` / `jitter_error`: 0 hits
+- `1.8` / `0.6` (TBR thresholds): 0 hits
+
+**Documentation check**:
+- All mentions are in a "deprecated/disavowed/historical" context (`CLAUDE.md L20, L118`, `README L77`, `tracking-coach spec §7.2`)
+- `youtube doc L95` actively corrects: "PTC (..., **often mistakenly called** J/E Ratio)"
+
+**Verification conclusion**: ✅ J/E Ratio / TBR cleanup is **clean**, no residue.
+
+### Ruling on the spec §1.1-1.3 v_c=0 mathematical contradiction
+
+**spec §1.3 argument**:
+> "`cross_x/y` in the CSV is sampled per frame (not a constant scalar), **so `v_c` is usually ≠ 0**"
+
+**Mathematical fact check**:
+1. `tracking.py:57` `cross_pos = (width//2, height//2)` — **hardcoded constant**
+2. `analysis.py:51-52` reads the `cross_x/y` columns → **same constant in every row**
+3. `analysis.py:68` Savitzky-Golay smoothing — **linear filter, constant input → constant output**
+4. `analysis.py:68` `calc_derivative = np.gradient(..., 1/fps)` — **central difference, constant array → strictly returns 0**
+
+**Conclusion**: **The mathematical argument in spec §1.3 is wrong**.
+- Savitzky-Golay does not inject noise into constants
+- `np.gradient` strictly returns 0 for constant arrays
+- In default mode, `v_cx = v_cy = 0` holds literally
+
+**Verdict on CLAUDE.md**:
+- CLAUDE.md "only describes target motion, not player tracking error" — ✅ **Right** (holds literally in default mode)
+- spec §1.1 marks CLAUDE.md as "wrong" — ❌ **Wrong** (based on a mathematical misunderstanding)
+
+**advice_tracking.py position** (L155):
+> "v_rel contains crosshair noise, **the dominant term is target speed**" — consistent with CLAUDE.md, contradicts the spec
+
+**Recommendations**:
+- spec §1.1-1.3 needs correction, acknowledging that default-mode `v_c=0` is an implementation fact
+- Keep the metric's practical conclusion (info/watch), with the rationale changed to "target speed itself is a useful contextual signal"
+
+---
+
+## Short-flick SPARC NaN rate
+
+**Symptom**: at 60fps, flicks of < 16 frames (< 0.27s) return NaN.
+
+**Root cause** (`flicking.py:482-493`):
 ```python
-if n < 8: return NaN  # Nyquist 限制
+if n < 8: return NaN  # Nyquist limit
 above = np.where(spectrum > 0.05)[0]
-if above.size == 0 or above.max() < 2: return NaN  # 只有 DC 无法算弧长
+if above.size == 0 or above.max() < 2: return NaN  # only DC, cannot compute arc length
 ```
 
-**学术背景**：Balasubramanian 2012 原始研究用 2-2.6s reach 运动。
+**Academic background**: the original Balasubramanian 2012 study used 2-2.6s reach movements.
 
-**性质**：
-- 频域方法的**固有采样限制**，不是实现缺陷
-- docstring 已诚实标注（`flicking.py:473-479`）
+**Nature**:
+- An **inherent sampling limitation** of frequency-domain methods, not an implementation defect
+- The docstring honestly annotates it (`flicking.py:473-479`)
 
-**建议**：
-- 保留为已知局限
-- v2 研究 time-domain fallback（如 jerk metric）
+**Recommendations**:
+- Keep as a known limitation
+- Research a time-domain fallback in v2 (e.g., jerk metric)
 
-**阻塞性评估**：否（不影响健康 flick 诊断，仅短 flick 无 SPARC 样本）
+**Blocking assessment**: No (does not affect healthy flick diagnosis; only short flicks lack SPARC samples)
 
 ---
 
-## v1 阻塞性评估
+## v1 Blocking Assessment
 
-### 阻塞项：0 项
+### Blocking items: 0
 
-| 债项 | 阻塞性 | 理由 |
+| Debt item | Blocking | Reason |
 |---|---|---|
-| submovement_overlap 命名误导 | 否 | 已标注，advice 不用绝对值 |
-| PTC 命名误导 | 否 | threshold=None，仅 info 提示 |
-| speed_mismatch/accel_mismatch 不描述玩家误差 | 否 | threshold=None，仅 watch 提示 |
-| 短 flick SPARC NaN | 否 | 已知局限，属频域方法固有限制 |
-| spec §1 vs CLAUDE.md 矛盾 | 否 | 实现层已做对（advice_tracking.py），仅文档矛盾 |
+| submovement_overlap misleading name | No | Annotated; advice doesn't use the absolute value |
+| PTC misleading name | No | threshold=None, info hint only |
+| speed_mismatch/accel_mismatch don't describe player error | No | threshold=None, watch hint only |
+| Short-flick SPARC NaN | No | Known limitation, inherent to frequency-domain methods |
+| spec §1 vs CLAUDE.md contradiction | No | Implementation layer already does it right (advice_tracking.py); documentation contradiction only |
 
-### 诊断规则安全性
+### Diagnostic Rule Safety
 
-所有命名债项都被以下机制保护：
-1. **threshold = None** — 永不触发（speed/accel/ptc）
-2. **severity = info/watch** — 提示性而非诊断性（ptc）
-3. **compare_table 标 info** — 不触发 finding（corrective_count）
+All naming-debt items are protected by the following mechanisms:
+1. **threshold = None** — never triggers (speed/accel/ptc)
+2. **severity = info/watch** — advisory rather than diagnostic (ptc)
+3. **compare_table marked info** — does not trigger a finding (corrective_count)
 
-即使命名误导，诊断**不会**基于错误解读发出处方。
-
----
-
-## 结论摘要
-
-1. **理论健康度 8.5/10**：无实现 bug，4 项命名债已充分标记。
-2. **命名债 4 项各一句话**：
-   - submovement_overlap：已修（5a5bb84），trough ratio 非 time overlap
-   - PTC：文档已承认"修辞命名，非直接测肌肉张力"
-   - speed_mismatch：CLAUDE.md 对（只描述目标运动），spec §1.1 错（数学误解）
-   - accel_mismatch：同 speed_mismatch
-3. **spec §1 修正建议一句话**：承认默认模式 v_c=0 是实现事实，保留 metric 作 info/watch，理由改为"目标速度是有用情境信号"。
-4. **v1 阻塞性评估**：否（所有债明确标 v2 重构，advice thresholds 守住）。
+Even with misleading names, diagnostics **will not** issue prescriptions based on misinterpretation.
 
 ---
 
-**审查文件**：`docs/review/2026-07-09/08-theory.md`（本文件）
-**关联报告**：`docs/review/2026-07-08/06-theory-flicking.md`、`07-theory-tracking.md`
+## Conclusion Summary
+
+1. **Theory health 8.5/10**: no implementation bugs, 4 naming-debt items adequately flagged.
+2. **The 4 naming-debt items, one sentence each**:
+   - submovement_overlap: fixed (5a5bb84), trough ratio not time overlap
+   - PTC: docs already admit "rhetorical naming, not a direct measurement of muscle tension"
+   - speed_mismatch: CLAUDE.md is right (only describes target motion), spec §1.1 is wrong (mathematical misunderstanding)
+   - accel_mismatch: same as speed_mismatch
+3. **spec §1 fix recommendation in one sentence**: acknowledge that default-mode v_c=0 is an implementation fact, keep the metric as info/watch, with the rationale changed to "target speed is a useful contextual signal".
+4. **v1 blocking assessment**: No (all debts explicitly marked for v2 refactor; advice thresholds hold the line).
+
+---
+
+**Reviewed file**: `docs/review/2026-07-09/08-theory.md` (this file)
+**Related reports**: `docs/review/2026-07-08/06-theory-flicking.md`, `07-theory-tracking.md`

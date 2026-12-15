@@ -1,59 +1,59 @@
 # Automatic KovaaK Run Capture — Design Contract
 
-> 状态：active
-> 目的：冻结 Desktop 自动采集、事后 Run 切分、分析前选择、手动 fallback 与本地存储管理的产品/系统合同。
-> 上游：[`../../PRD.md`](../../PRD.md)、[`../../ARCHITECTURE.md`](../../ARCHITECTURE.md)、[`../../frontend-uiux-design.md`](../../frontend-uiux-design.md)
-> 相关合同：[`2026-07-13-kovaak-run-trace-lifecycle-design.md`](2026-07-13-kovaak-run-trace-lifecycle-design.md)、[`2026-07-13-analysis-evidence-coach-context-design.md`](2026-07-13-analysis-evidence-coach-context-design.md)
+> Status: active
+> Purpose: Freeze the product/system contract for Desktop automatic capture, post-hoc Run splitting, pre-analysis selection, manual fallback, and local storage management.
+> Upstream: [`../../PRD.md`](../../PRD.md), [`../../ARCHITECTURE.md`](../../ARCHITECTURE.md), [`../../frontend-uiux-design.md`](../../frontend-uiux-design.md)
+> Related contracts: [`2026-07-13-kovaak-run-trace-lifecycle-design.md`](2026-07-13-kovaak-run-trace-lifecycle-design.md), [`2026-07-13-analysis-evidence-coach-context-design.md`](2026-07-13-analysis-evidence-coach-context-design.md)
 
-## 1. 范围与事实前提
+## 1. Scope and Factual Premises
 
-本 spec 只定义：
+This spec defines only:
 
-- Windows Desktop 自动采集 Raw Input 与 KovaaK 窗口硬件编码回放缓冲的统一主路径；
-- Stats / Performance 到达后的事后 Challenge 切窗与独立 Run finalization；
-- 单局、多局和未选择 Run 的产品状态；
-- Analysis 创建前的 readiness 与 evidence 选择；
-- 独立的手动 `MP4 + Stats CSV` fallback；
-- Run-owned evidence 的存储占用和用户手动管理边界。
+- The unified main path for Windows Desktop automatic capture of Raw Input and a hardware-encoded replay buffer of the KovaaK window;
+- Post-hoc Challenge windowing and independent Run finalization after Stats / Performance arrive;
+- Product states for single-run, multi-run, and unselected Runs;
+- Readiness and evidence selection before Analysis creation;
+- The independent manual `MP4 + Stats CSV` fallback;
+- Storage usage of Run-owned evidence and the boundaries of user manual management.
 
-本 spec 不定义：
+This spec does not define:
 
-- 实时 KovaaK Challenge start/end hook；
-- 精确数据库 schema、migration、API payload 或文件 codec；
-- 具体厂商 SDK、codec/profile、码率、GOP、muxer 或像素级悬浮窗设计；
-- 自动 quota、TTL、按最旧优先清理、远端备份或云同步；
-- implementation Task、Allowed files 或施工授权。
+- Real-time KovaaK Challenge start/end hooks;
+- Exact database schema, migration, API payload, or file codec;
+- Specific vendor SDK, codec/profile, bitrate, GOP, muxer, or pixel-level overlay design;
+- Automatic quota, TTL, oldest-first cleanup, remote backup, or cloud sync;
+- Implementation Tasks, Allowed files, or work authorization.
 
-当前事实前提是：Aiming Cookie 可以检测 KovaaK 进程并监视 Stats / Performance 文件，但没有可靠的实时 Challenge start/end 事件；倒计时可由用户关闭，也不能成为正确性来源。Stats / Performance 在 Challenge 结束后到达并提供构造 canonical wall window 所需的 source records；Stats 的 time-of-day 单独只是 observation，不能伪造 UTC 或独自形成 `CanonicalTimeWindow`。因此自动采集必须采用“进程 gate 内连续 Raw + 硬件编码回放缓冲，文件到达后事后切窗”，不能把进程存在或视觉提示误写成 Challenge 正在进行。
+The current factual premise is: Aiming Cookie can detect the KovaaK process and watch Stats / Performance files, but has no reliable real-time Challenge start/end events; the countdown can be disabled by the user and cannot be a source of correctness either. Stats / Performance arrive after the Challenge ends and provide the source records needed to construct the canonical wall window; the Stats time-of-day on its own is only an observation and cannot fabricate UTC or form a `CanonicalTimeWindow` by itself. Therefore automatic capture must adopt "continuous Raw + hardware-encoded replay buffer within the process gate, post-hoc windowing after files arrive", and must not misrepresent process presence or visual cues as a Challenge being in progress.
 
-## 2. 产品主路径与最低分析条件
+## 2. Product Main Path and Minimum Analysis Conditions
 
-正式 Desktop 主路径是：
+The official Desktop main path is:
 
 ```text
-用户启用自动采集
-  → KovaaK 进程出现
-  → 同时采集 Raw Input + 仅 KovaaK 窗口的有界硬件编码回放缓冲
-  → Stats / Performance 到达
-  → 按 Challenge 时间窗生成一条独立 Run
-  → 用户切回 Aiming Cookie
-  → 单局确认 / 多局选择一条 Run
-  → 点击“开始分析”
+User enables automatic capture
+  → KovaaK process appears
+  → Simultaneously capture Raw Input + a bounded hardware-encoded replay buffer of the KovaaK window only
+  → Stats / Performance arrive
+  → Generate one independent Run per Challenge time window
+  → User switches back to Aiming Cookie
+  → Single run: confirm / multiple runs: select one Run
+  → Click "Start Analysis"
 ```
 
-自动采集的目标是尽量为每条 Run 同时获得 `Stats + Performance + Raw + MP4`，但 Analysis 的统一最低条件冻结为：
+The goal of automatic capture is to obtain `Stats + Performance + Raw + MP4` for every Run whenever possible, but the unified minimum condition for Analysis is frozen as:
 
 ```text
 Stats AND (MP4 OR (Raw + Performance))
 ```
 
-其中：
+Where:
 
-- `Stats` 提供射击、命中、击杀、场景和结果事件，是所有模式的必需来源；
-- `Performance` 提供 Challenge 时间窗和自动配对锚；
-- `Raw` 提供真实 `dx/dy`、时间戳和鼠标按钮，能够同时支持移动轨迹与点击信息；
-- `MP4` 提供视觉轨迹、回放、时间定位和 Coach 的直观讲解，但不包含可靠的真实点击事件；
-- 自动采集的 MP4 必须已被切分并对齐到同一 Run；手动 fallback 的 MP4 由用户明确选择为该次 Challenge 的录像。
+- `Stats` provides shot, hit, kill, scenario, and result events, and is a required source for all modes;
+- `Performance` provides the Challenge time window and automatic pairing anchor;
+- `Raw` provides real `dx/dy`, timestamps, and mouse buttons, supporting both movement traces and click information;
+- `MP4` provides visual traces, playback, time localization, and intuitive Coach explanations, but does not contain reliable real click events;
+- Automatically captured MP4 must already be split and aligned to the same Run; in manual fallback, the MP4 is explicitly selected by the user as the recording of that Challenge.
 
 ### Current Coach Run analysis gate
 
@@ -66,160 +66,160 @@ retained pending/incomplete Run and do not trigger either legacy fallback.
 The following mode table is retained for historical records and compatibility
 reading; it is not a mode selector for newly created Coach Run Analysis.
 
-三种 Analysis mode 保持不变：
+The three Analysis modes remain unchanged:
 
-| Mode | Evidence | 计算与讲解边界 |
+| Mode | Evidence | Computation and explanation boundaries |
 |---|---|---|
-| input-native Preview / Experimental | Stats + Performance + Raw | 运动学与点击事实来自 Raw；没有 MP4 时仍可分析，但没有视觉回放和时间点讲解 |
-| multimodal | Stats + Performance + Raw + MP4 | 只用 Raw 计算输入运动学；MP4 只用于回放、视觉定位和 Coach 的直观讲解，时间轴必须对齐 |
-| video-fallback | Stats + MP4 | 使用既有视频轨迹 + Stats 点击/命中信息；不假装拥有 Raw provenance |
+| input-native Preview / Experimental | Stats + Performance + Raw | Kinematics and click facts come from Raw; analysis is still possible without MP4, but there is no visual playback or timestamped explanation |
+| multimodal | Stats + Performance + Raw + MP4 | Input kinematics are computed only from Raw; MP4 is used only for playback, visual localization, and intuitive Coach explanations, and timelines must be aligned |
+| video-fallback | Stats + MP4 | Uses the existing video trace + Stats click/hit information; does not pretend to have Raw provenance |
 
-如果缺少 Stats，或 Raw 与 MP4 都不可用，该 Run 不能创建 Analysis。它仍可作为部分采集记录保留并显示具体缺失原因。
+If Stats is missing, or neither Raw nor MP4 is available, the Run cannot create an Analysis. It can still be retained as a partial capture record showing the specific missing reasons.
 
-自动采集与后处理统一使用 `time_alignment.v2`：Stats `Challenge Start` 提供 Challenge-relative 毫秒锚点，Performance 提供秒级日期身份；只有可信 mapping 同时成立时，才形成供 Raw/MP4 对齐的 `CanonicalTimeWindow`。Stats time-of-day 单独存在时不得写成 UTC；此时仍可保留 source observation 与 partial/unavailable 诊断，不能声明跨来源 canonical aligned。窗口为 `[start_ms, end_ms)`，计时窗口使用 `time_limit / timescale + pause_duration`，可信终止事件优先。Raw ACRI v1 字节格式保持兼容；QPC/UTC 相关元数据仅作为捕获边界 provenance，不能替代产品时间轴。
+Automatic capture and post-processing uniformly use `time_alignment.v2`: Stats `Challenge Start` provides a Challenge-relative millisecond anchor, and Performance provides second-level date identity; only when a trusted mapping holds for both is a `CanonicalTimeWindow` formed for Raw/MP4 alignment. When Stats time-of-day exists alone it must not be written as UTC; in this case source observations and partial/unavailable diagnostics may still be retained, but cross-source canonical alignment must not be claimed. The window is `[start_ms, end_ms)`; timed windows use `time_limit / timescale + pause_duration`, with trusted termination events taking precedence. The Raw ACRI v1 byte format remains compatible; QPC/UTC-related metadata serves only as capture-boundary provenance and cannot replace the product timeline.
 
-v1 自动采集只保证 `challenge_wall_elapsed_ms <= 300_000` 的完整 evidence，并且仅适用于 `Pause Count = 0` 的 normal/timescale-only Challenge。检测到 `Pause Count > 0` 时暂停局 fail closed：不生成永久 MP4，不把暂停期间的 Raw/Performance 标记为 canonical aligned，Run 只能进入明确的 partial / unavailable 状态并保留可诊断 evidence。Stats `Pause Duration` 仍可作为诊断字段，但在没有被证明的毫秒级 pause wall duration source 时不能恢复 canonical end。超过 300 秒、长时间中断、最小化或任何 buffer coverage gap 都不能靠补帧、猜测或相邻片段伪造完整 Raw / MP4。视觉倒计时、HUD 和结果页只能帮助诊断或优化，不能决定保留边界。
+v1 automatic capture only guarantees complete evidence for `challenge_wall_elapsed_ms <= 300_000`, and applies only to normal/timescale-only Challenges with `Pause Count = 0`. When `Pause Count > 0` is detected, the paused run fails closed: no permanent MP4 is generated, Raw/Performance during the pause are not marked as canonical aligned, and the Run can only enter an explicit partial / unavailable state while retaining diagnosable evidence. Stats `Pause Duration` may still serve as a diagnostic field, but without a proven millisecond-level pause wall duration source it cannot restore the canonical end. Exceeding 300 seconds, long interruptions, minimization, or any buffer coverage gap must never be papered over by frame interpolation, guessing, or adjacent segments to fabricate complete Raw / MP4. Visual countdowns, HUD, and results screens can only help diagnose or optimize; they cannot determine retention boundaries.
 
-每个自动采集 source 必须在 session start 保存自己的 `capture_clock` sidecar metadata：`utc_epoch_ms`、`monotonic_elapsed_ns`、`clock_source` 和 `timebase_version`。Raw Input status 的新增 `captureClock` 提供 Raw source 的该 metadata；后续 WGC/MP4 boundary 必须保存对应的 capture clock 与 MP4 PTS。Raw/WGC/MP4 的 validation bundle 必须同时保留这些 metadata，才能计算 offset、drift、单调性和丢帧影响；没有 bundle 证据时不得宣称跨来源已经对齐。
+Each automatic capture source must save its own `capture_clock` sidecar metadata at session start: `utc_epoch_ms`, `monotonic_elapsed_ns`, `clock_source`, and `timebase_version`. The new `captureClock` in the Raw Input status provides this metadata for the Raw source; the subsequent WGC/MP4 boundary must save the corresponding capture clock and MP4 PTS. The Raw/WGC/MP4 validation bundle must retain all of this metadata in order to compute offset, drift, monotonicity, and frame-drop impact; without bundle evidence, cross-source alignment must not be claimed.
 
-### 2.1 Raw Input 1000 Hz canonical 归一化
+### 2.1 Raw Input 1000 Hz canonical normalization
 
-- Aiming Cookie 不改变或配置鼠标硬件 polling rate；Windows native layer 仍接收设备实际产生的 Raw Input 报告；
-- canonical 运动时间粒度固定为整数毫秒。同一 `timestamp_ms` 内所有运动报告的 `dx` 与 `dy` 分别求和，只在净增量非零时输出至多一条运动记录，因此运动序列最高 1000 Hz 且不生成补零样本；
-- 左/右/中键的按下和抬起边沿不受运动上限约束。边沿以 `dx = 0, dy = 0` 的状态记录按接收顺序保留；同毫秒运动记录与按钮记录共同只承诺毫秒级时间，不声明亚毫秒先后；
-- 归一化保留每毫秒 X/Y 净位移与按钮边沿，但有意舍弃亚毫秒路径形状；因此不允许把归一化 trace 用作硬件 polling rate、亚毫秒抖动或亚毫秒方向反转的证据；
-- 新 snapshot 使用 `ACRI v2`；`ACRI v1` 继续只读兼容。继续使用现存滚动 v1 snapshot 前必须按相同规则确定性迁移并原子写为 v2，保持每毫秒 X/Y 净位移、按钮边沿和边沿顺序，禁止混装未标语义；
-- 1 ms 聚合必须位于有界队列之前，barrier、KovaaK process gate 关闭和 orderly shutdown 必须先 flush 当前未完成时间桶。真实队列 overflow 仍记录为 coverage loss 并由 finalizer fail closed，不能把有意的 1 ms 归一化计为 dropped points；
-- 位移求和必须使用受检中间整数并在超出 ACRI `i32` 范围时 fail closed，不得 wrap 或 saturate 后伪装完整记录。
+- Aiming Cookie does not change or configure the mouse hardware polling rate; the Windows native layer still receives the Raw Input reports actually produced by the device;
+- The canonical motion time granularity is fixed at integer milliseconds. Within the same `timestamp_ms`, `dx` and `dy` of all motion reports are summed separately, and at most one motion record is output only when the net delta is non-zero; therefore the motion sequence is at most 1000 Hz and no zero-filled samples are generated;
+- Press and release edges of the left/right/middle buttons are not subject to the motion cap. Edges are retained in receive order as state records with `dx = 0, dy = 0`; motion records and button records in the same millisecond jointly only promise millisecond-level timing and do not claim sub-millisecond ordering;
+- Normalization preserves per-millisecond X/Y net displacement and button edges, but intentionally discards sub-millisecond path shape; therefore the normalized trace must never be used as evidence of hardware polling rate, sub-millisecond jitter, or sub-millisecond direction reversals;
+- New snapshots use `ACRI v2`; `ACRI v1` remains read-only compatible. Before continuing to use an existing rolling v1 snapshot, it must be deterministically migrated under the same rules and atomically written as v2, preserving per-millisecond X/Y net displacement, button edges, and edge order; mixing in unlabeled semantics is forbidden;
+- 1 ms aggregation must sit before the bounded queue; barrier, KovaaK process gate closure, and orderly shutdown must first flush the current incomplete time bucket. Real queue overflow is still recorded as coverage loss and the finalizer fails closed; intentional 1 ms normalization must not be counted as dropped points;
+- Displacement summation must use checked intermediate integers and fail closed when exceeding the ACRI `i32` range; it must never wrap or saturate and then masquerade as a complete record.
 
 ## 3. Capture Coordinator
 
-Capture Coordinator 是 Desktop 本地能力，不是 Analysis job。它至少表达以下状态：
+Capture Coordinator is a Desktop local capability, not an Analysis job. It expresses at least the following states:
 
 ```text
 disabled | waiting_for_kovaak | capturing | finalizing | ready | degraded | error
 ```
 
-规则：
+Rules:
 
-1. 自动采集必须由用户明确启用；Raw Input 继续遵守 Windows-only、相对输入、本地保存和 KovaaK process gate；
-2. 进程出现后开始连续 Raw capture，并维护最近 300 秒墙上时间的有界 encoded-video replay buffer；新数据覆盖最旧瞬态数据，进程退出后停止接收新数据并进入 finalization；不得声称已实时知道 Challenge start/end；
-3. 录屏只允许捕获 KovaaK 应用窗口，不捕获完整桌面、其它应用窗口或通知；
-4. WGC surface、颜色转换和编码必须优先保持在同一 GPU adapter；硬件编码不可用或不匹配时视频独立降级，不得静默使用持续 CPU fallback 影响 Raw Input；
-5. Raw 与 encoded-video packets 使用可对齐的时间基准，并保留足以事后验证整个 canonical Challenge window coverage 的时间信息；
-6. Stats / Performance 可以延迟到达；finalizer 必须等待稳定文件并以幂等方式补全 Run，保存 Run-owned MP4 时不得停止或清空正在服务下一局的 replay buffer；
-7. Capture Coordinator 不自动创建 Analysis task。只有用户明确点击“开始分析”后，选中的 Run 才进入 Tasks；
-8. 可提供低干扰的托盘/悬浮状态，至少表达待命、采集中、整理中、完成和失败；默认不得抢焦点，用户可在 Settings 中关闭状态浮层；
-9. Capture error 只影响对应 evidence。Raw 失败但 MP4 + Stats 可用时仍可走 video-fallback；录像失败但 Raw + Performance + Stats 可用时仍可走 input-native。
+1. Automatic capture must be explicitly enabled by the user; Raw Input continues to adhere to Windows-only, relative input, local storage, and the KovaaK process gate;
+2. After the process appears, continuous Raw capture begins, and a bounded encoded-video replay buffer covering the most recent 300 seconds of wall time is maintained; new data overwrites the oldest transient data; after the process exits, new data stops being received and finalization begins; it must not claim to know Challenge start/end in real time;
+3. Screen recording may only capture the KovaaK application window, never the full desktop, other application windows, or notifications;
+4. WGC surface, color conversion, and encoding must preferably stay on the same GPU adapter; when hardware encoding is unavailable or mismatched, video degrades independently, and a sustained CPU fallback must never be silently used in a way that affects Raw Input;
+5. Raw and encoded-video packets use an alignable time base and retain enough timing information to verify, after the fact, coverage of the entire canonical Challenge window;
+6. Stats / Performance may arrive late; the finalizer must wait for stable files and complete the Run idempotently, and saving the Run-owned MP4 must not stop or clear the replay buffer that is serving the next run;
+7. Capture Coordinator does not automatically create Analysis tasks. Only after the user explicitly clicks "Start Analysis" does the selected Run enter Tasks;
+8. A low-distraction tray/overlay status may be provided, expressing at least standby, capturing, processing, done, and failed; by default it must not steal focus, and the user can turn off the status overlay in Settings;
+9. A capture error affects only the corresponding evidence. If Raw fails but MP4 + Stats are available, video-fallback is still possible; if recording fails but Raw + Performance + Stats are available, input-native is still possible.
 
-## 4. Run Finalizer 与连续多局
+## 4. Run Finalizer and Consecutive Runs
 
-Run Finalizer 使用稳定的 Stats / Performance source identity 与经可信 mapping 形成的 canonical Challenge window，把连续采集流切成独立 Run：
+The Run Finalizer uses stable Stats / Performance source identity and the canonical Challenge window formed through a trusted mapping to split the continuous capture stream into independent Runs:
 
 ```text
-一条 Performance Challenge window
-  → 一条 KovaaKRun
-  → 对应 Stats / Performance refs
-  → 对应时间窗内的 Raw trace（若有）
-  → 对应时间窗内的 MP4（若有）
+One Performance Challenge window
+  → one KovaaKRun
+  → corresponding Stats / Performance refs
+  → Raw trace within the corresponding time window (if any)
+  → MP4 within the corresponding time window (if any)
 ```
 
-规则：
+Rules:
 
-- 连续打五局必须生成五条独立 Run，不能合并为一条训练，也不能要求用户手动切视频；
-- 同一 source revision 重复被 watcher 观察时必须幂等，不重复创建 Run 或 Run-owned evidence；
-- Stats / Performance 后到时允许把 partial Run 补全为 ready；补全前不得用猜测的文件名或相邻时间静默配对；
-- Stats time-of-day 不能单独补齐或重写 canonical window；缺少可信 mapping 时保留 source observation 与 partial/unavailable evidence，不把 Raw/MP4 标为 canonical aligned；
-- 自动 MP4 与 Raw 都按同一 Challenge-relative timeline 对齐；任一来源对齐失败时禁止跨来源结论，但保留独立成立的 evidence；
-- finalizer 必须先证明 replay buffer / Raw snapshot 完整覆盖 `[start_ms, end_ms)`；`Pause Count = 0` 的 normal/timescale-only Challenge 才能生成永久 Run-owned MP4；`Pause Count > 0` 的暂停局直接 fail closed，保留 partial/unavailable evidence，不声明 canonical Raw/Performance 对齐；超过 300 秒或存在 coverage gap 时同样不得生成声称完整的 Run-owned evidence；
-- finalization 完成后，Run 的分析状态默认为 `pending_analysis`，而不是 queued/running；
-- 未达到最低分析条件的 Run 使用 `incomplete_evidence` 或等价可解释状态，不进入 Tasks。
+- Five consecutive runs must produce five independent Runs; they must not be merged into one training session, nor may the user be required to split video manually;
+- Repeated observation of the same source revision by the watcher must be idempotent, never creating duplicate Runs or Run-owned evidence;
+- When Stats / Performance arrive later, a partial Run may be completed to ready; before completion, it must not be silently paired using guessed filenames or adjacent times;
+- Stats time-of-day alone cannot fill in or rewrite the canonical window; without a trusted mapping, source observations and partial/unavailable evidence are retained, and Raw/MP4 are not marked as canonical aligned;
+- Automatic MP4 and Raw are both aligned to the same Challenge-relative timeline; if alignment fails for any source, cross-source conclusions are forbidden, but independently valid evidence is retained;
+- The finalizer must first prove that the replay buffer / Raw snapshot fully covers `[start_ms, end_ms)`; only normal/timescale-only Challenges with `Pause Count = 0` may produce a permanent Run-owned MP4; paused runs with `Pause Count > 0` fail closed directly, retaining partial/unavailable evidence without claiming canonical Raw/Performance alignment; when exceeding 300 seconds or when a coverage gap exists, Run-owned evidence claiming completeness must likewise not be generated;
+- After finalization completes, the Run's analysis state defaults to `pending_analysis`, not queued/running;
+- Runs that do not meet the minimum analysis conditions use `incomplete_evidence` or an equivalent explainable state, and do not enter Tasks.
 
-## 5. Analysis 前选择规则
+## 5. Selection Rules Before Analysis
 
-用户从 KovaaK 切回 Aiming Cookie 后，在 New Analysis 或 History 的“待分析训练”区域确认本次 Run：
+After the user switches back from KovaaK to Aiming Cookie, they confirm this Run in the "Pending analysis" area of New Analysis or History:
 
-- 本次只产生一条可分析 Run：默认选中该 Run，但仍由用户点击“开始分析”确认；
-- 本次产生两条或更多可分析 Run：用户必须明确选择一条再开始分析；第一版每次只创建一条 Analysis task；
-- 未选择的其它 Run 保持 `pending_analysis`，进入 History 顶部“待分析训练”；
-- 未选择 Run 不进入 Tasks、不自动分析、不自动合并、不自动删除；
-- 用户之后可以从 History 选择任何仍可分析的 Run；同一 Run 可以拥有零到多个 Analysis，重新分析不能静默覆盖旧结果。
+- Only one analyzable Run was produced this time: that Run is selected by default, but the user must still click "Start analysis" to confirm;
+- Two or more analyzable Runs were produced this time: the user must explicitly select one before starting analysis; the first version creates only one Analysis task at a time;
+- The other unselected Runs remain `pending_analysis` and go into "Pending analysis" at the top of History;
+- Unselected Runs do not enter Tasks, are not automatically analyzed, not automatically merged, and not automatically deleted;
+- The user can later select any still-analyzable Run from History; the same Run can have zero to many Analyses, and re-analysis must never silently overwrite old results.
 
-History 的固定组织顺序是：
+History's fixed organization order is:
 
-1. **待分析训练**：满足最低条件、尚未创建 Analysis 的 Run；
-2. **训练记录**：其它 Run 状态与 evidence 详情；
-3. **分析记录**：queued、running、done、failed 与 retry attempt。
+1. **Pending analysis**: Runs that meet the minimum conditions and have not yet had an Analysis created;
+2. **Training records**: other Run statuses and evidence details;
+3. **Analysis records**: queued, running, done, failed and retry attempt.
 
-## 6. 手动 fallback
+## 6. Manual fallback
 
-手动导入是独立 fallback 界面，不与自动采集主流程混成一张复杂 evidence 表单。
+Manual import is a standalone fallback interface and is not mixed with the automatic capture main flow into one complex evidence form.
 
-规则：
+Rules:
 
-- 用户明确选择一段 Challenge MP4 和对应 Stats CSV；
-- Aiming Cookie 不能仅凭用户选择的 MP4 猜测它对应哪个 Stats / Performance 文件；
-- 手动 fallback 不假装拥有 Raw Input，也不承诺自动获取对应 Stats / Performance；
-- 满足 `MP4 + Stats` 后可创建 video-fallback Analysis；Performance 可作为额外来源，但不是该模式必需输入；
-- 手动来源的原文件仍归用户；如为 Analysis 创建 managed copy，继续遵守 Analysis-owned lifecycle。
+- The user explicitly selects one Challenge MP4 and its corresponding Stats CSV;
+- Aiming Cookie must never guess which Stats / Performance file corresponds to a user-selected MP4 based on the MP4 alone;
+- Manual fallback does not pretend to have Raw Input, and does not promise to automatically obtain the corresponding Stats / Performance;
+- Once `MP4 + Stats` is satisfied, a video-fallback Analysis can be created; Performance can serve as an additional source but is not a required input for this mode;
+- The original files of manual sources still belong to the user; if a managed copy is created for an Analysis, it continues to follow the Analysis-owned lifecycle.
 
-## 7. Ownership、存储占用与手动管理
+## 7. Ownership, Storage Usage and Manual Management
 
-| 对象 | 归属 | 删除边界 |
+| Object | Ownership | Deletion boundary |
 |---|---|---|
-| 用户 Stats / Performance 源文件 | 用户所有 | Aiming Cookie 不移动、不改写、不删除 |
-| 自动 Raw trace | Run-owned managed evidence | 删除 Analysis 不删除；用户可在 Storage 中独立移除，Run/Analysis 引用改为 unavailable |
-| 自动录制并切分的 MP4 | Run-owned managed evidence | 删除 Analysis 不删除；用户可在 Storage 中独立移除，视频回放与视觉引用改为 unavailable |
-| 手动导入 MP4/Stats 的用户源文件 | 用户所有 | 应用只移除引用或自己的 managed copy，不删除用户原文件 |
-| Analysis inputs/outputs | Analysis-owned | 只随 terminal Analysis lifecycle 清理，不扩散到 Run-owned evidence |
-| 未完成/未配对采集数据 | app-managed recovery data | 必须计入 Storage，并允许用户明确丢弃；不得伪装成已完成 Run evidence |
+| User Stats / Performance source files | Owned by the user | Aiming Cookie does not move, rewrite or delete them |
+| Automatic Raw trace | Run-owned managed evidence | Not deleted when an Analysis is deleted; the user can remove it independently in Storage, and Run/Analysis references become unavailable |
+| Automatically recorded and cut MP4 | Run-owned managed evidence | Not deleted when an Analysis is deleted; the user can remove it independently in Storage, and video playback and visual references become unavailable |
+| User source files of manually imported MP4/Stats | Owned by the user | The app only removes references or its own managed copy, and does not delete the user's original files |
+| Analysis inputs/outputs | Analysis-owned | Cleaned up only with the terminal Analysis lifecycle; never spreads to Run-owned evidence |
+| Incomplete/unpaired capture data | app-managed recovery data | Must be counted in Storage and the user must be allowed to explicitly discard it; must never be disguised as completed Run evidence |
 
-Settings 的 Storage 第一版必须：
+The first version of Storage in Settings must:
 
-- 显示 Aiming Cookie 总存储占用；
-- 分别显示 Run 录像、Raw trace、Analysis artifacts 和未完成采集数据的占用；
-- 支持按 Run 查看自动录像与 Raw trace 的大小和引用影响；
-- 允许用户分别手动删除 Run-owned MP4、Run-owned Raw trace 或未完成采集数据；
-- 删除前说明哪些未来 Analysis mode、回放和 Coach/Analysis 引用会变为 unavailable；
-- 删除后保留 Run metadata、既有 Analysis 记录和用户源 Stats / Performance；
-- 不提供静默自动清理、自动 TTL、自动删除最旧 Run 或模糊的“一键清空所有数据”。
+- Display Aiming Cookie's total storage usage;
+- Separately display the usage of Run recordings, Raw trace, Analysis artifacts and incomplete capture data;
+- Support viewing the size and reference impact of automatic recordings and Raw trace per Run;
+- Allow the user to separately manually delete Run-owned MP4, Run-owned Raw trace or incomplete capture data;
+- Before deletion, explain which future Analysis modes, playback and Coach/Analysis references will become unavailable;
+- After deletion, retain Run metadata, existing Analysis records and the user's source Stats / Performance;
+- Not provide silent automatic cleanup, automatic TTL, automatic deletion of the oldest Run, or a vague "clear all data with one click".
 
-低层 capture buffer 继续遵守有界瞬态合同：encoded-video replay buffer 保留最近 300 秒墙上时间，Raw 的物理 retention 可以更长，但 v1 自动 Run 的完整性保证同样只覆盖 300 秒。它们不是用户已经获得的 Run evidence，可以覆盖最旧瞬态数据。任何已经 finalization 为 Run-owned evidence、或仍被标记为可恢复的未完成采集数据，都不得在没有用户动作和明确合同的情况下静默删除。
+The low-level capture buffer continues to follow the bounded transient contract: the encoded-video replay buffer retains the most recent 300 seconds of wall time; Raw's physical retention can be longer, but the integrity guarantee for v1 automatic Runs likewise only covers 300 seconds. These are not Run evidence the user has already obtained, and the oldest transient data may be overwritten. Anything already finalized as Run-owned evidence, or incomplete capture data still marked as recoverable, must never be silently deleted without a user action and an explicit contract.
 
-精确 DB/file 原子顺序、tombstone、失败恢复和并发删除必须由后续 active implementation plan tests-first 冻结；本 spec 不授权 executor 临场实现。
+The precise DB/file atomic ordering, tombstones, failure recovery and concurrent deletion must be frozen tests-first by a subsequent active implementation plan; this spec does not authorize the executor to improvise an implementation.
 
-## 8. 失败与部分 Evidence
+## 8. Failures and Partial Evidence
 
-至少区分：
+Distinguish at least:
 
-- KovaaK process detection unavailable；
-- window capture permission / window unavailable；
-- Raw Input permission denied / runtime error；
-- Stats missing / invalid；
-- Performance missing / invalid；
-- source pairing conflict；
-- Raw / MP4 cut failed；
-- hardware encoder unavailable / adapter mismatch；
-- capture window exceeded 300 seconds；
-- Raw / encoded-video buffer coverage gap；
-- timeline alignment partial / failed；
-- disk low / capture write failed；
-- finalization interrupted / recoverable data present。
+- KovaaK process detection unavailable;
+- window capture permission / window unavailable;
+- Raw Input permission denied / runtime error;
+- Stats missing / invalid;
+- Performance missing / invalid;
+- source pairing conflict;
+- Raw / MP4 cut failed;
+- hardware encoder unavailable / adapter mismatch;
+- capture window exceeded 300 seconds;
+- Raw / encoded-video buffer coverage gap;
+- timeline alignment partial / failed;
+- disk low / capture write failed;
+- finalization interrupted / recoverable data present.
 
-失败呈现必须说明：保留了什么、缺了什么、当前能否分析、可使用哪个 mode、用户下一步是什么。不得把 Raw 失败、录像失败、文件延迟和整个 Analysis 失败合并为同一个“采集失败”。
+Failure presentation must explain: what was retained, what is missing, whether analysis is currently possible, which mode can be used, and what the user's next step is. Raw failure, recording failure, file delay and whole-Analysis failure must never be merged into a single "capture failed".
 
-## 9. 验收条件
+## 9. Acceptance Criteria
 
-1. 自动采集启用后，KovaaK 进程期间同时获得 Raw 与仅 KovaaK 窗口的硬件编码回放缓冲；
-2. 不依赖实时 Challenge hook，能够通过 Stats / Performance 事后把连续多局切成独立 Run；
-3. 正常 60 秒和 timescale 延长的 `Pause Count = 0` 样本在 300 秒内完整覆盖并按同一 wall timeline 切出 Raw / MP4；`Pause Count > 0` 的暂停样本必须 fail closed，不生成永久 MP4 且不声明 canonical Raw/Performance 对齐；超过 300 秒或 coverage gap 同样必须 fail closed；
-4. 单局默认选中并等待确认，多局要求选一条；其余 Run 保留为 `pending_analysis`；
-5. 未选择 Run 不进入 Tasks、不合并、不自动删除；
-6. Analysis readiness 严格遵守 `Stats AND (MP4 OR (Raw + Performance))`；
-7. multimodal 只用 Raw 计算输入运动学，MP4 仅提供回放、视觉定位和 Coach 直观讲解；
-8. 手动 `MP4 + Stats` fallback 在独立界面可达，且不自动猜测对应 CSV；
-9. History 顶部可找到待分析 Run，之后仍能回到任意保留 Run；
-10. Storage 显示分类占用并由用户手动管理，不静默自动清理 Run-owned evidence；
-11. 删除 terminal Analysis 不删除自动 Raw、自动 MP4、Run metadata 或用户源文件；
-12. 状态浮层不抢焦点且可关闭；
-13. API/UI 不泄露绝对路径、原始 Raw samples 或其它应用窗口内容。
+1. With automatic capture enabled, both Raw and a hardware-encoded replay buffer of only the KovaaK window are obtained while the KovaaK process is running;
+2. Without relying on a real-time Challenge hook, multiple consecutive runs can be cut into independent Runs after the fact via Stats / Performance;
+3. Normal 60-second and timescale-extended `Pause Count = 0` samples are fully covered within 300 seconds and Raw / MP4 are cut on the same wall timeline; paused samples with `Pause Count > 0` must fail closed, generating no permanent MP4 and claiming no canonical Raw/Performance alignment; exceeding 300 seconds or a coverage gap must likewise fail closed;
+4. A single run is selected by default and awaits confirmation; multiple runs require selecting one; the remaining Runs are kept as `pending_analysis`;
+5. Unselected Runs do not enter Tasks, are not merged, and are not automatically deleted;
+6. Analysis readiness strictly follows `Stats AND (MP4 OR (Raw + Performance))`;
+7. multimodal uses only Raw to compute input kinematics; MP4 only provides playback, visual localization and intuitive Coach explanations;
+8. The manual `MP4 + Stats` fallback is reachable in a standalone interface and does not automatically guess the corresponding CSV;
+9. Pending-analysis Runs can be found at the top of History, and any retained Run can still be revisited later;
+10. Storage displays categorized usage and is managed manually by the user, with no silent automatic cleanup of Run-owned evidence;
+11. Deleting a terminal Analysis does not delete automatic Raw, automatic MP4, Run metadata or user source files;
+12. The status overlay does not steal focus and can be closed;
+13. The API/UI does not leak absolute paths, raw Raw samples or the content of other application windows.

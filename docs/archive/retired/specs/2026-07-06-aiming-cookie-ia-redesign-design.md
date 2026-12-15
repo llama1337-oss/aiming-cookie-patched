@@ -1,98 +1,98 @@
-# Aiming Cookie IA Redesign — 当前 IA 合同
+# Aiming Cookie IA Redesign — Current IA Contract
 
-> **状态：2026-07-10 已按新 `docs/PRD.md` 重写。**
+> **Status: rewritten on 2026-07-10 according to the new `docs/PRD.md`.**
 >
-> 此文替代 2026-07-06 版本中「登录后总是进入 History」「`/coach` 是脱离分析上下文的独立终局页」和将 session-bound chat 视为终局的内容。产品范围以 `docs/PRD.md` 为准；常驻 Coach 的产品边界以 `2026-07-10-persistent-coach-design.md` 为准，技术迁移须先完成 Pi adoption assessment 后的替代 implementation plan。
+> This document supersedes the content in the 2026-07-06 version on "always land on History after login", "`/coach` is a standalone final page detached from analysis context", and treating session-bound chat as the end state. Product scope follows `docs/PRD.md`; the product boundaries of the persistent Coach follow `2026-07-10-persistent-coach-design.md`; technical migration must first complete the replacement implementation plan that follows the Pi adoption assessment.
 
-## 1. 目标与范围
+## 1. Goals and Scope
 
-本 spec 只冻结当前产品 IA：默认落地、一级导航、分析与 Coach 的关系、以及内部技术预览中的页面边界。
+This spec only freezes the current product IA: default landing, top-level navigation, the relationship between analysis and Coach, and page boundaries in the internal technical preview.
 
-不在本 spec 决定：
+Not decided in this spec:
 
-- Desktop shell、sidecar、IPC、安装分发；
-- 登录、OTP、密码、订阅、credits 的具体交互；
-- Coach 长上下文摘要、换窗和长期画像的具体算法；
-- tracking 的能力定义；
-- 页面视觉稿或独立设计语言（遵循 `docs/design-system.md` 和 `webapp/frontend/app/globals.css`）。
+- Desktop shell, sidecar, IPC, installation and distribution;
+- Specific interactions for login, OTP, passwords, subscriptions, and credits;
+- Specific algorithms for Coach long-context summarization, window switching, and long-term profiles;
+- The capability definition of tracking;
+- Page visual mockups or a standalone design language (follow `docs/design-system.md` and `webapp/frontend/app/globals.css`).
 
-## 2. 产品 IA 约束
+## 2. Product IA Constraints
 
-### 2.1 一个产品，付费墙只是能力开关
+### 2.1 One product; the paywall is only a capability switch
 
-Aiming Cookie 只有一条主路径。上传分析、deterministic Report 和 History 不因套餐而分叉；Coach、深度 LLM 讲解和长期计划可按权限解锁，但不能改变首次或回访的默认落地。
+Aiming Cookie has only one main path. Upload analysis, the deterministic Report, and History do not fork by plan; Coach, in-depth LLM explanations, and long-term plans can be unlocked by entitlement, but must not change the default landing for first-time or returning visits.
 
-内部技术预览是受控环境中的 flicking-only 技术验证，不是公开注册、支付或完整桌面产品。它只可部署在 VPN、SSO 或可信代理后的访问层。
+The internal technical preview is a flicking-only technical validation in a controlled environment, not public registration, payment, or a complete desktop product. It may only be deployed behind an access layer such as VPN, SSO, or a trusted proxy.
 
-### 2.2 默认路由
+### 2.2 Default Routing
 
-| 条件 | 默认落地 | 说明 |
+| Condition | Default landing | Notes |
 |---|---|---|
-| 没有分析历史 | 上传 | 首次使用必须先建立客观记录。即使已有 Coach 权限，也不进入空教练页。 |
-| 有分析历史 | History | 回访先看已有记录与下一次分析入口。 |
-| 从 Report 主动进入 Coach | 当前用户的常驻 Coach | 自动附加该次已完成分析作为可选引用；不把分析变成对话父级。 |
-| 直接进入 Coach | 当前用户的常驻 Coach | 可无分析引用开始对话。 |
+| No analysis history | Upload | First use must establish an objective record first. Even with Coach entitlement, do not enter an empty Coach page. |
+| Has analysis history | History | Returning visits first see existing records and the entry to the next analysis. |
+| Actively entering Coach from Report | The current user's persistent Coach | Automatically attaches that completed analysis as an optional reference; does not make the analysis the parent of the conversation. |
+| Entering Coach directly | The current user's persistent Coach | Can start a conversation without any analysis reference. |
 
-「有历史」按当前 owner 可读取的分析记录判断；不是按付费、登录次数或是否存在旧 chat message 判断。
+"Has history" is determined by analysis records readable by the current owner; not by payment, login count, or whether old chat messages exist.
 
-### 2.3 分析与 Coach
+### 2.3 Analysis and Coach
 
-目标关系：
+Target relationship:
 
 ```text
-用户 ⇄ 常驻 Aiming Coach
-       ├─ 可引用 0～N 次已完成分析
-       ├─ 读取表现/特点档案
-       └─ 保持跨分析的连续对话
-分析记录 ─→ deterministic metrics / diagnosis / artifacts
+User ⇄ Persistent Aiming Coach
+       ├─ Can reference 0~N completed analyses
+       ├─ Reads performance/trait profile
+       └─ Maintains a continuous conversation across analyses
+Analysis record ─→ deterministic metrics / diagnosis / artifacts
 ```
 
-- 分析是 Coach 的可选上下文，不是 Coach 对话的所有者。
-- Report 的「跟教练深聊」进入或创建当前用户的主 Coach 线程，并附加该次 `done` 分析；再次从同一报告进入不得重复添加引用。
-- 删除 `done/failed` 分析会删除该记录的输入与产物，但不得删除 Coach 线程、消息或长期档案。界面应把原引用显示为「引用已删除分析」。
-- `queued/running` 分析不可删除。
-- 现有 `/sessions/[id]/coach` 是过渡实现，只可在迁移期间兼容或重定向；不得继续作为新功能的目标接口。
+- Analysis is optional context for Coach, not the owner of the Coach conversation.
+- The Report's "Deep dive with Coach" enters or creates the current user's main Coach thread and attaches that `done` analysis; entering again from the same report must not add a duplicate reference.
+- Deleting a `done/failed` analysis deletes that record's inputs and artifacts, but must not delete Coach threads, messages, or long-term profiles. The UI should display the original reference as "Reference to deleted analysis".
+- `queued/running` analyses cannot be deleted.
+- The existing `/sessions/[id]/coach` is a transitional implementation and may only be kept compatible or redirected during migration; it must not continue to serve as the target interface for new features.
 
-### 2.4 一级导航
+### 2.4 Top-level Navigation
 
 ```text
-logo · 分析 · 历史 · 教练 · 设置/订阅状态
+logo · Analyze · History · Coach · Settings/Subscription status
 ```
 
-- **分析**：新建一次分析，指向上传。
-- **历史**：分析记录、回看与后续趋势入口；它不是 Coach 的替代聊天记录。
-- **教练**：常驻 Coach 入口；有权限时可用，无权限时显示能力边界，但不改变上传/History 默认路由。
-- **设置/订阅状态**：后续 auth 与计费接入点；内部预览不伪装为已完成的公开订阅体验。
+- **Analyze**: create a new analysis; points to Upload.
+- **History**: analysis records, review, and entry to future trends; it is not a substitute chat log for Coach.
+- **Coach**: persistent Coach entry; available with entitlement, shows capability boundaries without entitlement, but does not change the Upload/History default routing.
+- **Settings/Subscription status**: future integration point for auth and billing; the internal preview does not pretend to be a completed public subscription experience.
 
-处理中的分析仍可后台运行；导航不应把用户锁死在 processing 页。完成通知和任务找回由独立计划实现。
+In-progress analyses can still run in the background; navigation should not lock the user on the processing page. Completion notifications and task recovery are implemented by a separate plan.
 
-## 3. 页面与迁移边界
+## 3. Page and Migration Boundaries
 
-| 页面/路由 | 当前目标 | 迁移规则 |
+| Page/Route | Current target | Migration rules |
 |---|---|---|
-| `/` | 启动分流：无历史显示上传；有历史跳转 `/history` | 不按套餐分流。 |
-| `/history` | 本地分析记录与回看 | 删除遵循 PRD 的状态和 artifact 语义。 |
-| `/sessions/[id]/report` | 确定性诊断报告 | Coach CTA 进入常驻线程并附加当前 `done` 分析。 |
-| `/coach` | 常驻 Coach 入口 | 可无分析引用；最终入口。 |
-| `/sessions/[id]/coach` | 旧 session-bound Coach 入口 | 迁移后重定向/兼容到 `/coach`，并附加该 session（仅 done 且 owner 一致）。 |
-| `/sessions/[id]` | 分析 processing/failed 状态 | 保持分析任务页，不承担 Coach 对话。 |
+| `/` | Startup branching: show Upload when there is no history; redirect to `/history` when there is history | Do not branch by plan. |
+| `/history` | Local analysis records and review | Deletion follows the PRD's status and artifact semantics. |
+| `/sessions/[id]/report` | Deterministic diagnosis report | The Coach CTA enters the persistent thread and attaches the current `done` analysis. |
+| `/coach` | Persistent Coach entry | Analysis reference optional; final entry. |
+| `/sessions/[id]/coach` | Old session-bound Coach entry | After migration, redirect/remain compatible to `/coach` and attach that session (only if done and the owner matches). |
+| `/sessions/[id]` | Analysis processing/failed status | Remains the analysis task page; does not host Coach conversations. |
 
-## 4. 当前实施顺序
+## 4. Current Implementation Order
 
-1. 先完成 Pi adoption assessment 与隔离 Spike，固定源码基线、纳入/删改边界和运行方式；
-2. 由 Sol 根据 assessment/Spike 证据编写替代 Coach migration implementation plan，并由点点批准；
-3. 按获批 plan 迁移 Coach 数据归属，建立 owner-safe 的 thread/message/reference API 与旧路由兼容；
-4. 再把 `/coach`、Report CTA 和 History 删除切到常驻 Coach 语义，验证删除分析不删除 Coach；
-5. 默认路由作为独立、小范围前端任务完成，不与 Coach schema 施工混在一起。
+1. First complete the Pi adoption assessment and an isolated Spike, pinning the source baseline, inclusion/modification boundaries, and runtime approach;
+2. Sol writes the replacement Coach migration implementation plan based on the assessment/Spike evidence, approved by Diandian;
+3. Following the approved plan, migrate Coach data ownership and establish an owner-safe thread/message/reference API along with old-route compatibility;
+4. Then switch `/coach`, the Report CTA, and History deletion to persistent Coach semantics, verifying that deleting an analysis does not delete Coach;
+5. Default routing is completed as a separate, small-scope frontend task, not mixed with the Coach schema work.
 
-旧 `docs/archive/retired/plans/2026-07-10-persistent-coach-migration.md` 已退役。任何 Coach schema、迁移或删除策略，必须等 Pi adoption assessment 后由替代 implementation plan 中一个明确 Task 执行；Fast/executor 不得从本 spec 自行推导。
+The old `docs/archive/retired/plans/2026-07-10-persistent-coach-migration.md` is retired. Any Coach schema, migration, or deletion strategy must wait until after the Pi adoption assessment and be executed by an explicit Task in the replacement implementation plan; Fast/executor must not derive it on its own from this spec.
 
-## 5. 已退役内容
+## 5. Retired Content
 
-以下旧方向不再是实施依据：
+The following old directions are no longer a basis for implementation:
 
-- 「已登录后总是直达 History」；
-- 「首次付费用户可以直接进入空 Coach」；
-- 将 `/coach` 设计成与历史分析脱节、但又不具备独立持久化线程的页面；
-- 删除 session 时级联删除 chat；
-- 把 dashboard/趋势卡或视觉稿当作默认路由的决定依据。
+- "Always go straight to History after login";
+- "First-time paying users can go directly into an empty Coach";
+- Designing `/coach` as a page disconnected from historical analyses yet lacking an independently persisted thread;
+- Cascade-deleting chat when deleting a session;
+- Using dashboard/trend cards or visual mockups as the basis for default routing decisions.

@@ -26,14 +26,15 @@ const DEFAULT_BUFFER_MINUTES: u64 = 10;
 const MAX_SNAPSHOT_POINTS: usize = 1_000_000;
 const MAX_SNAPSHOT_BYTES: usize = 32 * 1024 * 1024;
 const MAX_SNAPSHOT_SPAN_MS: i64 = (DEFAULT_BUFFER_MINUTES * 60 * 1_000) as i64;
-// 快照跨度按 MAX+宽限量校验：盖章与落盘节奏需要少量余量，严格 MAX 会
-// 在正常写盘路径上误拒边界样本。
+// Snapshot span is validated against MAX + tolerance: stamping and persist-to-disk cadence need a
+// small margin; a strict MAX would wrongly reject boundary samples on the normal disk-write path.
 const SNAPSHOT_SPAN_TOLERANCE_MS: i64 = 5_000;
-// 快照尾点超出墙钟未来容忍即判旧时钟域残留，启动时整体隔离重建。
+// Snapshot tail beyond the wall-clock future tolerance = stale clock-domain residue; quarantine and
+// rebuild on startup.
 const SNAPSHOT_FUTURE_TOLERANCE_MS: i64 = 5_000;
-// 盖章时钟域标注（receipt.clock_source）：墙钟为主+单调钳制护栏；与
-// capture_clock_anchor 锚链路（"utc_epoch_ms+qpc"，视频 PTS 映射依赖）
-// 字符串严格区分，消费方据此识别时间戳域。
+// Stamp clock-domain label (receipt.clock_source): wall clock primary + monotonic clamp guard;
+// strictly distinct as a string from the capture_clock_anchor anchor chain ("utc_epoch_ms+qpc",
+// which video PTS mapping depends on), so consumers can identify the timestamp domain.
 #[cfg(windows)]
 const CAPTURE_STAMP_CLOCK_SOURCE: &str = "utc_epoch_ms+qpc_guard";
 #[cfg(not(windows))]
@@ -42,9 +43,9 @@ const SUPPORTED_BUTTON_MASK: u32 = 0b111;
 const SNAPSHOT_MAX_DIRTY_INTERVAL: Duration = Duration::from_secs(30);
 const SNAPSHOT_RETRY_INTERVAL: Duration = Duration::from_secs(5);
 const SNAPSHOT_BARRIER_TIMEOUT: Duration = Duration::from_secs(5);
-// [rb P1-9 工程半边] 关窗同步链 stop 的 join 硬上限：覆盖快照全量 flush
-//（≤32MB 写盘，慢盘秒级）的合法最坏耗时，再留余量；只防异常挂死，不改变
-// 正常路径耗时。
+// [rb P1-9 engineering half] Hard join limit for stop in the window-close sync chain: covers the
+// legitimate worst-case time of a full snapshot flush (<=32MB disk write, seconds on a slow disk)
+// plus margin; only guards against abnormal hangs, does not change normal-path timing.
 const RAW_INPUT_THREAD_JOIN_TIMEOUT: Duration = Duration::from_secs(10);
 #[cfg(windows)]
 const CAPTURE_QUEUE_CAPACITY: usize = 16_384;
@@ -53,12 +54,12 @@ const CONTROL_QUEUE_CAPACITY: usize = 1;
 const SNAPSHOT_IDLE_INTERVAL: Duration = Duration::from_secs(1);
 #[cfg(windows)]
 const RAW_INPUT_WM_QUIT: u32 = 0x0012;
-// D2：消息泵事件等待。QS_ALLINPUT 含 QS_RAWINPUT，WM_INPUT 到达即醒；
-// 250ms 超时兜底驱动 500ms 的 KovaaK 进程检查（elapsed 门控不变）。
+// D2: message pump event wait. QS_ALLINPUT includes QS_RAWINPUT, so WM_INPUT wakes it on arrival;
+// the 250ms timeout is the fallback driving the 500ms KovaaK process check (elapsed gating unchanged).
 #[cfg(windows)]
 const RAW_INPUT_PUMP_WAIT_MS: u32 = 250;
-// WM_APP 只作唤醒哨兵：stop / FlushSnapshot 设置后 PostThreadMessageW 投递，
-// WndProc 默认分支原样交给 DefWindowProcW，不做任何处理。
+// WM_APP is only a wake-up sentinel: posted via PostThreadMessageW after stop / FlushSnapshot is set;
+// the WndProc default branch passes it unchanged to DefWindowProcW without any handling.
 #[cfg(windows)]
 const RAW_INPUT_WM_APP: u32 = 0x8000;
 
@@ -568,9 +569,10 @@ pub struct RawInputStatus {
     pub snapshot_error_code: Option<String>,
     pub snapshot_error_at_ms: Option<i64>,
     pub snapshot_error: Option<String>,
-    // [fix 2026-10-07 W3] 静默丢弃插桩透出：诊断包 rawInput 节点随之携带，
-    // 下次 run113 型现场用 gate_discarded / last_wm_input_seen / probe 三元
-    // 组直接二选一钉死「门误判 vs 消息未送达」。
+    // [fix 2026-10-07 W3] Silent-discard instrumentation exposed: carried along in the diagnostics
+    // bundle rawInput node, so the next run113-type incident can be pinned down to one of two causes,
+    // "gate misjudgment vs message not delivered", directly via the gate_discarded /
+    // last_wm_input_seen / probe triple.
     pub gate_discarded_events: u64,
     pub gate_last_discard_ms: Option<i64>,
     pub last_wm_input_seen_ms: Option<i64>,
@@ -613,9 +615,10 @@ struct SnapshotStatus {
     snapshot_error: Option<String>,
 }
 
-/// 可被 clear_runtime_failure 清除的瞬时失败码集合（探测失败/数据读失败/
-/// 注册失败都会被下一次成功事件冲掉；trace_snapshot_* 是需要人工看日志的
-/// 粘滞失败，不属于可清集合）。[perf RS-2] 的原子标志以此为准。
+/// Set of transient failure codes clearable by clear_runtime_failure (probe failure / data read
+/// failure / registration failure are all flushed by the next successful event; trace_snapshot_*
+/// are sticky failures needing manual log review and are not clearable). [perf RS-2]'s atomic flag
+/// follows this.
 fn failure_code_is_clearable(code: &str) -> bool {
     matches!(
         code,
@@ -632,24 +635,26 @@ struct CaptureDiagnostics {
     queue_drop_last_epoch_ms: std::sync::atomic::AtomicI64,
     expired_points: std::sync::atomic::AtomicU64,
     ring_expired_through_epoch_ms: std::sync::atomic::AtomicI64,
-    // [fix 2026-10-07 W3] 静默丢弃插桩：window_proc 的 process_running 门
-    // 丢弃 WM_INPUT 时原来零计数（门误判 vs 消息未送达不可区分，10-07 报障
-    // run113 型断点无法归因）。gate_* = 消息到达但被门丢；last_wm_input_seen
-    // = 通过门进入 capture 的最近时刻；probe_* = 进程探测结果时间线。
+    // [fix 2026-10-07 W3] Silent-discard instrumentation: when window_proc's process_running gate
+    // discarded WM_INPUT there was previously no count (gate misjudgment vs message not delivered
+    // was indistinguishable; the run113-type gap in the 10-07 report could not be attributed).
+    // gate_* = message arrived but dropped by the gate; last_wm_input_seen = most recent time an
+    // event passed the gate into capture; probe_* = timeline of process probe results.
     gate_discarded_events: std::sync::atomic::AtomicU64,
     gate_last_discard_ms: std::sync::atomic::AtomicI64,
     last_wm_input_seen_ms: std::sync::atomic::AtomicI64,
     last_probe_ok_at_ms: std::sync::atomic::AtomicI64,
     probe_failures: std::sync::atomic::AtomicU64,
-    // 最近一次发放的盖章值：单调钳制的下限；i64::MIN = 尚未发放。
+    // Most recently issued stamp value: lower bound for monotonic clamping; i64::MIN = none issued yet.
     last_issued_stamp_ms: std::sync::atomic::AtomicI64,
-    // [perf RS-2 2026-10-11] snapshot.snapshot_error_code 是否属于可被
-    // clear_runtime_failure 清除的失败码集合。输入线程每条 WM_INPUT 都要
-    // 判断「当前错误可否清除」，1kHz 下与快照线程/状态读者逐事件争用同一
-    // 把 snapshot 锁是纯开销；快路径改为原子 load，零可清失败时免锁返回。
-    // 真值由所有写 snapshot_error_code 的路径（record_snapshot_failure /
-    // record_snapshot_success / clear_runtime_failure）同步维护，锁内
-    // matches! 复核仍是权威判定，标志陈旧最多多取一次锁，无正确性影响。
+    // [perf RS-2 2026-10-11] Whether snapshot.snapshot_error_code belongs to the set of failure codes
+    // clearable by clear_runtime_failure. The input thread must check "is the current error
+    // clearable" for every WM_INPUT; at 1kHz, contending per event with the snapshot thread / status
+    // readers for the same snapshot lock is pure overhead; the fast path is now an atomic load,
+    // returning lock-free when there is no clearable failure. The true value is kept in sync by every
+    // path that writes snapshot_error_code (record_snapshot_failure / record_snapshot_success /
+    // clear_runtime_failure); the matches! recheck under the lock remains the authoritative decision,
+    // and a stale flag costs at most one extra lock acquisition, with no correctness impact.
     clearable_runtime_failure: std::sync::atomic::AtomicBool,
     snapshot: Mutex<SnapshotStatus>,
     clock_anchor: CaptureClockAnchor,
@@ -683,9 +688,10 @@ impl CaptureDiagnostics {
             .store(true, std::sync::atomic::Ordering::Release);
     }
 
-    // 盖章 = 墙钟直读 + 单调钳制：锚+QPC 采样域与局窗口（墙钟）系统性错位
-    // 会把整局轨迹丢光；墙钟回拨由 last_issued 下限吸收，fetch_max 原子
-    // 写回保证并发发放仍单调不减。
+    // Stamp = direct wall-clock read + monotonic clamp: a systematic misalignment between the
+    // anchor+QPC sampling domain and the run window (wall clock) would drop the whole run's trace;
+    // wall-clock rollback is absorbed by the last_issued lower bound, and the atomic fetch_max
+    // write-back keeps concurrent issuance monotonically non-decreasing.
     fn capture_timestamp_ms(&self) -> i64 {
         let last_issued = self
             .last_issued_stamp_ms
@@ -729,7 +735,7 @@ impl CaptureDiagnostics {
             .fetch_max(through_epoch_ms, std::sync::atomic::Ordering::Relaxed);
     }
 
-    // [fix 2026-10-07 W3] 三元组计数：区分「门丢弃」与「WM_INPUT 未送达」。
+    // [fix 2026-10-07 W3] Triple counters: distinguish "gate discard" from "WM_INPUT not delivered".
     fn record_gate_discarded(&self) {
         let now_ms = self.capture_timestamp_ms();
         self.gate_discarded_events
@@ -761,8 +767,9 @@ impl CaptureDiagnostics {
             snapshot.snapshot_error_code = None;
             snapshot.snapshot_error_at_ms = None;
             snapshot.snapshot_error = None;
-            // 标志在锁内置位：与 snapshot_error_code 的写入同临界区，读者
-            // 看到 true 时必然能看到已写入的错误码（Release/Acquire + 锁序）。
+            // The flag is set under the lock: same critical section as the snapshot_error_code
+            // write, so a reader seeing true is guaranteed to see the written error code
+            // (Release/Acquire + lock order).
             self.clearable_runtime_failure
                 .store(false, std::sync::atomic::Ordering::Release);
         }
@@ -788,8 +795,9 @@ impl CaptureDiagnostics {
 
     #[cfg(windows)]
     fn clear_runtime_failure(&self) {
-        // [perf RS-2 2026-10-11] 原子快路径：无待清失败时零锁返回。锁内
-        // matches! 复核保持权威（标志陈旧时最多白取一次锁）。
+        // [perf RS-2 2026-10-11] Atomic fast path: lock-free return when nothing needs clearing.
+        // The matches! recheck under the lock stays authoritative (a stale flag costs at most one
+        // wasted lock).
         if !self
             .clearable_runtime_failure
             .load(std::sync::atomic::Ordering::Acquire)
@@ -1122,8 +1130,9 @@ impl SnapshotCadence {
     }
 }
 
-/// D2：向 raw input 线程投递 WM_APP，立即唤醒 MsgWaitForMultipleObjectsEx。
-/// 线程退出前 id 已清零；目标无消息队列或已退出时投递失败，无害忽略。
+/// D2: post WM_APP to the raw input thread to immediately wake MsgWaitForMultipleObjectsEx.
+/// The id is zeroed before the thread exits; posting fails harmlessly and is ignored if the target
+/// has no message queue or has exited.
 #[cfg(windows)]
 fn wake_raw_input_thread(thread_id: &std::sync::atomic::AtomicUsize) {
     use winapi::um::winuser::PostThreadMessageW;
@@ -1139,7 +1148,7 @@ fn wake_raw_input_thread(thread_id: &std::sync::atomic::AtomicUsize) {
 struct WindowsBackend {
     stop: Arc<std::sync::atomic::AtomicBool>,
     control: std::sync::mpsc::SyncSender<RawControlRequest>,
-    // D2：raw input 线程 id，stop / FlushSnapshot 投递 WM_APP 立即唤醒泵等待。
+    // D2: raw input thread id; stop / FlushSnapshot post WM_APP to immediately wake the pump wait.
     thread_id: Arc<std::sync::atomic::AtomicUsize>,
     capture_join: Option<std::thread::JoinHandle<()>>,
     snapshot_join: Option<std::thread::JoinHandle<()>>,
@@ -1166,7 +1175,7 @@ impl WindowsBackend {
         let capture_join = match std::thread::Builder::new()
             .name("aiming-cookie-raw-input".to_string())
             .spawn(move || unsafe {
-                // 只挂 MMCSS、不降优先级：SyncSender 满即丢，泵速优先。
+                // MMCSS only, no priority lowering: SyncSender drops when full, pump speed comes first.
                 crate::thread_priority::apply_mmcss_capture_characteristics();
                 raw_input_thread(
                     thread_stop,
@@ -1213,8 +1222,8 @@ impl WindowsBackend {
             .try_send(RawControlRequest::FlushSnapshot { ack })
         {
             Ok(()) => {
-                // 泵在 MsgWait 里最长睡 250ms 且 control 是无人监听通道——
-                // 投递 WM_APP 立即唤醒，barrier 延迟回到毫秒级。
+                // The pump sleeps up to 250ms in MsgWait and control is an unwatched channel --
+                // posting WM_APP wakes it immediately, bringing barrier latency back to milliseconds.
                 wake_raw_input_thread(&self.thread_id);
             }
             Err(std::sync::mpsc::TrySendError::Full(_)) => {
@@ -1239,10 +1248,11 @@ impl WindowsBackend {
         use std::sync::atomic::Ordering;
         self.stop.store(true, Ordering::Release);
         wake_raw_input_thread(&self.thread_id);
-        // [rb P1-9 工程半边 2026-10-11] 关窗同步退出链的这一腿加 join 硬上
-        // 限：泵线程（250ms 有界等待）与快照线程（秒级 flush）正常都在上限
-        // 内退出；deadline 只防异常挂死（消息泵/盘卡死）把关窗永久拖住。
-        // 超时即脱离句柄并 dlog 留痕，超时后的行为与强杀等价，UX 不变。
+        // [rb P1-9 engineering half 2026-10-11] Hard join limit on this leg of the window-close sync
+        // exit chain: the pump thread (250ms bounded wait) and snapshot thread (seconds-long flush)
+        // normally both exit within the limit; the deadline only guards against abnormal hangs (stuck
+        // message pump / disk) holding window close forever. On timeout the handle is detached and
+        // logged via dlog; post-timeout behavior is equivalent to a force kill, UX unchanged.
         if let Some(join) = self.capture_join.take() {
             if !crate::join_thread_with_deadline(join, RAW_INPUT_THREAD_JOIN_TIMEOUT) {
                 crate::dlog!(
@@ -1317,9 +1327,10 @@ fn snapshot_worker(
                     }
                 }
             }
-            // 未来戳防御：旧锚+QPC 域快照与墙钟错位，直接并入会把整局轨迹
-            // 判成未来而全丢；整体隔离后走空环重建（restarted_from_invalid
-            // 的干净文件路径）。
+            // Future-stamp defense: an old anchor+QPC-domain snapshot is misaligned with the wall
+            // clock; merging it directly would judge the whole run's trace as future and drop it
+            // all; quarantine it entirely and rebuild from an empty ring (the clean-file path of
+            // restarted_from_invalid).
             if let Some(latest) = ring.points.back() {
                 if latest.timestamp_ms > now_ms() + SNAPSHOT_FUTURE_TOLERANCE_MS {
                     diagnostics.record_snapshot_failure(
@@ -1539,9 +1550,10 @@ fn now_ms() -> i64 {
         .as_millis() as i64
 }
 
-// 盖章主时钟：墙钟毫秒。Windows 直调 GetSystemTimePreciseAsFileTime，
-// 不用 SystemTime::now（其精度/粒度随工具链变化，高频盖章会成片重复）；
-// winapi 的 sysinfoapi feature 未启用，在此内联声明 kernel32 导入。
+// Primary stamp clock: wall-clock milliseconds. On Windows call GetSystemTimePreciseAsFileTime
+// directly, not SystemTime::now (its precision/granularity varies by toolchain, and high-frequency
+// stamping would produce runs of duplicates); winapi's sysinfoapi feature is not enabled, so the
+// kernel32 import is declared inline here.
 #[cfg(windows)]
 #[link(name = "kernel32")]
 extern "system" {
@@ -1550,7 +1562,7 @@ extern "system" {
 
 #[cfg(windows)]
 fn wall_now_precise_ms() -> i64 {
-    // FILETIME 为 1601 起的 100ns 计数，先换算 Unix epoch 再取整毫秒。
+    // FILETIME is a 100ns count since 1601; convert to Unix epoch first, then truncate to ms.
     const FILETIME_TO_UNIX_EPOCH_100NS: i64 = 116_444_736_000_000_000;
     let mut filetime: i64 = 0;
     unsafe { GetSystemTimePreciseAsFileTime(&mut filetime) };
@@ -1562,8 +1574,8 @@ fn wall_now_precise_ms() -> i64 {
     now_ms()
 }
 
-// 盖章单调钳制：墙钟回拨（NTP 校正、休眠唤醒）不得让时间戳倒退，
-// 以最近一次发放值为下限。
+// Monotonic stamp clamp: wall-clock rollback (NTP correction, wake from sleep) must not make
+// timestamps go backwards; the most recently issued value is the lower bound.
 fn clamp_wall_stamp(last_issued_ms: i64, wall_ms: i64) -> i64 {
     wall_ms.max(last_issued_ms)
 }
@@ -1612,8 +1624,8 @@ unsafe fn raw_input_thread(
     use winapi::um::processthreadsapi::GetCurrentThreadId;
     use winapi::um::winuser::*;
 
-    // D2：先发布线程 id，stop / FlushSnapshot 的 WM_APP 唤醒才有投递目标
-    //（队列未建好前投递失败无害）。
+    // D2: publish the thread id first so the WM_APP wake from stop / FlushSnapshot has a post target
+    // (posting before the queue is created fails harmlessly).
     thread_id.store(GetCurrentThreadId() as usize, Ordering::Release);
 
     struct ThreadState {
@@ -1646,14 +1658,15 @@ unsafe fn raw_input_thread(
                         state.diagnostics.record_runtime_failure(error);
                     }
                 } else {
-                    // [fix 2026-10-07 W3] 门丢弃原来零计数（门误判 vs 消息
-                    // 未送达不可区分）；计数 + 最近丢弃时刻进诊断。
+                    // [fix 2026-10-07 W3] Gate discards previously had zero counting (gate
+                    // misjudgment vs message not delivered were indistinguishable); count + latest
+                    // discard time now go into diagnostics.
                     (*state).diagnostics.record_gate_discarded();
                 }
             }
         }
-        // D2：WM_APP 只是泵等待的唤醒哨兵，走默认分支原样交给
-        // DefWindowProcW，不做任何处理。
+        // D2: WM_APP is only a wake-up sentinel for the pump wait; it takes the default branch
+        // and is passed unchanged to DefWindowProcW, with no handling.
         DefWindowProcW(hwnd, message, wparam, lparam)
     }
 
@@ -1761,9 +1774,9 @@ unsafe fn raw_input_thread(
                 Ok(process_running) => {
                     thread_state.process_running = process_running;
                     thread_state.process_probe_failed = false;
-                    // [fix 2026-10-07 W3] probe 结果时间线：Ok（无论真假）都
-                    // 记时刻，与 last_wm_input_seen 对齐判断「探测活着但返回
-                    // false 时消息是否仍在到达」。
+                    // [fix 2026-10-07 W3] Probe result timeline: Ok (whether true or false) always
+                    // records the time, aligned with last_wm_input_seen to judge "whether messages
+                    // still arrive while the probe is alive but returns false".
                     thread_state.diagnostics.record_probe_ok();
                     thread_state.diagnostics.clear_runtime_failure();
                     thread_state
@@ -1794,11 +1807,11 @@ unsafe fn raw_input_thread(
                 thread_state.normalizer.reset();
             }
         }
-        // D2：事件等待替代 5ms 轮询。QS_ALLINPUT 含 QS_RAWINPUT，WM_INPUT
-        // 到达即醒；消息队列电平触发 + MWMO_INPUTAVAILABLE，上方 PeekMessage
-        // 排空循环语义不变，不丢消息。250ms 超时兜底驱动上方 500ms 进程
-        // 检查（elapsed 门控不变）；stop / FlushSnapshot 经 PostThreadMessageW
-        // 投递 WM_APP 立即唤醒。
+        // D2: event wait replaces 5ms polling. QS_ALLINPUT includes QS_RAWINPUT, so arrival of
+        // WM_INPUT wakes immediately; the message queue is level-triggered + MWMO_INPUTAVAILABLE,
+        // so the PeekMessage drain loop above keeps its semantics and no messages are lost. The
+        // 250ms timeout is a fallback that drives the 500ms process check above (elapsed gating
+        // unchanged); stop / FlushSnapshot post WM_APP via PostThreadMessageW to wake immediately.
         MsgWaitForMultipleObjectsEx(
             0,
             null(),
@@ -1822,7 +1835,7 @@ unsafe fn raw_input_thread(
         hwndTarget: null_mut(),
     };
     RegisterRawInputDevices(&remove_device, 1, size_of::<RAWINPUTDEVICE>() as UINT);
-    // D2：注销唤醒目标，迟到的 WM_APP 投递失败无害。
+    // D2: unregister the wake target; a late WM_APP post failing is harmless.
     thread_id.store(0, Ordering::Release);
     STATE.store(0, Ordering::Release);
     thread_state.diagnostics.record_capture_stopped();
@@ -1847,12 +1860,15 @@ unsafe fn capture_raw_mouse(
         RI_MOUSE_MIDDLE_BUTTON_UP, RI_MOUSE_RIGHT_BUTTON_DOWN, RI_MOUSE_RIGHT_BUTTON_UP,
     };
 
-    // [fix 2026-10-07 W3] 通过门的最近 WM_INPUT 时刻：与 gate_discarded /
-    // last_probe_ok 组成三元组，钉死「门误判 vs 消息未送达」。
-    // [perf RS-3 2026-10-11] 每事件只取一次墙钟（原路径入口与盖章各直读
-    // 一次 GetSystemTimePreciseAsFileTime）；seen 櫂与点时间戳共用同一次
-    // 采样。盖章的单调钳制不受影响：事件在本线程顺序处理，fetch_max
-    // 语义等价，时间戳取样点整体前移微秒级（更贴近事件到达时刻）。
+    // [fix 2026-10-07 W3] Time of the latest WM_INPUT that passed the gate: together with
+    // gate_discarded / last_probe_ok it forms a triple that pins down "gate misjudgment vs
+    // message not delivered".
+    // [perf RS-3 2026-10-11] Read the wall clock only once per event (the old path read
+    // GetSystemTimePreciseAsFileTime directly once at entry and once at stamping); the seen
+    // mark and the point timestamp share the same sample. Monotonic clamping of the stamp is
+    // unaffected: events are processed sequentially on this thread, fetch_max semantics are
+    // equivalent, and the timestamp sampling point moves earlier by microseconds overall
+    // (closer to the event arrival time).
     let timestamp_ms = diagnostics.capture_timestamp_ms();
     diagnostics.record_wm_input_seen(timestamp_ms);
 
@@ -1871,9 +1887,10 @@ unsafe fn capture_raw_mouse(
     if size == 0 {
         return Ok(());
     }
-    // [perf RS-1 2026-10-11] 鼠标 RAWINPUT 报文 = RAWINPUTHEADER + RAWMOUSE
-    // （x64 约 48B），500Hz–1kHz 回报率下逐事件 Vec 堆分配是纯开销；栈上
-    // 定长缓冲吸收常规报文，异常超尺寸（非常规 HID 组合设备）才回退堆。
+    // [perf RS-1 2026-10-11] A mouse RAWINPUT report = RAWINPUTHEADER + RAWMOUSE (about 48B on
+    // x64); at 500Hz-1kHz polling rates, a per-event Vec heap allocation is pure overhead. A
+    // fixed-size stack buffer absorbs regular reports; only abnormally oversized ones
+    // (unusual HID composite devices) fall back to the heap.
     const RAW_INPUT_STACK_BUFFER_BYTES: usize = 256;
     let mut stack_buffer = [0u8; RAW_INPUT_STACK_BUFFER_BYTES];
     let mut heap_buffer: Vec<u8>;
@@ -2060,8 +2077,9 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn clear_runtime_failure_only_clears_transient_codes() {
-        // [perf RS-2] 原子快路径不得改变清除语义：粘滞码（trace_snapshot_*）
-        // 对 clear 免疫，可清码（探测/数据/注册失败）被清空。
+        // [perf RS-2] The atomic fast path must not change clear semantics: sticky codes
+        // (trace_snapshot_*) are immune to clear; clearable codes (probe/data/registration
+        // failures) are cleared.
         let diagnostics = CaptureDiagnostics::new();
         diagnostics.record_snapshot_failure("trace_snapshot_failed", "disk full".to_string());
         diagnostics.clear_runtime_failure();
@@ -2087,11 +2105,11 @@ mod tests {
 
     #[test]
     fn clamp_wall_stamp_clamps_regression_and_passes_fresh_values() {
-        // 回拨：墙钟小于最近发放值时取发放值。
+        // Clock regression: when the wall clock is below the last issued value, take the issued value.
         assert_eq!(clamp_wall_stamp(1_000, 900), 1_000);
-        // 正常推进：墙钟原样透传。
+        // Normal progression: the wall clock passes through unchanged.
         assert_eq!(clamp_wall_stamp(1_000, 1_100), 1_100);
-        // 首次发放（尚未有 last_issued）：i64::MIN 不抬高首值。
+        // First issue (no last_issued yet): i64::MIN does not raise the first value.
         assert_eq!(clamp_wall_stamp(i64::MIN, 1_000), 1_000);
     }
 
@@ -2104,7 +2122,7 @@ mod tests {
             assert!(stamped >= previous);
             previous = stamped;
         }
-        // 与墙钟偏差放宽到 60s，防 CI 调度抖动误报。
+        // Deviation from the wall clock relaxed to 60s to avoid false alarms from CI scheduling jitter.
         assert!((diagnostics.capture_timestamp_ms() - now_ms()).abs() < 60_000);
     }
 
@@ -2832,7 +2850,8 @@ mod tests {
             use winapi::um::winuser::{
                 MsgWaitForMultipleObjectsEx, MWMO_INPUTAVAILABLE, QS_ALLINPUT,
             };
-            // 先 Peek 一次确保线程消息队列已创建，PostThreadMessageW 才必达。
+            // Peek once first to ensure the thread message queue exists, so PostThreadMessageW
+            // always lands.
             let mut message: winapi::um::winuser::MSG = std::mem::zeroed();
             winapi::um::winuser::PeekMessageW(&mut message, std::ptr::null_mut(), 0, 0, 0);
             thread_id_for_waiter.store(
@@ -2992,7 +3011,8 @@ mod tests {
             std::process::id(),
             now_ms()
         ));
-        // 尾点在墙钟未来 10s：旧锚+QPC 域快照的特征，启动必须整体隔离。
+        // Tail point 10s in the wall-clock future: signature of an old-anchor + QPC-domain snapshot;
+        // must be fully quarantined at startup.
         let future_bytes = encode_snapshot(&[MousePoint {
             timestamp_ms: now_ms() + SNAPSHOT_FUTURE_TOLERANCE_MS + 5_000,
             dx: 1,
@@ -3016,11 +3036,12 @@ mod tests {
             thread::sleep(Duration::from_millis(10));
         }
         assert_eq!(fs::read(&isolated).unwrap(), future_bytes);
-        // 失败码会被随后的干净写成功清零（既有 record_snapshot_success 行为），
-        // 与 v1 overflow 测试同理只断言失败计数；code 串在 record 调用点编译固定。
+        // The failure code is cleared to zero by the subsequent clean write success (existing
+        // record_snapshot_success behavior); as in the v1 overflow test, only assert the failure
+        // count; the code string is fixed at compile time at the record call site.
         assert!(diagnostics.status().snapshot_failures >= 1);
 
-        // 隔离后走 restarted_from_invalid 的干净文件路径：ring 空、继续服务。
+        // After quarantine, take the restarted_from_invalid clean-file path: ring empty, keep serving.
         let (ack, ack_receiver) = sync_channel(1);
         sender
             .send(CaptureMessage::Barrier {
@@ -3052,8 +3073,9 @@ mod tests {
             std::process::id(),
             now_ms()
         ));
-        // 尾点在墙钟过去 1s：正常文件不得被未来戳防御误伤。
-        // buttons 置 0：带按键沿会被正则化拆成同毫秒两条记录，干扰点数断言。
+        // Tail point 1s in the wall-clock past: normal files must not be hit by the future-stamp
+        // defense. buttons set to 0: button edges get normalized into two records in the same
+        // millisecond, interfering with the point-count assertion.
         let points = [MousePoint {
             timestamp_ms: now_ms() - 1_000,
             dx: 1,

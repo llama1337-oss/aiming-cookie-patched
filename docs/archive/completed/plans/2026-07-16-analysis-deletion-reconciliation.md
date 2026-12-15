@@ -1,13 +1,13 @@
 # Analysis Deletion and Workspace Reconciliation Implementation Plan
 
-> **状态：completed（2026-07-16）。** Task 1–3 已完成；正式 frontend、真实 Windows/KovaaK/Raw Input 设备 Gate 不在本计划完成声明内。
-> **Executor:** 按 Task 的 Allowed files、Tests first、冻结决策与 Stop rule 执行；不得提交、推送或进入正式 frontend。
+> **Status: completed (2026-07-16).** Tasks 1–3 are complete; the formal frontend and the real Windows/KovaaK/Raw Input device Gate are not covered by this plan's completion claim.
+> **Executor:** Execute according to each Task's Allowed files, Tests first, frozen decisions and Stop rule; never commit, push or enter the formal frontend.
 
-**Goal:** 让 terminal Analysis 的 SQLite logical delete 与 managed workspace cleanup 在 Windows 文件锁、进程崩溃和 SQLite rollback 后都能确定收敛。
+**Goal:** Ensure that terminal Analysis SQLite logical delete and managed workspace cleanup converge deterministically after Windows file locks, process crashes and SQLite rollbacks.
 
-**Architecture:** SQLite v13 增加单用途 transient tombstone。删除请求先在一个事务内保留 Coach、写 tombstone 并删除 session；commit 后再清 workspace。Desktop ready 前重试 pending/failed cleanup，成功即删除 tombstone。
+**Architecture:** SQLite v13 adds a single-purpose transient tombstone. A delete request first, within one transaction, retains Coach, writes the tombstone and deletes the session; only after commit is the workspace cleaned. Before Desktop is ready, pending/failed cleanup is retried, and the tombstone is deleted on success.
 
-**Tech Stack:** Python 3.11、FastAPI、aiosqlite/SQLite WAL、pathlib/shutil、pytest/pytest-asyncio。
+**Tech Stack:** Python 3.11, FastAPI, aiosqlite/SQLite WAL, pathlib/shutil, pytest/pytest-asyncio.
 
 **Design contract:** [`../../../superpowers/specs/2026-07-16-analysis-deletion-reconciliation-design.md`](../../../superpowers/specs/2026-07-16-analysis-deletion-reconciliation-design.md)
 
@@ -15,9 +15,9 @@
 
 ## Task 1 — SQLite v13 transient deletion tombstone
 
-**状态：completed（2026-07-16）。** Exact DDL、fresh/v12 transactional migration、完整
-`init_schema()` rollback、v13 idempotent self-heal 与非法组合 CHECK 已验收；结果见
-[`../../../PROGRESS.md`](../../../PROGRESS.md)。
+**Status: completed (2026-07-16).** Exact DDL, fresh/v12 transactional migration, full
+`init_schema()` rollback, v13 idempotent self-heal and CHECK on invalid combinations have been accepted; results in
+[`../../../PROGRESS.md`](../../../PROGRESS.md).
 
 ### Allowed files
 
@@ -26,21 +26,21 @@
 
 ### Tests first
 
-1. fresh schema 通过 v13 migration helper 创建 `analysis_deletion_tombstones`，字段、default 与 CHECK 约束精确符合 spec；
-2. v12→v13 upgrade 创建同一结构并设置 `PRAGMA user_version=13`；
-3. 第二次 `init_schema()` 幂等；
-4. migration helper 在 caller transaction rollback 后不留下 table；
-5. 完整 v12→v13 `init_schema()` 在 v13 table 创建后注入失败：`user_version` 仍为 12 且 table 不存在；
-6. invalid state、negative attempts、空 owner、pending/error 与 failed/attempt 组合不一致均被 CHECK 拒绝；
-7. table 不包含 path/workspace path 列、不 foreign-key 到 sessions，也不创建 state index。
+1. A fresh schema creates `analysis_deletion_tombstones` via the v13 migration helper, with columns, defaults and CHECK constraints exactly matching the spec;
+2. The v12→v13 upgrade creates the same structure and sets `PRAGMA user_version=13`;
+3. A second `init_schema()` is idempotent;
+4. The migration helper leaves no table after a caller transaction rollback;
+5. A full v12→v13 `init_schema()` with failure injected after the v13 table is created: `user_version` remains 12 and the table does not exist;
+6. Invalid state, negative attempts, empty owner, and inconsistent pending/error and failed/attempt combinations are all rejected by CHECK;
+7. The table contains no path/workspace path column, has no foreign key to sessions, and creates no state index.
 
 ### Implementation
 
-- 将 `TARGET_USER_VERSION` 从 12 升至 13；
-- 新增含 spec exact DDL 的 `_V13_ANALYSIS_DELETION_TOMBSTONES` 与 transactional migration helper；
-- 不把 v13 DDL 放入事务前执行的 canonical `SCHEMA`；
-- 在 fresh/idempotent/v12 upgrade 路径调用同一 helper，且 table creation 与 `PRAGMA user_version=13` 位于同一个外层 transaction；
-- 只存 stable session id、owner、state、attempt/error code 与 timestamps。
+- Raise `TARGET_USER_VERSION` from 12 to 13;
+- Add `_V13_ANALYSIS_DELETION_TOMBSTONES` containing the spec's exact DDL, plus a transactional migration helper;
+- Do not put the v13 DDL into the canonical `SCHEMA` executed before the transaction;
+- Call the same helper on the fresh/idempotent/v12 upgrade paths, with table creation and `PRAGMA user_version=13` in the same outer transaction;
+- Store only the stable session id, owner, state, attempt/error code and timestamps.
 
 ### Verify
 
@@ -50,19 +50,19 @@
 git diff --check -- webapp/backend/db.py webapp/tests/test_db.py
 ```
 
-Expected: all focused tests pass；无 frontend/queue/workspace 改动。
+Expected: all focused tests pass; no frontend/queue/workspace changes.
 
 ### Stop rule
 
-- 需要修改 `sessions.status` 或删除现有列；
-- 需要 completed tombstone retention、通用 operation journal 或任意 path 列；
-- migration 无法在 SQLite transaction 内真实 rollback。
+- Modifying `sessions.status` or deleting existing columns is required;
+- Completed tombstone retention, a generic operation journal or any path column is required;
+- The migration cannot truly roll back within a SQLite transaction.
 
 ## Task 2 — Commit-first logical delete and idempotent cleanup
 
-**状态：completed（2026-07-16）。** Phase A commit-first delete、post-commit managed workspace cleanup、
-pending/failed tombstone reconciliation、failure/cancellation rollback 与稳定 API outcome 已验收；结果见
-[`../../../PROGRESS.md`](../../../PROGRESS.md)。
+**Status: completed (2026-07-16).** Phase A commit-first delete, post-commit managed workspace cleanup,
+pending/failed tombstone reconciliation, failure/cancellation rollback and stable API outcome have been accepted; results in
+[`../../../PROGRESS.md`](../../../PROGRESS.md).
 
 ### Allowed files
 
@@ -75,24 +75,24 @@ pending/failed tombstone reconciliation、failure/cancellation rollback 与稳�
 
 ### Tests first
 
-1. Phase A 在 legacy migration、ref update、tombstone insert、chat delete、session delete 或 commit 前失败：DB rollback，workspace 未触碰；
-2. Phase A commit 后 cleanup 前模拟 crash：session absent、Coach message 保留、ref deleted、tombstone pending、workspace 保留；
-3. cleanup 抛 OSError 或只删除部分内容：返回 `deleted=true` + `cleanup_failed=[workspace]`，tombstone failed 且不泄露异常/path；
-4. workspace 不存在视为成功；
-5. cleanup 成功后 tombstone 删除；cleanup 后、tombstone delete 前 crash 可由 reconcile 收敛；
-6. `reconcile_analysis_deletions()` 对 pending/failed 幂等，单项失败不阻止其他项；
-7. wrong owner/non-terminal 不创建 tombstone、不触碰 workspace；
-8. legacy message exactly-once，ref exactly-once deleted；
-9. Run row、Run-owned trace、用户 Stats/Performance/source MP4 fixture 保持不变。
-10. 更新既有 desktop-local 删除测试：cleanup OSError 发生在 Phase A commit 后，session absent、ref deleted、tombstone failed、partial workspace 可重试；不得继续断言 workspace 在 DB delete 前清理。
+1. Phase A fails before legacy migration, ref update, tombstone insert, chat delete, session delete or commit: DB rolls back, workspace untouched;
+2. Simulated crash after Phase A commit but before cleanup: session absent, Coach message retained, ref deleted, tombstone pending, workspace retained;
+3. Cleanup raises OSError or deletes only part of the content: returns `deleted=true` + `cleanup_failed=[workspace]`, tombstone failed, and no exception/path is leaked;
+4. A nonexistent workspace is treated as success;
+5. After successful cleanup the tombstone is deleted; a crash after cleanup but before tombstone delete can be converged by reconcile;
+6. `reconcile_analysis_deletions()` is idempotent for pending/failed, and a single item failure does not block the others;
+7. Wrong owner/non-terminal creates no tombstone and does not touch the workspace;
+8. Legacy message exactly-once, ref deleted exactly-once;
+9. Run row, Run-owned trace, and user Stats/Performance/source MP4 fixtures remain unchanged.
+10. Update existing desktop-local delete tests: cleanup OSError occurs after Phase A commit, session absent, ref deleted, tombstone failed, partial workspace retryable; must no longer assert that the workspace is cleaned before the DB delete.
 
 ### Implementation
 
-- 重排 `queue.delete_session`：Phase A 只做 SQLite；commit 后才调用 workspace helper；
-- Phase A 写 transient tombstone，并在同一事务完成 legacy Coach migration、ref invalidation 和 session/chat delete；
-- cleanup 成功删除 tombstone；失败只写稳定 error code/attempt count；
-- 新增 owner-safe、path-free `reconcile_analysis_deletions()` aggregate result；
-- rollback 不得被二次 rollback 错误掩盖。
+- Reorder `queue.delete_session`: Phase A does SQLite only; the workspace helper is called only after commit;
+- Phase A writes the transient tombstone and, in the same transaction, completes legacy Coach migration, ref invalidation and session/chat delete;
+- Successful cleanup deletes the tombstone; failure writes only a stable error code/attempt count;
+- Add an owner-safe, path-free `reconcile_analysis_deletions()` aggregate result;
+- A rollback must not be masked by a secondary rollback error.
 
 ### Verify
 
@@ -102,18 +102,18 @@ pending/failed tombstone reconciliation、failure/cancellation rollback 与稳�
 git diff --check -- webapp/backend/queue.py webapp/backend/workspace.py webapp/backend/coach_store.py webapp/tests/test_queue.py webapp/tests/test_workspace.py webapp/tests/test_desktop_local.py
 ```
 
-Expected: all focused tests pass；Windows cleanup failure 可恢复；无 Run/source/trace 删除。
+Expected: all focused tests pass; Windows cleanup failure is recoverable; no Run/source/trace deletion.
 
 ### Stop rule
 
-- 需要扫描或删除没有 tombstone 的 workspace；
-- 需要改变 Coach deleted ref、legacy message retention 或 Analysis terminal-only 规则；
-- 需要 Run/source/trace retention 决策；
-- 需要在 Phase A commit 前触碰文件系统。
+- Scanning or deleting workspaces without a tombstone is required;
+- Changing the Coach deleted ref, legacy message retention or the Analysis terminal-only rule is required;
+- A Run/source/trace retention decision is required;
+- Touching the file system before Phase A commit is required.
 
 ## Task 3 — Startup reconciliation and API outcome
 
-**状态：completed（2026-07-16）。** FastAPI lifespan reconciliation、安全 aggregate log、workspace failure non-blocking、unexpected DB failure fail-closed 与 API/Coach invariants 已验收；结果见 [`../../../PROGRESS.md`](../../../PROGRESS.md)。
+**Status: completed (2026-07-16).** FastAPI lifespan reconciliation, safe aggregate log, non-blocking workspace failure, fail-closed on unexpected DB failure and API/Coach invariants have been accepted; results in [`../../../PROGRESS.md`](../../../PROGRESS.md).
 
 ### Allowed files
 
@@ -125,19 +125,19 @@ Expected: all focused tests pass；Windows cleanup failure 可恢复；无 Run/s
 
 ### Tests first
 
-1. app lifespan 在 `init_schema()` 后、API ready 前调用 reconciliation；
-2. pending cleanup 成功不留下 workspace/tombstone；
-3. cleanup failure 不阻止启动，但 tombstone 保留且 aggregate failed 可观察；
-4. API Phase A success + cleanup failure 仍返回 `deleted=true` 与 `cleanup_failed=[workspace]`；
-5. 删除后 Analysis detail/video/timeline unavailable，Coach messages/context 保留且 ref 为 deleted；
-6. response/log/tombstone 不含绝对路径、底层 OSError 或 traceback。
+1. The app lifespan calls reconciliation after `init_schema()` and before the API is ready;
+2. Successful pending cleanup leaves no workspace/tombstone;
+3. Cleanup failure does not block startup, but the tombstone is retained and the aggregate failed is observable;
+4. API Phase A success + cleanup failure still returns `deleted=true` and `cleanup_failed=[workspace]`;
+5. After deletion, Analysis detail/video/timeline are unavailable, Coach messages/context are retained and the ref is deleted;
+6. Response/log/tombstone contain no absolute paths, underlying OSError or traceback.
 
 ### Implementation
 
-- 在 FastAPI lifespan 的 schema init 后运行一次 reconciliation；
-- 只记录 aggregate counts/stable code，不记录路径或 exception text；
-- 保持现有 delete response envelope，除非 focused test 证明无法表达冻结语义；
-- 不在 `desktop_runtime.py` 重复执行同一 reconciliation。
+- Run reconciliation once after schema init in the FastAPI lifespan;
+- Log only aggregate counts/stable code, never paths or exception text;
+- Keep the existing delete response envelope, unless a focused test proves it cannot express the frozen semantics;
+- Do not run the same reconciliation again in `desktop_runtime.py`.
 
 ### Verify
 
@@ -148,19 +148,19 @@ Expected: all focused tests pass；Windows cleanup failure 可恢复；无 Run/s
 git diff --check
 ```
 
-Expected: focused 与完整 Python suite pass；startup failure policy 与 API outcome 符合 spec。
+Expected: focused and full Python suites pass; startup failure policy and API outcome conform to the spec.
 
 ### Stop rule
 
-- 需要 frontend 文件或正式 UI；
-- 需要让可恢复 cleanup failure 阻止 Desktop/API 启动；
-- 需要公开 tombstone/path/internal exception；
-- 需要同时实现 uploading/importing orphan recovery。
+- Frontend files or formal UI are required;
+- Making a recoverable cleanup failure block Desktop/API startup is required;
+- Exposing tombstone/path/internal exceptions is required;
+- Simultaneously implementing uploading/importing orphan recovery is required.
 
 ## Global verification gate
 
-- Windows pytest 必须单进程串行，避免 SQLite `WinError 32`；
-- v12→v13、fresh schema、rollback、locked-file/partial cleanup、restart reconciliation 全部有自动化覆盖；
-- `AGENTS.md` / `CLAUDE.md` byte parity；
-- 最终报告 changed files、focused/full tests、未运行检查、偏差、剩余风险与 `git status --short`；
-- 未经点点指示不提交、不推送；Task 1–3 完成前不开始正式 frontend。
+- Windows pytest must run single-process and serially to avoid SQLite `WinError 32`;
+- v12→v13, fresh schema, rollback, locked-file/partial cleanup and restart reconciliation all have automated coverage;
+- `AGENTS.md` / `CLAUDE.md` byte parity;
+- The final report lists changed files, focused/full tests, checks not run, deviations, remaining risks and `git status --short`;
+- Do not commit or push without Diandian's instruction; do not start the formal frontend before Tasks 1–3 are complete.

@@ -1,43 +1,43 @@
-# Coach 结构加固 — Review P0 重构施工图
+# Coach Structural Hardening — Review P0 Refactor Blueprint
 
-> **状态：active。点点 2026-07-12 授权（code-review Request Changes 后续）。**  
-> **目标**：行为尽量不变；消灭 routes 里的引擎分叉与假 diagnosis；删除原子化；迁移幂等硬化。  
-> **不做**：Pi daemon、vendor 裁剪、前端大改、可信身份、文件 TTL。
+> **Status: active. Authorized by Diandian on 2026-07-12 (follow-up to code-review Request Changes).**  
+> **Goal**: keep behavior unchanged as far as possible; eliminate the engine branching and fake diagnosis in routes; make deletion atomic; harden migration idempotency.  
+> **Out of scope**: Pi daemon, vendor trimming, major frontend changes, trusted identity, file TTL.
 
-## 0. Executor 口令
+## 0. Executor Instructions
 
-每次只做一个 Task。回显 Task / Allowed / Tests first / Stop。不 commit/push。不扩大到 frontend IA。
+Do only one Task at a time. Echo back Task / Allowed / Tests first / Stop. Do not commit/push. Do not expand into frontend IA.
 
 ---
 
 ## 1. Goal
 
 ```text
-routes.py          → 只 parse HTTP + 调 service + 组 response
-coach_service.py   → 一轮对话编排（预算、落库、引擎、notes）
+routes.py          → only parse HTTP + call service + build response
+coach_service.py   → single-turn conversation orchestration (budget, DB persistence, engine, notes)
 coach_engine.py    → Protocol + PiEngine + PythonEngine + fallback
-coach_store.py     → 持久化；migrate 单一入口 + legacy id 幂等
-queue.delete_session → 单事务：lock → migrate → mark refs → delete
+coach_store.py     → persistence; single migrate entry point + idempotent legacy id
+queue.delete_session → single transaction: lock → migrate → mark refs → delete
 ```
 
-成功：全仓 pytest 绿；`COACH_RUNTIME=pi|python` 与 fallback 行为与现测一致；删除仍保留 coach 消息。
+Success: full-repo pytest green; `COACH_RUNTIME=pi|python` and fallback behavior match current tests; deletion still preserves coach messages.
 
 ---
 
 ## 2. Frozen decisions
 
-1. **不改** 对外 API 路径与主要 JSON 字段名（`/api/coach/primary*`、session chat）。
-2. `CoachTurn` 输入：`messages: list[{role,content}]`、`analysis_summary: str|None`、`user_message: str`。Python 引擎内部可从 summary/空构造 diagnosis，**routes 不再构造 `_empty_coach_diagnosis`**。
-3. Fallback：`COACH_RUNTIME=pi` 且 Pi 失败且 `COACH_RUNTIME_FALLBACK_PYTHON` 真 → PythonEngine。
-4. `delete_session`：一个 `BEGIN IMMEDIATE` 内完成校验+migrate+mark+delete rows；文件删除仍在 commit 后。
-5. Schema：`coach_messages.legacy_chat_message_id INTEGER` 可空；`UNIQUE(legacy_chat_message_id)` 或 `UNIQUE` 部分索引 where not null；`user_version` **2 → 3**。
-6. 合并 migrate：只保留 `migrate_session_legacy_messages(conn|None, session_id)`；全量迁移循环调它。
+1. **Do not change** external API paths or main JSON field names (`/api/coach/primary*`, session chat).
+2. `CoachTurn` input: `messages: list[{role,content}]`, `analysis_summary: str|None`, `user_message: str`. The Python engine may internally construct a diagnosis from the summary/empty; **routes no longer construct `_empty_coach_diagnosis`**.
+3. Fallback: `COACH_RUNTIME=pi` and Pi fails and `COACH_RUNTIME_FALLBACK_PYTHON` is truthy → PythonEngine.
+4. `delete_session`: complete validation + migrate + mark + delete rows within one `BEGIN IMMEDIATE`; file deletion still happens after commit.
+5. Schema: `coach_messages.legacy_chat_message_id INTEGER` nullable; `UNIQUE(legacy_chat_message_id)` or a `UNIQUE` partial index where not null; `user_version` **2 → 3**.
+6. Merge migrate: keep only `migrate_session_legacy_messages(conn|None, session_id)`; full migration loops over it.
 
 ---
 
 ## 3. Tasks
 
-# Task 1 — Schema v3 + migrate 单一入口 + legacy id
+# Task 1 — Schema v3 + single migrate entry point + legacy id
 
 ## Allowed
 
@@ -47,14 +47,14 @@ queue.delete_session → 单事务：lock → migrate → mark refs → delete
 
 ## Tests first
 
-1. init 到 user_version=3，有 `legacy_chat_message_id` 列。
-2. 迁移同一 chat_messages 行两次不复制（靠 legacy id）。
-3. 旧 v2 DB 升级到 v3 幂等。
+1. init reaches user_version=3, with a `legacy_chat_message_id` column.
+2. Migrating the same chat_messages row twice does not duplicate it (via legacy id).
+3. Upgrading an old v2 DB to v3 is idempotent.
 
 ## Implementation
 
-- TARGET_USER_VERSION=3；ALTER 加列 + 唯一约束（SQLite：unique index on legacy_chat_message_id WHERE NOT NULL）。
-- 重写 migrate 使用 legacy id；删除重复的 ensure/migrate 分叉逻辑（ensure 变 thin wrapper）。
+- TARGET_USER_VERSION=3; ALTER to add column + unique constraint (SQLite: unique index on legacy_chat_message_id WHERE NOT NULL).
+- Rewrite migrate to use legacy id; remove the duplicated ensure/migrate branching logic (ensure becomes a thin wrapper).
 
 ## Verify
 
@@ -64,27 +64,27 @@ python -m pytest webapp/tests/test_db.py -q
 
 ---
 
-# Task 2 — delete_session 单事务
+# Task 2 — delete_session single transaction
 
 ## Depends on
 
-Task 1。
+Task 1.
 
 ## Allowed
 
 - `webapp/backend/queue.py`
-- `webapp/backend/coach_store.py`（仅：migrate/mark 支持传入 conn、事务内不各自 commit）
+- `webapp/backend/coach_store.py` (only: migrate/mark accept a passed-in conn, no individual commits inside the transaction)
 - `webapp/tests/test_queue.py`
-- `webapp/tests/test_history.py`（若删测失败）
+- `webapp/tests/test_history.py` (if deletion tests fail)
 
 ## Tests first
 
-保持/加强：删 done 保留 coach 消息；legacy 先迁；queued 拒绝；跨 user 拒绝。
+Keep/strengthen: deleting done preserves coach messages; legacy migrated first; queued rejected; cross-user rejected.
 
 ## Implementation
 
-- `coach_store` 函数支持 `conn` 参数；在外部事务中 `commit=False`。
-- `delete_session` 单事务路径。
+- `coach_store` functions accept a `conn` parameter; `commit=False` within an external transaction.
+- `delete_session` single-transaction path.
 
 ## Verify
 
@@ -94,30 +94,30 @@ python -m pytest webapp/tests/test_queue.py webapp/tests/test_history.py webapp/
 
 ---
 
-# Task 3 — CoachEngine + coach_service；routes 瘦身
+# Task 3 — CoachEngine + coach_service; slim down routes
 
 ## Depends on
 
-Task 2。
+Task 2.
 
 ## Allowed
 
-- `webapp/backend/coach_engine.py`（新建）
-- `webapp/backend/coach_service.py`（新建）
-- `webapp/backend/routes.py`（只保留 HTTP 适配）
-- `webapp/backend/coach_runtime.py`（仅当 engine 需要小改签名）
+- `webapp/backend/coach_engine.py` (new)
+- `webapp/backend/coach_service.py` (new)
+- `webapp/backend/routes.py` (keep only HTTP adaptation)
+- `webapp/backend/coach_runtime.py` (only if the engine needs a minor signature change)
 - `webapp/tests/test_routes_coach.py`
 - `webapp/tests/test_routes_chat.py`
-- `webapp/tests/test_coach_runtime.py`（若需）
+- `webapp/tests/test_coach_runtime.py` (if needed)
 
 ## Tests first
 
-现有 runtime 分支测必须仍绿：
+Existing runtime branch tests must remain green:
 
-- python 路径
-- pi 路径 mock
-- pi 失败 fallback
-- primary + session chat 写入 coach_messages
+- python path
+- pi path mock
+- pi failure fallback
+- primary + session chat write to coach_messages
 
 ## Implementation
 
@@ -135,8 +135,8 @@ async def run_chat_turn(...) -> CoachChatResult:
     # budget, append user, engine.complete, append assistant, cost
 ```
 
-- routes：`post_coach_primary_message` / session `chat` 只组 turn 调 service。
-- **删除** routes 内 `_execute_coach_chat_turn` 大段 if pi/python；删除对外暴露的空 diagnosis 构造（可迁到 PythonEngine 私有）。
+- routes: `post_coach_primary_message` / session `chat` only build the turn and call the service.
+- **Delete** the large if pi/python block in `_execute_coach_chat_turn` within routes; delete the externally exposed empty diagnosis construction (may move to PythonEngine as private).
 
 ## Verify
 
@@ -146,17 +146,17 @@ python -m pytest webapp/tests/test_routes_coach.py webapp/tests/test_routes_chat
 
 ## Stop
 
-routes.py 若仍 >600 行且 coach 逻辑未搬出 → 未完成。目标：coach 编排不在 routes。
+If routes.py is still >600 lines and coach logic has not been moved out → not done. Goal: coach orchestration is not in routes.
 
 ---
 
-# Task 4 — 回归 + 文档
+# Task 4 — Regression + docs
 
 ## Allowed
 
 - `docs/PROGRESS.md`
 - `docs/superpowers/plans/README.md`
-- 失败则最小修测
+- On failure, make minimal test fixes
 
 ## Verify
 
@@ -167,8 +167,8 @@ cd webapp/frontend && npx tsc --noEmit
 
 ---
 
-## 4. 明确不做
+## 4. Explicitly Out of Scope
 
-- 不删 third_party coding-agent（另 plan）
-- 不改 Coach UI
-- 不引入 daemon
+- Do not delete third_party coding-agent (separate plan)
+- Do not change the Coach UI
+- Do not introduce a daemon
